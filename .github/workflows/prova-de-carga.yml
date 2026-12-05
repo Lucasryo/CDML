@@ -53,7 +53,7 @@ jobs:
       - name: Build dos robôs
         run: dotnet build tests/CDML.Robos -c Release -warnaserror
       - name: Navegador (Chromium do Playwright)
-        run: pwsh tests/CDML.Robos/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
+        run: pwsh tests/CDML.Robos/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
       - name: Prova de carga
         run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~Carga" --logger "console;verbosity=normal"
       - name: Medidas e resumo

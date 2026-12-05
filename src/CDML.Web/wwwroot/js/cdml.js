@@ -173,12 +173,20 @@
   function cabe(r, c) { return r.top >= c.top && r.bottom <= c.bottom && r.left >= c.left && r.right <= c.right; }
   function soltar(el) {
     if (!el.hasAttribute('data-popout-fixo')) return;
+    if (window.cdmlCamada) window.cdmlCamada.soltar(el);
     el.removeAttribute('data-popout-fixo');
     ['position', 'top', 'left', 'right', 'bottom', 'width', 'maxHeight', 'overflowY'].forEach(function (k) { el.style[k] = ''; });
   }
   function prender(el) {
     var a = el.parentElement.getBoundingClientRect();
     var r = el.getBoundingClientRect();
+    /* v113: com Popover e âncora em CSS, o pop-out sobe para a camada de cima e o navegador o prende ao gatilho, vira o lado
+       e acompanha a rolagem (camada-nativa.css). A largura medida fica fixa pelo mesmo motivo de baixo. */
+    if (window.cdmlCamada && window.cdmlCamada.apoia) {
+      el.style.width = r.width + 'px';
+      if (window.cdmlCamada.prender(el, el.parentElement, 'popout')) { el.setAttribute('data-popout-fixo', 'nativo'); return; }
+      el.style.width = '';
+    }
     var alto = Math.min(r.height, window.innerHeight - 2 * MARGEM);
     var topo = a.bottom + MARGEM;
     if (topo + alto > window.innerHeight - MARGEM) topo = a.top - MARGEM - alto >= MARGEM ? a.top - MARGEM - alto : Math.max(MARGEM, window.innerHeight - MARGEM - alto);
@@ -209,7 +217,7 @@
   }
   /* O pop-out preso à janela acompanha o gatilho quando a grade ou a lista rola por dentro. */
   document.addEventListener('scroll', function () {
-    document.querySelectorAll('.popout[data-popout-fixo]').forEach(function (el) { soltar(el); prender(el); });
+    document.querySelectorAll('.popout[data-popout-fixo=""]').forEach(function (el) { soltar(el); prender(el); });
   }, true);
 
   /* Pop-out de escolha (CampoEscolha): Enter e as setas na busca escolhem e andam na lista; não enviam o formulário nem
@@ -386,6 +394,8 @@
         rolagem.scrollTop = 0;
         if (focar) rolagem.focus({ preventScroll: true });
       },
+      /* v113: no celular a linha vira cartão (altura que varia): a lista longa não fica leve (Design/LinhasLeves). */
+      emCartoes: function () { return window.matchMedia('(max-width: 767px)').matches; },
       /* j/k: a linha escolhida fica à vista dentro da caixa que rola. */
       mostrar: function (corpo, chave) {
         if (!corpo) return;
@@ -433,6 +443,20 @@
     focar: function (seletor) {
       var el = seletor && document.querySelector(seletor);
       if (el) el.focus();
+    },
+    /** v113: o foco volta ao botão da célula editável. Se a tela está relendo a lista, espera o botão nascer de novo (até 5 s);
+     *  só leva o foco se ele ficou solto no body (quem já foi para outro campo fica onde está). */
+    focarQuandoVoltar: function (seletor) {
+      var tentar = function () {
+        var el = document.querySelector(seletor), a = document.activeElement;
+        if (!el || el.disabled) return false;
+        if (!a || a === document.body || a === document.documentElement) el.focus();
+        return true;
+      };
+      if (!seletor || tentar()) return;
+      var olho = new MutationObserver(function () { if (tentar()) olho.disconnect(); });
+      olho.observe(document.body, { childList: true, subtree: true });
+      setTimeout(function () { olho.disconnect(); }, 5000);
     },
     focarNoTrecho: function (trecho) {
       if (!trecho) return;

@@ -42,6 +42,8 @@ public static class ClassificacaoDasPermissoes
         PermissoesDaCobranca.ConfigurarRegua,
         // Emitir documento em nome do profissional (dono, 26/11/2026): do Master; o Gerente não emite.
         Consultorio.PermissoesDoConsultorio.EmitirEmNome,
+        // v113: a situação do sistema e a caixa de erros são do suporte: nascem só no Master (o Gerente não recebe de partida).
+        Gestao.PermissoesDaGestao.VerSituacao,
         // Ver o consultório de todos (Consultorio.VerTodos) saiu daqui em 19/11/2026 (decisão do dono): a gestão (Master e
         // Gerente) vê o consultório inteiro, só leitura, e NUNCA assina como profissional (GestaoNaoAssina). Ligar usuário a
         // profissional continua só do Master.

@@ -122,7 +122,7 @@ public sealed partial class RecepcaoDaPrevia
     public IPacientesNaTela Pacientes(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);
-        return new PacientesSobreOMotor(new ServicoDePacientes(dados, usuario, relogio, _calendario), new ServicoDeMescla(dados, usuario, relogio, _calendario));
+        return new PacientesSobreOMotor(new ServicoDePacientes(dados, usuario, relogio, _calendario, new CDML.Aplicacao.Recepcao.BuscaParecida.BuscaParecidaEmMemoria(dados)), new ServicoDeMescla(dados, usuario, relogio, _calendario));
     }
 
     public IFilaNaTela Fila(IServiceProvider sp)

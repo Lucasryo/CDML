@@ -21,6 +21,9 @@
   /* A folga do fim conta o botão, o respiro e a barra de baixo do aplicativo (que já soma a borda segura): o último item da
      página nunca fica sob a ação (dono, 20/11: o bloco de Convênios do Início ficava coberto). */
   .app__conteudo:has(.acao-do-polegar) { padding-bottom: calc(var(--controle-48) + var(--esp-32) + var(--altura-barra-de-baixo, var(--seguro-base))); }
+  /* v113: o aviso ("Pagamento desfeito") nascia POR CIMA da ação do polegar e, com o dedo ou o ponteiro nele, não saía:
+     a pilha de avisos sobe para cima da ação, como já sobe no botão flutuante do cabeçalho (celular.css). */
+  body:has(.acao-do-polegar) .pilha-de-avisos { bottom: calc(var(--controle-48) + var(--esp-32) + var(--altura-barra-de-baixo, var(--seguro-base))); }
 }
 
 /* ── Contas a pagar e a receber: o cartão da conta no celular ──────────────────────────────────────────────────────────────
@@ -310,6 +313,13 @@
 /* Na célula, o rótulo do campo fica só para o leitor de tela: à vista, ele empurrava a linha e as colunas (QA v93). */
 .preco-edicao .campo > .rotulo { position: absolute; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .preco-edicao .campo { gap: 0; }
+/* v113 · A mesma célula em outras tabelas (componente CelulaEditavel): a coluna que edita tem a largura do campo; quem não
+   pode mudar vê o valor sem cara de botão; o texto que não é número fica à esquerda. */
+.tabela td.col-celula { width: var(--larg-160); min-width: var(--larg-160); padding-top: var(--esp-4); padding-bottom: var(--esp-4); }
+.preco-celula:disabled { cursor: default; color: inherit; }
+.preco-celula:disabled:hover { border-color: transparent; background: none; }
+.preco-edicao--texto .campo { flex: 1 1 100%; }
+.preco-celula--texto { align-items: flex-start; text-align: left; }
 
 @media (pointer: coarse), (max-width: 1023px) {
   .preco-celula { min-height: var(--controle-48); }

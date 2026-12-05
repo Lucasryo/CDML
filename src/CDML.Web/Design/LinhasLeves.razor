@@ -1,0 +1,97 @@
+@* v113 (relatório de modernidades, item 7): as linhas de uma lista longa, leves. Até o Limite, desenha todas, como sempre
+   (nenhum robô nem tela com poucos dados muda). Acima dele, desenha só as que estão à vista dentro da caixa que rola
+   (Virtualize do próprio Blazor, sem pacote), com um espaço vazio no lugar das outras: a rolagem fica do mesmo tamanho.
+   Fica inteira, sempre: no celular (a linha vira cartão, de altura que varia; quem diz é o cdml.js) e com Inteira="true"
+   (detalhe que abre dentro da linha), e com o recurso "listas-longas-leves" desligado em Configuração › O que a clínica usa.
+   No papel sai inteira: no Ctrl P e na impressão que o sistema pede, o cdml-lista-leve.js chama ParaOPapelAsync, a lista desenha todas
+   as linhas e só então o navegador imprime; depois da impressão volta a ser leve. Se a impressão começar pelo menu do
+   navegador, que não espera, a folha traz no alto a linha de aviso (só aparece no papel) dizendo como tirar a lista inteira.
+   Uso, dentro de um <tbody>: <LinhasLeves Itens="linhas" Context="l"><tr data-linha="@l.Id">…</tr></LinhasLeves> *@
+@typeparam TItem
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@if (Leve)
+{
+    <tr class="linhas-leves__papel" data-linhas-leves="@_lista.Count"><td colspan="100">Esta folha saiu com parte das @_lista.Count.ToString(Formato.PtBr) linhas. Para sair inteira, feche e imprima de novo com Ctrl P.</td></tr>
+    <Virtualize Items="_lista" ItemSize="Altura" OverscanCount="Folga" SpacerElement="tr" Context="item">@ChildContent(item)</Virtualize>
+}
+else
+{
+    foreach (var item in _lista)
+    {
+        @ChildContent(item)
+    }
+}
+
+@code {
+    /// <summary>Acima de quantas linhas a lista fica leve.</summary>
+    public const int LimitePadrao = 150;
+
+    [Parameter, EditorRequired] public IEnumerable<TItem> Itens { get; set; } = [];
+    [Parameter, EditorRequired] public RenderFragment<TItem> ChildContent { get; set; } = null!;
+    [Parameter] public int Limite { get; set; } = LimitePadrao;
+    /// <summary>A altura da linha em px (o --controle-48 da tabela). É só o palpite inicial: o Virtualize mede as linhas desenhadas.</summary>
+    [Parameter] public float Altura { get; set; } = 48;
+    /// <summary>Quantas linhas a mais, acima e abaixo da janela: a rolagem e o j/k acham a vizinha já desenhada.</summary>
+    [Parameter] public int Folga { get; set; } = 12;
+    /// <summary>Desenha todas, seja qual for o tamanho (a linha tem altura que muda muito).</summary>
+    [Parameter] public bool Inteira { get; set; }
+    /// <summary>Avisa quem desenha a tabela quando a lista passa a ser leve ou deixa de ser (para o aria-rowcount e o aria-rowindex).</summary>
+    [Parameter] public EventCallback<bool> LeveChanged { get; set; }
+    /// <summary>O que está desligado em Configuração › O que a clínica usa (a moldura passa em cascata): com "listas-longas-leves" desligado, todas as linhas.</summary>
+    [CascadingParameter(Name = "RecursosDesligados")] public IReadOnlySet<string>? Desligados { get; set; }
+
+    private ICollection<TItem> _lista = [];
+    private DotNetObjectReference<LinhasLeves<TItem>>? _ref;
+    private int _numero;
+    private bool _emCartoes, _perguntou, _papel, _avisada;
+
+    private bool Leve => !Inteira && !_emCartoes && !_papel && _lista.Count > Limite
+        && (Desligados is null || !Desligados.Contains(CDML.Dominio.Recursos.RecursosDoDesign.ListasLeves));
+
+    protected override void OnParametersSet() => _lista = Itens as ICollection<TItem> ?? Itens.ToList();
+
+    /// <summary>O cdml-lista-leve.js chama antes de imprimir (true: todas as linhas na tela, para o papel) e depois (false: leve outra vez).</summary>
+    [JSInvokable]
+    public Task ParaOPapelAsync(bool inteira) => InvokeAsync(() =>
+    {
+        if (_papel == inteira) return;
+        _papel = inteira;
+        StateHasChanged();
+    });
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Leve != _avisada)
+        {
+            _avisada = Leve;
+            await LeveChanged.InvokeAsync(Leve);
+        }
+
+        if (_perguntou || !Leve) return;
+        _perguntou = true;
+        try
+        {
+            _ref = DotNetObjectReference.Create(this);
+            _numero = await JS.InvokeAsync<int>("cdml.lista.registrarLeve", _ref);
+            if (!await JS.InvokeAsync<bool>("cdml.lista.emCartoes")) return;
+            _emCartoes = true;
+            StateHasChanged();
+        }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (TaskCanceledException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_ref is null) return;
+        try { await JS.InvokeVoidAsync("cdml.lista.soltarLeve", _numero); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException or ObjectDisposedException) { }
+        _ref.Dispose();
+        _ref = null;
+    }
+}

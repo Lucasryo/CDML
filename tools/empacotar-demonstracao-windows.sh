@@ -4,7 +4,7 @@
 # não é instalação de clínica (essa segue docs/implantacao.md).
 #
 # Uso: tools/empacotar-demonstracao-windows.sh [saida.zip]   (padrão: artefatos/CDML-demonstracao-windows-<commit>.zip)
-# Pede: dotnet 8, dotnet-ef (dotnet tool install --global dotnet-ef --version 8.0.11), curl e python3.
+# Pede: dotnet 10, dotnet-ef (dotnet tool install --global dotnet-ef --version 10.0.15), curl e python3.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

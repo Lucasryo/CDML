@@ -39,7 +39,8 @@
 
 @code {
     [SupplyParameterFromForm(FormName = "recuperacao")]
-    public DadosDaRecuperacao Dados { get; set; } = new();
+    public DadosDaRecuperacao Dados { get => _formDados ??= new(); set => _formDados = value; }
+    private DadosDaRecuperacao? _formDados; // .NET 10 (BL0008): sem valor inicial na propriedade do formulário; nunca devolve nulo.
 
     private EntradaPendente? _pendente;
     private string? _erro;

@@ -34,23 +34,23 @@
 <div class="@(AoLado ? "lista__corpo grade grade--lado" : "lista__corpo")" data-painel-troca="@(AoLado ? "" : null)">
     <div class="@ClasseDaCaixa">
         <div class="@(Flutua ? null : "tabela-rolagem")" tabindex="-1" @ref="_rolagem" data-lista-rolagem>
-            <table class="tabela@(Compacta ? " tabela--compacta" : "")">
+            @* v113: lista leve (só parte das linhas na tela) diz ao leitor de tela quantas são e qual é cada uma. Lista inteira não leva nada. *@
+            <table class="tabela@(Compacta ? " tabela--compacta" : "")" aria-rowcount="@(_leve ? (int?)(Indices.Count + 1 + (Total is not null ? 1 : 0)) : null)">
                 <caption class="so-leitor">@Legenda</caption>
-                <thead><tr>@Cabecalho</tr></thead>
+                <thead><tr aria-rowindex="@(_leve ? (int?)1 : null)">@Cabecalho</tr></thead>
                 <tbody @ref="_corpo">
-                    @foreach (var item in PaginaAtual)
-                    {
-                        var selecionado = Selecionado is not null && Equals(Chave(item), Chave(Selecionado));
+                    <LinhasLeves Itens="PaginaAtual" Inteira="DetalheNaLinha" Altura="@(Compacta ? 40 : 48)" LeveChanged="LeveMudou" Context="item">
+                        @{ var selecionado = Selecionado is not null && Equals(Chave(item), Chave(Selecionado)); }
                         <tr @attributes="AtributosDaLinha?.Invoke(item)" class="@(Detalhe is not null || OnAbrir.HasDelegate ? "clicavel" : null)" tabindex="@(Detalhe is not null ? "0" : null)"
-                            aria-selected="@(Detalhe is not null ? (selecionado ? "true" : "false") : null)" data-linha="@Chave(item)" data-chave="@Chave(item)" @key="Chave(item)" @ref="_linhas[Chave(item)]"
+                            aria-selected="@(Detalhe is not null ? (selecionado ? "true" : "false") : null)" data-linha="@Chave(item)" data-chave="@Chave(item)" aria-rowindex="@IndiceDaLinha(item)" @key="Chave(item)" @ref="_linhas[Chave(item)]"
                             @onclick="() => SelecionarAsync(item)">@Linha(item)</tr>
                         @if (selecionado && Detalhe is not null && DetalheNaLinha)
                         {
                             <tr class="tabela__detalhe" data-detalhe="@Chave(item)" @key="@($"detalhe-{Chave(item)}")"><td colspan="@Colunas"><div class="detalhe-na-linha" role="region" aria-label="@RotuloDoDetalhe">@Detalhe(item)</div></td></tr>
                         }
-                    }
+                    </LinhasLeves>
                 </tbody>
-                @if (Total is not null) {<tfoot><tr>@Total</tr></tfoot>}
+                @if (Total is not null) {<tfoot><tr aria-rowindex="@(_leve ? (int?)(Indices.Count + 2) : null)">@Total</tr></tfoot>}
             </table>
         </div>
         @if (Paginada)
@@ -189,6 +189,29 @@
     private object? _selecionadoVisto;
     private bool _irAoTopo, _focarNaLista;
     private string? _mostrarLinha;
+    private int _mostrarIndice;
+    // v113: a lista está leve (LinhasLeves avisa). Só então a tabela leva aria-rowcount e as linhas, aria-rowindex.
+    private bool _leve;
+    private Dictionary<object, int>? _indices;
+    private Dictionary<object, int> Indices
+    {
+        get
+        {
+            if (_indices is not null) return _indices;
+            var indices = new Dictionary<object, int>();
+            foreach (var item in PaginaAtual) indices.TryAdd(Chave(item), indices.Count);
+            return _indices = indices;
+        }
+    }
+
+    private void LeveMudou(bool leve)
+    {
+        _leve = leve;
+        _indices = null;
+    }
+
+    /// <summary>A posição da linha na lista inteira, para o leitor de tela: o cabeçalho é a 1, a primeira linha é a 2.</summary>
+    private int? IndiceDaLinha(TItem item) => _leve && Indices.TryGetValue(Chave(item), out var i) ? i + 2 : null;
     private TrocaDeVisao? _troca;
 
     private bool AoLado => Detalhe is not null && !DetalheNaLinha && !DetalheGrande;
@@ -221,6 +244,7 @@
 
         var anteriores = _itensAnteriores;
         var trocou = !ReferenceEquals(Itens, anteriores);
+        if (trocou) _indices = null;
         _itensAnteriores = Itens;
         // L1: o resolvido que estava desenhado e não veio na lista nova sai antes do redesenho (que fica parado enquanto isso).
         if (Resolvido is null || Equals(Resolvido, _resolvidoVisto) || !trocou) return;
@@ -270,7 +294,9 @@
             if (_mostrarLinha is { } linha)
             {
                 _mostrarLinha = null;
-                await JS.InvokeVoidAsync("cdml.lista.mostrar", _corpo, linha);
+                // Na lista leve a linha escolhida pode nem estar desenhada: a caixa rola até o lugar dela e espera ela chegar.
+                if (_leve) await JS.InvokeVoidAsync("cdml.lista.mostrarNaLeve", _corpo, linha, _mostrarIndice);
+                else await JS.InvokeVoidAsync("cdml.lista.mostrar", _corpo, linha);
             }
 
             if (!firstRender) return;
@@ -405,6 +431,7 @@
             await AnotarNoEnderecoAsync(_pagina + 1);
         }
         _mostrarLinha = Chave(lista[novo])?.ToString();
+        _mostrarIndice = novo;
         if (novo != atual) await InvokeAsync(() => EscolherAsync(lista[novo]));
         StateHasChanged();
     }

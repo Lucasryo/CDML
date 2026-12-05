@@ -107,7 +107,7 @@
             _r = ResultadoDaAcao.Recusado("Não consegui salvar o cadastro. Nada foi gravado; tente de novo.");
         }
 #pragma warning restore CA1031
-        finally { _salvando = false; }
+        finally { _salvando = false; StateHasChanged(); } // .NET 10: chamado por referência; o redesenho de quem chamou não redesenha mais este componente
     }
 
     private static string? Vazio(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

@@ -1,11 +1,15 @@
 @* "Não há nada" (v6): branco, fio de 1 px, centrado, com uma saída. Nunca com a cara da falha.
    Icone (opcional, acabamento das telas novas, 21/11): o ícone de linha do assunto (chat, calendario, retencao, recurso…)
    em 32, na cor do texto de ação, acima do título. Sem círculo nem quadrado colorido atrás (seria cara de IA). *@
+@* v113, "a tela vazia ensina o próximo passo": quando o que falta se faz em OUTRA tela, o vazio leva até lá com um botão
+   (Passo + PassoHref). O botão só aparece para quem pode abrir a tela de destino; para os outros fica a frase. Uma saída só:
+   o vazio que já tem Acoes da própria tela não precisa de Passo. *@
+@inject IEnumerable<CDML.Aplicacao.Portas.IUsuarioAtual> Usuarios
 <div @attributes="Atributos" class="vazio" data-estado="vazio">
     @if (!string.IsNullOrWhiteSpace(Icone)) {<span class="vazio__icone" aria-hidden="true" data-vazio-icone="@Icone"><CDML.Web.Design.Icone Nome="@Icone" /></span>}
     <h2>@Titulo</h2>
     <p>@Texto</p>
-    @if (Acoes is not null) {<div class="linha g-8 centro">@Acoes</div>}
+    @if (Acoes is not null || MostraPasso) {<div class="linha g-8 centro">@Acoes@if (MostraPasso) {<Botao Href="@PassoHref" Tipo="secundario" data-acao="proximo-passo">@Passo</Botao>}</div>}
 </div>
 
 @code {
@@ -14,6 +18,19 @@
     [Parameter] public RenderFragment? Acoes { get; set; }
     /// <summary>O nome do ícone do assunto (Icones.Desenhos). Nulo: sem ícone, como antes.</summary>
     [Parameter] public string? Icone { get; set; }
+    /// <summary>v113: o rótulo do botão que leva ao próximo passo ("Abrir a Agenda"). Verbo + lugar, curto.</summary>
+    [Parameter] public string? Passo { get; set; }
+    /// <summary>v113: o endereço da tela do próximo passo ("recepcao/agenda"). Sem permissão para abrir, o botão não aparece.</summary>
+    [Parameter] public string? PassoHref { get; set; }
     /// <summary>v95.2: marcas da tela (data-…) passam para a caixa. Sem isto, um atributo a mais derrubava a tela inteira.</summary>
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    /// <summary>O que está desligado em Configuração › O que a clínica usa (a moldura passa em cascata): destino desligado, sem botão.</summary>
+    [CascadingParameter(Name = "RecursosDesligados")] public IReadOnlySet<string>? Desligados { get; set; }
+
+    // Sem IServiceProvider na tela: o usuário vem tipado (a lista é vazia onde não há sessão, e aí não há botão).
+    // Vale o ÚLTIMO registro, como no GetService: na prévia o "ver como" entra depois do usuário da sessão e é ele quem decide.
+    private bool MostraPasso => !string.IsNullOrWhiteSpace(Passo) && !string.IsNullOrWhiteSpace(PassoHref)
+        && Usuarios.LastOrDefault() is { } u && CDML.Web.Moldura.PermissaoDasTelas.PodeAbrir(u, PassoHref)
+        && (Desligados is null || CDML.Web.Moldura.RotasDosRecursos.Abre(PassoHref, Desligados));
 }

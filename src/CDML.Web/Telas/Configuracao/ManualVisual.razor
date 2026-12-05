@@ -114,6 +114,7 @@
             <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="curto" /></div></ParteSegura>
         <ParteSegura Nome="Estados"><div class="manual__peca pilha g-8" data-peca="Estados"><code class="t-12">EstadoVazio · VazioDoFiltro</code>
             <EstadoVazio Titulo="Nenhuma conta nesta semana" Texto="Quando houver, ela aparece aqui." />
+            <EstadoVazio Titulo="Nenhum horário bloqueado" Texto="Férias ou congresso: bloqueie pela Agenda." Passo="Abrir a Agenda" PassoHref="recepcao/agenda" data-vazio-com-passo />
             <VazioDoFiltro Texto="Nenhum paciente com este nome." OnLimpar="() => { }" /></div></ParteSegura>
         <ParteSegura Nome="Marca"><div class="manual__peca pilha g-8" data-peca="Marca"><code class="t-12">Logotipo · CabecalhoDaPagina · ParteSegura</code>
             <Logotipo />
@@ -129,6 +130,19 @@
         </ul>
     </div>
     <p class="t-12 suave" data-manual-nas-telas>Nas telas: @string.Join(" · ", ManualVivo.NasTelas.Keys.Order(StringComparer.Ordinal))</p>
+</section>
+
+<section class="secao" id="lista-longa" aria-labelledby="manual-lista-longa" data-manual-lista-longa>
+    <div class="secao__cab"><h2 id="manual-lista-longa" class="t-20">Lista longa</h2><span class="t-12 suave">Acima de @(LinhasLeves<int>.LimitePadrao) linhas, a tela desenha só as que estão à vista</span></div>
+    @* Com detalhe ao lado para o exemplo valer também no teclado: J e K (ou as setas) andam pela lista inteira, e a linha
+       escolhida fica à vista mesmo quando ainda não estava desenhada. *@
+    <TabelaExtrato TItem="LinhaLonga" Itens="Longa" Chave="l => l.N" Legenda="Lista longa de exemplo" Paginada="false" PaginaNoEndereco="false"
+                   @bind-Selecionado="_linhaLonga" RotuloDoDetalhe="Linha escolhida" TituloDoDetalhe="@(l => $"Linha {l.N}")"
+                   TextoDoVazio="Clique numa linha, ou ande com J e K.">
+        <Cabecalho><th scope="col" class="num">Linha</th><th scope="col">Exemplo</th></Cabecalho>
+        <Linha Context="l"><td class="num">@l.N</td><td>Linha de exemplo @l.N</td></Linha>
+        <Detalhe Context="l"><p data-manual-linha-escolhida>Linha de exemplo @l.N de @Longa.Count.</p></Detalhe>
+    </TabelaExtrato>
 </section>
 
 <section class="secao" id="palavras" aria-labelledby="manual-palavras" data-manual-palavras>
@@ -157,6 +171,10 @@
 </section>
 
 @code {
+    /// <summary>v113: 600 linhas de exemplo, para a lista longa leve aparecer no manual (e o robô provar).</summary>
+    private sealed record LinhaLonga(int N);
+    private static readonly IReadOnlyList<LinhaLonga> Longa = Enumerable.Range(1, 600).Select(n => new LinhaLonga(n)).ToList();
+    private LinhaLonga? _linhaLonga;
     private static readonly IReadOnlyList<Opcao> Formas = [new("pix", "Pix"), new("cartao", "Cartão"), new("dinheiro", "Dinheiro")];
 
     private IReadOnlyList<TokenDeCor>? _cores;

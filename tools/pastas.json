@@ -1,0 +1,20 @@
+{
+"src/CDML.Aplicacao/Consultorio": 26,
+"src/CDML.Aplicacao/Recepcao": 63,
+"src/CDML.Dominio/Financeiro": 24,
+"src/CDML.Dominio/Recepcao": 34,
+"src/CDML.Web/Contratos": 47,
+"src/CDML.Web/Design": 104,
+"src/CDML.Web/Ligacoes": 67,
+"src/CDML.Web/Moldura": 34,
+"src/CDML.Web/Previa": 73,
+"src/CDML.Web/Telas/Configuracao": 29,
+"src/CDML.Web/Telas/Consultorio": 26,
+"src/CDML.Web/Telas/Financeiro": 36,
+"src/CDML.Web/Telas/Recepcao": 91,
+"tests/CDML.Testes/Consultorio": 37,
+"tests/CDML.Testes/Financeiro/Banco": 29,
+"tests/CDML.Testes/Recepcao": 83,
+"tests/CDML.Testes/Telas": 180,
+"tests/CDML.Testes/Telas/Consultorio": 24
+}

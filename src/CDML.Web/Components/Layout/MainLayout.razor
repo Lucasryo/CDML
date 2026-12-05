@@ -52,7 +52,8 @@
         @* v111: G C e G F levam ao setor (Consultório, Financeiro) que a pessoa vê; a letra de uma função do menu, acima, vence. *@
         <div hidden data-atalhos-dos-setores>@foreach (var s in MapaDeAtalhos.DosSetores(_grupos, FolhaLigada)) {<a href="@s.Href" tabindex="-1" data-atalho="@s.Teclas" data-atalho-do-setor="@s.Setor">@s.Setor</a>}</div>
     </nav>
-    <div class="app__conteudo" inert="@_gaveta">
+    <div class="app__conteudo" inert="@_gaveta" data-troca-suave="@(!_desligados.Contains(CDML.Dominio.Recursos.RecursosDoDesign.TrocaSuaveDeTelas))"
+         data-sem-camada-nativa="@(_desligados.Contains(CDML.Dominio.Recursos.RecursosDoDesign.MenusPorCima))">
         <header class="barra-setor" data-barra-setor>
             <a class="barra-setor__marca" href="" aria-label="Centro Médico Lagomar · início"><Logotipo Tipo="simbolo" Tamanho="nav" /></a>
             <p class="barra-setor__nome" data-setor-atual>@_grupo.Titulo</p>

@@ -184,7 +184,7 @@ public static class RegistroDoAcesso
             o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             if (proxyNoMesmoComputador)
             {
-                o.KnownNetworks.Clear();
+                o.KnownIPNetworks.Clear();
                 o.KnownProxies.Clear();
             }
         });

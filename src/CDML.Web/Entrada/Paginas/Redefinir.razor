@@ -51,7 +51,8 @@
     [Parameter] public string Token { get; set; } = string.Empty;
 
     [SupplyParameterFromForm(FormName = "redefinir")]
-    public DadosDaRedefinicao Dados { get; set; } = new();
+    public DadosDaRedefinicao Dados { get => _formDados ??= new(); set => _formDados = value; }
+    private DadosDaRedefinicao? _formDados; // .NET 10 (BL0008): sem valor inicial na propriedade do formulário; nunca devolve nulo.
 
     private bool _vale;
     private bool _feito;

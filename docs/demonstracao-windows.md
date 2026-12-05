@@ -13,7 +13,7 @@ em vez de um endereço na internet (a homologação).
 tools/empacotar-demonstracao-windows.sh          # gera artefatos/CDML-demonstracao-windows-<commit>.zip (~90 MB)
 ```
 
-Pede o dotnet 8, o `dotnet-ef` 8.0.11, curl, unzip e python3. O script:
+Pede o dotnet 10, o `dotnet-ef` 10.0.15, curl, unzip e python3. O script:
 
 1. publica o CDML para `win-x64` com o .NET dentro (`--self-contained`);
 2. gera o script do banco com as migrações (`dotnet ef migrations script --idempotent`) e o ajusta para poder rodar a

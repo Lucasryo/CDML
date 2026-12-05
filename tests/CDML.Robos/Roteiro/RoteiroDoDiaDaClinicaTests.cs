@@ -222,12 +222,13 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
                 await Menu.IrAsync(s, "Consultório", "Meu dia");
             }
 
-            var linha = p.Locator("tr[data-situacao]").Filter(new() { HasText = nome }).First;
+            var linha = p.Locator("tr[data-situacao]").Filter(new() { HasText = nome }).First;   // linha-pelo-nome: o paciente que este roteiro marcou ou escolheu acima
             s.Passo($"Chamar {nome}");
             // Dono, 26/11/2026: chamar um paciente fora da vez fica no "…" da linha do Meu dia.
             Assert.True(await MaisDaTela.EscolherAsync(p, linha.Locator("[data-menu-da-linha]"), "chamar", "chamar-sem-chegada"), $"o … da linha de {nome} tem Chamar");
             await s.EsperarAsync();
             s.Passo("Atender");
+            // linha-pelo-nome: o paciente que este roteiro marcou ou escolheu acima (nome)
             await p.Locator("tr[data-situacao]").Filter(new() { HasText = nome }).First.Locator("[data-acao=atender]").ClickAsync();
             await Expect(p).ToHaveURLAsync(new Regex("/consultorio/atendimento/"));
             await s.EsperarAsync();
@@ -260,6 +261,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await p.Locator("[data-sim]").ClickAsync();
             await Expect(p).Not.ToHaveURLAsync(new Regex("/consultorio/atendimento/"));
             s.Passo("Meu dia mostra o paciente atendido");
+            // linha-pelo-nome: o paciente que este roteiro marcou ou escolheu acima (nome)
             await Expect(p.Locator("tr[data-situacao]").Filter(new() { HasText = nome }).First).ToContainTextAsync("Atendido");
             await s.EsperarAsync();
         }, "recepção registra a chegada e cobra");

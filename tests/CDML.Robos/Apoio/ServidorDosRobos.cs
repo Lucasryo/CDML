@@ -30,12 +30,15 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
 
     /// <param name="sistemaVerdadeiro">v98-2: sem a prévia (os serviços de verdade sobre o banco), com entrada de verdade e sem o
     /// segundo fator. Usado pela carga do CI e pelos robôs sobre o sistema verdadeiro.</param>
-    public static async Task<ServidorDosRobos> SubirAsync(string conexao, string pastaDeSaida, bool sistemaVerdadeiro = false)
+    /// <param name="ambiente">v113: variáveis a mais só deste servidor (a prévia de relógio parado da comparação de imagem).</param>
+    /// <param name="registro">O nome do arquivo do registro deste servidor na pasta de saída.</param>
+    public static async Task<ServidorDosRobos> SubirAsync(string conexao, string pastaDeSaida, bool sistemaVerdadeiro = false,
+        IReadOnlyDictionary<string, string>? ambiente = null, string registro = "servidor.log")
     {
         var porta = PortaLivre();
         var endereco = $"http://localhost:{porta}";
-        var arquivo = Path.Combine(pastaDeSaida, "servidor.log");
-        var processo = Iniciar(conexao, [], endereco, sistemaVerdadeiro);
+        var arquivo = Path.Combine(pastaDeSaida, registro);
+        var processo = Iniciar(conexao, [], endereco, sistemaVerdadeiro, ambiente);
         var servidor = new ServidorDosRobos(processo, endereco, arquivo);
         processo.OutputDataReceived += (_, e) => servidor.Anotar(e.Data);
         processo.ErrorDataReceived += (_, e) => servidor.Anotar(e.Data);
@@ -157,14 +160,17 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
     /// <summary>
     /// A única falha do registro que não é defeito: o navegador já saiu da tela (o robô foi para outra, ou fechou a aba)
     /// e o servidor, ao descartar a conexão minutos depois, cancela a troca de endereço que estava pendente. Ninguém vê.
-    /// Fica restrito a esse caso: cancelamento dentro do RemoteNavigationManager ou o JS já desconectado.
+    /// Fica restrito a esse caso: cancelamento dentro do RemoteNavigationManager, no descarte da lista leve (Virtualize)
+    /// ou o JS já desconectado.
     /// </summary>
     private static bool EhRuidoDeDesconexao(string[] linhas, int inicio)
     {
         var trecho = string.Join('\n', linhas.Skip(inicio).Take(8));
         return trecho.Contains("Microsoft.JSInterop.JSDisconnectedException", StringComparison.Ordinal)
                || (trecho.Contains("System.Threading.Tasks.TaskCanceledException", StringComparison.Ordinal)
-                   && trecho.Contains("RemoteNavigationManager", StringComparison.Ordinal));
+                   && (trecho.Contains("RemoteNavigationManager", StringComparison.Ordinal)
+                       // v113 (lição 71): a lista leve (<Virtualize>) avisa o navegador ao ser descartada; se ele já saiu, cancela.
+                       || trecho.Contains("VirtualizeJsInterop.DisposeAsync", StringComparison.Ordinal)));
     }
 
     /// <summary>
@@ -220,7 +226,7 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
         }
     }
 
-    private static Process Iniciar(string conexao, string[] argumentos, string? endereco, bool sistemaVerdadeiro = false)
+    private static Process Iniciar(string conexao, string[] argumentos, string? endereco, bool sistemaVerdadeiro = false, IReadOnlyDictionary<string, string>? ambiente = null)
     {
         var raiz = ConfiguracaoDosRobos.RaizDoRepositorio;
         var inicio = new ProcessStartInfo("dotnet")
@@ -273,6 +279,7 @@ public sealed partial class ServidorDosRobos : IAsyncDisposable
             inicio.Environment["ASPNETCORE_URLS"] = endereco;
         }
 
+        foreach (var (chave, valor) in ambiente ?? new Dictionary<string, string>()) inicio.Environment[chave] = valor;
         return Process.Start(inicio) ?? throw new InvalidOperationException("Não consegui iniciar o dotnet.");
     }
 

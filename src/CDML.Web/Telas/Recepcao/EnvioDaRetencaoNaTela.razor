@@ -37,6 +37,7 @@
         _preco = estado.PrecoPorMensagem?.ToString("0.00##", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
         _r = null;
         _aberto = true;
+        StateHasChanged(); // .NET 10: o redesenho de quem chamou não redesenha mais este pop-out (os parâmetros dele não mudaram)
     }
 
     private async Task SalvarAsync()

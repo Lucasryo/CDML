@@ -1,0 +1,151 @@
+@page "/gestao/situacao"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDaGestao.VerSituacao)]
+@implements IDisposable
+@using CDML.Aplicacao.Gestao
+@using CDML.Web.Situacao
+@inject ISituacaoDoSistema Sistema
+@* Gestão › Auditoria › Situação do sistema (v113, medidores do sistema). O retrato de agora: quem está com o sistema aberto,
+   quanto cada tela demora para responder, a fila do banco e os erros. Tudo lido dentro do próprio servidor (SituacaoDoSistema):
+   nada vai para fora e nada fica gravado; ao reiniciar o servidor, a conta recomeça. Só leitura; relê sozinha a cada 15 s.
+   Nenhum dado de paciente: a tela aparece pelo molde do endereço ("/pacientes/{id}"). Só o Master (Gestao.VerSituacao). *@
+
+<PageTitle>Situação do sistema · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Situação do sistema" Serve="Quem está usando, quanto demora e se há erro, agora.">
+    <Acoes><Botao OnClick="Reler" data-acao="atualizar-situacao">Atualizar</Botao></Acoes>
+</CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDaAnaliseEGestao.Auditoria" Ativa="situacao" />
+
+<p class="t-12 suave" data-lido-em>Lido às @Hora(_r.LidoEm). No ar desde @Dia(_r.NoArDesde), versão @_r.Versao. Atualiza sozinho a cada 15 segundos.</p>
+
+<FaixaDeIndicadores Colunas="4" Rotulo="O sistema agora">
+    <Indicador Rotulo="Sessões abertas" Indice="0" Apoio="@($"pico de {_r.PicoDeSessoes} desde que subiu")" data-numero="sessoes"><span class="num">@_r.SessoesAbertas</span></Indicador>
+    <Indicador Rotulo="Resposta das telas" Indice="1" Apoio="@ApoioDaResposta" data-numero="resposta"><span class="num">@(_r.TodasAsTelas is { } t ? Ms(t.P95Ms) : "—")</span></Indicador>
+    <Indicador Rotulo="Fila do banco" Indice="2" Apoio="@ApoioDoBanco" data-numero="fila-do-banco"><span class="num">@(_r.Banco.Medido ? _r.Banco.NaFila.ToString(Formato.PtBr) : "—")</span></Indicador>
+    <Indicador Rotulo="Erros na última hora" Indice="3" Apoio="@($"{_r.Erros} desde que subiu")" data-numero="erros"><span class="num">@_r.ErrosNaUltimaHora</span></Indicador>
+</FaixaDeIndicadores>
+
+@if (_r.Banco is { Medido: true, NaFila: > 0 })
+{
+    <Aviso Tipo="atencao" data-aviso-fila>Há @Quantos(_r.Banco.NaFila, "pedido", "pedidos") esperando uma conexão do banco: as telas ficam lentas enquanto a fila não esvazia.</Aviso>
+}
+@if (_r.ErrosNaUltimaHora > 0)
+{
+    <Aviso Tipo="atencao" data-aviso-erros>@Quantos(_r.ErrosNaUltimaHora, "erro", "erros") na última hora. <a class="link" href="gestao/erros">Ver os erros</a></Aviso>
+}
+
+<section class="secao" aria-labelledby="sit-servidor" data-servidor>
+    <div class="secao__cab"><h2 id="sit-servidor" class="t-20">O servidor</h2></div>
+    <ul class="lista-fio">
+        <li data-linha="pedidos">@Quantos(_r.PedidosAgora, "pedido", "pedidos") em atendimento agora, em @Quantos(_r.ConexoesAbertas, "conexão aberta", "conexões abertas").</li>
+        <li data-linha="banco">@BancoEmFrase</li>
+        <li data-linha="memoria">Memória em uso: <span class="forte">@_r.MemoriaEmMb.ToString("N0", Formato.PtBr) MB</span>. Tarefas esperando a vez no servidor: <span class="forte">@_r.TarefasNaFila</span>.</li>
+    </ul>
+</section>
+
+<section class="secao" aria-labelledby="sit-telas" data-tempo-por-tela>
+    <div class="secao__cab"><h2 id="sit-telas" class="t-20">Tempo de resposta por tela</h2></div>
+    <p class="t-12 suave">95%: de cada 100 ações, 95 responderam até esse tempo. Lenta: mais de 1 segundo.</p>
+    @if (_r.Telas.Count == 0)
+    {
+        <EstadoVazio Titulo="Ainda sem medidas" Texto="Os tempos aparecem depois que alguém usa o sistema." />
+    }
+    else
+    {
+        <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela" data-tabela-rotulada><caption class="so-leitor">Tempo de resposta por tela</caption>
+            <thead><tr><th scope="col">Tela</th><th scope="col" class="num">Ações</th><th scope="col" class="num">Média</th><th scope="col" class="num">95%</th><th scope="col" class="num">Mais lenta</th><th scope="col" class="num">Lentas</th></tr></thead>
+            <tbody>
+                @foreach (var t in _todas ? _r.Telas : _r.Telas.Take(Primeiras))
+                {
+                    <tr data-tela="@t.Tela">
+                        <td class="quebra">@t.Tela</td><td class="num" data-rotulo="Ações">@t.Vezes.ToString("N0", Formato.PtBr)</td><td class="num" data-rotulo="Média">@Ms(t.MediaMs)</td>
+                        <td class="num" data-rotulo="95%"><strong>@Ms(t.P95Ms)</strong></td><td class="num" data-rotulo="Mais lenta">@Ms(t.MaiorMs)</td>
+                        <td class="num" data-rotulo="Lentas">@if (t.Lentas > 0) {<Selo Texto="@t.Lentas.ToString("N0", Formato.PtBr)" Tipo="atencao" />} else {<span class="suave">0</span>}</td>
+                    </tr>
+                }
+            </tbody>
+        </table></div></div>
+        @if (_r.Telas.Count > Primeiras)
+        {
+            <div><Botao Tipo="texto" OnClick="() => _todas = !_todas" data-acao="ver-todas-as-telas">@(_todas ? $"Ver só as {Primeiras} mais lentas" : $"Ver as {_r.Telas.Count} telas")</Botao></div>
+        }
+    }
+</section>
+
+<details class="mais-detalhes" data-todos-os-medidores>
+    <summary class="mais-detalhes__resumo">Todos os medidores (para o suporte)</summary>
+    <p class="t-12 suave">Os números como vêm do .NET, do servidor web e do banco. Tudo é medido dentro do servidor; nada é enviado para fora.</p>
+    <div class="tabela-caixa"><div class="tabela-rolagem"><table class="tabela" data-tabela-rotulada><caption class="so-leitor">Todos os medidores</caption>
+        <thead><tr><th scope="col">Medidor</th><th scope="col" class="num">Valor</th></tr></thead>
+        <tbody>
+            @foreach (var m in _r.Brutos) {<tr><td class="quebra">@m.Nome</td><td class="num" data-rotulo="Valor">@m.Valor.ToString("N0", Formato.PtBr)</td></tr>}
+            @foreach (var p in _r.Paginas) {<tr><td class="quebra">página pedida @p.Tela (95%)</td><td class="num" data-rotulo="Valor">@Ms(p.P95Ms)</td></tr>}
+        </tbody>
+    </table></div></div>
+</details>
+
+@code {
+    private const int Primeiras = 12;
+    private static readonly TimeZoneInfo Fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+    private RetratoDoSistema _r = default!;
+    private bool _todas;
+    private CancellationTokenSource? _parar;
+
+    protected override void OnInitialized() => _r = Sistema.Retrato();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender) return;
+        _parar = new CancellationTokenSource();
+        _ = RelerSozinhaAsync(_parar.Token);
+    }
+
+    private async Task RelerSozinhaAsync(CancellationToken parar)
+    {
+        using var relogio = new PeriodicTimer(TimeSpan.FromSeconds(15));
+        try
+        {
+            while (await relogio.WaitForNextTickAsync(parar))
+            {
+                await InvokeAsync(() => { Reler(); StateHasChanged(); });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // a pessoa saiu da tela
+        }
+        catch (ObjectDisposedException)
+        {
+            // idem: a tela foi desmontada entre a espera e o desenho
+        }
+    }
+
+    private void Reler() => _r = Sistema.Retrato();
+
+    private string ApoioDaResposta => _r.TodasAsTelas is { } t
+        ? $"95% das ações; média {Ms(t.MediaMs)}" + (t.Lentas > 0 ? $"; {Quantos(t.Lentas, "lenta", "lentas")}" : string.Empty)
+        : "sem medidas ainda";
+
+    private string ApoioDoBanco => _r.Banco.Medido
+        ? $"{Quantos(_r.Banco.EmUso, "conexão em uso", "conexões em uso")}, {Quantos(_r.Banco.Livres, "livre", "livres")}"
+        : "sem medida do banco ainda";
+
+    private string BancoEmFrase => !_r.Banco.Medido
+        ? "Banco: ainda sem medida (aparece depois da primeira consulta)."
+        : $"Banco: {Quantos(_r.Banco.EmUso, "conexão em uso", "conexões em uso")} e {Quantos(_r.Banco.Livres, "livre", "livres")}" + (_r.Banco.Maximo > 0 ? $", de até {_r.Banco.Maximo}" : string.Empty)
+            + $"; {Quantos(_r.Banco.NaFila, "pedido", "pedidos")} na fila" + (_r.Banco.MediaDoComandoMs is { } m ? $"; cada consulta leva em média {Ms(m)}." : ".");
+
+    /// <summary>"1 pedido", "3 pedidos", "0 pedidos": plural de verdade, sem "(s)".</summary>
+    public static string Quantos(long n, string um, string varios) => n == 1 ? $"1 {um}" : $"{n.ToString("N0", Formato.PtBr)} {varios}";
+
+    public static string Ms(double ms) => ms >= 1000 ? (ms / 1000).ToString("0.0", Formato.PtBr) + " s" : Math.Round(ms).ToString("0", Formato.PtBr) + " ms";
+
+    private static string Hora(DateTimeOffset quando) => TimeZoneInfo.ConvertTime(quando, Fuso).ToString("HH:mm:ss", Formato.PtBr);
+
+    private static string Dia(DateTimeOffset quando) => TimeZoneInfo.ConvertTime(quando, Fuso).ToString("dd/MM 'às' HH:mm", Formato.PtBr);
+
+    public void Dispose()
+    {
+        _parar?.Cancel();
+        _parar?.Dispose();
+    }
+}

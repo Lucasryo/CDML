@@ -619,6 +619,7 @@
     private static string ApoioDoNome(PacienteNaLista p)
     {
         var partes = new List<string>();
+        if (p.Parecido) partes.Add(CDML.Web.Telas.Recepcao.Parecido.Marca);
         if (p.Nome != p.NomeCivil) partes.Add($"civil: {p.NomeCivil}");
         partes.Add(p.DataDeNascimento is { } n ? $"nasc. {Formato.Data(n)}" : "sem data de nascimento");
         return string.Join(" · ", partes);

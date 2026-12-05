@@ -42,7 +42,7 @@
         </FaixaDeIndicadores>
         if (cfg.Profissionais.Count == 0)
         {
-            <EstadoVazio Titulo="Nenhum profissional ativo" Texto="Cadastre os profissionais em Configuração › Equipe." />
+            <EstadoVazio Titulo="Nenhum profissional ativo" Texto="O painel chama por profissional. Cadastre a equipe primeiro." Passo="Abrir a Equipe" PassoHref="configuracao/equipe" />
             break;
         }
         <TabelaExtrato DetalheGrande="true" TItem="AtendimentoDoProfissional" Itens="cfg.Profissionais" Chave="p => p.ProfissionalId" Legenda="Como cada profissional recebe" RotuloDoDetalhe="Profissional escolhido"

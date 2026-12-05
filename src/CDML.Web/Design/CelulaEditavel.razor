@@ -1,0 +1,120 @@
+@* v113 · Editar direto na célula (um campo só, sem abrir janela). A célula é um botão com o valor; o clique troca o botão
+   por um campo com Salvar e Cancelar. Enter grava (ao SOLTAR a tecla, lição da v93: o campo entrega o valor no "change"; e só o Enter apertado dentro da edição),
+   Esc cancela, o erro aparece embaixo (role=alert) e o foco volta ao botão da mesma célula.
+   A tela diz qual célula está aberta (uma por vez), grava e passa a frase do erro; o componente cuida do campo, do teclado
+   e do foco (que volta ao botão mesmo quando a tela relê a lista e a célula nasce de novo).
+   Ganchos: .preco-celula (botão), .preco-edicao (edição), data-acao="editar-{Nome} | salvar-{Nome} | cancelar-{Nome}", data-erro-da-celula. *@
+@implements IDisposable
+@inject IJSRuntime JS
+
+@if (Aberta)
+{
+    <div class="@($"preco-edicao{(Texto ? " preco-edicao--texto" : "")}")" @onkeydown="Tecla" @onkeyup="SoltouAsync" @ref="_trecho">
+        <div class="preco-edicao__campos">
+            @if (Texto) {<CampoTexto Rotulo="@Rotulo" Id="@Id" Valor="@_texto" ValorChanged="v => _texto = v" Numerico="Numerico" Maximo="Maximo" Classe="campo--compacto" data-foco />}
+            else {<CampoDinheiro Rotulo="@Rotulo" Id="@Id" Valor="_valor" ValorChanged="v => _valor = v" NaoLeuChanged="v => _naoLeu = v" Exemplo="—" Classe="campo--compacto" data-foco />}
+            <Botao Tipo="principal" Compacto="true" OnClick="SalvarAsync" Gravando="_gravando" RotuloAoGravar="Salvando…" data-acao="@($"salvar-{Nome}")">Salvar</Botao>
+            <Botao Tipo="texto" Compacto="true" Icone="fechar" RotuloAcessivel="Cancelar (Esc)" OnClick="FecharAsync" data-acao="@($"cancelar-{Nome}")" />
+        </div>
+        @if (Erro is { } erro) {<p class="preco-edicao__erro" role="alert" data-erro-da-celula>@erro</p>}
+        @NaEdicao
+    </div>
+}
+else
+{
+    <button type="button" class="@($"preco-celula{(Vazia ? " preco-celula--vazia" : "")}{(Texto && !Numerico ? " preco-celula--texto" : "")}")" disabled="@(!Pode)"
+            aria-label="@(RotuloDoBotao ?? Rotulo)" @onclick="AbrirAsync" data-celula-editavel="@Chave" data-acao="@($"editar-{Nome}")">@ChildContent</button>
+}
+
+@code {
+    /// <summary>O que se vê na célula fechada (o valor e, se houver, um apoio em .preco-celula__sub).</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Um trecho a mais dentro da edição (o "Remover preço" de Serviços e preços).</summary>
+    [Parameter] public RenderFragment? NaEdicao { get; set; }
+    /// <summary>O rótulo do campo (só para o leitor de tela: à vista, ele empurraria a linha).</summary>
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    /// <summary>O nome da célula fechada para o leitor de tela (o que é e quanto vale). Sem ele, vale o <see cref="Rotulo"/>.</summary>
+    [Parameter] public string? RotuloDoBotao { get; set; }
+    /// <summary>O id do campo. Só uma célula fica aberta por vez, então a tela pode usar o mesmo em todas.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    /// <summary>O que distingue esta célula das outras da tela (linha e coluna): é por ela que o foco acha o botão de volta.</summary>
+    [Parameter, EditorRequired] public string Chave { get; set; } = string.Empty;
+    /// <summary>O fim do data-acao: "preco" dá editar-preco, salvar-preco e cancelar-preco.</summary>
+    [Parameter] public string Nome { get; set; } = "celula";
+    [Parameter] public bool Aberta { get; set; }
+    [Parameter] public EventCallback OnAbrir { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>Quem não pode mudar vê o valor no botão desligado.</summary>
+    [Parameter] public bool Pode { get; set; } = true;
+    [Parameter] public bool Vazia { get; set; }
+    /// <summary>Célula de dinheiro (padrão): o valor de agora.</summary>
+    [Parameter] public decimal? Valor { get; set; }
+    /// <summary>Célula de texto (ou de número, com <see cref="Numerico"/>) no lugar da de dinheiro.</summary>
+    [Parameter] public bool Texto { get; set; }
+    [Parameter] public string? ValorDoTexto { get; set; }
+    [Parameter] public bool Numerico { get; set; }
+    [Parameter] public int? Maximo { get; set; }
+    /// <summary>Grava o dinheiro. A tela fecha a célula quando gravou, ou devolve a frase em <see cref="Erro"/>.</summary>
+    [Parameter] public EventCallback<decimal?> OnSalvar { get; set; }
+    /// <summary>Grava o texto (célula de texto ou de número).</summary>
+    [Parameter] public EventCallback<string?> OnSalvarTexto { get; set; }
+    /// <summary>A frase do que não deu certo, embaixo do campo.</summary>
+    [Parameter] public string? Erro { get; set; }
+
+    private ElementReference _trecho;
+    private decimal? _valor;
+    private string? _texto;
+    private bool _gravando, _naoLeu, _estavaAberta, _focarCampo, _enterAqui;
+
+    protected override void OnParametersSet()
+    {
+        if (Aberta && !_estavaAberta) { _valor = Valor; _texto = ValorDoTexto; _naoLeu = false; _focarCampo = true; _enterAqui = false; }
+        if (!Aberta && _estavaAberta) DevolverOFoco();
+        _estavaAberta = Aberta;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focarCampo) return;
+        _focarCampo = false;
+        try { await JS.InvokeVoidAsync("cdml.focarNoTrecho", _trecho); }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException) { }
+    }
+
+    /// <summary>A tela releu a lista com a célula aberta (depois de gravar): a célula some e nasce de novo; o foco espera por ela.</summary>
+    public void Dispose() { if (_estavaAberta) DevolverOFoco(); }
+
+    private void DevolverOFoco() => _ = DevolverOFocoAsync();
+
+    private async Task DevolverOFocoAsync()
+    {
+        try { await JS.InvokeVoidAsync("cdml.focarQuandoVoltar", $"[data-celula-editavel=\"{Chave}\"]"); }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException) { }
+    }
+
+    private Task AbrirAsync() => Pode ? OnAbrir.InvokeAsync() : Task.CompletedTask;
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+    private Task Tecla(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") return FecharAsync();
+        if (e.Key == "Enter") _enterAqui = true;
+        return Task.CompletedTask;
+    }
+
+    // O Enter só grava se foi apertado aqui dentro: o soltar do Enter que ABRIU a célula (apertado no botão) cai no campo e não conta.
+    private Task SoltouAsync(KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter" || !_enterAqui) return Task.CompletedTask;
+        _enterAqui = false;
+        return SalvarAsync();
+    }
+
+    private async Task SalvarAsync()
+    {
+        // "abc" não é "apagou": o campo que não leu o valor já mostra a frase; nada é gravado.
+        if (!Aberta || _gravando || _naoLeu) return;
+        _gravando = true;
+        try { await (Texto ? OnSalvarTexto.InvokeAsync(_texto) : OnSalvar.InvokeAsync(_valor)); }
+        finally { _gravando = false; }
+    }
+}

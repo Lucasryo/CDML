@@ -44,7 +44,8 @@
     [CascadingParameter] public HttpContext Http { get; set; } = default!;
 
     [SupplyParameterFromForm(FormName = "portal-entrar")]
-    public DadosDaEntradaNoPortal Dados { get; set; } = new();
+    public DadosDaEntradaNoPortal Dados { get => _formDados ??= new(); set => _formDados = value; }
+    private DadosDaEntradaNoPortal? _formDados; // .NET 10 (BL0008): sem valor inicial na propriedade do formulário; nunca devolve nulo.
 
     [SupplyParameterFromQuery(Name = "saiu")] public string? Saiu { get; set; }
 

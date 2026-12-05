@@ -30,8 +30,8 @@ public sealed class ChamarProximoTests(AmbienteDosRobos ambiente) : RoboBase(amb
         s.Passo("Chamar próximo");
         await chamar.ClickAsync();
         await Expect(p.Locator(".notificacao, [role=status]").Filter(new() { HasText = "recepção foi avisada" }).First).ToBeVisibleAsync(new() { Timeout = 10_000 });
-        await Expect(p.Locator("main tr[data-situacao=chamado]").First).ToBeVisibleAsync(new() { Timeout = 10_000 });
-        var chamado = (await p.Locator("main tr[data-situacao=chamado] [data-paciente]").First.InnerTextAsync()).Trim();
+        await Expect(p.Locator("main tr[data-situacao=chamado]").First).ToBeVisibleAsync(new() { Timeout = 10_000 });   // linha-pelo-nome: a fila do consultório; lê quem o botão acabou de chamar
+        var chamado = (await p.Locator("main tr[data-situacao=chamado] [data-paciente]").First.InnerTextAsync()).Trim();   // linha-pelo-nome: idem, o chamado agora
 
         s.Passo("a recepção vê o aviso na Recepção do dia");
         await s.IrParaAsync("/previa/ver-como?perfil=recepcao");

@@ -41,7 +41,12 @@ public class OQueHaDeNovoTelaTests : ContextoDasTelas
     private IRenderedComponent<OQueHaDeNovo> Tela(IReadOnlySet<string>? desligados = null)
     {
         var usuario = Services.GetRequiredService<IUsuarioAtual>();
-        return RenderComponent<OQueHaDeNovo>(p => p.Add(x => x.Grupos, MenuDoSistema.VisiveisPara(usuario)).Add(x => x.Desligados, desligados ?? new HashSet<string>()));
+        // As novidades como eram na v111 (o catálogo até ela): a rodada seguinte traz as dela, e estas provas são do aviso e da lista.
+        var grupos = MenuDoSistema.VisiveisPara(usuario);
+        var semEstes = desligados ?? new HashSet<string>();
+        var ateV111 = CatalogoDeRecursos.Todos.Where(d => NovidadesDaVersao.Numero(d.NovoDesde) is not > 111).ToList();
+        var itens = NovidadesDaVersao.Para(ateV111, semEstes, grupos, e => PermissaoDasTelas.PodeAbrir(usuario, e) && RotasDosRecursos.Abre(e, semEstes));
+        return RenderComponent<OQueHaDeNovo>(p => p.Add(x => x.Grupos, grupos).Add(x => x.Desligados, semEstes).Add(x => x.Itens, itens));
     }
 
     private Task<bool> JaViuAsync() => Services.GetRequiredService<IServicoDeNovidades>().JaViuAsync(NovidadesDaVersao.VersaoAtual()!);

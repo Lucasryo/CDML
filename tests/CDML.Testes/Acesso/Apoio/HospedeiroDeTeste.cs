@@ -70,6 +70,7 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
             ApplicationName = typeof(App).Assembly.GetName().Name,
         });
         construtor.WebHost.UseTestServer();
+        construtor.WebHost.UseStaticWebAssets(); // .NET 10: o script do Blazor é arquivo estático (como no Program.cs)
         construtor.Configuration["ConnectionStrings:Clinica"] = banco.Conexao;
         construtor.Configuration["Acesso:PastaDasChaves"] = pasta;
         construtor.Configuration["Acesso:EnviosDaEntradaPorMinuto"] = enviosPorMinuto.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -110,6 +111,7 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
         construtor.Services.AddSingleton<IHashDeSenha>(new HashDeSenhaPbkdf2(1_000));
 
         var app = construtor.Build();
+        app.UseStaticFiles(); // .NET 10: _framework/blazor.web.js sai daqui, antes da entrada (no Program, UseEstaticosNoNavegador)
         app.UseAcesso();
         app.UseAntiforgery();
         app.UseEntradaVencida();

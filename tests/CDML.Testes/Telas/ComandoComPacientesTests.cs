@@ -25,6 +25,20 @@ public class ComandoComPacientesTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Nome_com_letra_trocada_traz_o_paciente_marcado_como_nome_parecido()
+    {
+        // v113: a busca que perdoa erro de digitação. "Bemto" não é trecho de nenhum nome; o Bento vem como parecido, marcado.
+        var c = RenderComponent<Comando>(p => p.Add(x => x.Aberto, true));
+        NaFila(c, () => c.Find(".comando__busca input").Input("Bemto"));
+        Esperar(c, () => c.FindAll("[data-comando-item=Pacientes]").Count > 0);
+        var primeiro = c.FindAll("[data-comando-item=Pacientes]")[0];
+        primeiro.TextContent.Should().Contain("Bento").And.Contain(CDML.Web.Telas.Recepcao.Parecido.Marca);
+        NaFila(c, () => c.Find(".comando__busca input").Input("Bento"));
+        Esperar(c, () => c.FindAll("[data-comando-item=Pacientes]").Count > 0 && !c.FindAll("[data-comando-item=Pacientes]")[0].TextContent.Contains(CDML.Web.Telas.Recepcao.Parecido.Marca, StringComparison.Ordinal));
+        c.FindAll("[data-comando-item=Pacientes]")[0].TextContent.Should().Contain("Bento", "o exato vem sem a marca");
+    }
+
+    [Fact]
     public void Uma_letra_so_nao_busca_paciente()
     {
         var c = RenderComponent<Comando>(p => p.Add(x => x.Aberto, true));

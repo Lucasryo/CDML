@@ -19,6 +19,9 @@ using CDML.Web.Ligacoes;
 using CDML.Web.Previa;
 
 var builder = WebApplication.CreateBuilder(args);
+// .NET 10: o script do Blazor (_framework/blazor.web.js) passou a ser arquivo estático. Publicado, ele está no wwwroot; rodando
+// da pasta de build fora do ambiente Development (os testes de entrada), só o manifesto de arquivos estáticos o acha.
+builder.WebHost.UseStaticWebAssets();
 
 // Cada módulo registra o que é seu no próprio método; este arquivo só os chama, nesta ordem:
 // as integrações antes da entrada, para o e-mail ligado (SMTP ou arquivo) valer sobre o "não ligado".
@@ -59,7 +62,7 @@ else if (builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia))
 if ((builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia) || builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPreviaNoBanco))
     && builder.Configuration["Previa:Agora"] is { Length: > 0 } agoraDaPrevia)
 {
-    builder.Services.AddSingleton<CDML.Aplicacao.Portas.IRelogio>(RelogioDaPrevia.De(agoraDaPrevia));
+    builder.Services.AddSingleton<CDML.Aplicacao.Portas.IRelogio>(RelogioDaPrevia.De(agoraDaPrevia, builder.Configuration.GetValue<bool>("Previa:RelogioParado")));
 }
 
 builder.Services.AddRazorComponents()

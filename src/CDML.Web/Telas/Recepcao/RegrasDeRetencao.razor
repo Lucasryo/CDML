@@ -164,9 +164,11 @@
         _form = null;
         _r = null;
         // v98: uma leitura depois da outra (nada de Task.WhenAll de escopos).
+        StateHasChanged(); // .NET 10: o redesenho de quem chamou não redesenha mais este pop-out (os parâmetros dele não mudaram)
         await CarregarAsync();
         await CarregarOpcoesAsync();
         if (nova) Nova();
+        StateHasChanged();
     }
 
     private Task CarregarAsync() =>

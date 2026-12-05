@@ -326,6 +326,7 @@
         await _leitura.CarregarAsync(ct => Contas.ListarAsync(filtro, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Contas: leitura da lista falhou"));
         if (geracao != _geracao) return;
         if (_selecionada is { } s) _selecionada = _leitura.Dado?.Linhas.FirstOrDefault(c => c.ParcelaId == s.ParcelaId);
+        StateHasChanged(); // .NET 10: chamado por referência; o redesenho de quem chamou não redesenha mais este componente
     }
 
     private (DateOnly? De, DateOnly? Ate) PeriodoDe(string? periodo)
