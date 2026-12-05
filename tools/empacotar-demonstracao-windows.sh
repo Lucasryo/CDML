@@ -33,7 +33,9 @@ CDML_DB="Host=desenho;Database=cdml" dotnet ef migrations script --idempotent \
 python3 - "$pacote/banco.sql" <<'PY'
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
-t = p.read_text(encoding="utf-8-sig").replace('"__EFMigrationsHistory"', 'public."__EFMigrationsHistory"')
+# v113.1: o EF já escreve public."__EFMigrationsHistory" (BancoCdmlNoDesenho.RegistroDasMigracoes); a troca abaixo fica como
+# cinto de segurança e não dobra o "public." que já vier.
+t = p.read_text(encoding="utf-8-sig").replace('public."__EFMigrationsHistory"', '"__EFMigrationsHistory"').replace('"__EFMigrationsHistory"', 'public."__EFMigrationsHistory"')
 p.write_text(t, encoding="utf-8")
 PY
 

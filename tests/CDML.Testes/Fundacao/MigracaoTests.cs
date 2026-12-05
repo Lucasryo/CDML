@@ -134,6 +134,61 @@ public class MigracaoTests
         }
     }
 
+    /// <summary>
+    /// Publicação da v113 (05/12): na produção o usuário do banco se chama cdml, como o schema. O registro das migrações nasceu
+    /// em public (o schema cdml ainda não existia) e, com o EF 10, o nome solto passou a apontar para o schema cdml: a migração
+    /// não achou o registro, criou outro vazio e tentou aplicar tudo de novo ("relation acesso_perfis already exists").
+    /// Aqui o banco fica como o da produção (registro em public, caminho de busca começando por cdml, falta só a última migração).
+    /// </summary>
+    [FatoComPostgres]
+    public async Task Banco_ja_migrado_com_o_registro_em_public_recebe_so_a_migracao_que_falta()
+    {
+        var nome = "cdml_mig_" + Guid.NewGuid().ToString("N")[..12];
+        var baseConexao = BancoDeTeste.ConexaoBase!;
+        await ExecutarAsync(baseConexao, $"CREATE DATABASE \"{nome}\"");
+        try
+        {
+            var conexao = new NpgsqlConnectionStringBuilder(baseConexao) { Database = nome, Pooling = false, CommandTimeout = 300 }.ConnectionString;
+            string ultima;
+            await using (var banco = new BancoCdml(new DbContextOptionsBuilder<BancoCdml>().UseNpgsql(conexao, BancoCdmlNoDesenho.RegistroDasMigracoes).Options))
+            {
+                await banco.Database.MigrateAsync();
+                ultima = (await banco.Database.GetAppliedMigrationsAsync()).Last();
+            }
+
+            // Como a produção antes da v113: sem a última migração, e o nome solto apontando primeiro para o schema cdml.
+            await ExecutarAsync(conexao, $"DELETE FROM public.\"__EFMigrationsHistory\" WHERE \"MigrationId\" = '{ultima}'; " +
+                "DROP TABLE cdml.\"ErrosDoSistema\"; " + $"ALTER DATABASE \"{nome}\" SET search_path = cdml, public; " +
+                // A sobra da tentativa de 05/12: um registro VAZIO no schema cdml. Não pode ser ele o lido.
+                "CREATE TABLE cdml.\"__EFMigrationsHistory\" (\"MigrationId\" varchar(150) PRIMARY KEY, \"ProductVersion\" varchar(32) NOT NULL)");
+            (await ContarAsync(conexao, "SELECT count(*) FROM public.\"__EFMigrationsHistory\"")).Should().BeGreaterThan(40);
+
+            await using (var banco = new BancoCdml(new DbContextOptionsBuilder<BancoCdml>().UseNpgsql(conexao, BancoCdmlNoDesenho.RegistroDasMigracoes).Options))
+            {
+                (await banco.Database.GetPendingMigrationsAsync()).Should().Equal([ultima], "só a última falta: o registro em public foi achado");
+                await banco.Database.MigrateAsync();
+                (await banco.Database.GetPendingMigrationsAsync()).Should().BeEmpty();
+            }
+
+            (await ContarAsync(conexao, "SELECT count(*) FROM cdml.\"__EFMigrationsHistory\"")).Should().Be(0, "a sobra vazia continua vazia: ninguém a usa");
+            (await ContarAsync(conexao, $"SELECT count(*) FROM public.\"__EFMigrationsHistory\" WHERE \"MigrationId\" = '{ultima}'")).Should().Be(1, "a última entrou no registro de public");
+            (await ContarAsync(conexao, "SELECT count(*) FROM pg_tables WHERE schemaname = 'cdml' AND tablename = 'ErrosDoSistema'")).Should().Be(1);
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await ExecutarAsync(baseConexao, $"DROP DATABASE IF EXISTS \"{nome}\" WITH (FORCE)");
+        }
+    }
+
+    private static async Task<long> ContarAsync(string conexao, string sql)
+    {
+        await using var aberta = new NpgsqlConnection(conexao);
+        await aberta.OpenAsync();
+        await using var comando = new NpgsqlCommand(sql, aberta);
+        return (long)(await comando.ExecuteScalarAsync())!;
+    }
+
     private static async Task ExecutarAsync(string baseConexao, string sql)
     {
         await using var conexao = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(baseConexao) { Pooling = false }.ConnectionString);
