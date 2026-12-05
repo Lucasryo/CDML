@@ -45,7 +45,11 @@ public sealed record TrocaNaTela(Guid AgendamentoId, string Paciente, string Pro
 /// preço novo. A tela avisa antes: "o ajuste de R$ X será desfeito". Nulo: não havia ajuste, ou o valor não muda.
 /// </param>
 public sealed record PreviaDaTroca(string De, string Para, decimal? ValorDe, decimal? ValorPara, decimal Pago, decimal AReceber, decimal ADevolver, bool Convenio,
-    string? Cobertura, string? AvisoDoHorario, string? AvisoDoRepasse = null, string? PedeOGerente = null, bool PedeValor = false, decimal? AjusteDesfeito = null);
+    string? Cobertura, string? AvisoDoHorario, string? AvisoDoRepasse = null, string? PedeOGerente = null, bool PedeValor = false, decimal? AjusteDesfeito = null,
+    IReadOnlyList<ItemNaTroca>? Itens = null, string? DoExtra = null, decimal NaConsulta = 0m);
+
+/// <summary>v114: um procedimento (ou extra) na troca de tabela: de quanto para quanto, e por que não mudou quando não muda.</summary>
+public sealed record ItemNaTroca(string Descricao, decimal De, decimal Para, string? Aviso);
 
 public interface IServicoDaTrocaDeAtendimento
 {

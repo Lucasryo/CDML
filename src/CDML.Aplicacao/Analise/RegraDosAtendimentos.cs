@@ -20,6 +20,9 @@ public static class RegraDosAtendimentos
 
     public static IQueryable<Agendamento> SoConvenio(IQueryable<Agendamento> q) => q.Where(a => a.ConvenioId != null);
 
+    /// <summary>v114: o particular pela tabela de um convênio sem ANS (assistência ou cartão).</summary>
+    public static IQueryable<Agendamento> SoAssistencia(IQueryable<Agendamento> q) => q.Where(a => a.ConvenioId == null && a.TabelaDoConvenioId != null);
+
     /// <summary>Os horários que contam na taxa de faltas: atendidos e faltas.</summary>
     public static IQueryable<Agendamento> Resolvidos(IQueryable<Agendamento> q) =>
         q.Where(a => a.Situacao == SituacaoDoAgendamento.Atendido || a.Situacao == SituacaoDoAgendamento.Faltou);

@@ -263,9 +263,10 @@ public sealed partial class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsua
             var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
             if (primeiraVez)
             {
-                // v111 (Qualidade): fora do sistema pula a chegada, que é onde a conta que faltou nasce. Antes de marcar (atendido não lança).
-                if (foraDoSistema is not null && a.Aberto && a.ConvenioId is null)
-                    await ContaDoAgendamento.LancarSeFaltarSemSalvarAsync(Dados, a, Autor, Agora, Hoje, Trilha, "no atendimento feito fora do sistema, pelo preço vigente da tabela", ct).ConfigureAwait(false);
+                // v111/v114: o particular que ainda não tem conta (fora do sistema, ou preço que chegou depois) ganha antes de marcar
+                // atendido, porque depois de atendido nada mais lança sozinho.
+                await ContaDoAgendamento.LancarSeFaltarSemSalvarAsync(Dados, a, Autor, Agora, Hoje, Trilha,
+                    foraDoSistema is null ? "na conclusão, pelo preço vigente da tabela" : "no atendimento feito fora do sistema, pelo preço vigente da tabela", ct).ConfigureAwait(false);
                 Marcar(a);
                 await RepasseDaTroca.AbaterAsDevolucoesAnterioresAsync(Dados, a, Hoje, Autor, Agora, ct).ConfigureAwait(false);
                 if (a.ConvenioId is null) await BaixarSessaoDoPacoteAsync(a, ct).ConfigureAwait(false); // idempotente: a da chegada não sai de novo

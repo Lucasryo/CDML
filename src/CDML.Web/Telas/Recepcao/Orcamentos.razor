@@ -71,7 +71,7 @@
 }
 
 @* Novo orçamento: formulário com mais de 2 campos, no pop-out grande de ação (telas grandes), com a miniatura. *@
-<Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="orcamento" Tipo="modal modal--acao modal--detalhe" Titulo="Novo orçamento" Subtitulo="Preços da Tabela do particular de hoje.">
+<Flutuante Aberto="_novo is not null" OnFechar="() => _novo = null" Id="orcamento" Tipo="modal modal--acao modal--detalhe" Titulo="Novo orçamento" Subtitulo="Preços de hoje: Tabela do particular e tabelas dos convênios sem ANS.">
     <Miniatura><Icone Nome="dinheiro" /></Miniatura>
     <ChildContent>
         @if (_novo is { } n)
@@ -105,7 +105,7 @@
                             <button type="button" class="botao botao--texto botao--compacto" aria-label="@($"Tirar {it.Descricao}")" @onclick="() => n.Itens.RemoveAt(k)"><Icone Nome="fechar" /></button>
                         </div>
                     }
-                    <CampoEscolha Rotulo="Incluir item da tabela" Id="or-preco" Opcoes="@_precos.Select(p => new OpcaoDeEscolha(p.PrecoId.ToString(), $"{p.Descricao} · {Formato.Dinheiro(p.Valor)}")).ToList()"
+                    <CampoEscolha Rotulo="Incluir item da tabela" Id="or-preco" Opcoes="@_precos.Select(p => new OpcaoDeEscolha(p.PrecoId.ToString(), $"{p.Descricao} · {Formato.Dinheiro(p.Valor)}", Grupo: p.Tabela)).ToList()"
                                   Valor="@null" ValorChanged="Incluir" Escolha="Escolha o procedimento…" Erro="@_r?.Erro("Itens")" />
                 </section>
                 <div class="orcamento-quem">
@@ -203,8 +203,12 @@
     {
         if (_novo is not { } n || !Guid.TryParse(precoId, out var id) || _precos.FirstOrDefault(p => p.PrecoId == id) is not { } p) return;
         if (n.Itens.FirstOrDefault(i => i.PrecoId == id) is { } ja) { ja.Quantidade = Math.Min(99, ja.Quantidade + 1); return; }
-        n.Itens.Add(new ItemNoForm { PrecoId = p.PrecoId, Descricao = p.Descricao, Valor = p.Valor });
+        n.Itens.Add(new ItemNoForm { PrecoId = p.PrecoId, Descricao = NomeDoItem(p), Valor = p.Valor });
     }
+
+    /// <summary>v114: o item da tabela de um convênio sem ANS (assistência, cartão) leva o nome da tabela; o do particular, só o nome.</summary>
+    private static string NomeDoItem(PrecoNaTabela p) =>
+        p.Tabela is null ? p.Descricao : $"{p.Descricao} ({p.Tabela})" is { Length: > 150 } longo ? longo[..150] : $"{p.Descricao} ({p.Tabela})";
 
     private async Task SalvarAsync()
     {

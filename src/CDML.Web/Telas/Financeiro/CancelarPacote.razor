@@ -106,7 +106,8 @@
     private ResultadoDaAcao? _r;
     private Guid? _aberto;
 
-    private bool PodeEstornar => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Estornar);
+    private bool PodeEstornar => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.DevolverAoPaciente)
+        || Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.CancelarDocumentos);
     private bool Ajustado => _conta is { } c && _valor is { } v && v < c.ADevolver;
     private string TextoDoCancelar => _conta is { ADevolver: > 0 } && (_valor ?? 0m) > 0 ? $"Cancelar e devolver {Formato.Dinheiro(_valor!.Value)}" : "Cancelar o pacote";
 

@@ -77,8 +77,15 @@ public sealed partial class ServicoDoAtendimento
             : eraParticular ? await troca.AcertarParaConvenioAsync(a, porque, gravar: false, ct).ConfigureAwait(false)
             : null;
         var pedeValor = soATabela && precoNovo is null && pacote is null;
+        if (precoNovo is { } comItens) precoNovo = comItens + (acerto?.NaConsulta ?? 0m);
         var previa = Previa(conta, new Destino(de, para, ficaParticular, precoNovo ?? (pedeValor ? valorInformado : null), pacote, pedeValor ? nomeDaTabela : null));
         if (acerto?.AvisoDoRepasse is { } repasse) previa = previa with { Aviso = previa.Aviso is null ? repasse : $"{previa.Aviso} {repasse}" };
+        // v114: os procedimentos e o extra seguem a tabela nova (o extra é sempre particular: indo para a operadora, a do particular).
+        // Pelo acerto da consulta eles já vêm; coberto por pacote ou envolvendo operadora, saem sozinhos aqui.
+        var (itens, doExtra) = soATabela && acerto is not null ? (acerto.Itens ?? [], acerto.DoExtra)
+            : await troca.AcertarOsItensAsync(a, tabelaNova, nomeDaTabela, porque, gravar: false, ct).ConfigureAwait(false);
+        if (doExtra is not null) previa = previa with { Aviso = previa.Aviso is null ? doExtra : $"{previa.Aviso} {doExtra}" };
+        if (itens.Count > 0) previa = previa with { Itens = itens };
         if (!gravar) return previa;
 
         a.TrocarForma(convenioNovo, tabelaNova);
@@ -114,6 +121,12 @@ public sealed partial class ServicoDoAtendimento
             feito = await TrocarComGuiaAsync(a, antesDaChegada, ficaParticular, porque, (troca, conta), ct).ConfigureAwait(false);
         }
 
+        if (!(soATabela && pacote is null))
+        {
+            var (_, frase) = await troca.AcertarOsItensAsync(a, tabelaNova, nomeDaTabela, porque, gravar: true, ct).ConfigureAwait(false);
+            if (frase is not null) feito = $"{feito} {frase}";
+        }
+
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
         return previa with { Feito = feito };
     }
@@ -131,6 +144,7 @@ public sealed partial class ServicoDoAtendimento
             : p.ValorPara is not { } valor ? "Sem preço nessa tabela: a conta a receber saiu e o balcão cobra pelo valor informado."
             : p.ValorDe == valor ? $"A conta a receber continua em {M(valor)}."
             : $"A conta a receber foi de {M(p.ValorDe)} para {M(valor)}.";
+        if (p.DoExtra is { } extra) frase = $"{frase} {extra}";
         return p.AvisoDoRepasse is { } repasse ? $"{frase} {repasse}" : frase;
     }
 

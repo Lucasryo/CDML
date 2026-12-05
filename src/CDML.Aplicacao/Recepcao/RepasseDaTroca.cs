@@ -132,7 +132,7 @@ public static class RepasseDaTroca
         ArgumentNullException.ThrowIfNull(a);
         var prof = a.ProfissionalId;
         var regras = await dados.ListarAsync(dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == prof), ct).ConfigureAwait(false);
-        return MotorDoRepasseParticular.EscolherRegra(regras, prof, natureza, codigo, a.Data, tipoId);
+        return MotorDoRepasseParticular.EscolherRegra(regras, prof, natureza, codigo, a.Data, tipoId, a.TabelaDoConvenioId);
     }
 
     /// <summary>

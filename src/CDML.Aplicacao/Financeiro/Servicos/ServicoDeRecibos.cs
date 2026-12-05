@@ -62,7 +62,7 @@ public sealed class ServicoDeRecibos(IDadosDoFinanceiro dados, IUsuarioAtual usu
     }
 
     public Task<Resultado> CancelarAsync(long numero, string motivo, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
+        ExecutarAsync(PermissoesDoFinanceiro.CancelarDocumentos, async () =>
         {
             var r = await ObterAsync(Dados.Consultar<Recibo>().Where(x => x.Numero == numero), "Recibo não encontrado.", null, ct).ConfigureAwait(false);
             r.Cancelar(motivo, Autor, Agora);

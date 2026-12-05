@@ -19,7 +19,7 @@ public sealed partial class ServicoDoBalcao
 
     public async Task<DevolucaoPossivel?> DevolucaoPossivelAsync(Guid recebimentoId, CancellationToken ct = default)
     {
-        ExigirLeitura(PermissoesDoFinanceiro.Estornar);
+        ExigirLeitura(PermissoesDoFinanceiro.DevolverAoPaciente);
         var r = await Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().Where(x => x.Id == recebimentoId), ct).ConfigureAwait(false);
         if (r is null) return null;
         var ja = await DevolvidoDoRecebimentoAsync(r.Id, ct).ConfigureAwait(false);
@@ -29,7 +29,7 @@ public sealed partial class ServicoDoBalcao
     }
 
     public Task<Resultado<decimal>> DevolverParteAsync(DevolucaoParcial d, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
+        ExecutarAsync(PermissoesDoFinanceiro.DevolverAoPaciente, async () =>
         {
             ArgumentNullException.ThrowIfNull(d);
             var r = await ObterAsync(Dados.Consultar<RecebimentoNoBalcao>().Where(x => x.Id == d.RecebimentoId), "Recebimento não encontrado: recarregue a lista.", null, ct)
@@ -64,6 +64,7 @@ public sealed partial class ServicoDoBalcao
             var motivo = d.Motivo!.Trim();
             var (movimento, ajuste) = titulo.DevolverParteDaBaixa(contaId, d.Valor, forma, Hoje, fechado ? Titulo.PrimeiroDia(Hoje) : mesDaConta, sessao,
                 OrigemDaDevolucaoParcial, r.AgendamentoId, motivo, Autor, Agora);
+            titulo.MarcarADevolver(Math.Max(0m, (titulo.ADevolver ?? 0m) - d.Valor));
             var devolucao = DevolucaoNoBalcao.Registrar(r, ja, d.Forma, d.Valor, motivo, movimento.Id, d.ChaveDeIdempotencia, Hoje, Autor, Agora);
             Dados.Adicionar(movimento);
             Dados.Adicionar(ajuste);

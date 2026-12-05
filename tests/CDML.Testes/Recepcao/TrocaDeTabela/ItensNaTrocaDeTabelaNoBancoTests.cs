@@ -1,0 +1,108 @@
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Particular;
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Consultorio;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+using CDML.Testes.Financeiro.Apoio;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using static CDML.Testes.Recepcao.TrocaDeTabela.AcertoDaFormaNoBancoTests;
+
+namespace CDML.Testes.Recepcao.TrocaDeTabela;
+
+/// <summary>
+/// v114 (decisão do Chefe, 05/12/2026): na troca de tabela, o extra acrescentado na recepção segue a tabela nova, pela regra do
+/// dinheiro da consulta. O caso da cliente: particular já pago, vai para a assistência sem ANS, perfil Recepção.
+/// </summary>
+public class ItensNaTrocaDeTabelaNoBancoTests
+{
+    private const string Motivo = "Marcado na forma errada no balcão";
+
+    /// <summary>Acrescenta o curativo (particular R$ 80) e o gelo (R$ 30, sem preço na assistência), que a assistência cobra a R$ 50.</summary>
+    private static async Task<Guid> ComExtraAsync(Cenario c, bool pagar)
+    {
+        ComoGestora(c.A);
+        var tabela = c.A.Servico<IServicoDaTabelaDoParticular>();
+        var de = new DateOnly(2026, 1, 1);
+        foreach (var p in new[]
+                 {
+                     new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, "30101123", null, "Curativo", 80m, de),
+                     new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, "30101123", null, "Curativo (assistência)", 50m, de, null, null, c.Assistencia),
+                     new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, "30101999", null, "Gelo", 30m, de),
+                 })
+        {
+            var r = await tabela.IncluirPrecoAsync(p);
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+        }
+
+        ComoRecepcao(c.A);
+        var id = await MarcarAsync(c, null);
+        await ChegarAsync(c, id);
+        var procedimentos = c.A.Servico<IServicoDosProcedimentosNoBalcao>();
+        var lista = (await procedimentos.PrepararAsync(id))!.Opcoes;
+        foreach (var nome in new[] { "Curativo", "Gelo" })
+        {
+            var r = await procedimentos.AcrescentarAsync(new AcrescimoInformado(id, lista.Single(o => o.Descricao == nome).Id, 1, null, null));
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+        }
+
+        if (pagar)
+        {
+            // Primeiro a consulta, depois o extra.
+            await ReceberAsync(c, id, new ParteInformada(FormaNoBalcao.Pix, 280m));
+            await ReceberAsync(c, id, new ParteInformada(FormaNoBalcao.Pix, 110m));
+        }
+
+        return id;
+    }
+
+    private static Task<Titulo> ExtraAsync(Cenario c, Guid id)
+    {
+        var chave = ServicoDoBalcao.ChaveDoExtra(id);
+        return c.A.Banco().Set<Titulo>().AsNoTracking().Include(t => t.Parcelas).SingleAsync(t => t.ChaveDeOrigem == chave);
+    }
+
+    [FatoComBanco]
+    public async Task Extra_ja_pago_a_previa_lista_item_por_item_e_a_diferenca_fica_a_devolver()
+    {
+        var c = await CenarioAsync();
+        var id = await ComExtraAsync(c, pagar: true);
+        var atendimento = c.A.Servico<IServicoDoAtendimento>();
+
+        var previa = await atendimento.PreverTrocaDeFormaAsync(id, c.Assistencia);
+        previa.Sucesso.Should().BeTrue(previa.Mensagem);
+        previa.Valor!.Itens.Should().BeEquivalentTo(new[]
+        {
+            new ItemNaTroca("Curativo", 80m, 50m, null),
+            new ItemNaTroca("Gelo", 30m, 30m, $"sem preço na tabela de Assistência Fictícia Delta: fica {Dinheiro.Formatar(30m)}"),
+        });
+        previa.Valor.Aviso.Should().Contain($"devolver {Dinheiro.Formatar(30m)}");
+        (await ExtraAsync(c, id)).ValorTotal.Should().Be(110m, "a prévia não grava");
+
+        var r = await atendimento.TrocarFormaAsync(id, c.Assistencia, Motivo);
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        r.Valor!.Feito.Should().Contain("Extra:").And.Contain($"devolver {Dinheiro.Formatar(30m)}");
+        var extra = await ExtraAsync(c, id);
+        extra.ValorTotal.Should().Be(110m, "o recebido não se abate: fica a pendência de devolver");
+        extra.Parcelas.Sum(p => p.ValorBaixado).Should().Be(110m);
+        var curativo = await c.A.Banco().Set<ProcedimentoNoAtendimento>().AsNoTracking().SingleAsync(p => p.AgendamentoId == id && p.Descricao == "Curativo");
+        curativo.Valor.Should().Be(50m);
+    }
+
+    [FatoComBanco]
+    public async Task Extra_em_aberto_muda_de_valor_e_a_volta_ao_particular_sobe_de_novo()
+    {
+        var c = await CenarioAsync();
+        var id = await ComExtraAsync(c, pagar: false);
+        var atendimento = c.A.Servico<IServicoDoAtendimento>();
+
+        var ida = await atendimento.TrocarFormaAsync(id, c.Assistencia, Motivo);
+        ida.Sucesso.Should().BeTrue(ida.Mensagem);
+        (await ExtraAsync(c, id)).ValorTotal.Should().Be(80m);
+
+        var volta = await atendimento.TrocarFormaAsync(id, null, Motivo);
+        volta.Sucesso.Should().BeTrue(volta.Mensagem);
+        (await ExtraAsync(c, id)).ValorTotal.Should().Be(110m);
+    }
+}

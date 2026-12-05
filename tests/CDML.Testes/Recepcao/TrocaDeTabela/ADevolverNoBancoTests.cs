@@ -1,0 +1,92 @@
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Recepcao;
+using CDML.Dominio.Financeiro;
+using CDML.Testes.Financeiro.Apoio;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using static CDML.Testes.Recepcao.TrocaDeTabela.AcertoDaFormaNoBancoTests;
+
+namespace CDML.Testes.Recepcao.TrocaDeTabela;
+
+/// <summary>
+/// v114 (decisão do Chefe, 05/12/2026): "Devolver R$ X" fica à vista na linha do dia e em Contas a receber, e some quando a
+/// devolução é registrada. Caso: particular pago (R$ 280) vai para a assistência sem ANS (R$ 173): sobram R$ 107.
+/// </summary>
+public class ADevolverNoBancoTests
+{
+    private static async Task<(Cenario C, Guid Id)> PagoETrocadoAsync()
+    {
+        var c = await CenarioAsync();
+        var id = await MarcarAsync(c, null);
+        await ChegarAsync(c, id);
+        await ReceberAsync(c, id, new ParteInformada(FormaNoBalcao.Pix, 280m));
+        var r = await c.A.Servico<IServicoDoAtendimento>().TrocarFormaAsync(id, c.Assistencia, Motivo);
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        return (c, id);
+    }
+
+    /// <summary>A pendência pela lista (Contas a receber, Entradas e saídas) e pela linha do dia: as duas leituras batem.</summary>
+    private static async Task PendenteAsync(Cenario c, Guid id, decimal? valor)
+    {
+        ComoRecepcao(c.A);
+        var lista = await c.A.Servico<IDevolucoesPendentes>().ListarAsync();
+        if (valor is null) lista.Should().BeEmpty();
+        else lista.Should().ContainSingle().Which.Valor.Should().Be(valor.Value);
+        (await c.A.Servico<IConsultasDaRecepcao>().AgendamentoAsync(id))!.ADevolver.Should().Be(valor);
+    }
+
+    [FatoComBanco]
+    public async Task A_troca_marca_a_saida_ligada_baixa_e_a_saida_desfeita_volta_a_marcar()
+    {
+        var (c, id) = await PagoETrocadoAsync();
+        await PendenteAsync(c, id, 107m);
+
+        c.A.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.ReceberNoBalcao,
+            PermissoesDoFinanceiro.Estornar, PermissoesDoFinanceiro.DevolverAoPaciente]);
+        var balcao = c.A.Servico<IServicoDasEntradasESaidas>();
+        var categoria = (await balcao.CategoriasDeSaidaAsync())[0].Id;
+        var saida = await balcao.LancarSaidaAsync(new SaidaInformada(100m, FormaNoBalcao.Dinheiro, "Devolução fictícia", categoria, Guid.NewGuid(), ConfirmouNegativo: true, AgendamentoId: id));
+        saida.Sucesso.Should().BeTrue(saida.Mensagem);
+        await PendenteAsync(c, id, 7m);
+
+        c.A.Usuario.Entrar("Renata Gestora", [PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDoFinanceiro.Estornar]);
+        var desfeita = await balcao.EstornarSaidaAsync(saida.Valor, "Lançada por engano (fictício)");
+        desfeita.Sucesso.Should().BeTrue(desfeita.Mensagem);
+        await PendenteAsync(c, id, 107m);
+    }
+
+    [FatoComBanco]
+    public async Task A_devolucao_de_parte_do_comprovante_baixa_ate_sumir()
+    {
+        var (c, id) = await PagoETrocadoAsync();
+        ComoGestora(c.A);
+        var recibo = await c.A.Banco().Set<RecebimentoNoBalcao>().AsNoTracking().SingleAsync(r => r.AgendamentoId == id);
+        var parte = await c.A.Servico<IServicoDoBalcao>().DevolverParteAsync(new DevolucaoParcial(recibo.Id, 107m, FormaNoBalcao.Pix, "Troca de tabela (fictício)", Guid.NewGuid()));
+        parte.Sucesso.Should().BeTrue(parte.Mensagem);
+        await PendenteAsync(c, id, null);
+        (await ContaUnicaAsync(c.A, id)).Should().Be((173m, 173m));
+    }
+
+    [FatoComBanco]
+    public async Task O_estorno_do_comprovante_inteiro_deixa_a_conta_no_valor_certo_sem_pendencia()
+    {
+        var (c, id) = await PagoETrocadoAsync();
+        ComoGestora(c.A);
+        var recibo = await c.A.Banco().Set<RecebimentoNoBalcao>().AsNoTracking().SingleAsync(r => r.AgendamentoId == id);
+        var estorno = await c.A.Servico<IServicoDoBalcao>().EstornarAsync(recibo.Id, "Receber de novo no valor certo (fictício)");
+        estorno.Sucesso.Should().BeTrue(estorno.Mensagem);
+        await PendenteAsync(c, id, null);
+        (await ContaUnicaAsync(c.A, id)).Should().Be((173m, 0m));
+    }
+
+    [FatoComBanco]
+    public async Task A_troca_de_volta_ao_particular_tira_a_pendencia()
+    {
+        var (c, id) = await PagoETrocadoAsync();
+        ComoRecepcao(c.A);
+        var volta = await c.A.Servico<IServicoDoAtendimento>().TrocarFormaAsync(id, null, Motivo);
+        volta.Sucesso.Should().BeTrue(volta.Mensagem);
+        await PendenteAsync(c, id, null);
+    }
+}

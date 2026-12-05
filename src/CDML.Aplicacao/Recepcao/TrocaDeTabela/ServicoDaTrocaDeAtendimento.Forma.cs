@@ -13,6 +13,8 @@ namespace CDML.Aplicacao.Recepcao;
 /// </summary>
 public sealed partial class ServicoDaTrocaDeAtendimento
 {
+    public const string OrigemDaTabela = "Troca de tabela";
+
     public const string OrigemDoConvenio = "Troca para convênio";
 
     /// <summary>A frase de quando falta o valor: a tabela (ou o atendimento) nova não tem preço e a tela precisa perguntar.</summary>
@@ -59,7 +61,9 @@ public sealed partial class ServicoDaTrocaDeAtendimento
         var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == tipo), ct).ConfigureAwait(false);
         var preco = await ContaDoAgendamento.PrecoPeloCatalogoAsync(Dados, precos, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, a.TipoDeAtendimentoId, tabelaNova, ct)
             .ConfigureAwait(false);
-        var novo = preco is null ? valorInformado : await ContaDoAgendamento.ValorDaTabelaAsync(Dados, a, preco, ct).ConfigureAwait(false);
+        // Os itens primeiro: com preço da consulta, a soma dos procedimentos dela já é a da tabela nova; sem, o valor combinado é o todo.
+        var itens = await ItensNaTabelaAsync(a, tabelaNova, nomeDaTabela, osDaConsulta: preco is not null, gravar, ct).ConfigureAwait(false);
+        var novo = preco is null ? valorInformado : await ContaDoAgendamento.ValorDaTabelaAsync(Dados, a, preco, ct).ConfigureAwait(false) + itens.NaConsulta;
         var pago = titulo?.Parcelas.Sum(p => p.ValorBaixado) ?? 0m;
         var recebido = pago > 0m || await Dados.ExisteAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null), ct).ConfigureAwait(false);
         var pacote = (await PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false))?.Nome;
@@ -68,7 +72,8 @@ public sealed partial class ServicoDaTrocaDeAtendimento
         {
             // Já pago e sem preço na tabela nova: só segue com o valor que a tela perguntar.
             if (gravar) throw new RegraVioladaException(FraseDoValorQueFalta(nomeDaTabela), "valor");
-            return new PreviaDaTroca(string.Empty, string.Empty, titulo?.ValorTotal, null, pago, 0m, 0m, false, FraseDoValorQueFalta(nomeDaTabela), null, PedeValor: true);
+            return new PreviaDaTroca(string.Empty, string.Empty, titulo?.ValorTotal, null, pago, 0m, 0m, false, FraseDoValorQueFalta(nomeDaTabela), null, PedeValor: true,
+                Itens: itens.Linhas, DoExtra: await AplicarOsItensAsync(a, itens, titulo, motivo, gravar: false, ct).ConfigureAwait(false));
         }
 
         var desfeito = titulo is null ? null : await AjusteDesfeitoAsync(titulo, novo, ct).ConfigureAwait(false);
@@ -79,7 +84,7 @@ public sealed partial class ServicoDaTrocaDeAtendimento
             // Sem conta (marcado sem preço, vinha pela guia, ou a conta foi cancelada à mão): entra pela tabela nova, uma só.
             var cobra = pacote is null && !recebido && novo is > 0m;
             var conta = gravar && cobra
-                ? await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "na troca de tabela", preco is null ? valorInformado : null, motivo,
+                ? await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "na troca de tabela", preco is null ? valorInformado : novo, motivo,
                     liberarCancelada: true).ConfigureAwait(false)
                 : null;
             var cobertura = pacote is not null ? $"Coberto pelo pacote {pacote}."
@@ -99,7 +104,8 @@ public sealed partial class ServicoDaTrocaDeAtendimento
             }
         }
 
-        return p with { PedeValor = pedeValor, AjusteDesfeito = desfeito, AvisoDoRepasse = repasse };
+        var doExtra = await AplicarOsItensAsync(a, itens, titulo, motivo, gravar, ct).ConfigureAwait(false);
+        return p with { PedeValor = pedeValor, AjusteDesfeito = desfeito, AvisoDoRepasse = repasse, Itens = itens.Linhas, DoExtra = doExtra, NaConsulta = itens.NaConsulta };
     }
 
     /// <summary>
@@ -146,6 +152,7 @@ public sealed partial class ServicoDaTrocaDeAtendimento
             return new PreviaDaTroca(string.Empty, string.Empty, total, null, 0m, 0m, 0m, true, $"A conta a receber de {Moeda(total)} sai: o convênio paga pela guia.{daSessao}", null, repasse);
         }
 
+        if (gravar) await ServicoDasDevolucoesPendentes.MarcarSemSalvarAsync(Dados, titulo, a.Id, 0m, ct).ConfigureAwait(false);
         if (gravar && total > pago)
         {
             var competencia = await MesFechadoAsync(titulo.Competencia, ct).ConfigureAwait(false) ? Hoje : titulo.Competencia;

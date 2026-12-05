@@ -198,6 +198,7 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
         var comExtra = chaves.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Financeiro.Titulo>()
             .Where(t => t.ChaveDeOrigem != null && chaves.Contains(t.ChaveDeOrigem) && t.CanceladoEm == null), ct).ConfigureAwait(false))
             .Where(t => t.Parcelas.Sum(p => p.Saldo) > 0m).Select(t => chavesDoExtra[t.ChaveDeOrigem!]).ToHashSet();
+        var aDevolver = await ServicoDasDevolucoesPendentes.PorAtendimentoAsync(Dados, linhas.Select(l => l.A.Id).ToList(), ct).ConfigureAwait(false);
         var hoje = Hoje;
         // B55: o particular com pacote ativo que cobre não é "a receber" (a regra única PacoteQueCobre).
         var semPagar = linhas.Where(l => l.A.ConvenioId == null && !pagos.Contains(l.A.Id)).Select(l => l.A).ToList();
@@ -223,6 +224,7 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
                     SemTipo = a.TipoDeAtendimentoId is null,
                     SemConta = a.ConvenioId is null && !comConta.Contains(a.Id),
                     SemPreco = semPreco.Contains(a.Id),
+                    ADevolver = aDevolver.TryGetValue(a.Id, out var devolver) ? devolver : null,
                 };
             })
             .ToList();

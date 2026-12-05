@@ -39,6 +39,11 @@
                         {
                             <LinhaDoResumo Rotulo="Falta receber" Selo="cobrar no balcão" data-a-receber><span class="num">@Formato.Dinheiro(p.AReceber)</span></LinhaDoResumo>
                         }
+                        @* v114: os procedimentos e o extra, um por um, de quanto para quanto, antes de confirmar. *@
+                        @foreach (var item in p.Itens ?? [])
+                        {
+                            <LinhaDoResumo Rotulo="@item.Descricao" data-item-da-troca>@if (item.Aviso is { } porque) {@porque} else {<text>de <span class="num">@Formato.Dinheiro(item.De)</span> para <span class="num">@Formato.Dinheiro(item.Para)</span></text>}</LinhaDoResumo>
+                        }
                         @if (p.Aviso is { } aviso) {<Aviso Tipo="atencao" Compacto="true" data-aviso-da-forma>@aviso</Aviso>}
                     </ResumoDaAcao>
                 }

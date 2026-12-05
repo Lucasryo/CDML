@@ -66,7 +66,7 @@ public class BalcaoDoTesteDeUsoNoBancoTests
         a.Relogio.Hora = new TimeOnly(10, 0);
         a.Usuario.Entrar("Maria Recepção", BalcaoNoBancoTests.DaRecepcao, Guid.NewGuid());
         (await es.EstornarSaidaAsync(troco.Valor, "Engano")).Sucesso.Should().BeFalse("só quem lançou desfaz");
-        a.Usuario.Entrar("Renata Gestora", [.. BalcaoNoBancoTests.DaRecepcao, PermissoesDoFinanceiro.Estornar]);
+        a.Usuario.Entrar("Renata Gestora", [.. BalcaoNoBancoTests.DaRecepcao, PermissoesDoFinanceiro.Estornar, PermissoesDoFinanceiro.DevolverAoPaciente]);
         a.Relogio.Hora = new TimeOnly(16, 0);
         (await es.EstornarSaidaAsync(troco.Valor, "Troco devolvido à gaveta")).Sucesso.Should().BeTrue("quem pode devolver estorna a qualquer hora do dia");
     }

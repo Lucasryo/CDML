@@ -69,10 +69,16 @@ public sealed class ServicoDaRecepcaoV8A(IDadosDoFinanceiro dados, IUsuarioAtual
         ExigirLeitura(PermissoesDaRecepcao.Agendar);
         var nomes = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false);
         var nome = nomes.ToDictionary(p => p.Id, p => p.Nome);
-        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.ConvenioId == null), ct).ConfigureAwait(false);
-        return precos.Where(p => p.VigenteEm(Hoje)).OrderBy(p => p.Descricao, StringComparer.CurrentCulture)
+        // v114 (bloco 3, h): o orçamento oferecia só a tabela do particular. Entram também os preços dos convênios sem ANS (a
+        // assistência, o cartão), com o nome da tabela: o paciente da assistência sai com o orçamento pelo preço dela.
+        var semAns = (await Dados.ListarAsync(from c in Dados.Ler<CDML.Dominio.Faturamento.ConvenioDeFaturamento>().Where(c => !c.EhOperadoraAns && c.Situacao == CDML.Dominio.Faturamento.SituacaoDoConvenio.Ativo)
+            join p in Dados.Ler<CDML.Dominio.Cadastros.Contraparte>() on c.ContraparteId equals p.Id
+            select new { c.Id, p.Nome }, ct).ConfigureAwait(false)).ToDictionary(c => c.Id, c => c.Nome);
+        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>(), ct).ConfigureAwait(false);
+        return precos.Where(p => p.VigenteEm(Hoje) && (p.ConvenioId is not { } c || semAns.ContainsKey(c)))
+            .OrderBy(p => p.ConvenioId is { } c ? semAns[c] : string.Empty, StringComparer.CurrentCulture).ThenBy(p => p.Descricao, StringComparer.CurrentCulture)
             .Select(p => new PrecoNaTabela(p.Id, p.Tipo, p.CodigoDoProcedimento, p.ProfissionalId, p.ProfissionalId is { } id ? nome.GetValueOrDefault(id) : null,
-                p.Descricao, p.Valor, p.VigenteDe, p.VigenteAte, true, p.CriadoPorNome))
+                p.Descricao, p.Valor, p.VigenteDe, p.VigenteAte, true, p.CriadoPorNome, Tabela: p.ConvenioId is { } c ? semAns[c] : null))
             .ToList();
     }
 

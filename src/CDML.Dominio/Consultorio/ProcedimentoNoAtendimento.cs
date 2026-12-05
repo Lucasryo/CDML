@@ -149,6 +149,16 @@ public sealed class ProcedimentoNoAtendimento
         };
     }
 
+    /// <summary>v114: a troca de tabela leva o item ao preço da tabela nova. O valor combinado (fora da tabela) não muda.</summary>
+    public void PassarParaATabela(PrecoDoParticular preco)
+    {
+        ArgumentNullException.ThrowIfNull(preco);
+        if (!Ativo || MotivoDoValor is not null) return;
+        PrecoDoParticularId = preco.Id;
+        ValorUnitario = preco.Valor;
+        Valor = RegrasDosProcedimentos.Valor(preco.Valor, Quantidade);
+    }
+
     /// <summary>v109: a recepção tira o que acrescentou, com o motivo (antes de receber: quem confere o pagamento é o serviço).</summary>
     public void RemoverNaRecepcao(string? motivo, Autor autor, DateTimeOffset agora)
     {

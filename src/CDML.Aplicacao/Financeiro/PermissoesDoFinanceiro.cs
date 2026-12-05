@@ -26,9 +26,25 @@ public static class PermissoesDoFinanceiro
     [Permissao("Contas a pagar", "pagar", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string Pagar = "Financeiro.Pagar";
 
-    /// <summary>Estornar movimento e cancelar título. Pelo contexto da cliente, do gestor.</summary>
-    [Permissao("Contas a receber e a pagar", "estornar")]
+    /// <summary>
+    /// Estornar movimento: desfazer uma baixa, uma saída ou um movimento de estoque. Do gestor. v114 (dono, 05/12/2026): era uma
+    /// permissão só para quatro coisas; cancelar documentos, devolver ao paciente e corrigir a forma viraram permissões próprias,
+    /// que herdam desta (quem tinha continua fazendo; quem não tinha continua sem). O código fica o mesmo.
+    /// </summary>
+    [Permissao("Contas a receber e a pagar", "estornar movimento", Descricao = "Desfazer uma baixa, uma saída lançada ou um movimento de estoque.")]
     public const string Estornar = "Financeiro.Estornar";
+
+    [Permissao("Contas a receber e a pagar", "cancelar documentos", HerdaDe = Estornar,
+        Descricao = "Cancelar conta, recibo, nota de serviço e pacote sem devolução de dinheiro.")]
+    public const string CancelarDocumentos = "Financeiro.CancelarDocumentos";
+
+    [Permissao("Contas a receber e a pagar", "devolver ao paciente", HerdaDe = Estornar,
+        Descricao = "Devolver tudo ou parte no balcão, cancelar pacote com devolução e lançar a saída ligada a um atendimento.")]
+    public const string DevolverAoPaciente = "Financeiro.DevolverAoPaciente";
+
+    [Permissao("Contas a receber e a pagar", "corrigir a forma de pagamento", HerdaDe = Estornar,
+        Descricao = "Trocar a forma de um recebimento do balcão sem devolver nem receber de novo.")]
+    public const string CorrigirFormaDePagamento = "Financeiro.CorrigirFormaDePagamento";
 
     /// <summary>Aprovar ou recusar pagamento acima da alçada.</summary>
     [Permissao("Contas a pagar", "aprovar acima da alçada")]
@@ -79,7 +95,7 @@ public static class PermissoesDoFinanceiro
     public const string EditarCadastros = "Cadastros.Editar";
 
     public static IReadOnlyList<string> Todas { get; } =
-        [Ver, Lancar, Receber, Pagar, Estornar, Aprovar, OperarCaixa, ReabrirCaixa, FecharMes, ReabrirMes, Conciliar, Configurar, Exportar, EditarCadastros, ConfigurarRepasses, FecharRepasses];
+        [Ver, Lancar, Receber, Pagar, Estornar, CancelarDocumentos, DevolverAoPaciente, CorrigirFormaDePagamento, Aprovar, OperarCaixa, ReabrirCaixa, FecharMes, ReabrirMes, Conciliar, Configurar, Exportar, EditarCadastros, ConfigurarRepasses, FecharRepasses];
 
     /// <summary>
     /// Os perfis de partida, lidos dos atributos acima (a fonte única que o catálogo de acessos também lê).

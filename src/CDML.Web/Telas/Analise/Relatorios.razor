@@ -198,7 +198,8 @@
 @code {
     private static readonly IReadOnlyList<string> ClassesDoGrafico = ["grafico__barra", "grafico__barra--saida"];
     private static readonly IReadOnlyList<Opcao> Horizontes = [new("7", "7 dias"), new("15", "15 dias"), new("30", "30 dias")];
-    private static readonly IReadOnlyList<Opcao> Pagamentos = [new(nameof(PagamentoDoRelatorio.Particular), "Particular"), new(nameof(PagamentoDoRelatorio.Convenio), "Convênio")];
+    private static readonly IReadOnlyList<Opcao> Pagamentos = [new(nameof(PagamentoDoRelatorio.Particular), "Particular"), new(nameof(PagamentoDoRelatorio.Convenio), "Convênio"),
+        new(nameof(PagamentoDoRelatorio.Assistencia), "Assistência ou cartão")];
     private static readonly IReadOnlyList<Opcao> Formas =
         [new(nameof(FormaNoBalcao.Dinheiro), "Dinheiro"), new(nameof(FormaNoBalcao.Pix), "PIX"), new(nameof(FormaNoBalcao.CartaoDeDebito), "Cartão de débito"), new(nameof(FormaNoBalcao.CartaoDeCredito), "Cartão de crédito")];
 

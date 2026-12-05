@@ -24,7 +24,10 @@ public enum PagamentoDoRelatorio
 {
     Todos = 0,
     Particular = 1,
-    Convenio = 2
+    Convenio = 2,
+
+    /// <summary>v114: só o particular pela tabela de um convênio sem ANS (assistência ou cartão). Também entra em "Particular".</summary>
+    Assistencia = 3
 }
 
 /// <summary>

@@ -118,6 +118,8 @@ public sealed class ServicoDoConsultorio(
             // O agendamento passa a atendido no MESMO salvamento (a recepção pode já ter marcado: aí fica como está).
             if (a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento)
             {
+                // v114: o médico pode ter registrado a chegada sozinho: o particular sem conta ganha antes de virar atendido.
+                await Recepcao.ContaDoAgendamento.LancarSeFaltarSemSalvarAsync(Dados, a, Autor, Agora, Hoje, Auditar, "ao finalizar no consultório", ct).ConfigureAwait(false);
                 a.MarcarAtendido(Autor, Agora);
                 Auditar("recepcao.atendido", nameof(Agendamento), a.Id, $"Atendido às {Agora:HH\\:mm} (finalizado no consultório)");
                 await RepasseDaTroca.AbaterAsDevolucoesAnterioresAsync(Dados, a, Hoje, Autor, Agora, ct).ConfigureAwait(false);

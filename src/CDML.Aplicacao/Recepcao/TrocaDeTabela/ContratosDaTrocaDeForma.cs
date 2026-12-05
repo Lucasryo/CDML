@@ -15,4 +15,4 @@ namespace CDML.Aplicacao.Recepcao;
 /// <param name="Aviso">O que mais a pessoa precisa saber antes de confirmar (o ajuste à mão que sai, o pacote, a guia).</param>
 /// <param name="Feito">Só depois do ato: a frase do que aconteceu, para a tela.</param>
 public sealed record PreviaDaForma(string De, string Para, decimal? ValorDe, decimal? ValorPara, decimal Pago, decimal AReceber, decimal ADevolver, bool PedeValor,
-    string? Aviso, string? Feito = null);
+    string? Aviso, string? Feito = null, IReadOnlyList<ItemNaTroca>? Itens = null);

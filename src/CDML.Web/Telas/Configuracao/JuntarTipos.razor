@@ -1,0 +1,84 @@
+@using CDML.Aplicacao.Cadastros.Servicos
+@inject IJuntarTiposDeAtendimento Servico
+@inject Notificacoes Notificacoes
+@inject ILogger<JuntarTipos> Log
+@* v114: juntar dois tipos de atendimento, com prévia. O tipo aberto é o que fica. *@
+
+<Flutuante Aberto="Fica is not null" OnFechar="Fechar" Id="juntar-tipos" Tipo="modal modal--acao" Titulo="@($"Juntar em {Nome}")" Subtitulo="O outro fica desativado. Nada se apaga.">
+    <ChildContent>
+        @if (_erro is not null) {<Aviso Tipo="erro" data-recusa>@_erro</Aviso>}
+        <div class="pilha g-16">
+            <CampoEscolha Rotulo="Tipo que sai" Id="jt-sai" Opcoes="_opcoes" Valor="@_sai" Escolha="Escolha o tipo…" ValorChanged="EscolherAsync" Erro="@_erroDoTipo" />
+            @if (_previa is { } p)
+            {
+                <div data-previa-da-juncao>
+                    @foreach (var linha in p.Passam) {<p>@linha</p>}
+                    @if (p.Passam.Count == 0) {<p>Nenhum preço novo para @p.Fica.</p>}
+                    @foreach (var linha in p.Avisos) {<Aviso Tipo="atencao" Compacto="true">@linha</Aviso>}
+                </div>
+                <CampoTexto Rotulo="Motivo" Id="jt-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="200" />
+            }
+        </div>
+    </ChildContent>
+    <Rodape>
+        <Botao Icone="voltar" OnClick="Fechar">Voltar</Botao>
+        <Botao Tipo="principal" Desabilitado="@(_previa is null || string.IsNullOrWhiteSpace(_motivo))" Dica="@(string.IsNullOrEmpty(_sai) ? "Escolha o tipo que sai." : "Diga o motivo.")" OnClick="JuntarAsync" RotuloAoGravar="Juntando…" data-acao="juntar-tipos">Juntar</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public Guid? Fica { get; set; }
+    [Parameter] public string? Nome { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    [Parameter] public EventCallback OnJuntado { get; set; }
+
+    private IReadOnlyList<OpcaoDeEscolha> _opcoes = [];
+    private string? _erroDoTipo;
+    private Guid? _lidoPara;
+    private string? _sai;
+    private string? _motivo;
+    private string? _erro;
+    private PreviaDaJuncaoDeTipos? _previa;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Fica == _lidoPara) return;
+        _lidoPara = Fica;
+        (_sai, _motivo, _erro, _erroDoTipo, _previa, _opcoes) = (null, null, null, null, null, []);
+        if (Fica is not { } id) return;
+        try
+        {
+            _opcoes = [.. (await Servico.CandidatosAsync(id)).Select(t => new OpcaoDeEscolha(t.Id.ToString(), t.Nome))];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Tipos para juntar não lidos");
+            _erro = "Os outros tipos não foram lidos. Feche e abra de novo.";
+        }
+    }
+
+    private async Task EscolherAsync(string? valor)
+    {
+        (_sai, _previa, _erro, _erroDoTipo) = (valor, null, null, null);
+        if (Fica is not { } fica || !Guid.TryParse(valor, out var sai)) return;
+        var r = await Servico.PreverAsync(fica, sai);
+        _previa = r.Sucesso ? r.Valor : null;
+        _erroDoTipo = r.Sucesso ? null : r.Mensagem;
+    }
+
+    private async Task JuntarAsync()
+    {
+        if (Fica is not { } fica || !Guid.TryParse(_sai, out var sai)) return;
+        var r = await Servico.JuntarAsync(fica, sai, _motivo);
+        if (!r.Sucesso)
+        {
+            _erro = r.Mensagem;
+            return;
+        }
+
+        Notificacoes.Sucesso(_previa is { } p ? $"{p.Sai} juntado em {p.Fica}." : "Tipos juntados.");
+        await OnJuntado.InvokeAsync();
+    }
+
+    private Task Fechar() => OnFechar.InvokeAsync();
+}
