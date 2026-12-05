@@ -117,4 +117,29 @@ public class AcertoDaFormaRepasseEPacoteNoBancoTests
         consumo.MotivoDaDevolucao.Should().StartWith(ServicoDaTrocaDeAtendimento.OrigemDoConvenio);
         (await LerAsync(a, id)).ConvenioId.Should().Be(c.Operadora);
     }
+
+    /// <summary>
+    /// Qualidade (N1): recebido no balcão e sem conta viva ligada ao atendimento (a conta perdeu a chave), a ida para a operadora
+    /// diz o que devolver pelo líquido do balcão, igual à prévia da troca de forma da Recepção.
+    /// </summary>
+    [FatoComBanco]
+    public async Task Recebido_no_balcao_sem_conta_viva_a_ida_para_a_operadora_manda_devolver_o_liquido_do_balcao()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var id = await MarcarAsync(c, null);
+        await ChegarAsync(c, id);
+        await ReceberAsync(c, id, new ParteInformada(FormaNoBalcao.Dinheiro, 280m));
+        var banco = a.Banco();
+        var chave = ServicoDoBalcao.ChaveDoAtendimento(id);
+        var conta = await banco.Set<Titulo>().SingleAsync(t => t.ChaveDeOrigem == chave);
+        banco.Entry(conta).Property(nameof(Titulo.ChaveDeOrigem)).CurrentValue = null;
+        await banco.SaveChangesAsync();
+        (await ContasAsync(a, id)).Should().BeEmpty("o cenário: sem conta viva ligada ao atendimento");
+
+        var previa = await ParaConvenioAsync(c, id, gravar: false);
+
+        (previa.Convenio, previa.Pago, previa.ADevolver).Should().Be((true, 280m, 280m));
+        previa.Cobertura.Should().Contain("devolver R$ 280,00 ao paciente");
+    }
 }

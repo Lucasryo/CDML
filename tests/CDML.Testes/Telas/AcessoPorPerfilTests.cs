@@ -241,6 +241,22 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     }
 
     /// <summary>
+    /// v114 (ordem do dono de 05/12/2026): a permissão de ajustar o valor nasce com a Recepção; de quem o Master a tirou, a tela
+    /// "Ajustar valor" abre bloqueada, com a frase de pedir ao Master, sem campo de valor nem botão de ajustar.
+    /// </summary>
+    [Fact]
+    public async Task Recepcao_sem_a_permissao_de_ajustar_o_valor_ve_o_ajuste_bloqueado_com_a_frase_de_pedir_ao_master()
+    {
+        Entrar("Recepção").Sem(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.AjustarValorDoAtendimento);
+        var particular = (await Services.GetRequiredService<IAgendaNaTela>().FilaAsync(Services.GetRequiredService<IRelogio>().Hoje))
+            .Itens.First(a => a.Particular && a.Aberto);
+        var t = RenderComponent<CDML.Web.Telas.Recepcao.TrocaDoAtendimento>(p => p.Add(x => x.AgendamentoId, particular.AgendamentoId).Add(x => x.SoValor, true));
+        Esperar(t, () => t.FindAll("[data-troca-bloqueada]").Count == 1);
+        t.Find("[data-troca-bloqueada]").TextContent.Should().Contain("Você não tem permissão para ajustar o valor do atendimento: peça ao Master para liberar.");
+        t.FindAll("#tr-valor, [data-acao=confirmar-ajuste]").Should().BeEmpty("sem a permissão não há o que ajustar");
+    }
+
+    /// <summary>
     /// Achado da v80 (o dono vê): sem preço na tabela e sem a permissão de cobrar fora dela, o Receber embutido não mostra valor,
     /// forma nem o botão apagado "Receber R$ 0,00"; só a frase de pedir o preço e "Registrar a chegada".
     /// </summary>

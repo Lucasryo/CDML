@@ -54,6 +54,11 @@
                 <CampoEscolha Rotulo="Novo atendimento" Id="tr-tipo" Opcoes="Opcoes" Valor="@_tipo?.ToString()" ValorChanged="TrocarTipoAsync" Escolha="Escolha o atendimento"
                               Procurar="Consulta, exame, sessão…" Vazio="Não há outro atendimento ativo em Serviços e preços." Erro="@_resposta?.Resultado.Erro("Tipo")"
                               Dica="Mesmo paciente, dia, hora e profissional. O preço vem de Serviços e preços." data-foco />
+                @if (_pedeValor)
+                {
+                    <CampoDinheiro Rotulo="Valor combinado" Id="tr-valor-combinado" Valor="_combinado" ValorChanged="InformarOValorAsync" Erro="@_resposta?.Resultado.Erro("Valor")"
+                                   Dica="Este atendimento não tem preço na tabela: informe o valor combinado com o paciente." />
+                }
             }
             @if (_previa is { } p) {@Resumo(p)}
         }
@@ -104,6 +109,10 @@
     private PreviaDaTroca? _previa;
     private PreviaDaTroca? _feito;
     private bool _pedido;
+
+    /// <summary>v114: o atendimento novo não tem preço e a conta já tem pagamento: a troca pede o valor combinado.</summary>
+    private bool _pedeValor;
+    private decimal? _combinado;
     private TrocaNaResposta? _resposta;
 
     private static readonly IReadOnlyList<OpcaoDeEscolha> Motivos =
@@ -127,6 +136,7 @@
         if (_aberto == AgendamentoId) return;
         _aberto = AgendamentoId;
         (_tela, _falhou, _tipo, _valor, _motivo, _detalhe, _previa, _feito, _resposta, _pedido) = (null, false, null, null, null, null, null, null, null, false);
+        (_pedeValor, _combinado) = (false, null);
         if (AgendamentoId is not { } id) return;
         try
         {
@@ -180,10 +190,20 @@
     private async Task TrocarTipoAsync(string? valor)
     {
         _tipo = Guid.TryParse(valor, out var g) ? g : null;
-        (_previa, _pedido) = (null, false);
+        (_previa, _pedido, _pedeValor, _combinado) = (null, false, false, null);
         if (_tipo is null || AgendamentoId is not { } id) return;
         _resposta = await Servico.PreverTrocaAsync(id, _tipo);
         _previa = _resposta.Previa;
+        _pedeValor = _previa?.PedeValor == true;
+    }
+
+    /// <summary>v114: o valor combinado do atendimento sem preço refaz a prévia (o campo fica na tela para corrigir).</summary>
+    private async Task InformarOValorAsync(decimal? valor)
+    {
+        _combinado = valor;
+        if (_tipo is null || AgendamentoId is not { } id) return;
+        _resposta = await Servico.PreverTrocaAsync(id, _tipo, valor);
+        _previa = _resposta.Previa ?? _previa;
     }
 
     private async Task TrocarValorAsync(decimal? valor)
@@ -198,7 +218,7 @@
     private async Task ConfirmarAsync()
     {
         if (AgendamentoId is not { } id) return;
-        _resposta = SoValor ? await Servico.AjustarValorAsync(id, _valor, _motivo, _detalhe) : await Servico.TrocarAsync(id, _tipo);
+        _resposta = SoValor ? await Servico.AjustarValorAsync(id, _valor, _motivo, _detalhe) : await Servico.TrocarAsync(id, _tipo, _combinado);
         if (!_resposta.Resultado.Ok) return;
         _feito = _resposta.Previa;
         Notificacoes.Sucesso(_resposta.Resultado.Mensagem);
