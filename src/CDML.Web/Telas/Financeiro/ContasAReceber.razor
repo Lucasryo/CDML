@@ -34,6 +34,8 @@
 </header>
 <PortaComVisoes Grupo="PortasDoFinanceiro.ContasAReceber" Ativa="contas" />
 
+<AtendidosSemContaNaTela AoLancar="RelerAsync" />
+
 <Abas Itens="Visoes" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Visões de contas a receber" />
 
 @if (_visao == "convenio")
