@@ -42,12 +42,15 @@ public sealed class ServicoDeJuntarTipos(IDadosDoFinanceiro dados, IUsuarioAtual
     private static bool Parecido(string? a, string? b) =>
         NomeDoTipo.Semelhantes(a, b) || (NomeDoTipo.Assunto(a) is { Length: > 0 } x && x == NomeDoTipo.Assunto(b));
 
+    /// <summary>Quem cadastra serviço ou muda preço vê os nomes; os outros não leem nada.</summary>
+    private bool PodeLer() => Usuario.Pode(Permissao) || Usuario.Pode(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar);
+
     private async Task<List<TipoDeAtendimentoDaAgenda>> AtivosAsync(CancellationToken ct) =>
         (await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Ativo), ct).ConfigureAwait(false)).Where(t => !t.ForaDoSistema).ToList();
 
     public async Task<IReadOnlyList<TipoParecido>> ParecidosAsync(string? nome, TipoDeAgendamento? natureza = null, Guid? exceto = null, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(nome)) return [];
+        if (string.IsNullOrWhiteSpace(nome) || !PodeLer()) return [];
         return (await AtivosAsync(ct).ConfigureAwait(false)).Where(t => t.Id != exceto && Parecido(t.Nome, nome))
             .OrderBy(t => t.Nome, StringComparer.CurrentCulture)
             .Select(t => new TipoParecido(t.Id, t.Nome, t.Natureza, natureza is null || t.Natureza == natureza)).ToList();
@@ -55,6 +58,7 @@ public sealed class ServicoDeJuntarTipos(IDadosDoFinanceiro dados, IUsuarioAtual
 
     public async Task<IReadOnlyList<TipoParecido>> CandidatosAsync(Guid tipoId, CancellationToken ct = default)
     {
+        if (!PodeLer()) return [];
         var ativos = await AtivosAsync(ct).ConfigureAwait(false);
         if (ativos.FirstOrDefault(t => t.Id == tipoId) is not { } este) return [];
         return ativos.Where(t => t.Id != tipoId && t.Natureza == este.Natureza).OrderByDescending(t => Parecido(t.Nome, este.Nome)).ThenBy(t => t.Nome, StringComparer.CurrentCulture)

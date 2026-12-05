@@ -19,6 +19,12 @@
         var nome = Nome?.Trim();
         if (nome == _lido) return;
         _lido = nome;
+        if (nome is not { Length: >= 3 })
+        {
+            _parecidos = [];
+            return;
+        }
+
         try { _parecidos = await Servico.ParecidosAsync(nome); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

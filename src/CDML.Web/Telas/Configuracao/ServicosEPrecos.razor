@@ -321,7 +321,7 @@
     </Rodape>
 </Flutuante>
 
-<JuntarTipos Fica="_juntarEm?.Id" Nome="@_juntarEm?.Nome" OnFechar="() => _juntarEm = null" OnJuntado="JuntadoAsync" />
+<JuntarTipos Fica="_juntarEm?.Id" Nome="@_juntarEm?.Nome" OnFechar="VoltarDaJuncaoAsync" OnJuntado="JuntadoAsync" />
 
 @code {
     private const string ColunaParticular = "particular";
@@ -645,11 +645,19 @@
     }
 
     private (Guid Id, string Nome)? _juntarEm;
+    private ChaveDoServico? _deOndeVeio;
 
     private void AbrirJuncao(Guid id, string nome)
     {
+        _deOndeVeio = _aberto?.Chave;
         FecharServico();   // um pop-out de cada vez
         _juntarEm = (id, nome);
+    }
+
+    private async Task VoltarDaJuncaoAsync()
+    {
+        _juntarEm = null;
+        if (_deOndeVeio is { } chave) await AbrirChaveAsync(chave);
     }
 
     private async Task JuntadoAsync()

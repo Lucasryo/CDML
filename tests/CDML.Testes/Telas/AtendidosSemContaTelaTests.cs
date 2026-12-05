@@ -37,7 +37,8 @@ public class AtendidosSemContaTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=ver-sem-conta]").Click());
         Esperar(t, () => t.FindAll("[data-atendido]").Count == 1);
         t.Markup.Should().Contain("Valor combinado de Paciente Fictício");
-        t.Find("[data-acao=lancar-conta]").HasAttribute("disabled").Should().BeTrue("sem o valor combinado o botão não lança");
+        // O campo grava ao sair: o botão não nasce desligado, senão o primeiro clique de quem acabou de digitar se perde.
+        t.Find("[data-acao=lancar-conta]").HasAttribute("disabled").Should().BeFalse();
         NaFila(t, () => t.Find($"#asc-{falso.Itens[0].AgendamentoId}").Change("150,00"));
         NaFila(t, () => t.Find("[data-acao=lancar-conta]").Click());
         Esperar(t, () => falso.Lancados.Count == 1);

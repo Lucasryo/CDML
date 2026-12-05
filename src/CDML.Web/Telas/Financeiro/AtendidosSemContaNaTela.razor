@@ -46,8 +46,7 @@ else if (_lista.Count > 0)
                     }
                 </td>
                 <td class="col-acao">
-                    <Botao Tipo="texto" Compacto="true" Desabilitado="@(a.Valor is null && _combinados.GetValueOrDefault(a.AgendamentoId) is not > 0m)"
-                           Dica="@(a.Valor is null ? "Informe o valor combinado." : null)" MotivoVisivel="false" OnClick="() => LancarAsync(a)" data-acao="lancar-conta">Lançar a conta</Botao>
+                    <Botao Tipo="texto" Compacto="true" OnClick="() => LancarAsync(a)" data-acao="lancar-conta">Lançar a conta</Botao>
                     @if (a.Valor is not null && _erros.GetValueOrDefault(a.AgendamentoId) is { } erro)
                     {
                         <Aviso Tipo="erro" Compacto="true" data-recusa>@erro</Aviso>
