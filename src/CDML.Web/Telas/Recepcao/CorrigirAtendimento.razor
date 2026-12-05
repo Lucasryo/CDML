@@ -81,7 +81,7 @@
 
     /// <summary>Particular e os convênios ativos, menos a forma de agora.</summary>
     private List<OpcaoDeEscolha> OpcoesDeConvenio(AgendamentoNaTela a) =>
-        RotulosDaRecepcao.EscolhaDoConvenio(Convenios).Where(o => o.Valor != (a.ConvenioId?.ToString() ?? "particular")).ToList();
+        RotulosDaRecepcao.EscolhaDoConvenio(Convenios).Where(o => o.Valor != (a.VaiPor?.ToString() ?? "particular")).ToList(); // v113.3: o sem ANS vai pela tabela
 
     private async Task CorrigirAsync()
     {

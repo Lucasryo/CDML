@@ -127,6 +127,9 @@ public sealed partial class ServicoDoAtendimento
     /// <summary>
     /// Convênio ↔ particular depois da chegada. Recusa com a guia criada (o domínio), com o mês ou o repasse fechados e, ao sair do
     /// particular, com dinheiro já recebido. A conta se alinha no mesmo salvar: uma conta só, ou nenhuma no convênio.
+    /// v113.3: particular ↔ convênio sem ANS (e de um sem ANS para outro) é troca de TABELA do particular, aceita também com
+    /// recebimento: a conta única vai ao preço da tabela nova pela regra da troca de atendimento
+    /// (<see cref="ServicoDaTrocaDeAtendimento.AcertarATabelaSemSalvarAsync"/>); o recebimento e o caixa já lançados não mudam.
     /// </summary>
     private async Task<string> TrocarConvenioDepoisDaChegadaAsync(Guid agendamentoId, Guid? convenioId, string motivo, CancellationToken ct)
     {
@@ -135,11 +138,6 @@ public sealed partial class ServicoDoAtendimento
         if (convenioNovo == a.ConvenioId && tabelaNova == a.TabelaDoConvenioId)
         {
             throw new RegraVioladaException("É a mesma forma de agora: escolha outra.", "convenio");
-        }
-
-        if (convenioNovo is null && a.ConvenioId is null)
-        {
-            throw new RegraVioladaException("De uma tabela do particular para outra, use Ajustar valor: a conta já existe.", "convenio");
         }
 
         if (convenioId is { } novo)
@@ -169,7 +167,10 @@ public sealed partial class ServicoDoAtendimento
         }
 
         var eraParticular = a.ConvenioId is null;
-        if (eraParticular)
+        // v113.3 (defeito da produção, 05/12/2026): particular ↔ convênio sem ANS (ou de um sem ANS para outro) continua particular e
+        // só troca a TABELA de preço. Era recusado ("use Ajustar valor"), e o atendimento marcado na forma errada não se corrigia.
+        var soATabela = eraParticular && convenioNovo is null;
+        if (eraParticular && !soATabela)
         {
             var chave = ServicoDoBalcao.ChaveDoAtendimento(a.Id);
             var baixado = await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null)
@@ -180,7 +181,21 @@ public sealed partial class ServicoDoAtendimento
             }
         }
 
+        var de = await FormaDoAtendimentoAsync(a.ConvenioId ?? a.TabelaDoConvenioId, ct).ConfigureAwait(false);
+        var para = await FormaDoAtendimentoAsync(convenioId, ct).ConfigureAwait(false);
         a.TrocarConvenioDepoisDaChegada(convenioNovo, tabelaNova);
+        if (soATabela)
+        {
+            // A regra do dinheiro é a da troca de atendimento (v100), num lugar só: a conta única vai ao preço da tabela nova; já paga,
+            // fica a diferença a receber ou a frase do "devolver" (nada se devolve sozinho); sem preço e já paga, recusa.
+            var troca = new ServicoDaTrocaDeAtendimento(Dados, Usuario, Relogio, Calendario);
+            var daConta = await troca.AcertarATabelaSemSalvarAsync(a, tabelaNova is null ? "A tabela do particular" : para, motivo, ct).ConfigureAwait(false);
+            Auditar("recepcao.convenio-trocado-pelo-gerente", nameof(Agendamento), a.Id,
+                $"Depois da chegada, o atendimento de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm} {(tabelaNova is null ? $"voltou ao particular (era pela tabela de {de})" : $"passou de {de} para a tabela de {para}")}. {daConta.TrimEnd('.')}", motivo);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return $"{(tabelaNova is null ? "Voltou ao particular." : $"Passou para a tabela de {para}.")} {daConta}";
+        }
+
         var como = eraParticular ? "de particular para convênio" : convenioNovo is null ? "de convênio para particular" : "de um convênio para outro";
         Auditar("recepcao.convenio-trocado-pelo-gerente", nameof(Agendamento), a.Id, $"Depois da chegada, o atendimento de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm} passou {como}", motivo);
         Titulo? conta = null;
@@ -197,5 +212,14 @@ public sealed partial class ServicoDoAtendimento
         return convenioNovo is not null
             ? a.Situacao == SituacaoDoAgendamento.Atendido ? "Passou para convênio. A guia ficou pendente para o faturamento." : "Passou para convênio."
             : conta is null ? "Passou para particular. Sem preço na tabela (ou coberto por pacote): o balcão cobra pelo valor informado." : "Passou para particular. A conta a receber entrou pelo preço da tabela.";
+    }
+
+    /// <summary>"particular" ou o nome do convênio (operadora ou sem ANS), para a frase da tela e da trilha.</summary>
+    private async Task<string> FormaDoAtendimentoAsync(Guid? convenioId, CancellationToken ct)
+    {
+        if (convenioId is not { } id) return "particular";
+        return await Dados.PrimeiroAsync(from c in Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == id)
+            join p in Dados.Ler<CDML.Dominio.Cadastros.Contraparte>() on c.ContraparteId equals p.Id
+            select p.Nome, ct).ConfigureAwait(false) ?? "outro convênio";
     }
 }
