@@ -10,7 +10,8 @@ namespace CDML.Robos.Roteiro;
 /// vazia dos lados, a lista com a altura toda: cabem 14 pacientes em 1920x1080 e na janela real do dono, 2144x1075, sem a página
 /// rolar junto), a marca do primeiro horário a partir de agora diz "Próximo", e o "Convênio" do guia Agendar fica à vista sem rolar:
 /// à direita, abaixo do resumo, em duas colunas; antes dos horários no celular. Abaixo de 1680 a Recepção não muda: o robô só
-/// confere que nada rola de lado.
+/// confere que nada rola de lado. As vistas irmãs (Mesa do dia, Salas e painel) começam no mesmo lugar da lista: trocar de vista
+/// não anda a tela de lado.
 /// </summary>
 public sealed class AjustesDaV114Tests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
@@ -32,11 +33,70 @@ public sealed class AjustesDaV114Tests(AmbienteDosRobos ambiente) : RoboBase(amb
     [FatoDoRoteiro]
     public Task Recepcao_e_convenio_a_vista_no_celular() => PassarAsync(390, 844);
 
+    [FatoDoRoteiro]
+    public Task Trocar_de_vista_nao_anda_a_tela_de_lado_em_1920() => TrocarDeVistaAsync(1920, 1080);
+
+    [FatoDoRoteiro]
+    public Task Trocar_de_vista_nao_anda_a_tela_de_lado_na_janela_do_dono() => TrocarDeVistaAsync(2144, 1075);
+
+    /// <summary>Lista do dia ↔ Mesa do dia ↔ Salas e painel: o título, as pílulas das vistas e o conteúdo começam no mesmo lugar,
+    /// a tela vai do menu à borda e nada rola de lado.</summary>
+    private Task TrocarDeVistaAsync(int largura, int altura) => RodarAsync($"Vistas da Recepção em {largura}x{altura}", async s =>
+    {
+        var p = s.Pagina;
+        await EntrarNaRecepcaoAsync(s);
+        await Expect(p.Locator("[data-recepcao-lista] tbody tr").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await s.EsperarAsync();
+        var lista = await BordasAsync(p);
+        lista.Esquerda.Should().BeLessThanOrEqualTo(97, "a Lista do dia começa junto do menu");
+        foreach (var (vista, endereco, pronto) in new[] { ("Mesa do dia", "/recepcao/mesa", ".area-fixa"), ("Salas e painel", "/recepcao/salas", "[data-lista]"), ("Lista do dia", "/recepcao", "[data-recepcao-lista]") })
+        {
+            s.Passo($"{vista}: a borda esquerda do conteúdo fica onde estava");
+            await p.Locator("[data-porta=recepcao-do-dia] a.segmento").Filter(new() { HasText = vista }).ClickAsync();
+            await Expect(p).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(endereco) + "$"), new() { Timeout = 15_000 });
+            await Expect(p.Locator(pronto).First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await s.EsperarAsync();
+            var b = await BordasAsync(p);
+            b.Esquerda.Should().BeApproximately(lista.Esquerda, 1, $"{vista}: a página começa no mesmo lugar da Lista do dia");
+            b.Titulo.Should().BeApproximately(lista.Titulo, 1, $"{vista}: o título não anda de lado");
+            b.Vistas.Should().BeApproximately(lista.Vistas, 1, $"{vista}: as pílulas das vistas não andam de lado");
+            b.Conteudo.Should().BeApproximately(lista.Conteudo, 1, $"{vista}: o conteúdo começa onde a lista começava");
+            b.Direita.Should().BeLessThanOrEqualTo(1, $"{vista}: a tela vai até a borda da janela");
+            b.LarguraDoConteudo.Should().BeLessThanOrEqualTo(1441, $"{vista}: o conteúdo fica na largura de leitura, sem esticar");
+            b.SobraDeLado.Should().BeLessThanOrEqualTo(0, $"{vista} não rola de lado");
+            await CapturarAsync(p, $"{largura}-{vista.ToLowerInvariant().Replace(' ', '-')}");
+        }
+        await s.ConferirAsync("depois de trocar de vista");
+    }, largura, altura);
+
+    /// <summary>O perfil fixo no Master (outro robô pode ter deixado o "ver como" num perfil sem Agendar: Clínica, revisão da v114) e a
+    /// Recepção do dia pelo menu, como a pessoa.</summary>
+    private static async Task EntrarNaRecepcaoAsync(Sessao s)
+    {
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
+        await Menu.ClicarAsync(s.Pagina, "Recepção > Recepção do dia");
+    }
+
+    private sealed record Bordas(double Esquerda, double Direita, double Titulo, double Vistas, double Conteudo, double LarguraDoConteudo, int SobraDeLado);
+
+    /// <summary>Onde começam a página, o título, as pílulas das vistas e o conteúdo principal (a lista, a área da mesa).</summary>
+    private static async Task<Bordas> BordasAsync(IPage p)
+    {
+        var m = await p.EvaluateAsync<System.Text.Json.JsonElement>(@"() => {
+            const r = s => document.querySelector(s).getBoundingClientRect();
+            const pg = r('.pagina'), conteudo = r('.pagina > .recepcao-lista, .pagina > .area-fixa, .pagina > .lista');
+            return { esquerda: pg.left, direita: innerWidth - pg.right, titulo: r('.pagina__cab h1, .pagina__cab h2').left, vistas: r('[data-porta=recepcao-do-dia]').left,
+                conteudo: conteudo.left, larguraDoConteudo: conteudo.width, sobraDeLado: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+        }");
+        return new(m.GetProperty("esquerda").GetDouble(), m.GetProperty("direita").GetDouble(), m.GetProperty("titulo").GetDouble(), m.GetProperty("vistas").GetDouble(),
+            m.GetProperty("conteudo").GetDouble(), m.GetProperty("larguraDoConteudo").GetDouble(), m.GetProperty("sobraDeLado").GetInt32());
+    }
+
     private Task PassarAsync(int largura, int altura) => RodarAsync($"Ajustes da v114 em {largura}x{altura}", async s =>
     {
         var p = s.Pagina;
+        await EntrarNaRecepcaoAsync(s);
         s.Passo("Recepção do dia: a marca diz Próximo; na janela larga, a tela ocupa a largura e a lista, a altura");
-        await s.IrParaAsync("/recepcao");
         await Expect(p.Locator("[data-recepcao-lista] tbody tr").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await s.EsperarAsync();
         var marcas = p.Locator("[data-recepcao-lista] [data-marca-agora]");
