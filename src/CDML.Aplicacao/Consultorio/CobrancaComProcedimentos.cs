@@ -26,7 +26,7 @@ public sealed class CobrancaComProcedimentos : ICobrancaDoParticular
         var conta = await ServicoDoAtendimentoV8.ContaDoAgendamentoAsync(dados, atendido, true, ct).ConfigureAwait(false);
         if (conta.Total is not { } total)
         {
-            return new CobrancaDoAtendimento(true, null, null, "A receber no balcão. A tabela do particular não tem preço para este atendimento: o balcão informa o valor.");
+            return new CobrancaDoAtendimento(true, null, null, $"A receber no balcão. {await Recepcao.ContaDoAgendamento.TabelaDoAtendimentoAsync(dados, atendido, ct).ConfigureAwait(false)} não tem preço para este atendimento: o balcão informa o valor.");
         }
 
         var partes = new List<string>();

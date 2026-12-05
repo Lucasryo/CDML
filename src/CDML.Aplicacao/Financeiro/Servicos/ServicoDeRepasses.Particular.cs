@@ -93,7 +93,7 @@ public sealed partial class ServicoDeRepasses
             from r in Dados.Ler<RecebimentoNoBalcao>()
             join a in Dados.Ler<Agendamento>() on r.AgendamentoId equals a.Id
             where a.ProfissionalId == profissionalId && a.ConvenioId == null && r.EstornadoEm == null && r.Data <= fim && r.Data >= desde
-            select new { r.Id, r.AgendamentoId, r.PacienteId, r.Numero, RecebidoEm = r.Data, r.ValorDaTabela, r.Valor, r.Desconto, a.Data, a.Tipo, a.CodigoDoProcedimento, a.Situacao, a.AtendidoEm, a.TipoDeAtendimentoId },
+            select new { r.Id, r.AgendamentoId, r.PacienteId, r.Numero, RecebidoEm = r.Data, r.ValorDaTabela, r.Valor, r.Desconto, a.Data, a.Tipo, a.CodigoDoProcedimento, a.Situacao, a.AtendidoEm, a.TipoDeAtendimentoId, a.TabelaDoConvenioId },
             ct).ConfigureAwait(false);
         var atendidosSemDinheiro = await Dados.ListarAsync(
             Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.ConvenioId == null && a.Data >= inicio && a.Data <= fim
@@ -153,7 +153,7 @@ public sealed partial class ServicoDeRepasses
 
             itens.AddRange(procs.Select(p => new ItemDaProducaoParticular(p.Id.ToString("N"), null, p.Codigo, p.Descricao, p.Quantidade, p.Valor)));
             producao.Add(new ProducaoParticular(r.AgendamentoId, r.Id, RecebimentoNoBalcao.Formatar(r.RecebidoEm.Year, r.Numero), Paciente(r.PacienteId), r.Data, r.RecebidoEm,
-                r.Valor, r.Desconto, itens, primeiros.TryGetValue(r.AgendamentoId, out var primeiro) && primeiro != r.Id));
+                r.Valor, r.Desconto, itens, primeiros.TryGetValue(r.AgendamentoId, out var primeiro) && primeiro != r.Id, r.TabelaDoConvenioId));
         }
 
         deFora.AddRange(atendidosSemDinheiro.Select(a => new ParticularForaDoRepasse(a.Id, Paciente(a.PacienteId), a.Data, 0m, MotivoDoParticularDeFora.AguardandoPagamento, null)));

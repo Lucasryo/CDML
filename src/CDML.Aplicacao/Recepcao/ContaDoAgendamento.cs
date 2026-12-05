@@ -294,6 +294,21 @@ public static class ContaDoAgendamento
     internal static async Task<string> NomeDoProfissionalAsync(IDadosDoFinanceiro dados, Guid id, CancellationToken ct) =>
         await dados.PrimeiroAsync(dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == id).Select(p => p.Nome), ct).ConfigureAwait(false) ?? "o profissional";
 
+    /// <summary>
+    /// v114 (bloco 3, h): a tabela que dá o preço do atendimento, para as frases de "sem preço": "A tabela do particular" ou
+    /// "A tabela de [convênio sem ANS]" (a assistência, o cartão). Antes a frase culpava sempre a do particular.
+    /// </summary>
+    public static async Task<string> TabelaDoAtendimentoAsync(IDadosDoFinanceiro dados, Agendamento a, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(a);
+        if (a.TabelaDoConvenioId is not { } id) return "A tabela do particular";
+        var nome = await dados.PrimeiroAsync(from c in dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == id)
+            join p in dados.Ler<Contraparte>() on c.ContraparteId equals p.Id
+            select p.Nome, ct).ConfigureAwait(false);
+        return nome is null ? "A tabela do convênio" : $"A tabela de {nome}";
+    }
+
     private static async Task<string> ReferenteAsync(IDadosDoFinanceiro dados, Agendamento a, CancellationToken ct) =>
         Referente(a, await PrecoAsync(dados, a, ct).ConfigureAwait(false), await NomeDoProfissionalAsync(dados, a.ProfissionalId, ct).ConfigureAwait(false));
 

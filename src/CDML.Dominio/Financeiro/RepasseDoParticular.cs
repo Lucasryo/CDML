@@ -44,7 +44,8 @@ public sealed record ProducaoParticular(
     decimal ValorCobrado,
     decimal Desconto,
     IReadOnlyList<ItemDaProducaoParticular> Itens,
-    bool Complemento = false)
+    bool Complemento = false,
+    Guid? TabelaDoConvenioId = null)
 {
     /// <summary>O que entrou: o cobrado menos o desconto.</summary>
     public decimal Liquido => ValorCobrado - Desconto;
@@ -104,13 +105,18 @@ public sealed record ParticularForaDoRepasse(Guid AgendamentoId, string Paciente
 public static class MotorDoRepasseParticular
 {
     /// <summary>A regra do particular vigente na data e a mais específica para o item; nula quando não há.</summary>
+    /// <param name="tabelaDoConvenioId">
+    /// v114: o convênio sem ANS cuja tabela o atendimento usou (nulo: a do particular). A regra cadastrada para ele vem ANTES das
+    /// regras do particular (é a regra daquela tabela); sem ela, valem as do particular, como sempre.
+    /// </param>
     public static RegraDeRepasse? EscolherRegra(IEnumerable<RegraDeRepasse> regras, Guid profissionalId, TipoDeAgendamento? tipo, string? codigo, DateOnly data,
-        Guid? tipoDeAtendimentoId = null)
+        Guid? tipoDeAtendimentoId = null, Guid? tabelaDoConvenioId = null)
     {
         ArgumentNullException.ThrowIfNull(regras);
         return regras
-            .Where(r => r.ProfissionalId == profissionalId && r.VigenteEm(data) && r.AlcancaParticular(tipo, codigo, tipoDeAtendimentoId))
-            .OrderByDescending(r => r.Especificidade)
+            .Where(r => r.ProfissionalId == profissionalId && r.VigenteEm(data) && r.AlcancaParticular(tipo, codigo, tipoDeAtendimentoId, tabelaDoConvenioId))
+            .OrderByDescending(r => r.ConvenioId is not null)
+            .ThenByDescending(r => r.Especificidade)
             .ThenByDescending(r => r.VigenteDe)
             .ThenByDescending(r => r.CriadaEm)
             .FirstOrDefault();
@@ -139,7 +145,8 @@ public static class MotorDoRepasseParticular
         foreach (var p in producao.Where(p => DataDeEntrada(p) <= fimDaCompetencia).OrderBy(p => p.DataDoAtendimento).ThenBy(p => p.Recibo, StringComparer.Ordinal))
         {
             var itens = p.Itens.Count > 0 ? p.Itens : [new ItemDaProducaoParticular("atendimento", null, null, "Atendimento", 1, p.ValorCobrado)];
-            var escolhidas = itens.Select(i => (Item: i, Regra: EscolherRegra(regras, profissionalId, i.Tipo, i.Codigo, p.DataDoAtendimento, i.TipoDeAtendimentoId))).ToList();
+            var escolhidas = itens.Select(i => (Item: i, Regra: EscolherRegra(regras, profissionalId, i.Tipo, i.Codigo, p.DataDoAtendimento, i.TipoDeAtendimentoId,
+                p.TabelaDoConvenioId))).ToList();
             if (escolhidas.FirstOrDefault(e => e.Regra is null) is { Item: { } semRegra })
             {
                 deFora.Add(new ParticularForaDoRepasse(p.AgendamentoId, p.Paciente, p.DataDoAtendimento, p.Liquido, MotivoDoParticularDeFora.SemRegra, semRegra.Descricao));
@@ -156,7 +163,8 @@ public static class MotorDoRepasseParticular
                 var valor = regra.Tipo == TipoDeRepasse.Percentual
                     ? Dinheiro.Arredondar(valorBase * regra.Valor / 100m)
                     : valorBase <= 0 || p.Complemento ? 0m : Dinheiro.Arredondar(regra.Valor * item.Quantidade);
-                var frase = p.Complemento && regra.Tipo != TipoDeRepasse.Percentual ? "valor fixo já contado no primeiro recibo do atendimento" : regra.EmFraseNoParticular();
+                var frase = p.Complemento && regra.Tipo != TipoDeRepasse.Percentual ? "valor fixo já contado no primeiro recibo do atendimento"
+                    : regra.ConvenioId is null ? regra.EmFraseNoParticular() : regra.EmFraseNaTabelaDoConvenio();
                 linhas.Add(new LinhaDaProducao(OrigemDaProducao.Particular, $"particular:{p.RecebimentoId:N}:{item.Chave}", p.AgendamentoId, p.DataDoAtendimento,
                     item.Descricao, $"{p.Paciente} · recibo {p.Recibo}", item.Quantidade, valorBase, regra.Id, regra.Tipo, regra.Valor, frase, valor));
             }
