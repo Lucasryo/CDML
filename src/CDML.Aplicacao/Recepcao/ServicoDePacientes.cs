@@ -432,6 +432,18 @@ public sealed partial class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuari
         return lista.OrderBy(c => c.Nome, StringComparer.Create(PtBr, true)).ToList();
     }
 
+    public async Task<Guid?> ConvenioDaUltimaVezAsync(Guid pacienteId, CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        // A última vez em que o paciente VEIO (chegou, em atendimento ou atendido); marcado, falta e cancelado não contam.
+        var ultimo = (await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId
+                    && (a.Situacao == SituacaoDoAgendamento.Chegou || a.Situacao == SituacaoDoAgendamento.EmAtendimento || a.Situacao == SituacaoDoAgendamento.Atendido))
+                .OrderByDescending(a => a.Data).ThenByDescending(a => a.Inicio).Select(a => new { a.ConvenioId, a.TabelaDoConvenioId }).Take(1), ct).ConfigureAwait(false))
+            .FirstOrDefault();
+        if ((ultimo?.ConvenioId ?? ultimo?.TabelaDoConvenioId) is not { } id) return null;
+        return await Dados.ExisteAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == id && c.Situacao == SituacaoDoConvenio.Ativo), ct).ConfigureAwait(false) ? id : null;
+    }
+
     private static FichaInformada Ficha(DadosDoPaciente d) =>
         new(d.NomeSocial, d.DataDeNascimento, d.Sexo, d.TelefoneSecundario, d.ResponsavelNome, d.ResponsavelParentesco, d.ResponsavelTelefone, d.ResponsavelCpf, d.ObservacaoAdministrativa);
 

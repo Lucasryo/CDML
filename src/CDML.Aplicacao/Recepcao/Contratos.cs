@@ -141,6 +141,12 @@ public interface IServicoDePacientes
     Task<IReadOnlyList<ConvenioDaRecepcao>> ConveniosAsync(CancellationToken ct = default);
 
     /// <summary>
+    /// v114 ("da última vez"): Recepcao.Ver. O convênio do último atendimento a que o paciente veio: a operadora, ou o convênio sem
+    /// ANS (assistência ou cartão) da tabela. Nulo: foi particular, nunca veio, ou o convênio não está mais ativo. Só sugestão.
+    /// </summary>
+    Task<Guid?> ConvenioDaUltimaVezAsync(Guid pacienteId, CancellationToken ct = default);
+
+    /// <summary>
     /// Recepcao.CadastrarPaciente. Pré-cadastro rápido no balcão (nome, nascimento e telefone; o responsável, se for menor). A
     /// ficha fica "incompleta" até ser completada. As mesmas conferências do cadastro (homônimo avisa).
     /// </summary>

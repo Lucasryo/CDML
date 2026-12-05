@@ -327,4 +327,25 @@ public class TrocaSemAnsNaCorrecaoNoBancoTests
         (await ContasAsync(a, id)).Should().ContainSingle().Which.ValorTotal.Should().Be(173m);
         r.Valor.Should().NotContain("guia");
     }
+
+    /// <summary>v114 ("da última vez"): a sugestão do Agendar, do encaixe e da chegada é o convênio do último atendimento a que o paciente veio.</summary>
+    [FatoComBanco]
+    public async Task Da_ultima_vez_devolve_a_assistencia_sem_ANS_de_quem_veio_e_nada_de_quem_so_marcou_ou_veio_particular()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        Recepcao(a);
+        var pacientes = a.Servico<IServicoDePacientes>();
+        (await pacientes.ConvenioDaUltimaVezAsync(c.Paciente)).Should().BeNull("nunca veio");
+
+        a.Relogio.Hoje = Marcacao;
+        var soMarcado = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Dia.AddDays(1), new TimeOnly(9, 0), TipoDeAgendamento.Consulta, c.Assistencia));
+        soMarcado.Sucesso.Should().BeTrue(soMarcado.Mensagem);
+        Recepcao(a);
+        (await pacientes.ConvenioDaUltimaVezAsync(c.Paciente)).Should().BeNull("marcado não é ter vindo");
+
+        await ChegouAsync(c, c.Cartao);
+        Recepcao(a);
+        (await pacientes.ConvenioDaUltimaVezAsync(c.Paciente)).Should().Be(c.Cartao, "veio pela tabela do cartão sem ANS");
+    }
 }

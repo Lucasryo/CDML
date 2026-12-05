@@ -20,6 +20,9 @@ public interface IPacientesNaTela
 
     Task<IReadOnlyList<ConvenioDaRecepcao>> ConveniosAsync(CancellationToken ct = default);
 
+    /// <summary>v114: o convênio (com ou sem ANS) do último atendimento a que o paciente veio; nulo: particular, nunca veio ou convênio inativo.</summary>
+    Task<Guid?> ConvenioDaUltimaVezAsync(Guid pacienteId, CancellationToken ct = default);
+
     /// <summary>
     /// Cadastra (sem Id) ou altera. Campos da tela: Nome, NomeSocial, Nascimento, Cpf, Telefone, TelefoneSecundario, Email,
     /// Endereco, Consentimento, Responsavel, ResponsavelCpf, ResponsavelTelefone, Observacao; "Homonimo" é o aviso de cadastro

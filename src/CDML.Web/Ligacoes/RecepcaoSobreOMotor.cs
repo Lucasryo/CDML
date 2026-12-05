@@ -27,6 +27,8 @@ public sealed class PacientesSobreOMotor(IServicoDePacientes servico, IServicoDe
 
     public Task<IReadOnlyList<ConvenioDaRecepcao>> ConveniosAsync(CancellationToken ct = default) => servico.ConveniosAsync(ct);
 
+    public Task<Guid?> ConvenioDaUltimaVezAsync(Guid pacienteId, CancellationToken ct = default) => servico.ConvenioDaUltimaVezAsync(pacienteId, ct);
+
     public async Task<ResultadoDaAcao> SalvarAsync(Guid? pacienteId, DadosDoPaciente dados, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(dados);
