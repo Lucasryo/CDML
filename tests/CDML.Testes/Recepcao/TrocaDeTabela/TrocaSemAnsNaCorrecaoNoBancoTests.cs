@@ -239,7 +239,7 @@ public class TrocaSemAnsNaCorrecaoNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Ja_pago_e_sem_preco_na_tabela_nova_a_troca_e_recusada_com_a_saida_e_nada_muda()
+    public async Task Ja_pago_e_sem_preco_na_tabela_nova_sem_o_valor_combinado_a_troca_nao_grava_e_nada_muda()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
@@ -247,8 +247,9 @@ public class TrocaSemAnsNaCorrecaoNoBancoTests
 
         var r = await TrocarAsync(c, id, c.SemTabela);
 
-        (r.Sucesso, r.Campo).Should().Be((false, "convenio"));
-        r.Mensagem.Should().Be(ServicoDaTrocaDeAtendimento.FraseSemPrecoComPagamento("Cartão Fictício Sem Tabela"));
+        // v114: a troca não é mais recusada pela conta; falta só o valor combinado, que a tela da troca de forma pergunta.
+        (r.Sucesso, r.Campo).Should().Be((false, "valor"));
+        r.Mensagem.Should().Be(ServicoDaTrocaDeAtendimento.FraseDoValorQueFalta("Cartão Fictício Sem Tabela"));
         (await LerAsync(a, id)).TabelaDoConvenioId.Should().BeNull("recusada, nada muda");
         (await ContasAsync(a, id)).Should().ContainSingle().Which.ValorTotal.Should().Be(280m);
         (await TrilhaAsync(a)).Should().BeEmpty();

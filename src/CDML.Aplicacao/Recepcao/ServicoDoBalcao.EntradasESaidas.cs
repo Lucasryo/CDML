@@ -83,6 +83,10 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
                 throw new RegraVioladaException("Escolha a categoria da despesa (na dúvida, Outras despesas).", "categoria");
             }
 
+            // v114 (Chefe, 05/12/2026): a saída ligada a um atendimento devolve dinheiro ao paciente e pede a mesma permissão das
+            // outras devoluções (antes bastava receber no balcão). A saída comum, de despesa, continua da recepção.
+            if (saida.AgendamentoId is not null) Exigir(PermissoesDoFinanceiro.DevolverAoPaciente);
+
             var devolucao = saida.AgendamentoId is { } agId
                 ? await ObterAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agId && x.ConvenioId == null), "Atendimento não encontrado: abra a devolução pela troca de novo.", "motivo", ct)
                     .ConfigureAwait(false)

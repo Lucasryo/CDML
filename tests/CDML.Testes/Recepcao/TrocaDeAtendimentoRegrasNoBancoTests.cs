@@ -208,4 +208,53 @@ public class TrocaDeAtendimentoRegrasNoBancoTests
         var chave = ServicoDoBalcao.ChaveDoAtendimento(consulta);
         (await a.Banco().Set<Titulo>().AsNoTracking().AnyAsync(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null)).Should().BeFalse("coberto pelo pacote: sem conta");
     }
+
+    /// <summary>
+    /// v114 (Qualidade, B3): particular sem conta (tipo sem preço), trocado por outro tipo sem preço, com o "Valor combinado" da tela.
+    /// A prévia dizia "para R$ 300,00" e o ato não lançava conta nenhuma. Agora a conta nasce pelo valor combinado, antes e depois
+    /// da chegada. Perfil Recepção com as permissões da produção. Prova negativa: sem o valor, não nasce conta (o balcão combina).
+    /// </summary>
+    [FatoComBanco]
+    public async Task Sem_conta_e_sem_preco_no_tipo_novo_a_troca_com_o_valor_combinado_lanca_a_conta_antes_e_depois_da_chegada()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        Gestora(c);
+        var marcacao = a.Servico<IServicoDaMarcacao>();
+        var semPrecoA = (await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Avaliação sem preço A", TipoDeAgendamento.Consulta, 30, null, null, null))).Valor;
+        var semPrecoB = (await marcacao.CriarTipoAsync(new DadosDoTipoDeAtendimento("Avaliação sem preço B", TipoDeAgendamento.Consulta, 30, null, null, null))).Valor;
+        CDML.Testes.Recepcao.TrocaDeTabela.AcertoDaFormaNoBancoTests.ComoRecepcao(a);
+        var marcado = await MarcarAsync(c, Hoje.AddDays(1), 11, 0, semPrecoA);
+        var chegou = await MarcarAsync(c, Hoje, 10, 0, semPrecoA, c.Outro);
+        var semValor = await MarcarAsync(c, Hoje.AddDays(1), 14, 0, semPrecoA, c.Outro);
+        (await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(chegou, new ConferenciaDaChegada("(11) 90000-0072", null, null))).Sucesso.Should().BeTrue();
+        Task<int> ContasAsync(Guid ag)
+        {
+            var chave = ServicoDoBalcao.ChaveDoAtendimento(ag);
+            return a.Banco().Set<Titulo>().AsNoTracking().CountAsync(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null);
+        }
+
+        var troca = a.Servico<IServicoDaTrocaDeAtendimento>();
+        foreach (var ag in new[] { marcado, chegou })
+        {
+            (await ContasAsync(ag)).Should().Be(0, "o cenário: sem conta");
+            var pede = (await troca.PreverTrocaAsync(ag, semPrecoB)).Valor!;
+            (pede.PedeValor, pede.ValorPara).Should().Be((true, (decimal?)null));
+            var previa = (await troca.PreverTrocaAsync(ag, semPrecoB, 300m)).Valor!;
+            (previa.ValorPara, previa.AReceber).Should().Be((300m, 300m));
+            (await ContasAsync(ag)).Should().Be(0, "a prévia não grava");
+
+            var r = await troca.TrocarAsync(ag, semPrecoB, 300m);
+
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+            r.Valor!.Cobertura.Should().BeNull("a conta entrou: nada a explicar");
+            var conta = await ContaAsync(a, ag);
+            (conta.ValorTotal, conta.Parcelas.Sum(p => p.ValorBaixado)).Should().Be((300m, 0m), "o ato faz o que a prévia disse");
+        }
+
+        var sem = await troca.TrocarAsync(semValor, semPrecoB);
+        sem.Sucesso.Should().BeTrue(sem.Mensagem);
+        sem.Valor!.Cobertura.Should().Be("Sem preço em Serviços e preços: o valor se combina no balcão.");
+        (await ContasAsync(semValor)).Should().Be(0, "sem o valor combinado não nasce conta");
+    }
 }

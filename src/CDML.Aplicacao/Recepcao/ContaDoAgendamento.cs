@@ -149,8 +149,12 @@ public static class ContaDoAgendamento
     /// cadastro fora de uso: aí o balcão cobra na chegada. Devolve o título lançado, ou nulo.
     /// </summary>
     /// <param name="valorCombinado">v100: o valor do "Ajustar valor" no lugar do preço da tabela (o particular marcado sem conta).</param>
+    /// <param name="liberarCancelada">
+    /// v114 (dono, 05/12/2026): na troca e no ajuste, feitos de propósito e com motivo, a conta cancelada à mão solta a chave e a
+    /// conta nova entra. Nas regras automáticas (marcação, chegada, passada) continua valendo o que quem cancelou decidiu.
+    /// </param>
     public static async Task<Titulo?> LancarPrevistaSemSalvarAsync(IDadosDoFinanceiro dados, Agendamento a, Autor autor, DateTimeOffset agora, Trilha auditar, CancellationToken ct,
-        string quando = "na marcação", decimal? valorCombinado = null, string? motivo = null)
+        string quando = "na marcação", decimal? valorCombinado = null, string? motivo = null, bool liberarCancelada = false)
     {
         ArgumentNullException.ThrowIfNull(dados);
         ArgumentNullException.ThrowIfNull(a);
@@ -160,10 +164,12 @@ public static class ContaDoAgendamento
         // v109 (defeito da chegada): a conta lançada neste mesmo ato e ainda não salva também conta (a troca para particular lança no
         // Alinhar e a chegada chama o LancarSeFaltar logo depois; o banco ainda não a vê e a chave única recusava o salvar).
         if (a.ConvenioId is not null || dados.Pendentes<Titulo>().Any(t => t.ChaveDeOrigem == chave)
-            || await dados.ExisteAsync(dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chave), ct).ConfigureAwait(false))
+            || await dados.ExisteAsync(dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chave && (!liberarCancelada || t.CanceladoEm == null)), ct).ConfigureAwait(false))
         {
             return null;
         }
+
+        var canceladas = liberarCancelada ? await dados.ListarAsync(dados.Consultar<Titulo>().Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm != null), ct).ConfigureAwait(false) : [];
 
         var preco = await PrecoAsync(dados, a, ct).ConfigureAwait(false);
         var valor = valorCombinado ?? await ValorDaTabelaAsync(dados, a, preco, ct).ConfigureAwait(false);
@@ -183,6 +189,7 @@ public static class ContaDoAgendamento
         var referente = Referente(a, preco, await NomeDoProfissionalAsync(dados, a.ProfissionalId, ct).ConfigureAwait(false));
         var novo = Titulo.Criar(NaturezaDoTitulo.Receber, a.PacienteId, referente, null, categoriaId, a.Data, [new ParcelaPlanejada(valor.Value, a.Data, a.Data)], null, null,
             OrigemDoTitulo.Atendimento, autor, agora, chave);
+        foreach (var cancelada in canceladas) cancelada.LiberarChaveDeOrigem();
         dados.Adicionar(novo);
         auditar("titulo.lancado", nameof(Titulo), novo.Id, $"Conta a receber prevista lançada {quando}: {referente}, {Dinheiro.Formatar(valor.Value)}", motivo);
         return novo;
@@ -286,6 +293,21 @@ public static class ContaDoAgendamento
 
     internal static async Task<string> NomeDoProfissionalAsync(IDadosDoFinanceiro dados, Guid id, CancellationToken ct) =>
         await dados.PrimeiroAsync(dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == id).Select(p => p.Nome), ct).ConfigureAwait(false) ?? "o profissional";
+
+    /// <summary>
+    /// v114 (bloco 3, h): a tabela que dá o preço do atendimento, para as frases de "sem preço": "A tabela do particular" ou
+    /// "A tabela de [convênio sem ANS]" (a assistência, o cartão). Antes a frase culpava sempre a do particular.
+    /// </summary>
+    public static async Task<string> TabelaDoAtendimentoAsync(IDadosDoFinanceiro dados, Agendamento a, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(a);
+        if (a.TabelaDoConvenioId is not { } id) return "A tabela do particular";
+        var nome = await dados.PrimeiroAsync(from c in dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == id)
+            join p in dados.Ler<Contraparte>() on c.ContraparteId equals p.Id
+            select p.Nome, ct).ConfigureAwait(false);
+        return nome is null ? "A tabela do convênio" : $"A tabela de {nome}";
+    }
 
     private static async Task<string> ReferenteAsync(IDadosDoFinanceiro dados, Agendamento a, CancellationToken ct) =>
         Referente(a, await PrecoAsync(dados, a, ct).ConfigureAwait(false), await NomeDoProfissionalAsync(dados, a.ProfissionalId, ct).ConfigureAwait(false));

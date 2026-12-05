@@ -14,7 +14,7 @@ namespace CDML.Aplicacao.Consultorio;
 public sealed class ServicoDoAtendimentoV8(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
     : BaseDoConsultorio(dados, usuario, relogio), IServicoDoAtendimentoV8
 {
-    public async Task<IReadOnlyList<ProcedimentoDaTabela>> ProcedimentosDaTabelaAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<ProcedimentoDaTabela>> ProcedimentosDaTabelaAsync(Guid? atendimentoId = null, CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDoConsultorio.Atender);
         if (await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false) is not { } eu)
@@ -22,8 +22,16 @@ public sealed class ServicoDoAtendimentoV8(IDadosDoFinanceiro dados, IUsuarioAtu
             return [];
         }
 
-        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.CodigoDoProcedimento != null && p.ConvenioId == null), ct).ConfigureAwait(false);
-        return RegrasDosProcedimentos.Opcoes(precos, eu.Id, Hoje).Select(p => new ProcedimentoDaTabela(p.Id, p.CodigoDoProcedimento!, p.Descricao, p.Valor)).ToList();
+        // v114: a tabela é a do atendimento (a do convênio sem ANS do horário, ou a do particular), a mesma que o balcão usa.
+        Guid? tabela = null;
+        if (atendimentoId is { } id)
+        {
+            tabela = await Dados.PrimeiroAsync(from at in Dados.Ler<AtendimentoClinico>().Where(x => x.Id == id && x.ProfissionalId == eu.Id)
+                join ag in Dados.Ler<Agendamento>() on at.AgendamentoId equals ag.Id select ag.TabelaDoConvenioId, ct).ConfigureAwait(false);
+        }
+
+        var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.CodigoDoProcedimento != null && p.ConvenioId == tabela), ct).ConfigureAwait(false);
+        return RegrasDosProcedimentos.Opcoes(precos, eu.Id, Hoje, tabela).Select(p => new ProcedimentoDaTabela(p.Id, p.CodigoDoProcedimento!, p.Descricao, p.Valor)).ToList();
     }
 
     public async Task<ContaDoAtendimento?> ContaAsync(Guid atendimentoId, CancellationToken ct = default)
@@ -73,7 +81,9 @@ public sealed class ServicoDoAtendimentoV8(IDadosDoFinanceiro dados, IUsuarioAtu
                 throw new RegraVioladaException("Atendimento de convênio: o procedimento vai na guia, pelo faturamento (não no balcão).", "procedimento");
             }
 
-            var preco = await ObterAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Id == precoId && p.ConvenioId == null), "Escolha um procedimento da tabela do particular.", "procedimento", ct).ConfigureAwait(false);
+            var tabela = ag.TabelaDoConvenioId; // v114: o preço é o da tabela do atendimento (convênio sem ANS, ou particular)
+            var preco = await ObterAsync(Dados.Ler<PrecoDoParticular>().Where(p => p.Id == precoId && p.ConvenioId == tabela),
+                tabela is null ? "Escolha um procedimento da tabela do particular." : "Escolha um procedimento da tabela deste atendimento.", "procedimento", ct).ConfigureAwait(false);
             if (!preco.VigenteEm(Hoje) || (preco.ProfissionalId is { } dono && dono != at.ProfissionalId))
             {
                 throw new RegraVioladaException("Este preço não vale hoje para você: escolha de novo na lista.", "procedimento");

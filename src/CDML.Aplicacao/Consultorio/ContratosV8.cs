@@ -49,8 +49,8 @@ public sealed record SinaisNoTempo(
 /// <summary>Os atos e as leituras do atendimento v8. Toda falha volta em <see cref="Resultado"/>, com a frase e o campo.</summary>
 public interface IServicoDoAtendimentoV8
 {
-    /// <summary>Os procedimentos da tabela do particular que o profissional logado pode marcar hoje.</summary>
-    Task<IReadOnlyList<ProcedimentoDaTabela>> ProcedimentosDaTabelaAsync(CancellationToken ct = default);
+    /// <summary>Os procedimentos que o profissional logado pode marcar hoje, pela tabela do atendimento (a do convênio sem ANS do horário; sem atendimento, a do particular).</summary>
+    Task<IReadOnlyList<ProcedimentoDaTabela>> ProcedimentosDaTabelaAsync(Guid? atendimentoId = null, CancellationToken ct = default);
 
     /// <summary>A conta do atendimento (consulta + procedimentos), a mesma que o balcão vai propor. Nulo para quem não atende.</summary>
     Task<ContaDoAtendimento?> ContaAsync(Guid atendimentoId, CancellationToken ct = default);

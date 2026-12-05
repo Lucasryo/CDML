@@ -34,6 +34,13 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         public Guid? Id { get; } = Guid.NewGuid();
         public string Nome => "Pessoa Fictícia";
         public bool Pode(string permissao) => _permissoes.Contains(permissao);
+
+        /// <summary>A pessoa de quem o Master tirou uma permissão do perfil.</summary>
+        public PessoaDoPerfil Sem(string permissao)
+        {
+            _permissoes.Remove(permissao);
+            return this;
+        }
     }
 
     // v88 (dono, 28/11/2026, "Tudo até segunda"): o menu de 30 itens; as telas juntadas viram abas da porta (o item leva à
@@ -223,14 +230,30 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         caixa.Markup.Should().NotContain("Abrir o caixa").And.NotContain("Fechar o caixa").And.NotContain("gaveta");
         caixa.FindAll("[data-acao=abrir], [data-acao=fechar], [data-contagem-cega]").Should().BeEmpty();
 
-        // Receber: o valor DESTA cobrança, preenchido da tabela; sem campo de desconto nem de valor (permissões do gerente).
+        // Receber: o valor DESTA cobrança, preenchido da tabela. v114 (ordem do dono de 05/12/2026, que substitui a decisão de
+        // 15/11): o desconto e o valor fora da tabela nascem também com a Recepção, e os campos aparecem para ela.
         var marta = (await Services.GetRequiredService<IAgendaNaTela>().FilaAsync(Services.GetRequiredService<IRelogio>().Hoje))
             .Itens.Single(a => a.Paciente == "Marta Coelho Dias");
         var receber = RenderComponent<CDML.Web.Telas.Recepcao.ReceberNoBalcao>(p => p.Add(x => x.AgendamentoId, marta.AgendamentoId));
-        Esperar(receber, () => receber.FindAll("[data-valor-da-tabela]").Count == 1);
-        receber.Find("[data-valor-da-tabela]").TextContent.Should().Contain("350,00");
-        receber.FindAll("#rb-desconto, #rb-valor").Should().BeEmpty("desconto e valor fora da tabela só com a permissão própria");
-        pessoa.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.DarDesconto).Should().BeFalse();
+        Esperar(receber, () => receber.FindAll("#rb-valor").Count == 1);
+        receber.FindAll("#rb-desconto, #rb-valor").Should().HaveCount(2, "desconto e valor fora da tabela aparecem para quem tem a permissão própria");
+        pessoa.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.DarDesconto).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// v114 (ordem do dono de 05/12/2026): a permissão de ajustar o valor nasce com a Recepção; de quem o Master a tirou, a tela
+    /// "Ajustar valor" abre bloqueada, com a frase de pedir ao Master, sem campo de valor nem botão de ajustar.
+    /// </summary>
+    [Fact]
+    public async Task Recepcao_sem_a_permissao_de_ajustar_o_valor_ve_o_ajuste_bloqueado_com_a_frase_de_pedir_ao_master()
+    {
+        Entrar("Recepção").Sem(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.AjustarValorDoAtendimento);
+        var particular = (await Services.GetRequiredService<IAgendaNaTela>().FilaAsync(Services.GetRequiredService<IRelogio>().Hoje))
+            .Itens.First(a => a.Particular && a.Aberto);
+        var t = RenderComponent<CDML.Web.Telas.Recepcao.TrocaDoAtendimento>(p => p.Add(x => x.AgendamentoId, particular.AgendamentoId).Add(x => x.SoValor, true));
+        Esperar(t, () => t.FindAll("[data-troca-bloqueada]").Count == 1);
+        t.Find("[data-troca-bloqueada]").TextContent.Should().Contain("Você não tem permissão para ajustar o valor do atendimento: peça ao Master para liberar.");
+        t.FindAll("#tr-valor, [data-acao=confirmar-ajuste]").Should().BeEmpty("sem a permissão não há o que ajustar");
     }
 
     /// <summary>
@@ -238,9 +261,11 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     /// forma nem o botão apagado "Receber R$ 0,00"; só a frase de pedir o preço e "Registrar a chegada".
     /// </summary>
     [Fact]
-    public async Task Recepcao_sem_preco_na_tabela_so_registra_a_chegada_com_a_frase_de_pedir_o_preco()
+    public async Task Recepcao_sem_a_permissao_de_cobrar_fora_da_tabela_e_sem_preco_so_registra_a_chegada_com_a_frase_de_pedir_o_preco()
     {
-        Entrar("Recepção");
+        // v114 (ordem do dono de 05/12/2026, que substitui a decisão de 15/11): a permissão nasce com a Recepção; este é o caso de
+        // quem o Master tirou.
+        Entrar("Recepção").Sem(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.CobrarForaDaTabela);
         var balcao = Services.GetRequiredService<IBalcaoNaTela>();
         var fila = await Services.GetRequiredService<IAgendaNaTela>().FilaAsync(Services.GetRequiredService<IRelogio>().Hoje);
         Guid? semPreco = null;

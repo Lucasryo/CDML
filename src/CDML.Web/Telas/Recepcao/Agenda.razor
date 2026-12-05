@@ -1237,7 +1237,7 @@
         await MostrarVagaAbertaAsync(new VagaPedida(a.ProfissionalId, a.Data, a.Inicio));
     }
 
-    private bool PodeEstornar => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Estornar);
+    private bool PodeEstornar => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.DevolverAoPaciente);
 
     /// <summary>Cancela o horário e devolve o pagamento (financeiro) ou pede o estorno (recepção), com o mesmo motivo.</summary>
     private async Task CancelarEEstornarAsync()

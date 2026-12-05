@@ -86,13 +86,17 @@ public sealed partial class Agendamento
     /// </summary>
     public Guid? TabelaDoConvenioId { get; private set; }
 
-    /// <summary>"Juntar convênios" (v95): o convênio e a tabela do convênio que sai passam ao que fica. Verdadeiro se mudou.</summary>
-    public bool JuntarConvenio(Guid sai, Guid fica)
+    /// <summary>
+    /// "Juntar convênios" (v95): o convênio e a tabela do que sai passam ao que fica. v114: o horário ainda ABERTO fica na forma do que
+    /// fica (<paramref name="ficaGeraGuia"/>: pela guia, ou particular pela tabela dele); o que já aconteceu guarda a forma do dia.
+    /// </summary>
+    public bool JuntarConvenio(Guid sai, Guid fica, bool? ficaGeraGuia = null)
     {
-        var mudou = false;
-        if (ConvenioId == sai) { ConvenioId = fica; mudou = true; }
-        if (TabelaDoConvenioId == sai) { TabelaDoConvenioId = fica; mudou = true; }
-        return mudou;
+        var antes = (ConvenioId, TabelaDoConvenioId);
+        if (ConvenioId == sai) ConvenioId = fica;
+        if (TabelaDoConvenioId == sai) TabelaDoConvenioId = fica;
+        if (Aberto && ficaGeraGuia is { } guia && (ConvenioId == fica || TabelaDoConvenioId == fica)) (ConvenioId, TabelaDoConvenioId) = guia ? ((Guid?)fica, (Guid?)null) : ((Guid?)null, (Guid?)fica);
+        return antes != (ConvenioId, TabelaDoConvenioId);
     }
 
     /// <summary>Fora da grade (ou por cima de outro horário), marcado de propósito.</summary>

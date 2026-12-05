@@ -202,7 +202,7 @@
     private bool PodeCatalogo => Usuario.Pode(T.ConfigurarTabelaDoParticular);
 
     /// <summary>Cancelar com a devolução é de quem estorna; a recepção (quem recebe no balcão) só pede.</summary>
-    private bool PodeEstornar => Usuario.Pode(F.Estornar);
+    private bool PodeEstornar => Usuario.Pode(F.DevolverAoPaciente) || Usuario.Pode(F.CancelarDocumentos);
     private bool PodeCancelar => PodeEstornar || Usuario.Pode(R.ReceberNoBalcao);
     private string RotuloDoCancelar => PodeEstornar ? "Cancelar pacote" : "Pedir cancelamento";
     private PacoteDoPacienteNaTela? _cancelando;

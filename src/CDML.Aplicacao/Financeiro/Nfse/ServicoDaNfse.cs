@@ -123,7 +123,7 @@ public sealed class ServicoDaNfse(IDadosDoFinanceiro dados, IUsuarioAtual usuari
         }, ct);
 
     public Task<Resultado> CancelarAsync(Guid notaId, string? motivo, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
+        ExecutarAsync(PermissoesDoFinanceiro.CancelarDocumentos, async () =>
         {
             var n = await NotaAsync(notaId, ct).ConfigureAwait(false);
             var eraEmitida = n.Situacao == SituacaoDaNfse.Emitida;

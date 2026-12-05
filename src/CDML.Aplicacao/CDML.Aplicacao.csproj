@@ -16,6 +16,11 @@
     <PackageReference Include="PdfPig" Version="0.1.11" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- v114: os testes de banco chamam o acerto do dinheiro da troca de forma (interno, usado pela Recepção) sem passar pela tela. -->
+    <InternalsVisibleTo Include="CDML.Testes" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

@@ -17,7 +17,7 @@ namespace CDML.Testes.Recepcao;
 /// </summary>
 public class TrocaDeFormaNoBancoTests
 {
-    private static void Financeiro(AmbienteComBanco a) => a.Usuario.Entrar("Fernanda Financeiro", [.. DaRecepcao, PermissoesDoFinanceiro.Ver, PermissoesDoFinanceiro.Estornar], Guid.NewGuid());
+    private static void Financeiro(AmbienteComBanco a) => a.Usuario.Entrar("Fernanda Financeiro", [.. DaRecepcao, PermissoesDoFinanceiro.Ver, PermissoesDoFinanceiro.Estornar, PermissoesDoFinanceiro.DevolverAoPaciente, PermissoesDoFinanceiro.CorrigirFormaDePagamento], Guid.NewGuid());
 
     private static Task<decimal> MovimentadoAsync(AmbienteComBanco a, Guid conta) =>
         a.Banco().Set<Movimento>().Where(m => m.ContaFinanceiraId == conta).SumAsync(m => m.Valor);

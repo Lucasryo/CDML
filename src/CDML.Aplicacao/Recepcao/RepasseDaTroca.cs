@@ -132,7 +132,7 @@ public static class RepasseDaTroca
         ArgumentNullException.ThrowIfNull(a);
         var prof = a.ProfissionalId;
         var regras = await dados.ListarAsync(dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == prof), ct).ConfigureAwait(false);
-        return MotorDoRepasseParticular.EscolherRegra(regras, prof, natureza, codigo, a.Data, tipoId);
+        return MotorDoRepasseParticular.EscolherRegra(regras, prof, natureza, codigo, a.Data, tipoId, a.TabelaDoConvenioId);
     }
 
     /// <summary>
@@ -158,6 +158,17 @@ public static class RepasseDaTroca
             : Dinheiro.Arredondar(regra.Valor * consulta[0].Quantidade); // o fixo conta uma vez por atendimento
         var diferenca = novo - consulta.Sum(i => i.Valor);
         return diferenca == 0 ? null : diferenca;
+    }
+
+    /// <summary>O que já foi repassado, em repasse fechado, pelo atendimento como particular (zero: nada fechado).</summary>
+    public static async Task<decimal> RepassadoNoFechadoAsync(IDadosDoFinanceiro dados, Guid agendamentoId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        return (await dados.ListarAsync(
+            from item in dados.Ler<ItemDaProducaoNoFechamento>()
+            join f in dados.Ler<FechamentoDeRepasse>() on item.FechamentoId equals f.Id
+            where item.AgendamentoId == agendamentoId && item.Origem == OrigemDaProducao.Particular && item.EstornadoEm == null && f.EstornadoEm == null
+            select item.Valor, ct).ConfigureAwait(false)).Sum();
     }
 
     /// <summary>

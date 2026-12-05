@@ -154,7 +154,7 @@ public class CorrecoesDoGerenteNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Com_recebimento_o_particular_nao_vira_convenio_e_nada_muda()
+    public async Task Com_recebimento_o_particular_vira_convenio_o_recibo_fica_e_a_tela_diz_quanto_devolver()
     {
         var c = await T.CenarioAsync();
         await using var a = c.A;
@@ -164,10 +164,14 @@ public class CorrecoesDoGerenteNoBancoTests
         Gerente(c);
 
         var r = await a.Servico<IServicoDoAtendimento>().CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.TrocarConvenio, ag, Motivo, convenio));
-        (r.Sucesso, r.Campo).Should().Be((false, "convenio"));
-        r.Mensagem.Should().Contain("estorne no caixa");
-        (await LerAsync(a, ag)).ConvenioId.Should().BeNull();
-        (await T.TrilhaAsync(a, "recepcao.convenio-trocado-pelo-gerente")).Should().BeEmpty();
+        // v114 (ordem do dono, 05/12/2026): o recebimento não trava mais a troca. A conta fica no que foi recebido, o recibo fica e
+        // nada se devolve sozinho: a frase diz quanto devolver no caixa.
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        r.Valor.Should().Contain("devolver").And.Contain("250,00").And.Contain("Nada foi devolvido sozinho");
+        (await LerAsync(a, ag)).ConvenioId.Should().Be(convenio);
+        var conta = (await ContasVivasAsync(a, ag)).Should().ContainSingle("a conta já recebida continua, no valor recebido").Subject;
+        (conta.ValorTotal, conta.Parcelas.Sum(p => p.ValorBaixado)).Should().Be((250m, 250m));
+        (await T.TrilhaAsync(a, "recepcao.convenio-trocado-pelo-gerente")).Should().ContainSingle();
     }
 
     internal static void Gestora(T.Cenario c) => c.A.Usuario.Entrar("Renata Gestora",

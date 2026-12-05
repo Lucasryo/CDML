@@ -205,7 +205,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
 
         var foraDaTabela = Usuario.Pode(PermissoesDaRecepcao.CobrarForaDaTabela);
         var semPreco = preco is null && emAberto is null
-            ? $"A tabela do particular não tem preço para {Agendamento.Rotulo(a.Tipo).ToLowerInvariant()} com {profissional}. "
+            ? $"{await ContaDoAgendamento.TabelaDoAtendimentoAsync(Dados, a, ct).ConfigureAwait(false)} não tem preço para {Agendamento.Rotulo(a.Tipo).ToLowerInvariant()} com {profissional}. "
               + (foraDaTabela ? "Informe o valor e o motivo." : "Peça ao financeiro para cadastrar o preço; só quem tem a permissão cobra fora da tabela.")
             : null;
 
@@ -357,7 +357,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
             sugerido = await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false);
         }
 
-        var valor = p.Valor ?? sugerido ?? throw new RegraVioladaException("A tabela do particular não tem preço para este atendimento: registre a chegada e deixe a receber, ou peça a quem administra (Configuração › Primeira configuração › Tabela do particular).", "valor");
+        var valor = p.Valor ?? sugerido ?? throw new RegraVioladaException($"{await ContaDoAgendamento.TabelaDoAtendimentoAsync(Dados, a, ct).ConfigureAwait(false)} não tem preço para este atendimento: registre a chegada e deixe a receber, ou peça ao financeiro para cadastrar o preço em Serviços e preços.", "valor");
         if (valor != sugerido)
         {
             var prevista = titulo is { Parcelas.Count: 1 } && titulo.ChaveDeOrigem == ChaveDoAtendimento(a.Id) && titulo.Parcelas[0].ValorBaixado == 0;
@@ -572,7 +572,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
         }, ct);
 
     public Task<Resultado> EstornarAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
+        ExecutarAsync(PermissoesDoFinanceiro.DevolverAoPaciente, async () =>
         {
             var r = await ObterAsync(Dados.Consultar<RecebimentoNoBalcao>().Where(x => x.Id == recebimentoId), "Recebimento não encontrado: recarregue a lista.", null, ct).ConfigureAwait(false);
             if (await DevolvidoDoRecebimentoAsync(r.Id, ct).ConfigureAwait(false) > 0) throw new RegraVioladaException(JaTeveParteDevolvida, "recebimento");
