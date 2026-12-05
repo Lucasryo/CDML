@@ -266,6 +266,18 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
         return DaRecepcao.Traduzir(r, r.Sucesso ? r.Valor ?? "Corrigido." : string.Empty, Campos, correcao.AgendamentoId);
     }
 
+    public async Task<PreviaDaFormaNaTela> PreverTrocaDeFormaAsync(Guid agendamentoId, Guid? convenioId, CancellationToken ct = default)
+    {
+        var r = await atendimento.PreverTrocaDeFormaAsync(agendamentoId, convenioId, ct);
+        return r.Sucesso ? new PreviaDaFormaNaTela(r.Valor, null) : new PreviaDaFormaNaTela(null, r.Mensagem ?? "Esta troca não pode ser feita agora.");
+    }
+
+    public async Task<ResultadoDaAcao> TrocarFormaAsync(Guid agendamentoId, Guid? convenioId, string? motivo, CancellationToken ct = default)
+    {
+        var r = await atendimento.TrocarFormaAsync(agendamentoId, convenioId, motivo, ct);
+        return DaRecepcao.Traduzir(r, r.Sucesso ? r.Valor?.Feito ?? "Forma trocada." : string.Empty, Campos, agendamentoId);
+    }
+
     public async Task<ResultadoDaAcao> CorrigirDiaAsync(Guid profissionalId, DateOnly dia, string? motivo, CancellationToken ct = default)
     {
         var r = await atendimento.CorrigirDiaAsync(profissionalId, dia, motivo, ct);
