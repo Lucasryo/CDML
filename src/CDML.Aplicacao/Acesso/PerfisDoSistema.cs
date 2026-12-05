@@ -104,11 +104,11 @@ public static class PerfisDoSistema
         new("Ajuste.2026-12-01.RecepcaoAnexaExames", PerfilDePartida.Recepcao, Consultorio.PermissoesDoConsultorio.Anexar,
             "A recepção anexa os exames que o paciente traz, ao agendar e na Recepção do dia (v100, dono 01/12/2026)."),
         new("Ajuste.2026-12-05.RecepcaoAjustaOValor", PerfilDePartida.Recepcao, Recepcao.PermissoesDaRecepcao.AjustarValorDoAtendimento,
-            "A recepção ajusta o valor do atendimento, com o motivo (v114, dono 05/12/2026)."),
+            "Por ordem do dono de 05/12/2026 (v114), a recepção ajusta o valor do atendimento, com o motivo."),
         new("Ajuste.2026-12-05.RecepcaoDaDesconto", PerfilDePartida.Recepcao, Recepcao.PermissoesDaRecepcao.DarDesconto,
-            "A recepção dá desconto no balcão, com o motivo (v114, dono 05/12/2026)."),
+            "Por ordem do dono de 05/12/2026 (v114), a recepção dá desconto no balcão, com o motivo."),
         new("Ajuste.2026-12-05.RecepcaoCobraForaDaTabela", PerfilDePartida.Recepcao, Recepcao.PermissoesDaRecepcao.CobrarForaDaTabela,
-            "A recepção cobra fora da tabela no balcão, com o motivo (v114, dono 05/12/2026)."),
+            "Por ordem do dono de 05/12/2026 (v114), a recepção cobra fora da tabela no balcão, com o motivo."),
     ];
 
     /// <summary>

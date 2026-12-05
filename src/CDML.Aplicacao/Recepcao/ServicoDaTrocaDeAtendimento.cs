@@ -125,7 +125,7 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
             previa = previa with
             {
                 De = antes, Para = tipo.Nome, ValorDe = previa.ValorDe ?? valorAntes, AvisoDoHorario = aviso, AvisoDoRepasse = avisoDoRepasse, PedeOGerente = pedeOGerente,
-                PedeValor = novo is null && previa.Cobertura?.StartsWith("Coberto pelo pacote", StringComparison.Ordinal) != true,
+                PedeValor = novo is null && pacote.Novo is null,
                 AjusteDesfeito = titulo is null ? null : await AjusteDesfeitoAsync(titulo, novo, ct).ConfigureAwait(false),
             };
         }

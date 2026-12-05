@@ -230,8 +230,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
         caixa.Markup.Should().NotContain("Abrir o caixa").And.NotContain("Fechar o caixa").And.NotContain("gaveta");
         caixa.FindAll("[data-acao=abrir], [data-acao=fechar], [data-contagem-cega]").Should().BeEmpty();
 
-        // Receber: o valor DESTA cobrança, preenchido da tabela. v114 (dono, 05/12/2026): o desconto e o valor fora da tabela nascem
-        // também com a Recepção, e os campos aparecem para ela.
+        // Receber: o valor DESTA cobrança, preenchido da tabela. v114 (ordem do dono de 05/12/2026, que substitui a decisão de
+        // 15/11): o desconto e o valor fora da tabela nascem também com a Recepção, e os campos aparecem para ela.
         var marta = (await Services.GetRequiredService<IAgendaNaTela>().FilaAsync(Services.GetRequiredService<IRelogio>().Hoje))
             .Itens.Single(a => a.Paciente == "Marta Coelho Dias");
         var receber = RenderComponent<CDML.Web.Telas.Recepcao.ReceberNoBalcao>(p => p.Add(x => x.AgendamentoId, marta.AgendamentoId));
@@ -247,7 +247,8 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     [Fact]
     public async Task Recepcao_sem_a_permissao_de_cobrar_fora_da_tabela_e_sem_preco_so_registra_a_chegada_com_a_frase_de_pedir_o_preco()
     {
-        // v114: a permissão nasce com a Recepção; este é o caso de quem o Master tirou.
+        // v114 (ordem do dono de 05/12/2026, que substitui a decisão de 15/11): a permissão nasce com a Recepção; este é o caso de
+        // quem o Master tirou.
         Entrar("Recepção").Sem(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.CobrarForaDaTabela);
         var balcao = Services.GetRequiredService<IBalcaoNaTela>();
         var fila = await Services.GetRequiredService<IAgendaNaTela>().FilaAsync(Services.GetRequiredService<IRelogio>().Hoje);

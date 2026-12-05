@@ -27,10 +27,14 @@ public sealed partial class ServicoDaTrocaDeAtendimento
         }
     }
 
-    /// <summary>O ajuste manual ("Ajustar valor") que a conta carrega e que a ida ao valor novo desfaz; nulo quando não há ou nada muda.</summary>
+    /// <summary>
+    /// O ajuste manual ("Ajustar valor") que a conta carrega e que a ida ao valor novo desfaz. Nulo quando não há, ou quando o valor
+    /// da conta não muda (preço igual, ou já paga e o novo é menor: a conta fica no que foi recebido e a prévia só diz o "devolver").
+    /// </summary>
     private async Task<decimal?> AjusteDesfeitoAsync(Titulo titulo, decimal? novo, CancellationToken ct)
     {
-        if (novo == titulo.ValorTotal) return null;
+        var pago = titulo.Parcelas.Sum(p => p.ValorBaixado);
+        if ((novo is { } n ? Math.Max(n, pago) : pago) == titulo.ValorTotal && (novo is not null || pago > 0)) return null;
         var id = titulo.Id;
         var manual = await Dados.SomarAsync(Dados.Ler<AjusteDeValorDoTitulo>().Where(x => x.TituloId == id && x.Origem == OrigemDoAjuste).Select(x => x.Valor), ct).ConfigureAwait(false);
         return manual == 0 ? null : Math.Abs(manual);

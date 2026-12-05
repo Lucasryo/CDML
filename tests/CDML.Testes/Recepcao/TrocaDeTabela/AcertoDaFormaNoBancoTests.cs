@@ -25,18 +25,18 @@ namespace CDML.Testes.Recepcao.TrocaDeTabela;
 /// </summary>
 public class AcertoDaFormaNoBancoTests
 {
-    private static readonly DateOnly Hoje = new(2026, 11, 18);
-    private const string Motivo = "Marcado na forma errada no balcão";
+    internal static readonly DateOnly Hoje = new(2026, 11, 18);
+    internal const string Motivo = "Marcado na forma errada no balcão";
 
-    private sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Paciente, Guid Assistencia, Guid Caro, Guid SemPreco, Guid Operadora, Guid Categoria);
+    internal sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Paciente, Guid Assistencia, Guid Caro, Guid SemPreco, Guid Operadora, Guid Categoria);
 
-    private static async Task<Cenario> CenarioAsync()
+    internal static async Task<Cenario> CenarioAsync()
     {
         var a = await AmbienteComBanco.CriarAsync(Hoje);
         await a.PlanoInicialAsync();
         await a.ContaAsync("Gaveta da recepção", TipoDeContaFinanceira.CaixaFisico, 100m);
         var banco = await a.ContaAsync("Banco · conta movimento");
-        Gestao(a);
+        ComoGestora(a);
         var categoria = await a.CategoriaAsync("1.01");
         var convenios = a.Servico<IServicoDeConvenios>();
         async Task<Guid> ConvenioAsync(string nome, string registro)
@@ -68,37 +68,37 @@ public class AcertoDaFormaNoBancoTests
         (await a.Servico<IServicoDaAgenda>().DefinirGradeAsync(new DadosDaGrade(prof, 30, turnos, "10101012", null))).Sucesso.Should().BeTrue();
         var paciente = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Exemplo Delta", null, new DateOnly(1981, 4, 7),
             RecepcaoNoBancoTests.Cpf("518237482"), SexoDoPaciente.Feminino, "(11) 90000-0082", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
-        Recepcao(a);
+        ComoRecepcao(a);
         (await a.Servico<IServicoDoBalcao>().AbrirCaixaAsync(null, 100m)).Sucesso.Should().BeTrue();
         return new Cenario(a, prof, paciente, assistencia, caro, semPreco, operadora, categoria);
     }
 
-    private static void Gestao(AmbienteComBanco a) => a.Usuario.Entrar("Renata Gestora",
+    internal static void ComoGestora(AmbienteComBanco a) => a.Usuario.Entrar("Renata Gestora",
         [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular, PermissoesDoFaturamento.Configurar, PermissoesDaRecepcao.Ver,
             PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.RegistrarChegada]);
 
     /// <summary>O perfil Recepção como nasce na produção: as permissões saem do catálogo, não de uma lista do teste.</summary>
-    private static void Recepcao(AmbienteComBanco a) => a.Usuario.Entrar("Joana Recepção",
+    internal static void ComoRecepcao(AmbienteComBanco a) => a.Usuario.Entrar("Joana Recepção",
         [.. PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Recepcao, a.Servico<CatalogoDePermissoes>())], Guid.NewGuid());
 
-    private static async Task<Guid> MarcarAsync(Cenario c, Guid? convenio, int hora = 10, DateOnly? dia = null)
+    internal static async Task<Guid> MarcarAsync(Cenario c, Guid? convenio, int hora = 10, DateOnly? dia = null)
     {
         var r = await c.A.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, dia ?? Hoje, new TimeOnly(hora, 0), TipoDeAgendamento.Consulta, convenio));
         r.Sucesso.Should().BeTrue(r.Mensagem);
         return r.Valor!.AgendamentoId;
     }
 
-    private static async Task ChegarAsync(Cenario c, Guid id) =>
+    internal static async Task ChegarAsync(Cenario c, Guid id) =>
         (await c.A.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(id, new ConferenciaDaChegada("(11) 90000-0082", null, null))).Sucesso.Should().BeTrue();
 
-    private static async Task ReceberAsync(Cenario c, Guid id, params ParteInformada[] partes)
+    internal static async Task ReceberAsync(Cenario c, Guid id, params ParteInformada[] partes)
     {
         var r = await c.A.Servico<IServicoDoBalcao>().ReceberAsync(new PagamentoNoBalcao(id, null, 0m, null, partes, true, Guid.NewGuid()));
         r.Sucesso.Should().BeTrue(r.Mensagem);
     }
 
     /// <summary>O ato da Recepção: com <paramref name="gravar"/>, troca a forma no agendamento, acerta o dinheiro e salva; sem ele, só a prévia.</summary>
-    private static async Task<PreviaDaTroca> TabelaAsync(Cenario c, Guid id, Guid? tabela, string nome, bool gravar, decimal? valor = null)
+    internal static async Task<PreviaDaTroca> TabelaAsync(Cenario c, Guid id, Guid? tabela, string nome, bool gravar, decimal? valor = null)
     {
         using var escopo = c.A.Escopos.CreateScope();
         var dados = escopo.ServiceProvider.GetRequiredService<IDadosDoFinanceiro>();
@@ -115,7 +115,7 @@ public class AcertoDaFormaNoBancoTests
         return previa;
     }
 
-    private static async Task<PreviaDaTroca> ParaConvenioAsync(Cenario c, Guid id, bool gravar)
+    internal static async Task<PreviaDaTroca> ParaConvenioAsync(Cenario c, Guid id, bool gravar)
     {
         using var escopo = c.A.Escopos.CreateScope();
         var dados = escopo.ServiceProvider.GetRequiredService<IDadosDoFinanceiro>();
@@ -127,21 +127,21 @@ public class AcertoDaFormaNoBancoTests
         return previa;
     }
 
-    private static Task<Agendamento> LerAsync(AmbienteComBanco a, Guid id) => a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == id);
+    internal static Task<Agendamento> LerAsync(AmbienteComBanco a, Guid id) => a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == id);
 
-    private static Task<List<Titulo>> ContasAsync(AmbienteComBanco a, Guid id)
+    internal static Task<List<Titulo>> ContasAsync(AmbienteComBanco a, Guid id)
     {
         var chave = ServicoDoBalcao.ChaveDoAtendimento(id);
         return a.Banco().Set<Titulo>().AsNoTracking().Include(t => t.Parcelas).Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null).ToListAsync();
     }
 
-    private static async Task<(decimal Total, decimal Baixado)> ContaUnicaAsync(AmbienteComBanco a, Guid id)
+    internal static async Task<(decimal Total, decimal Baixado)> ContaUnicaAsync(AmbienteComBanco a, Guid id)
     {
         var conta = (await ContasAsync(a, id)).Should().ContainSingle("uma conta só por atendimento").Subject;
         return (conta.ValorTotal, conta.Parcelas.Sum(p => p.ValorBaixado));
     }
 
-    private static async Task<(int Movimentos, int Recibos)> DinheiroAsync(AmbienteComBanco a, Guid id) =>
+    internal static async Task<(int Movimentos, int Recibos)> DinheiroAsync(AmbienteComBanco a, Guid id) =>
         (await a.Banco().Set<Movimento>().CountAsync(), await a.Banco().Set<RecebimentoNoBalcao>().CountAsync(r => r.AgendamentoId == id && r.EstornadoEm == null));
 
     [FatoComBanco]
@@ -164,19 +164,21 @@ public class AcertoDaFormaNoBancoTests
         await ChegarAsync(c, id);
         var ajuste = await a.Servico<IServicoDaTrocaDeAtendimento>().AjustarValorAsync(id, 250m, MotivoDoAjusteDeValor.Desconto, "Combinado com a paciente");
         ajuste.Sucesso.Should().BeTrue(ajuste.Mensagem);
+        // Antes de receber, a conta iria de R$ 250 para R$ 173: a prévia avisa que o desconto de R$ 30 será desfeito.
+        (await TabelaAsync(c, id, c.Assistencia, "Assistência Fictícia Delta", gravar: false)).AjusteDesfeito.Should().Be(30m);
         await ReceberAsync(c, id, new ParteInformada(FormaNoBalcao.Dinheiro, 150m), new ParteInformada(FormaNoBalcao.Pix, 100m));
         var antes = await DinheiroAsync(a, id);
 
         // A prévia: diz tudo e não grava nada.
         var previa = await TabelaAsync(c, id, c.Assistencia, "Assistência Fictícia Delta", gravar: false);
         (previa.ValorDe, previa.ValorPara, previa.Pago, previa.AReceber, previa.ADevolver, previa.AjusteDesfeito, previa.PedeValor)
-            .Should().Be((250m, 173m, 250m, 0m, 77m, 30m, false));
+            .Should().Be((250m, 173m, 250m, 0m, 77m, (decimal?)null, false), "já paga, a conta fica no recebido: não há ajuste a desfazer, só o 'devolver'");
         (await LerAsync(a, id)).TabelaDoConvenioId.Should().BeNull("a prévia não troca nada");
         (await ContaUnicaAsync(a, id)).Should().Be((250m, 250m));
 
         var feito = await TabelaAsync(c, id, c.Assistencia, "Assistência Fictícia Delta", gravar: true);
 
-        (feito.ADevolver, feito.AjusteDesfeito).Should().Be((77m, 30m));
+        (feito.ADevolver, feito.AjusteDesfeito).Should().Be((77m, (decimal?)null));
         var depois = await LerAsync(a, id);
         (depois.ConvenioId, depois.TabelaDoConvenioId, depois.Situacao).Should().Be(((Guid?)null, (Guid?)c.Assistencia, SituacaoDoAgendamento.Chegou));
         (await ContaUnicaAsync(a, id)).Should().Be((250m, 250m), "a conta não desce abaixo do que foi recebido; o que sobra é o 'devolver'");
@@ -191,10 +193,10 @@ public class AcertoDaFormaNoBancoTests
         var id = await MarcarAsync(c, c.Assistencia);
         await ChegarAsync(c, id);
         await ReceberAsync(c, id, new ParteInformada(FormaNoBalcao.Dinheiro, 173m));
-        Gestao(a);
+        ComoGestora(a);
         var iniciado = await a.Servico<IServicoDoAtendimento>().IniciarAtendimentoAsync(id);
         iniciado.Sucesso.Should().BeTrue(iniciado.Mensagem);
-        Recepcao(a);
+        ComoRecepcao(a);
 
         var feito = await TabelaAsync(c, id, c.Caro, "Cartão Fictício Caro", gravar: true);
 
@@ -238,11 +240,11 @@ public class AcertoDaFormaNoBancoTests
         await using var a = c.A;
         var id = await MarcarAsync(c, null, 9, Hoje.AddDays(1));
         var prevista = (await ContasAsync(a, id)).Should().ContainSingle().Subject;
-        Gestao(a);
+        ComoGestora(a);
         var cancelou = await a.Servico<IServicoDeTitulos>().CancelarAsync(prevista.Id, "Cancelada por engano (fictício)");
         cancelou.Sucesso.Should().BeTrue(cancelou.Mensagem);
         (await ContasAsync(a, id)).Should().BeEmpty();
-        Recepcao(a);
+        ComoRecepcao(a);
 
         var feito = await TabelaAsync(c, id, c.Assistencia, "Assistência Fictícia Delta", gravar: true);
 
