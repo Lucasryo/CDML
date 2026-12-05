@@ -67,13 +67,19 @@ public sealed partial class ServicoDaTrocaDeAtendimento
             return null;
         }
 
+        return await AjusteNoProximoRepasseAsync(a, diferenca, $"de {antes} para {tipo.Nome}", gravar, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>O ajuste da diferença no primeiro repasse ainda aberto do profissional (só ao gravar) e a frase da prévia.</summary>
+    private async Task<string> AjusteNoProximoRepasseAsync(Agendamento a, decimal diferenca, string oQueMudou, bool gravar, CancellationToken ct)
+    {
         var profissional = await ContaDoAgendamento.NomeDoProfissionalAsync(Dados, a.ProfissionalId, ct).ConfigureAwait(false);
         var (ano, mes) = await RepasseDaTroca.CompetenciaAbertaAsync(Dados, a.ProfissionalId, Hoje, ct).ConfigureAwait(false);
         if (gravar)
         {
             var paciente = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == a.PacienteId).Select(c => c.Nome), ct).ConfigureAwait(false) ?? "Paciente";
             var ajuste = await RepasseDaTroca.AjustarAsync(Dados, a.ProfissionalId, diferenca,
-                $"Ajuste da troca de {Hoje:dd/MM/yyyy}: {paciente}, atendimento de {a.Data:dd/MM/yyyy}, de {antes} para {tipo.Nome}", Hoje, Autor, Agora, ct).ConfigureAwait(false);
+                $"Ajuste da troca de {Hoje:dd/MM/yyyy}: {paciente}, atendimento de {a.Data:dd/MM/yyyy}, {oQueMudou}", Hoje, Autor, Agora, ct).ConfigureAwait(false);
             Auditar("repasse.ajuste.troca", nameof(AjusteDeRepasse), ajuste.Id,
                 $"Repasse de {profissional} já fechado para o atendimento de {a.Data:dd/MM/yyyy}: ajuste de {Moeda(diferenca)} em {mes:00}/{ano}", null);
         }

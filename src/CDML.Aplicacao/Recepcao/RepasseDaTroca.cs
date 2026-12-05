@@ -160,6 +160,17 @@ public static class RepasseDaTroca
         return diferenca == 0 ? null : diferenca;
     }
 
+    /// <summary>O que já foi repassado, em repasse fechado, pelo atendimento como particular (zero: nada fechado).</summary>
+    public static async Task<decimal> RepassadoNoFechadoAsync(IDadosDoFinanceiro dados, Guid agendamentoId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        return (await dados.ListarAsync(
+            from item in dados.Ler<ItemDaProducaoNoFechamento>()
+            join f in dados.Ler<FechamentoDeRepasse>() on item.FechamentoId equals f.Id
+            where item.AgendamentoId == agendamentoId && item.Origem == OrigemDaProducao.Particular && item.EstornadoEm == null && f.EstornadoEm == null
+            select item.Valor, ct).ConfigureAwait(false)).Sum();
+    }
+
     /// <summary>
     /// v101 (Chefe, 02/12/2026): só o atendimento que gerou repasse (atendido) tem o que abater. Falta, cancelamento ou ainda não
     /// atendido: a devolução não toca no repasse.

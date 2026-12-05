@@ -11,8 +11,8 @@ namespace CDML.Testes.Telas;
 
 /// <summary>
 /// v100 (cliente, 01/12/2026): "Trocar atendimento" e "Ajustar valor" na tela, sobre a prévia (o motor de verdade com dados
-/// fictícios). A prévia diz "de R$ X para R$ Y" antes de gravar; a recepção troca, mas não ajusta valor (a permissão nova nasce
-/// com o Gerente; o Master tem todas).
+/// fictícios). A prévia diz "de R$ X para R$ Y" antes de gravar; a recepção troca e, pela ordem do dono de 05/12/2026 (v114),
+/// também ajusta o valor (a permissão nasce com a Recepção e o Gerente; o Master tem todas).
 /// </summary>
 public class TrocaDoAtendimentoTelaTests : ContextoDasTelas
 {
@@ -79,18 +79,19 @@ public class TrocaDoAtendimentoTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task Sem_a_permissao_o_ajuste_explica_e_nao_abre_o_formulario()
+    public async Task A_recepcao_abre_o_ajuste_de_valor_sem_bloqueio()
     {
+        // v114 (dono, 05/12/2026): a permissão de ajustar o valor nasce com a Recepção. A recusa de quem não a tem segue provada no
+        // banco (TrocaDeAtendimentoNoBancoTests) e na frase do serviço.
         var (a, _, _) = await ParticularMarcadoAsync();
         VerComoRecepcao();
         var t = RenderComponent<TrocaDoAtendimento>(p => p.Add(x => x.AgendamentoId, a.AgendamentoId).Add(x => x.SoValor, true));
-        Esperar(t, () => t.FindAll("[data-troca-bloqueada]").Count == 1);
-        t.Find("[data-troca-bloqueada]").TextContent.Should().Contain("gerência");
-        t.FindAll("#tr-valor, [data-acao=confirmar-ajuste]").Should().BeEmpty();
+        Esperar(t, () => t.FindAll("#tr-valor").Count == 1);
+        t.FindAll("[data-troca-bloqueada]").Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Na_recepcao_do_dia_o_detalhe_tem_trocar_e_so_o_master_tem_ajustar_valor()
+    public async Task Na_recepcao_do_dia_o_detalhe_tem_trocar_e_ajustar_valor_para_o_master_e_para_a_recepcao()
     {
         var (a, _, _) = await ParticularMarcadoAsync();
         string[] AcoesDoDetalhe()
@@ -104,6 +105,6 @@ public class TrocaDoAtendimentoTelaTests : ContextoDasTelas
 
         AcoesDoDetalhe().Should().Contain(["trocar-atendimento", "ajustar-valor"], "o Master tem todas as permissões");
         VerComoRecepcao();
-        AcoesDoDetalhe().Should().Contain("trocar-atendimento").And.NotContain("ajustar-valor", "a recepção não ganha a permissão de partida");
+        AcoesDoDetalhe().Should().Contain(["trocar-atendimento", "ajustar-valor"], "v114 (dono, 05/12/2026): a recepção nasce ajustando o valor");
     }
 }

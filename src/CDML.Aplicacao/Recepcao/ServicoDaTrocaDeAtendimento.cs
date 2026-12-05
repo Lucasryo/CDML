@@ -62,6 +62,12 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
     public Task<Resultado<PreviaDaTroca>> TrocarAsync(Guid agendamentoId, Guid tipoId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.Agendar, () => TrocaAsync(agendamentoId, tipoId, gravar: true, ct), ct);
 
+    public Task<Resultado<PreviaDaTroca>> PreverTrocaAsync(Guid agendamentoId, Guid tipoId, decimal? valorInformado, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.Agendar, () => TrocaAsync(agendamentoId, tipoId, gravar: false, ct, valorInformado), ct);
+
+    public Task<Resultado<PreviaDaTroca>> TrocarAsync(Guid agendamentoId, Guid tipoId, decimal? valorInformado, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.Agendar, () => TrocaAsync(agendamentoId, tipoId, gravar: true, ct, valorInformado), ct);
+
     public Task<Resultado<PreviaDaTroca>> PreverAjusteAsync(Guid agendamentoId, decimal valor, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.AjustarValorDoAtendimento, () => AjusteAsync(agendamentoId, valor, null, gravar: false, ct), ct);
 
@@ -70,8 +76,9 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
 
     // ───────────── Troca ─────────────
 
-    private async Task<PreviaDaTroca> TrocaAsync(Guid agendamentoId, Guid tipoId, bool gravar, CancellationToken ct)
+    private async Task<PreviaDaTroca> TrocaAsync(Guid agendamentoId, Guid tipoId, bool gravar, CancellationToken ct, decimal? valorInformado = null)
     {
+        ConferirOValorInformado(valorInformado);
         // A prévia não mexe no agendamento (na prévia das telas, a leitura devolve o próprio objeto da memória): o valor novo e o
         // horário saem do tipo escolhido; só o ato troca e grava.
         var consulta = gravar ? Dados.Consultar<Agendamento>() : Dados.Ler<Agendamento>();
@@ -97,13 +104,16 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
         else
         {
             var titulo = await TituloAsync(a.Id, gravar, ct).ConfigureAwait(false);
-            if (precoNovo is null && titulo is not null && titulo.Parcelas.Sum(p => p.ValorBaixado) > 0)
-            {
-                throw new RegraVioladaException($"\"{tipo.Nome}\" não tem preço em Serviços e preços: cadastre o preço antes de trocar um atendimento já pago.", "tipo");
-            }
-
             var valorAntes = precoAntes is null ? null : await ContaDoAgendamento.ValorDaTabelaAsync(Dados, a, precoAntes, ct).ConfigureAwait(false);
-            var novo = precoNovo is null ? null : await ContaDoAgendamento.ValorDaTabelaAsync(Dados, a, precoNovo, ct).ConfigureAwait(false);
+            // v114 (dono, 05/12/2026): sem preço para o atendimento novo, a tela pede o valor combinado; nada trava por causa da conta.
+            var novo = precoNovo is null ? valorInformado : await ContaDoAgendamento.ValorDaTabelaAsync(Dados, a, precoNovo, ct).ConfigureAwait(false);
+            var jaPago = (titulo?.Parcelas.Sum(p => p.ValorBaixado) ?? 0m) > 0;
+            if (novo is null && jaPago)
+            {
+                if (gravar) throw new RegraVioladaException(FraseDoValorQueFalta($"\"{tipo.Nome}\""), "valor");
+                return new PreviaDaTroca(antes, tipo.Nome, titulo!.ValorTotal, null, titulo.Parcelas.Sum(p => p.ValorBaixado), 0m, 0m, false,
+                    FraseDoValorQueFalta($"\"{tipo.Nome}\""), aviso, PedeValor: true);
+            }
             // O pacote confere o tipo NOVO (antes de gravar, sem mexer no agendamento): a prévia já diz se ele cobre ou não.
             var pacote = new Pacotes((await PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false))?.Nome,
                 await PacoteDoTipoAsync(a, tipo.Natureza, tipo.CodigoDoProcedimento, ct).ConfigureAwait(false));
@@ -115,6 +125,8 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
             previa = previa with
             {
                 De = antes, Para = tipo.Nome, ValorDe = previa.ValorDe ?? valorAntes, AvisoDoHorario = aviso, AvisoDoRepasse = avisoDoRepasse, PedeOGerente = pedeOGerente,
+                PedeValor = novo is null && previa.Cobertura?.StartsWith("Coberto pelo pacote", StringComparison.Ordinal) != true,
+                AjusteDesfeito = titulo is null ? null : await AjusteDesfeitoAsync(titulo, novo, ct).ConfigureAwait(false),
             };
         }
 
@@ -150,7 +162,7 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
             var daTabela = await ValorDaTabelaAsync(a, ct).ConfigureAwait(false);
             if (gravar && (valor > 0 || daTabela > 0))
             {
-                titulo = await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "no ajuste de valor", daTabela > 0 ? null : valor)
+                titulo = await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "no ajuste de valor", daTabela > 0 ? null : valor, liberarCancelada: true)
                     .ConfigureAwait(false);
                 if (titulo is null && valor > 0)
                 {
@@ -218,7 +230,7 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
             if (gravar)
             {
                 if (a.Aberto) await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
-                else if (pacote.Novo is null) await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "na troca do atendimento").ConfigureAwait(false);
+                else if (pacote.Novo is null) await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "na troca do atendimento", liberarCancelada: true).ConfigureAwait(false);
             }
 
             var cobertura = pacote.Novo is { } nome ? $"Coberto pelo pacote {nome}."
@@ -243,18 +255,21 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
                 pacote.Novo is not null ? $"{porque}: a conta sai." : "Sem preço em Serviços e preços: a conta sai e o valor se combina no balcão.", null);
         }
 
-        if (novo is null) throw new RegraVioladaException("O atendimento novo não tem preço em Serviços e preços: cadastre o preço antes de trocar um atendimento já pago.", "tipo");
-        if (novo.Value != total && titulo.Parcelas.Count != 1)
-        {
-            throw new RegraVioladaException("Esta conta foi parcelada pelo financeiro: o valor se ajusta em Financeiro › Contas a receber.", "valor");
-        }
-
+        if (novo is null) throw new RegraVioladaException(FraseDoValorQueFalta("O atendimento novo"), "valor");
         if (gravar && novo.Value != total)
         {
             var competencia = await MesFechadoAsync(titulo.Competencia, ct).ConfigureAwait(false) ? Hoje : titulo.Competencia;
+            // v114 (dono, 05/12/2026): a conta parcelada pelo financeiro também se acerta aqui: o que sobe entra na última parcela em
+            // aberto; o que desce sai das parcelas em aberto, da última para a primeira, nunca abaixo do que cada uma já recebeu.
+            var parcelada = titulo.Parcelas.Count != 1;
             if (novo.Value > total)
             {
-                Dados.Adicionar(titulo.DevolverAoValor(novo.Value - total, Hoje, competencia, origem, a.Id, motivo, Autor, Agora));
+                Dados.Adicionar(parcelada ? titulo.SomarNaUltimaParcela(novo.Value - total, Hoje, competencia, origem, a.Id, motivo, Autor, Agora)
+                    : titulo.DevolverAoValor(novo.Value - total, Hoje, competencia, origem, a.Id, motivo, Autor, Agora));
+            }
+            else if (parcelada)
+            {
+                foreach (var ajuste in titulo.ReduzirParaOValor(Math.Max(novo.Value, pago), Hoje, competencia, origem, a.Id, motivo, Autor, Agora)) Dados.Adicionar(ajuste);
             }
             else if (Math.Min(total - novo.Value, total - pago) is var corte && corte > 0)
             {
