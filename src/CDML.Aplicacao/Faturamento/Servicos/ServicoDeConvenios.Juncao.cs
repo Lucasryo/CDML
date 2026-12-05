@@ -81,7 +81,11 @@ public sealed partial class ServicoDeConvenios
         await Impede(Dados.Ler<PedidoDeExameEmParceria>().Where(x => x.ConvenioId == sai), "{0} pedido(s) de exame em parceria do convênio que sai.").ConfigureAwait(false);
 
         return new PreviaDaJuncao(sai, par.CadastroQueSai.Nome, par.Sai.EhOperadoraAns, fica, par.CadastroQueFica.Nome, par.Fica.EhOperadoraAns,
-            precos.Count(p => p.ConvenioId == sai) + tabela.Count(p => p.ConvenioId == sai), historico, agendamentos, carteirinhas, guias, autorizacoes, regras, impedimentos);
+            precos.Count(p => p.ConvenioId == sai) + tabela.Count(p => p.ConvenioId == sai), historico, agendamentos, carteirinhas, guias, autorizacoes, regras, impedimentos)
+        {
+            ImpedimentosSeOperadora = await ImpedimentosDaFormaAsync(par, true, ct).ConfigureAwait(false),
+            ImpedimentosSeNaoOperadora = await ImpedimentosDaFormaAsync(par, false, ct).ConfigureAwait(false),
+        };
     }
 
     private static bool Aberto(DateOnly? ate, DateOnly hoje) => ate is null || ate >= hoje;
@@ -106,7 +110,8 @@ public sealed partial class ServicoDeConvenios
             var hoje = Hoje;
             var nomeQueFica = par.CadastroQueFica.Nome;
             var nomeQueSai = par.CadastroQueSai.Nome;
-            await ConferirAFormaDosHorariosAsync(par, ficaEhOperadoraAns, ct).ConfigureAwait(false);
+            var daForma = ficaEhOperadoraAns ? previa.ImpedimentosSeOperadora : previa.ImpedimentosSeNaoOperadora;
+            if (daForma.Count > 0) throw new RegraVioladaException($"Não dá para juntar: {string.Join(" ", daForma)}", "ficaEhOperadoraAns");
 
             // 1. O que fica: operadora ANS ou não (com o registro de um dos dois).
             if (par.Fica.EhOperadoraAns != ficaEhOperadoraAns)

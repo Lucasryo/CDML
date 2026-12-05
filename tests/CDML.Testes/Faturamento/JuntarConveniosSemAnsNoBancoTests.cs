@@ -182,7 +182,7 @@ public class JuntarConveniosSemAnsNoBancoTests
         var r = await a.Servico<IServicoDeConvenios>().JuntarAsync(c.Assistencia, c.Operadora, ficaEhOperadoraAns: false);
 
         (r.Sucesso, r.Campo).Should().Be((false, "ficaEhOperadoraAns"));
-        r.Mensagem.Should().Contain("1 paciente(s)").And.Contain("Recepção do dia");
+        r.Mensagem.Should().Contain("1 paciente(s)").And.Contain("Recepção do dia").And.Contain("Corrigir atendimento").And.Contain("(dia ");
         (await LerAsync(a, chegou)).ConvenioId.Should().Be(c.Operadora);
         var assistencia = await a.Banco().Set<ConvenioDeFaturamento>().SingleAsync(x => x.Id == c.Assistencia);
         assistencia.Situacao.Should().Be(SituacaoDoConvenio.Ativo, "tudo ou nada");
@@ -224,7 +224,7 @@ public class JuntarConveniosSemAnsNoBancoTests
         var r = await a.Servico<IServicoDeConvenios>().JuntarAsync(c.Assistencia, c.Operadora, ficaEhOperadoraAns: true);
 
         (r.Sucesso, r.Campo).Should().Be((false, "ficaEhOperadoraAns"));
-        r.Mensagem.Should().Contain("1 paciente(s)");
+        r.Mensagem.Should().Contain("1 paciente(s)").And.Contain("Corrigir atendimento").And.Contain("(dia ");
         var depois = await LerAsync(a, chegou);
         (depois.ConvenioId, depois.TabelaDoConvenioId).Should().Be(((Guid?)null, (Guid?)c.Assistencia));
         (await ContasAsync(a, chegou)).Should().ContainSingle().Which.ValorTotal.Should().Be(173m);
@@ -287,7 +287,7 @@ public class JuntarConveniosSemAnsNoBancoTests
         var r = await a.Servico<IServicoDeConvenios>().JuntarAsync(c.Assistencia, c.Operadora, ficaEhOperadoraAns: true);
 
         (r.Sucesso, r.Campo).Should().Be((false, "ficaEhOperadoraAns"));
-        r.Mensagem.Should().Contain("1 horário(s)").And.Contain("Devolva o recebimento");
+        r.Mensagem.Should().Contain("1 horário(s)").And.Contain("Devolva o recebimento").And.Contain("(dia ");
         var depois = await LerAsync(a, adiantado);
         (depois.ConvenioId, depois.TabelaDoConvenioId, depois.Situacao).Should().Be(((Guid?)null, (Guid?)c.Assistencia, SituacaoDoAgendamento.Agendado));
         var conta = (await ContasAsync(a, adiantado)).Should().ContainSingle().Subject;
@@ -308,7 +308,10 @@ public class JuntarConveniosSemAnsNoBancoTests
         var r = await a.Servico<IServicoDeConvenios>().JuntarAsync(c.Assistencia, c.Operadora, ficaEhOperadoraAns: false);
 
         (r.Sucesso, r.Campo).Should().Be((false, "ficaEhOperadoraAns"));
-        r.Mensagem.Should().Contain("1 atendimento(s) com guia pendente").And.Contain("Sem guia");
+        r.Mensagem.Should().Contain("1 atendimento(s) com guia pendente").And.Contain("Sem guia").And.Contain($"dia {Hoje:dd/MM/yyyy}");
+        var previa = await a.Servico<IServicoDeConvenios>().PreverJuncaoAsync(c.Assistencia, c.Operadora);
+        previa.ImpedimentosSeNaoOperadora.Should().ContainSingle().Which.Should().Contain("1 atendimento(s) com guia pendente", "a prévia mostra antes o que a gravação recusa");
+        previa.ImpedimentosSeOperadora.Should().BeEmpty();
         (await LerAsync(a, atendido)).ConvenioId.Should().Be(c.Operadora);
     }
 
@@ -327,7 +330,7 @@ public class JuntarConveniosSemAnsNoBancoTests
         var r = await a.Servico<IServicoDeConvenios>().JuntarAsync(c.Assistencia, c.Operadora, ficaEhOperadoraAns: false);
 
         (r.Sucesso, r.Campo).Should().Be((false, "ficaEhOperadoraAns"));
-        r.Mensagem.Should().Contain("1 paciente(s)");
+        r.Mensagem.Should().Contain("1 paciente(s)").And.Contain("Corrigir atendimento").And.Contain("(dia ");
     }
 
     /// <summary>Tudo ou nada: a segunda gravação (as contas) falha e a junção inteira volta, sem nada pela metade.</summary>
