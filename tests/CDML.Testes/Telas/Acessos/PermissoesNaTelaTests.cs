@@ -53,7 +53,10 @@ public class PermissoesNaTelaTests : ContextoDasTelas
         chegada.QuerySelector(".permissao__rotulo")!.TextContent.Trim().Should().StartWith("Registrar chegada", "o rótulo começa com maiúscula");
         chegada.QuerySelector("input")!.HasAttribute("checked").Should().BeTrue();
         t.Find("[data-permissao='Faturamento.Baixar']").Closest("[data-setor]")!.GetAttribute("data-setor").Should().Be("Convênios");
-        t.Find("[data-permissao='Financeiro.Estornar'] [data-frase-da-permissao]").TextContent.Should().Contain("devolver dinheiro ao paciente");
+        t.Find("[data-permissao='Financeiro.Estornar'] [data-frase-da-permissao]").TextContent.Should().Be("Desfazer uma baixa, uma saída lançada ou um movimento de estoque.",
+            "v114: devolver e cancelar viraram permissões próprias; a antiga não promete mais isso");
+        foreach (var nova in new[] { "Financeiro.CancelarDocumentos", "Financeiro.DevolverAoPaciente", "Financeiro.CorrigirFormaDePagamento" })
+            t.Find($"[data-permissao='{nova}']").Closest("[data-setor]")!.GetAttribute("data-setor").Should().Be("Financeiro", "as que nasceram do Estornar ficam no setor dele");
         t.Find("[data-permissao='Cobranca.ConfigurarRegua']").Closest("[data-setor]")!.GetAttribute("data-setor").Should().Be("Financeiro");
 
         // A conta do setor acompanha a marca.
