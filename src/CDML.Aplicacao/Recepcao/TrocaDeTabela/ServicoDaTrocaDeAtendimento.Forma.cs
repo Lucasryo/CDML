@@ -124,7 +124,12 @@ public sealed partial class ServicoDaTrocaDeAtendimento
         var daSessao = sessao ? " A sessão do pacote volta ao pacote." : string.Empty;
         if (titulo is null)
         {
-            return new PreviaDaTroca(string.Empty, string.Empty, null, null, 0m, 0m, 0m, true, $"Convênio: sem conta no balcão.{daSessao}", null, repasse);
+            // Sem conta viva, o que entrou é o que o balcão recebeu (o líquido, sem os estornados): também se devolve.
+            var noBalcao = (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null)
+                .Select(r => r.Valor - r.Desconto), ct).ConfigureAwait(false)).Sum();
+            return noBalcao > 0
+                ? new PreviaDaTroca(string.Empty, string.Empty, null, null, noBalcao, 0m, noBalcao, true, FraseDaDevolucao(noBalcao) + daSessao, null, repasse)
+                : new PreviaDaTroca(string.Empty, string.Empty, null, null, 0m, 0m, 0m, true, $"Convênio: sem conta no balcão.{daSessao}", null, repasse);
         }
 
         var total = titulo.ValorTotal;
@@ -149,9 +154,11 @@ public sealed partial class ServicoDaTrocaDeAtendimento
         }
 
         return new PreviaDaTroca(string.Empty, string.Empty, total, null, pago, 0m, pago, true,
-            $"Já recebido {Moeda(pago)} como particular: devolver {Moeda(pago)} ao paciente. Nada foi devolvido sozinho e o recibo fica: registre a devolução no caixa.{daSessao}",
-            null, repasse);
+            FraseDaDevolucao(pago) + daSessao, null, repasse);
     }
+
+    private static string FraseDaDevolucao(decimal pago) =>
+        $"Já recebido {Moeda(pago)} como particular: devolver {Moeda(pago)} ao paciente. Nada foi devolvido sozinho e o recibo fica: registre a devolução no caixa.";
 
     /// <summary>
     /// O repasse já fechado do atendimento não se refaz na troca que só muda o valor: ele segue o dinheiro. A devolução registrada no
