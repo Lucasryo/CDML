@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CDML.Testes.Recepcao.TrocaDeTabela;
 
 /// <summary>
-/// v114 (dono, 05/12/2026: "a troca passa a valer a qualquer instante, sem o chegou ou após o chegou"): o pop-out "Trocar forma:
+/// v114 (dono, 05/12/2026: "a troca passa a valer a qualquer instante, sem o chegou ou após o chegou"): o pop-out "Trocar
 /// particular ou convênio", sobre o motor e os dados fictícios da prévia (o "Cartão Fictício Mais" é convênio sem ANS, com tabela
 /// própria). Antes de confirmar, a tela mostra de quanto para quanto; antes da chegada não pede motivo; depois, pede.
 /// </summary>

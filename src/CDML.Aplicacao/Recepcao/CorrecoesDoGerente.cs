@@ -46,7 +46,7 @@ public static class CorrecoesDoGerenteNaLinha
         if (situacao == SituacaoDoAgendamento.Faltou && data < hoje) lista.Add(TipoDeCorrecao.DesfazerFalta);
         var naClinica = situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento;
         if (data <= hoje && (naClinica || situacao is SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado)) lista.Add(TipoDeCorrecao.AtendidoForaDoSistema);
-        // v114: trocar convênio ou particular saiu daqui: é a ação "Trocar forma" da linha, em qualquer situação viva (uma porta só).
+        // v114: trocar convênio ou particular saiu daqui: é a ação "Trocar particular ou convênio" da linha, em qualquer situação viva (uma porta só).
         if (!guiaCriada && situacao == SituacaoDoAgendamento.Atendido) lista.Add(TipoDeCorrecao.DesfazerAtendido);
         if (situacao == SituacaoDoAgendamento.Cancelado && data >= hoje && !semHorario) lista.Add(TipoDeCorrecao.DesfazerCancelamento);
         if (remarcado && !semHorario && situacao is SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado) lista.Add(TipoDeCorrecao.DesfazerRemarcacao);

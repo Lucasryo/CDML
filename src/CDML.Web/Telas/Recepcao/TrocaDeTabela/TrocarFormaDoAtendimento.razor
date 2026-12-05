@@ -53,7 +53,7 @@
     </ChildContent>
     <Rodape>
         <Botao OnClick="FecharAsync">Voltar</Botao>
-        <Botao Tipo="principal" OnClick="TrocarAsync" Gravando="_gravando" RotuloAoGravar="Trocando…" Desabilitado="@(_previa?.Previa is null)" Dica="@PorQueTravado" data-acao="confirmar-forma">Trocar forma</Botao>
+        <Botao Tipo="principal" OnClick="TrocarAsync" Gravando="_gravando" RotuloAoGravar="Trocando…" Desabilitado="@(_previa?.Previa is null)" Dica="@PorQueTravado" data-acao="confirmar-forma">Trocar</Botao>
     </Rodape>
 </Flutuante>
 
@@ -99,7 +99,7 @@
 
     private async Task EscolherAsync(string? valor)
     {
-        (_forma, _previa, _recusa) = (valor, null, null);
+        (_forma, _previa, _recusa, _lendo) = (valor, null, null, false);
         _erros = new Dictionary<string, string>();
         if (valor is null || Agendamento is not { } a) return;
         _lendo = true;
@@ -112,11 +112,11 @@
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogWarning(ex, "Troca de forma: prévia não lida");
-            _previa = new PreviaDaFormaNaTela(null, "Não consegui calcular o valor agora. Escolha de novo, ou feche e abra outra vez.");
+            if (_forma == valor) _previa = new PreviaDaFormaNaTela(null, "Não consegui calcular o valor agora. Escolha de novo, ou feche e abra outra vez.");
         }
         finally
         {
-            _lendo = false;
+            if (_forma == valor) _lendo = false; // a resposta atrasada não apaga o "calculando" da escolha mais nova
         }
     }
 

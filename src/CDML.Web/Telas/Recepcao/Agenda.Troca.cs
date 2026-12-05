@@ -21,7 +21,7 @@ public partial class Agenda
         if (a.Particular && Usuario.Pode(P.AjustarValorDoAtendimento)) yield return ("ajustar-valor", "Ajustar valor", () => AbrirTroca(a, true));
     }
 
-    // v114 (dono, 05/12/2026): "Trocar forma: particular ou convênio" em qualquer situação viva (o pop-out TrocarFormaDoAtendimento).
+    // v114 (dono, 05/12/2026): "Trocar particular ou convênio" em qualquer situação viva (o pop-out TrocarFormaDoAtendimento).
     private AgendamentoNaTela? _trocandoForma;
 
     private void AbrirForma(AgendamentoNaTela a)
