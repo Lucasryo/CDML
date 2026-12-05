@@ -25,6 +25,9 @@ public static class ProcedimentosACobrar
     /// <summary>O resumo da trilha de quando a conta crescia sem o ajuste (antes da v105): vale como o último valor combinado.</summary>
     internal const string ResumoAntigo = "Procedimentos do atendimento somados";
 
+    /// <summary>v114: a trilha da troca de tabela que reprecificou os procedimentos; vale como o último valor combinado da conta.</summary>
+    internal const string AcaoDosItensNaTabela = "recepcao.procedimentos-na-tabela";
+
     /// <summary>O que falta cobrar e de quais procedimentos.</summary>
     public sealed record Falta(decimal Valor, IReadOnlyList<string> Itens)
     {
@@ -45,7 +48,8 @@ public static class ProcedimentosACobrar
         var ajustes = await dados.ListarAsync(dados.Ler<AjusteDeValorDoTitulo>().Where(x => x.TituloId == principal.Id || (extra != null && x.TituloId == extra.Id))
             .Select(x => new { x.TituloId, x.Origem, x.Valor, x.FeitoEm }), ct).ConfigureAwait(false);
         var antigos = await dados.ListarAsync(dados.Ler<RegistroDeAuditoria>()
-            .Where(r => r.EntidadeId == principal.Id && r.Acao == "titulo.valor" && r.Resumo.StartsWith(ResumoAntigo)).Select(r => r.Momento), ct).ConfigureAwait(false);
+            .Where(r => r.EntidadeId == principal.Id && (r.Acao == AcaoDosItensNaTabela || (r.Acao == "titulo.valor" && r.Resumo.StartsWith(ResumoAntigo))))
+            .Select(r => r.Momento), ct).ConfigureAwait(false);
 
         // O último valor combinado da conta: a criação, o último ajuste que não é de procedimento, ou a soma antiga (sem ajuste).
         var combinado = ajustes.Where(x => x.TituloId == principal.Id && x.Origem != Origem).Select(x => x.FeitoEm).Concat(antigos).Append(principal.CriadoEm).Max();
