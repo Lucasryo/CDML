@@ -13,4 +13,8 @@ public interface IUsuarioAtual
 
     /// <summary>A permissão vem do cadastro de acessos que o gestor define; o nome é uma constante do módulo dono.</summary>
     bool Pode(string permissao);
+
+    /// <summary>v114 (recusas visíveis): o nome do perfil de acesso ("Recepção"), para contar recusas por perfil sem guardar a pessoa.
+    /// Vazio quando não se sabe (tarefa de fundo, falsos dos testes).</summary>
+    string Perfil => string.Empty;
 }

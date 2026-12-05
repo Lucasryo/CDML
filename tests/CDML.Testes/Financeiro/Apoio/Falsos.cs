@@ -32,6 +32,9 @@ public sealed class UsuarioFalso : IUsuarioAtual
 
     public string Nome { get; private set; }
 
+    /// <summary>v114 (recusas visíveis): o perfil de acesso, para contar recusas por perfil. Vazio por padrão.</summary>
+    public string Perfil { get; set; } = string.Empty;
+
     public bool Pode(string permissao) => _permissoes.Contains(permissao);
 
     /// <summary>A mesma pessoa, com uma permissão a mais só durante o ato (a semente de um teste, por exemplo).</summary>

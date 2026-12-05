@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CDML.Web.Entrada.Sessao;
 
 /// <summary>O que a sessão precisa saber de uma pessoa, lido do banco.</summary>
-public sealed record FotoDeAcesso(Guid Id, string Nome, bool Ativo, Guid Carimbo, IReadOnlySet<string> Permissoes, DateTimeOffset LidaEm);
+public sealed record FotoDeAcesso(Guid Id, string Nome, bool Ativo, Guid Carimbo, IReadOnlySet<string> Permissoes, DateTimeOffset LidaEm, string Perfil = "");
 
 /// <summary>
 /// As permissões de cada pessoa em memória, para o <c>Pode</c> responder sem ir ao banco a cada
@@ -137,7 +137,7 @@ public sealed class CacheDeAcessos(IServiceScopeFactory escopos, CatalogoDePermi
         FotoDeAcesso? foto = usuario is null || perfil is null
             ? null
             : new FotoDeAcesso(usuario.Id, usuario.Nome, usuario.Ativo, usuario.CarimboDeSeguranca,
-                usuario.PermissoesEfetivas(perfil, catalogo.Codigos), relogio.GetUtcNow());
+                usuario.PermissoesEfetivas(perfil, catalogo.Codigos), relogio.GetUtcNow(), perfil.Nome);
         return foto;
     }
 }

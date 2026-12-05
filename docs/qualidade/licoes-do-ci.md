@@ -476,3 +476,13 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (v114, revisão da Qualidade): a troca de forma antes da chegada mostrava "de R$ 280 para R$ 173", mas, com a conta parcelada pelo financeiro, o ato ia pelo refazer da prevista, que não mexe em conta parcelada: a conta ficava em R$ 280. A prévia era calculada pelo acerto; o ato, por outro caminho.
 - Regra: cada ramo que o ato escolhe (prevista, acerto, guia) tem a condição escrita uma vez e vale para a prévia e para o ato. Caso novo de conta (parcelada, ajustada, cancelada à mão, sem conta) entra com um fato de banco que confere a prévia E o que ficou gravado.
 - Como provar: `TrocaDeFormaNoBancoTests.Antes_da_chegada_a_conta_parcelada_pelo_financeiro_acompanha_o_valor_que_a_previa_prometeu` (sem a condição `Parcelas <= 1`, cai).
+
+## 78. Frase de recusa guardada para contar vira MODELO antes de sair do processo
+- O que aconteceu (v114, Bloco 3i): as recusas visíveis contam a frase que a pessoa viu. Várias regras começam pelo nome de alguém (`$"{paciente.Nome} já tem horário…"`); guardar a frase como veio poria nome de paciente na Gestão e numa tabela sem finalidade para isso.
+- Regra: o que sai do caso de uso para contagem passa por `RecusasDoSistema.ModeloDaFrase` (aspas, e-mail, número e nome viram "…"/"#"; nome e sobrenome no início da frase também). Perfil, nunca a pessoa. Um nome SOZINHO no início da frase ainda passa: limite declarado; frase nova com nome escreve o nome no meio ou entre aspas.
+- Como provar: `ModeloDaFraseTests` (sem o mascaramento, 4 caem) e `RecusasNoBancoTests` (sem o gancho no `ExecutarAsync`, cai).
+
+## 79. GroupBy do EF com `Select` para o construtor de um record não traduz
+- O que aconteceu (v114, Bloco 3i): `GroupBy(r => r.Dia).Select(g => new RecusasNoDia(g.Key, g.Sum(...), g.Count()))` compilou e passou no teste de memória, e só caiu no PostgreSQL ("could not be translated").
+- Regra: depois de `GroupBy`, projete para tipo anônimo no banco e monte o record na memória. Consulta só se prova rodando no banco.
+- Como provar: `RecusasNoBancoTests.A_lista_traz_o_total_por_dia_as_mais_frequentes_primeiro_e_so_o_master_le`.
