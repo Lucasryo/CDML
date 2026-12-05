@@ -17,6 +17,7 @@ public partial class RecepcaoDoDia
     {
         if (a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou) yield break;
         if (Usuario.Pode(P.Agendar)) yield return new("trocar-atendimento", "Trocar atendimento", "texto", Cb(() => AbrirTrocaAsync(a, soValor: false)));
+        if (Usuario.Pode(P.Agendar) && TrocaDeFormaNaTela.Cabe(a)) yield return new(TrocaDeFormaNaTela.Chave, TrocaDeFormaNaTela.Acao, "texto", Cb(() => AbrirFormaAsync(a)));
         if (a.Particular && Usuario.Pode(P.AjustarValorDoAtendimento)) yield return new("ajustar-valor", "Ajustar valor", "texto", Cb(() => AbrirTrocaAsync(a, soValor: true)));
         if (PodeAcrescentar(a)) yield return new("acrescentar-procedimento", "Acrescentar procedimento", "texto", Cb(() => AbrirAcrescimoAsync(a)));
     }
@@ -50,6 +51,15 @@ public partial class RecepcaoDoDia
     }
 
     private Task TrocaFeitaAsync() => CarregarAsync();
+
+    // v114 (dono, 05/12/2026): "Trocar forma: particular ou convênio" em qualquer situação viva (o pop-out TrocarFormaDoAtendimento).
+    private AgendamentoNaTela? _trocandoForma;
+
+    private async Task AbrirFormaAsync(AgendamentoNaTela a)
+    {
+        await SelecionarAsync(null);
+        _trocandoForma = a;
+    }
 
     /// <summary>
     /// v104 (dono, 02/12/2026): o importado sem tipo não tem preço nem conta; o selo "A receber · escolher o tipo" é um botão que abre a

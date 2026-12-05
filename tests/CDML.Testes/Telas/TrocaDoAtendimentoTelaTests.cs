@@ -102,8 +102,9 @@ public class TrocaDoAtendimentoTelaTests : ContextoDasTelas
             return [.. t.FindAll("[data-acao]").Select(b => b.GetAttribute("data-acao")!)];
         }
 
-        AcoesDoDetalhe().Should().Contain(["trocar-atendimento", "ajustar-valor"], "o Master tem todas as permissões");
+        AcoesDoDetalhe().Should().Contain(["trocar-atendimento", "ajustar-valor", TrocaDeFormaNaTela.Chave], "o Master tem todas as permissões");
         VerComoRecepcao();
-        AcoesDoDetalhe().Should().Contain("trocar-atendimento").And.NotContain("ajustar-valor", "a recepção não ganha a permissão de partida");
+        AcoesDoDetalhe().Should().Contain(["trocar-atendimento", TrocaDeFormaNaTela.Chave], "v114: a recepção troca o atendimento e a forma")
+            .And.NotContain("ajustar-valor", "a recepção não ganha a permissão de partida");
     }
 }
