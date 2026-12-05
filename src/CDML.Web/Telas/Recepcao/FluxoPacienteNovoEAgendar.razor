@@ -916,7 +916,7 @@
 
     protected override async Task OnAfterRenderAsync(bool primeira)
     {
-        await PerguntarALarguraAsync(); // v114: o lugar do Convênio (FluxoPacienteNovoEAgendar.Passo2.razor.cs)
+        await PerguntarALarguraAsync(); // v114: o lugar do Convênio (Agendar/FluxoPacienteNovoEAgendar.Passo2.cs)
         if (_concluido && _mensagem is null && _horario is { } h && _paciente is { } p)
         {
             var clinica = (await Clinica.LerAsync())?.Nome;

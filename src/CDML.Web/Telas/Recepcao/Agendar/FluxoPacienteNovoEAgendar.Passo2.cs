@@ -15,9 +15,10 @@ public partial class FluxoPacienteNovoEAgendar
     private static readonly IReadOnlyList<Opcao> FinsDaSerie = [new("vezes", "Quantas vezes"), new("data", "Até a data")];
     private static readonly DayOfWeek[] DiasDaSerieNaTela = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday];
 
-    /// <summary>O guia está numa coluna só (abaixo de 768, como o CSS do fluxo). O navegador diz uma vez, cada vez que o guia abre;
-    /// até lá vale o computador (duas colunas). Quem vira o aparelho com o guia aberto continua com o campo à vista, no lugar de antes.</summary>
-    private bool _umaColuna, _perguntarALargura;
+    /// <summary>O guia está numa coluna só (abaixo de 768, como o CSS do fluxo). O navegador diz assim que a tela que hospeda o guia
+    /// aparece (o guia ainda fechado) e de novo cada vez que ele abre: no passo 2 o campo já nasce no lugar certo, sem piscar. Quem vira o
+    /// aparelho com o guia aberto continua com o campo à vista, no lugar de antes.</summary>
+    private bool _umaColuna, _perguntarALargura = true;
 
     private async Task PerguntarALarguraAsync()
     {
