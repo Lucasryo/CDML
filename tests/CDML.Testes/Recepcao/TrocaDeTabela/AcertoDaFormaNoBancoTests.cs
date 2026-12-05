@@ -104,11 +104,7 @@ public class AcertoDaFormaNoBancoTests
         var dados = escopo.ServiceProvider.GetRequiredService<IDadosDoFinanceiro>();
         var troca = (ServicoDaTrocaDeAtendimento)escopo.ServiceProvider.GetRequiredService<IServicoDaTrocaDeAtendimento>();
         var ag = (await dados.PrimeiroAsync(dados.Consultar<Agendamento>().Where(x => x.Id == id)))!;
-        if (gravar)
-        {
-            if (ag.Aberto) ag.TrocarConvenio(null, tabela);
-            else ag.TrocarConvenioDepoisDaChegada(null, tabela);
-        }
+        if (gravar) ag.TrocarForma(null, tabela);
 
         var previa = await troca.AcertarATabelaAsync(ag, tabela, nome, Motivo, valor, gravar, CancellationToken.None);
         if (gravar) await dados.SalvarAsync();
@@ -121,7 +117,7 @@ public class AcertoDaFormaNoBancoTests
         var dados = escopo.ServiceProvider.GetRequiredService<IDadosDoFinanceiro>();
         var troca = (ServicoDaTrocaDeAtendimento)escopo.ServiceProvider.GetRequiredService<IServicoDaTrocaDeAtendimento>();
         var ag = (await dados.PrimeiroAsync(dados.Consultar<Agendamento>().Where(x => x.Id == id)))!;
-        if (gravar) ag.TrocarConvenioDepoisDaChegada(c.Operadora, null);
+        if (gravar) ag.TrocarForma(c.Operadora, null);
         var previa = await troca.AcertarParaConvenioAsync(ag, Motivo, gravar, CancellationToken.None);
         if (gravar) await dados.SalvarAsync();
         return previa;

@@ -103,8 +103,9 @@ public class TrocaDoAtendimentoTelaTests : ContextoDasTelas
             return [.. t.FindAll("[data-acao]").Select(b => b.GetAttribute("data-acao")!)];
         }
 
-        AcoesDoDetalhe().Should().Contain(["trocar-atendimento", "ajustar-valor"], "o Master tem todas as permissões");
+        AcoesDoDetalhe().Should().Contain(["trocar-atendimento", "ajustar-valor", TrocaDeFormaNaTela.Chave], "o Master tem todas as permissões");
         VerComoRecepcao();
-        AcoesDoDetalhe().Should().Contain(["trocar-atendimento", "ajustar-valor"], "v114 (dono, 05/12/2026): a recepção nasce ajustando o valor");
+        AcoesDoDetalhe().Should().Contain(["trocar-atendimento", "ajustar-valor", TrocaDeFormaNaTela.Chave],
+            "v114 (ordem do dono de 05/12/2026, que substitui a decisão de 15/11): a recepção troca o atendimento e a forma e nasce ajustando o valor");
     }
 }
