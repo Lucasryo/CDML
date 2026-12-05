@@ -195,9 +195,10 @@ public class CorrecoesDoGerenteNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Atendimento_de_pacote_nao_troca_de_convenio_a_sessao_fica_como_estava()
+    public async Task Atendimento_coberto_por_pacote_passa_para_convenio_e_o_pacote_nao_gasta_sessao()
     {
-        // Revisão da Qualidade: para convênio, a sessão baixada não voltaria ao pacote; para particular, a sessão não sairia.
+        // v114 (Chefe, 05/12/2026): o pacote deixou de travar a troca de forma. Convênio não gasta pacote: a sessão já baixada volta
+        // (ServicoDoAtendimento.MotivoDaSessaoNaTroca) e, depois da troca, nenhuma sessão sai no atendido.
         var c = await T.CenarioAsync();
         await using var a = c.A;
         var convenio = await ConvenioAsync(c);
@@ -211,8 +212,11 @@ public class CorrecoesDoGerenteNoBancoTests
         Gerente(c);
 
         var r = await a.Servico<IServicoDoAtendimento>().CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.TrocarConvenio, ag, Motivo, convenio));
-        (r.Sucesso, r.Campo, r.Mensagem).Should().Be((false, "convenio", ServicoDoAtendimento.FraseDoPacote));
-        (await LerAsync(a, ag)).ConvenioId.Should().BeNull("recusada, nada muda");
-        (await T.TrilhaAsync(a, "recepcao.convenio-trocado-pelo-gerente")).Should().BeEmpty();
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (await LerAsync(a, ag)).ConvenioId.Should().Be(convenio);
+        (await ContasVivasAsync(a, ag)).Should().BeEmpty("convênio não tem conta no balcão");
+        (await T.TrilhaAsync(a, "recepcao.convenio-trocado-pelo-gerente")).Should().ContainSingle();
+        (await a.Servico<IServicoDoAtendimento>().MarcarAtendidoAsync(ag)).Sucesso.Should().BeTrue();
+        (await a.Banco().Set<ConsumoDePacote>().AsNoTracking().CountAsync(x => x.AgendamentoId == ag && x.DevolvidoEm == null)).Should().Be(0, "convênio não gasta sessão do pacote");
     }
 }
