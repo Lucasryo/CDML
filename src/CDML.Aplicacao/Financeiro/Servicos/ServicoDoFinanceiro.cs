@@ -59,18 +59,29 @@ public abstract class ServicoDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         _ => "Você não tem permissão para esta ação. Peça ao gestor para liberar.",
     };
 
-    protected async Task<Resultado> ExecutarAsync(string permissao, Func<Task> acao, CancellationToken ct)
+    protected async Task<Resultado> ExecutarAsync(string permissao, Func<Task> acao, CancellationToken ct, [System.Runtime.CompilerServices.CallerMemberName] string operacao = "")
     {
         var r = await ExecutarAsync(permissao, async () =>
         {
             await acao().ConfigureAwait(false);
             return true;
-        }, ct).ConfigureAwait(false);
+        }, ct, operacao).ConfigureAwait(false);
         return r.Sucesso ? Resultado.Ok() : r;
     }
 
-    /// <summary>Executa o caso de uso: permissão, regra, conflito de gravação. Nunca deixa exceção de regra chegar à tela.</summary>
-    protected async Task<Resultado<T>> ExecutarAsync<T>(string permissao, Func<Task<T>> acao, CancellationToken ct)
+    /// <summary>
+    /// Executa o caso de uso: permissão, regra, conflito de gravação. Nunca deixa exceção de regra chegar à tela.
+    /// v114 (Bloco 3i): toda recusa devolvida também é contada (<see cref="CDML.Aplicacao.Situacao.RecusasDoSistema"/>): o modelo da frase, o campo,
+    /// a operação e o perfil, sem a pessoa.
+    /// </summary>
+    protected async Task<Resultado<T>> ExecutarAsync<T>(string permissao, Func<Task<T>> acao, CancellationToken ct, [System.Runtime.CompilerServices.CallerMemberName] string operacao = "")
+    {
+        var r = await TentarAsync(permissao, acao).ConfigureAwait(false);
+        if (!r.Sucesso) CDML.Aplicacao.Situacao.RecusasDoSistema.Registrar(r, $"{GetType().Name}.{operacao}", Usuario, Hoje, Agora);
+        return r;
+    }
+
+    private async Task<Resultado<T>> TentarAsync<T>(string permissao, Func<Task<T>> acao)
     {
         ArgumentNullException.ThrowIfNull(acao);
         if (!Usuario.Pode(permissao))
@@ -144,18 +155,20 @@ public abstract class ServicoDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
 
     /// <summary>Barreira das leituras: sem a permissão de ver, recusa com a frase (a tela já devia ter escondido).</summary>
     /// <summary>Barreira das leituras de outro módulo (faturamento): recusa com a frase da permissão.</summary>
-    protected void ExigirLeitura(string permissao)
+    protected void ExigirLeitura(string permissao, [System.Runtime.CompilerServices.CallerMemberName] string operacao = "")
     {
         if (!Usuario.Pode(permissao))
         {
+            CDML.Aplicacao.Situacao.RecusasDoSistema.RegistrarLeituraNegada(FraseSemPermissao(permissao), $"{GetType().Name}.{operacao}", Usuario, Hoje, Agora);
             throw new UnauthorizedAccessException(FraseSemPermissao(permissao));
         }
     }
 
-    protected void ExigirVer()
+    protected void ExigirVer([System.Runtime.CompilerServices.CallerMemberName] string operacao = "")
     {
         if (!Usuario.Pode(PermissoesDoFinanceiro.Ver))
         {
+            CDML.Aplicacao.Situacao.RecusasDoSistema.RegistrarLeituraNegada(FraseSemPermissao(PermissoesDoFinanceiro.Ver), $"{GetType().Name}.{operacao}", Usuario, Hoje, Agora);
             throw new UnauthorizedAccessException(FraseSemPermissao(PermissoesDoFinanceiro.Ver));
         }
     }

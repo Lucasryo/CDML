@@ -53,6 +53,22 @@ public static class CorrecoesDoGerenteNaLinha
         return lista;
     }
 
+    /// <summary>v114: a permissão de cada correção (a antiga Recepcao.CorrigirAtendimento foi separada em quatro).</summary>
+    public static string Permissao(TipoDeCorrecao tipo) => tipo switch
+    {
+        TipoDeCorrecao.AtendidoForaDoSistema => PermissoesDaRecepcao.MarcarAtendidoForaDoSistema,
+        TipoDeCorrecao.DesfazerAtendido => PermissoesDaRecepcao.DesfazerAtendido,
+        TipoDeCorrecao.TrocarConvenio => PermissoesDaRecepcao.TrocarFormaDoAtendimento,
+        _ => PermissoesDaRecepcao.CorrigirSituacao,
+    };
+
+    /// <summary>As quatro permissões de correção: quem tem alguma vê "Corrigir atendimento…".</summary>
+    public static readonly IReadOnlyList<string> Permissoes =
+    [
+        PermissoesDaRecepcao.CorrigirSituacao, PermissoesDaRecepcao.MarcarAtendidoForaDoSistema, PermissoesDaRecepcao.DesfazerAtendido,
+        PermissoesDaRecepcao.TrocarFormaDoAtendimento,
+    ];
+
     public static string Rotulo(TipoDeCorrecao tipo) => tipo switch
     {
         TipoDeCorrecao.DesfazerChegada => "Desfazer a chegada",

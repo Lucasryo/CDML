@@ -60,7 +60,7 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
                 var espera = Math.Max(0, (int)(ate - a.ChegouEm!.Value).TotalMinutes);
                 return new LinhaDaFilaDoConsultorio(a.Id, l.At?.Id, a.PacienteId, Paciente.NomeParaChamar(l.Nome, l.NomeSocial),
                     l.Nascimento is { } n ? Paciente.Idade(n, hoje) : null, a.Inicio, a.SemHorario, Agendamento.Rotulo(a.Tipo), a.ConvenioId is null,
-                    a.ConvenioId is { } cv ? convenios.GetValueOrDefault(cv) : null, situacao, a.ChegouEm.Value, l.At?.ChamadoEm ?? a.ChamadoEm, a.Chamadas,
+                    NomeDaForma(a, convenios), situacao, a.ChegouEm.Value, l.At?.ChamadoEm ?? a.ChamadoEm, a.Chamadas,
                     a.SalaId is { } s ? salas.GetValueOrDefault(s) : null, espera,
                     (int)RegrasDaFila.Nivel(l.Nascimento, a.Prioridade, hoje), RegrasDaFila.Motivos(l.Nascimento, a.Prioridade, hoje),
                     nomeDe.GetValueOrDefault(a.ProfissionalId), vista.EhDoUsuario(a.ProfissionalId));
@@ -106,7 +106,7 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
 
         return new AtendimentoNaTela(
             at.Id, at.AgendamentoId, at.PacienteId, paciente, idade, prof?.Nome ?? "Profissional", a?.Data ?? DateOnly.FromDateTime(at.CriadoEm.DateTime),
-            a is null ? "Consulta" : Agendamento.Rotulo(a.Tipo), a?.ConvenioId is null, a?.ConvenioId is { } cv ? convenios.GetValueOrDefault(cv) : null,
+            a is null ? "Consulta" : Agendamento.Rotulo(a.Tipo), a?.ConvenioId is null, a is null ? null : NomeDaForma(a, convenios),
             at.Situacao, at.ChamadoEm, at.IniciadoEm, at.FinalizadoEm, at.Queixa, at.Anamnese, ParaTela(at), at.Evolucao, at.Cid, at.EvolucaoAlteradaEm,
             adendos.Select(x => new AdendoNaTela(x.Id, x.Texto, autor(x.AutorNome)!, x.Em)).ToList(),
             prescricoes.Select(x => new PrescricaoNaTela(x.Id, x.Itens, x.Orientacoes, autor(x.ProfissionalNome)!, x.EmitidaEm, RegistroNoConselho(prof))).ToList(),
@@ -487,6 +487,14 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         var t = texto.Trim().ReplaceLineEndings(" ");
         return t.Length <= TrechoMaximo ? t : string.Concat(t.AsSpan(0, TrechoMaximo - 1), "…");
     }
+
+    /// <summary>
+    /// v114 (Bloco 2f): o nome da forma para o médico. O convênio com guia, pelo nome; o cartão ou a assistência sem ANS (particular pela
+    /// tabela dela), "Particular · nome" (a mesma etiqueta da recepção); o particular, nulo.
+    /// </summary>
+    private static string? NomeDaForma(Agendamento a, Dictionary<Guid, string> convenios) =>
+        a.ConvenioId is { } cv ? convenios.GetValueOrDefault(cv)
+        : a.TabelaDoConvenioId is { } t && convenios.GetValueOrDefault(t) is { } nome ? CDML.Aplicacao.Recepcao.ConvenioSemTiss.Etiqueta(nome) : null;
 
     private async Task<Dictionary<Guid, string>> NomesDosConveniosAsync(CancellationToken ct) =>
         (await Dados.ListarAsync(

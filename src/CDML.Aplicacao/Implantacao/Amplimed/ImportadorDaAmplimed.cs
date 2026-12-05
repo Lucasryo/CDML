@@ -35,7 +35,7 @@ public sealed class UsuarioDaImportacao : IUsuarioAtual
 /// e nada virar conta, guia, WhatsApp ou e-mail. Cada registro de lá ganha uma <see cref="OrigemImportada"/>: rodar de novo não
 /// duplica. O relatório só leva ids de lá e motivos. Quem chama cuida da transação (o ensaio desfaz tudo no fim).
 /// </summary>
-public sealed class ImportadorDaAmplimed(
+public sealed partial class ImportadorDaAmplimed(
     IDadosDoFinanceiro dados,
     IRelogio relogio,
     IServicoDePacientes pacientes,
@@ -825,8 +825,8 @@ public sealed class ImportadorDaAmplimed(
             try
             {
                 var quando = RegrasDaAmplimed.Instante(fim is { } ff && ff > ini ? ff : ini);
-                var a = Agendamento.DoHistorico(paciente.Value, profissional.Value, DateOnly.FromDateTime(ini), TimeOnly.FromDateTime(ini), duracao, natureza, convenio,
-                    null, obs, situacao, motivo, Autor, quando, tipoId);
+                var a = await DoHistoricoAsync(paciente.Value, profissional.Value, ini, duracao, natureza, convenio, obs, situacao, motivo, quando, tipoId, ct)
+                    .ConfigureAwait(false);
                 dados.Adicionar(a);
                 Origem("eventos", id, nameof(Agendamento), a.Id);
                 Q(passado ? "Agendamentos passados" : "Agendamentos futuros", situacao switch

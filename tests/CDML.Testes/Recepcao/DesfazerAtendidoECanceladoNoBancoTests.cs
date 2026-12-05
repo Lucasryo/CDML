@@ -20,7 +20,7 @@ public class DesfazerAtendidoECanceladoNoBancoTests
     private const string Motivo = "Marcado na paciente errada";
 
     private static void Gerente(T.Cenario c) =>
-        c.A.Usuario.Entrar("Gerente Exemplo", [.. T.DaRecepcao, PermissoesDaRecepcao.CorrigirAtendimento], Guid.NewGuid());
+        c.A.Usuario.Entrar("Gerente Exemplo", [.. T.DaRecepcao, .. CorrecoesDoGerenteNaLinha.Permissoes], Guid.NewGuid());
 
     private static void Recepcao(T.Cenario c) => c.A.Usuario.Entrar("Joana Recepção", T.DaRecepcao, Guid.NewGuid());
 

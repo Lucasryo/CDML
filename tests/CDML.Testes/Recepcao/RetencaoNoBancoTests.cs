@@ -258,4 +258,41 @@ public class RetencaoNoBancoTests
         mescla.Sucesso.Should().BeTrue(mescla.Mensagem);
         (await a.Banco().Set<PreferenciaDeRetencao>().SingleAsync(p => p.Id == c.ComAceite)).NaoRecebe.Should().BeTrue("o pedido da pessoa não se perde na mescla");
     }
+
+    /// <summary>
+    /// v114 (Bloco 2d): a regra "só convênio" com a assistência sem ANS acha quem foi atendido por ela (o horário vai pela tabela, com o
+    /// ConvenioId nulo); antes, a assistência contava como particular e a regra não achava ninguém. Prova negativa: com o ConvenioId
+    /// sozinho na leitura das visitas, a lista vem vazia.
+    /// </summary>
+    [FatoComBanco]
+    public async Task A_regra_so_convenio_pela_assistencia_sem_ANS_acha_quem_foi_atendido_por_ela()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, .. DaGerente]);
+        var categoria = await a.CategoriaAsync("1.01");
+        var criada = await a.Servico<CDML.Aplicacao.Faturamento.IServicoDeConvenios>().CriarComCadastroAsync("Assistência Fictícia Volta", null,
+            new CDML.Aplicacao.Faturamento.DadosDoConvenioDeFaturamento(Guid.Empty, "", categoria, EhOperadoraAns: false));
+        criada.Sucesso.Should().BeTrue(criada.Mensagem);
+        var assistencia = criada.Valor;
+        var paciente = (await a.Servico<IServicoDePacientes>().CadastrarAsync(Paciente("Lia Exemplo Assistência", RecepcaoNoBancoTests.Cpf("518237470"), "(11) 98765-3333", true))).Valor;
+        await using (var banco = a.Banco())
+        {
+            var dia = Hoje.AddDays(-400);
+            var autor = new Autor(null, "Joana");
+            var ag = Agendamento.Marcar(paciente, c.Profissional, dia, new TimeOnly(10, 0), 30, TipoDeAgendamento.Consulta, null, false, null, null, autor,
+                new DateTimeOffset(dia.AddDays(-7).ToDateTime(new TimeOnly(9, 0)), TimeSpan.FromHours(-3)), tabelaDoConvenioId: assistencia);
+            ag.RegistrarChegada(dia, autor, new DateTimeOffset(dia.ToDateTime(new TimeOnly(9, 50)), TimeSpan.FromHours(-3)));
+            ag.MarcarAtendido(autor, new DateTimeOffset(dia.ToDateTime(new TimeOnly(10, 30)), TimeSpan.FromHours(-3)));
+            banco.Add(ag);
+            await banco.SaveChangesAsync();
+        }
+
+        var servico = a.Servico<IServicoDaRetencao>();
+        var regra = await servico.SalvarRegraAsync(null, new DadosDaRegraDeRetencao("Assistência sem voltar há 1 ano", TipoDaRegraDeRetencao.SemVoltar, 365, null, null, null,
+            null, null, PagamentoNaRetencao.Convenio, assistencia, ModeloDaRetencao.ConviteDeRetorno, 90, 30, Hoje.AddDays(-1), null));
+        regra.Sucesso.Should().BeTrue(regra.Mensagem);
+
+        (await servico.PainelAsync(regra.Valor)).Pacientes.Select(p => p.PacienteId).Should().Equal([paciente], "só quem foi pela assistência");
+    }
 }

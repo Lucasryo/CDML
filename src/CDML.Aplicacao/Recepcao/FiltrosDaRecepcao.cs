@@ -116,7 +116,7 @@ public sealed record FiltroDaAgenda
         ArgumentNullException.ThrowIfNull(a);
         return Escolha.Aceita(Profissionais, a.ProfissionalId)
             && (Tipos.Count == 0 || (tipoId is { } t && Tipos.Contains(t)))
-            && Convenio.Aceita(a.ConvenioId)
+            && Convenio.Aceita(a.VaiPor) // v114 (Bloco 2e): a assistência sem ANS vai pela tabela
             && Escolha.AceitaAlgum(Situacoes, SituacoesNaAgenda.Do(a.Situacao, pedido))
             && (!SoEncaixes || a.Encaixe)
             && (!SoPrimeiraVez || primeiraVez)

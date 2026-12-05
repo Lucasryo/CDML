@@ -23,7 +23,7 @@ public class CorrecoesDoGerenteNoBancoTests
     private const string Motivo = "Registrado por engano no balcão";
 
     private static void Gerente(T.Cenario c) =>
-        c.A.Usuario.Entrar("Gerente Exemplo", [.. T.DaRecepcao, PermissoesDaRecepcao.CorrigirAtendimento], Guid.NewGuid());
+        c.A.Usuario.Entrar("Gerente Exemplo", [.. T.DaRecepcao, .. CorrecoesDoGerenteNaLinha.Permissoes], Guid.NewGuid());
 
     internal static void Recepcao(T.Cenario c) => c.A.Usuario.Entrar("Joana Recepção", T.DaRecepcao, Guid.NewGuid());
 
@@ -60,7 +60,7 @@ public class CorrecoesDoGerenteNoBancoTests
 
         (await servico.DesfazerChegadaAsync(ag)).Campo.Should().Be("prazo", "a recepção só desfaz em 5 minutos");
         var semPermissao = await servico.CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.DesfazerChegada, ag, Motivo));
-        (semPermissao.Sucesso, semPermissao.Motivo).Should().Be((false, MotivoDaFalha.SemPermissao), "a recepção não tem Recepcao.CorrigirAtendimento");
+        (semPermissao.Sucesso, semPermissao.Motivo).Should().Be((false, MotivoDaFalha.SemPermissao), "a recepção não tem Recepcao.CorrigirSituacao");
 
         Gerente(c);
         (await servico.CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.DesfazerChegada, ag, "  "))).Campo.Should().Be("motivo");

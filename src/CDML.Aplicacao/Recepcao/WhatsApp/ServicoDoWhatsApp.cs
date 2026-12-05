@@ -269,7 +269,8 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
             from f in fichas.DefaultIfEmpty()
             join p in Dados.Ler<ProfissionalDaClinica>() on a.ProfissionalId equals p.Id
             select new { a.Id, a.PacienteId, a.Data, a.Inicio, a.Situacao, a.ConfirmadoPorNome, c.Nome, NomeSocial = f == null ? null : f.NomeSocial, c.Telefone,
-                ConsenteWhatsApp = c.Consentimento.WhatsApp, Profissional = p.Nome, a.ProfissionalId, a.ConvenioId, a.TipoDeAtendimentoId }, ct).ConfigureAwait(false);
+                ConsenteWhatsApp = c.Consentimento.WhatsApp, Profissional = p.Nome, a.ProfissionalId,
+                ConvenioId = a.ConvenioId ?? a.TabelaDoConvenioId, a.TipoDeAtendimentoId }, ct).ConfigureAwait(false); // v114 (Bloco 2e): a assistência sem ANS vai pela tabela
         var nomesDosConvenios = await NomesDosConveniosAsync(ct).ConfigureAwait(false);
         var ids = linhas.Select(l => l.Id).ToList();
         var mensagens = await UltimasConfirmacoesAsync(ids, ct).ConfigureAwait(false);
