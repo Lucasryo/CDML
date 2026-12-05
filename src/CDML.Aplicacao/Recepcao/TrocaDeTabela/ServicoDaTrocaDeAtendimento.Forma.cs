@@ -13,6 +13,8 @@ namespace CDML.Aplicacao.Recepcao;
 /// </summary>
 public sealed partial class ServicoDaTrocaDeAtendimento
 {
+    public const string OrigemDaTabela = "Troca de tabela";
+
     public const string OrigemDoConvenio = "Troca para convênio";
 
     /// <summary>A frase de quando falta o valor: a tabela (ou o atendimento) nova não tem preço e a tela precisa perguntar.</summary>
