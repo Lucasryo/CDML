@@ -48,7 +48,7 @@ else
             <ParDaFolha Rotulo="Paciente" data-paciente>@a.Paciente</ParDaFolha>
             @if (a.Idade is { } i) {<ParDaFolha Rotulo="Idade">@i anos</ParDaFolha>}
             <ParDaFolha Rotulo="Profissional">@a.Profissional</ParDaFolha>
-            <ParDaFolha Rotulo="Atendimento">@a.Tipo · @(a.Particular ? "Particular" : a.Convenio) · @Formato.Data(a.Data)</ParDaFolha>
+            <ParDaFolha Rotulo="Atendimento">@a.Tipo · @(a.Particular ? a.Convenio ?? "Particular" : a.Convenio) · @Formato.Data(a.Data)</ParDaFolha>
         </dl>
 
         @* A queixa e os sinais também na Evolução em A4 (teste de uso, 24/11/2026: M3), como na impressão de várias evoluções. *@

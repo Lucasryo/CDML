@@ -59,35 +59,6 @@ public class CorrecaoDoGerenteTelaTests : ContextoDasTelas
         (await FilaAsync()).Single(a => a.AgendamentoId == alvo.AgendamentoId).Situacao.Should().NotBe(SituacaoDoAgendamento.Chegou);
     }
 
-    /// <summary>
-    /// v113.3 (defeito da produção, 05/12/2026): o convênio sem ANS é particular pela tabela dele. A lista "Passa a ser" tira a forma
-    /// de agora: para quem vai pela tabela do cartão, sai o cartão e fica o "Particular" (antes saía o "Particular" e ficava o cartão).
-    /// </summary>
-    [Fact]
-    public async Task Na_troca_a_lista_tira_a_forma_de_agora_tambem_de_quem_vai_pela_tabela_do_convenio_sem_ANS()
-    {
-        var (cartao, operadora) = (Guid.NewGuid(), Guid.NewGuid());
-        IReadOnlyList<ConvenioDaRecepcao> convenios = [new(cartao, "Cartão Fictício Mais", EhOperadoraAns: false), new(operadora, "Convênio Fictício Norte")];
-        var chegou = (await FilaAsync())[0] with { Situacao = SituacaoDoAgendamento.Chegou, ConvenioId = null, TabelaDoConvenioId = null };
-
-        List<string> Opcoes(AgendamentoNaTela alvo)
-        {
-            var t = RenderComponent<CorrigirAtendimento>(p => p.Add(x => x.Agendamento, alvo).Add(x => x.Convenios, convenios));
-            NaFila(t, () => t.Find($"[data-valor={nameof(TipoDeCorrecao.TrocarConvenio)}]").Click());
-            Esperar(t, () => t.FindAll("#cg-convenio").Count == 1);
-            NaFila(t, () => t.Find("#cg-convenio").Click());
-            Esperar(t, () => t.FindAll("[role=option]").Count > 0);
-            return [.. t.FindAll("[role=option]").Select(o => o.TextContent)];
-        }
-
-        var doParticular = Opcoes(chegou);
-        doParticular.Should().Contain(o => o.Contains("Cartão Fictício Mais")).And.Contain(o => o.Contains("Convênio Fictício Norte"))
-            .And.NotContain(o => o.Contains("Particular") && !o.Contains("Cartão"), "já é particular");
-        var doCartao = Opcoes(chegou with { AgendamentoId = Guid.NewGuid(), TabelaDoConvenioId = cartao });
-        doCartao.Should().Contain(o => o.Contains("Particular"), "quem vai pela tabela do cartão pode voltar ao particular")
-            .And.Contain(o => o.Contains("Convênio Fictício Norte")).And.NotContain(o => o.Contains("Cartão Fictício Mais"), "é a forma de agora");
-    }
-
     [Fact]
     public async Task A_falta_de_hoje_nao_tem_correcao_de_gerente()
     {

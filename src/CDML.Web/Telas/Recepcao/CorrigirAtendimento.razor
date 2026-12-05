@@ -2,17 +2,18 @@
 @using CDML.Dominio.Recepcao
 @inject IAgendaNaTela Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject Notificacoes Notificacoes
 @* v111 (dono, 04/12/2026: "o que faltou no dia a dia"): as correções que antes pediam o servidor, para o gerente, sempre com
    motivo (fica na trilha). Uma por vez: desfazer a chegada fora do prazo, desfazer a falta de outro dia, marcar atendido o que
-   foi feito fora do sistema, trocar convênio ou particular depois da chegada. Quais cabem em cada linha é regra do motor. *@
+   foi feito fora do sistema. v114: trocar convênio ou particular saiu daqui (é a ação "Trocar particular ou convênio" da linha). Quais cabem é regra do motor. *@
 <Flutuante Aberto="Agendamento is not null" OnFechar="FecharAsync" Id="correcao-do-gerente" Tipo="modal modal--acao modal--detalhe" Titulo="Corrigir atendimento"
            Subtitulo="@Subtitulo">
     <Miniatura>@TitulosDoPopout.Iniciais(Agendamento?.Paciente ?? string.Empty)</Miniatura>
     <ChildContent>
         @if (Agendamento is { } a)
         {
-            var possiveis = CorrecoesNaTela.Possiveis(a, Relogio.Hoje);
+            var possiveis = CorrecoesNaTela.Possiveis(a, Relogio.Hoje, Usuario.Pode);
             @if (possiveis.Count == 0)
             {
                 <EstadoVazio Titulo="Nada a corrigir aqui" Texto="Este atendimento não tem correção por aqui: o cancelado de um dia que passou se marca de novo; o atendido com guia criada se resolve no faturamento." />
@@ -25,11 +26,6 @@
                     @if (_tipo is { } tipo)
                     {
                         <p class="t-14 suave" data-o-que-acontece>@CorrecoesDoGerenteNaLinha.OQueAcontece(tipo)</p>
-                        @if (tipo == TipoDeCorrecao.TrocarConvenio)
-                        {
-                            <CampoEscolha Rotulo="Passa a ser" Id="cg-convenio" Opcoes="OpcoesDeConvenio(a)" Valor="@_convenio" ValorChanged="v => _convenio = v" Escolha="Escolha o convênio ou particular"
-                                          Erro="@Erro("Convenio")" Dica="@($"Hoje: {a.Convenio ?? "Particular"}.")" />
-                        }
                         <CampoTexto Rotulo="Motivo" Id="cg-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@Erro("Motivo")" Dica="Fica na trilha, com o seu nome e a hora." />
                     }
                     @if (_recusa is { } recusa) {<Aviso Tipo="erro" data-recusa>@recusa</Aviso>}
@@ -46,13 +42,12 @@
 @code {
     /// <summary>A linha a corrigir; nulo: fechado.</summary>
     [Parameter] public AgendamentoNaTela? Agendamento { get; set; }
-    [Parameter] public IReadOnlyList<ConvenioDaRecepcao> Convenios { get; set; } = [];
     [Parameter] public EventCallback OnFechar { get; set; }
     /// <summary>Corrigido: a tela relê a fila.</summary>
     [Parameter] public EventCallback OnCorrigido { get; set; }
 
     private TipoDeCorrecao? _tipo;
-    private string? _motivo, _convenio, _recusa;
+    private string? _motivo, _recusa;
     private IReadOnlyDictionary<string, string> _erros = new Dictionary<string, string>();
     private bool _gravando;
     private Guid? _abertoDe;
@@ -63,10 +58,10 @@
     {
         if (Agendamento?.AgendamentoId == _abertoDe) return;
         _abertoDe = Agendamento?.AgendamentoId;
-        _motivo = _convenio = _recusa = null;
+        _motivo = _recusa = null;
         _erros = new Dictionary<string, string>();
         // Uma correção só possível já vem escolhida; com mais de uma, a pessoa escolhe.
-        var possiveis = Agendamento is { } a ? CorrecoesNaTela.Possiveis(a, Relogio.Hoje) : [];
+        var possiveis = Agendamento is { } a ? CorrecoesNaTela.Possiveis(a, Relogio.Hoje, Usuario.Pode) : [];
         _tipo = possiveis.Count == 1 ? possiveis[0] : null;
     }
 
@@ -79,26 +74,21 @@
 
     private string? Erro(string campo) => _erros.FirstOrDefault(e => string.Equals(e.Key, campo, StringComparison.OrdinalIgnoreCase)).Value;
 
-    /// <summary>Particular e os convênios ativos, menos a forma de agora.</summary>
-    private List<OpcaoDeEscolha> OpcoesDeConvenio(AgendamentoNaTela a) =>
-        RotulosDaRecepcao.EscolhaDoConvenio(Convenios).Where(o => o.Valor != (a.VaiPor?.ToString() ?? "particular")).ToList(); // v113.3: o sem ANS vai pela tabela
-
     private async Task CorrigirAsync()
     {
         if (_gravando || Agendamento is not { } a || _tipo is not { } tipo) return;
         var faltando = new Dictionary<string, string>();
         if (string.IsNullOrWhiteSpace(_motivo)) faltando["Motivo"] = "Diga o motivo da correção: fica na trilha.";
-        if (tipo == TipoDeCorrecao.TrocarConvenio && _convenio is null) faltando["Convenio"] = "Escolha o convênio, ou particular.";
         _erros = faltando;
         if (faltando.Count > 0) return;
         _gravando = true;
         try
         {
-            var r = await Servico.CorrigirAsync(new CorrecaoDoGerente(tipo, a.AgendamentoId, _motivo, Guid.TryParse(_convenio, out var cv) ? cv : null));
+            var r = await Servico.CorrigirAsync(new CorrecaoDoGerente(tipo, a.AgendamentoId, _motivo));
             if (!r.Ok)
             {
                 _erros = r.Erros;
-                _recusa = Erro("Motivo") is null && Erro("Convenio") is null ? r.Mensagem : null;
+                _recusa = Erro("Motivo") is null ? r.Mensagem : null;
                 return;
             }
 

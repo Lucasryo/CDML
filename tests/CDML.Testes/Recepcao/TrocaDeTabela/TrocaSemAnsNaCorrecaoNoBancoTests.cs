@@ -22,20 +22,20 @@ namespace CDML.Testes.Recepcao.TrocaDeTabela;
 /// </summary>
 public class TrocaSemAnsNaCorrecaoNoBancoTests
 {
-    private static readonly DateOnly Marcacao = new(2026, 11, 12);
-    private static readonly DateOnly Dia = new(2026, 11, 18);
+    internal static readonly DateOnly Marcacao = new(2026, 11, 12);
+    internal static readonly DateOnly Dia = new(2026, 11, 18);
     private const string Motivo = "Marcado na forma errada no balcão";
     private const string Acao = "recepcao.convenio-trocado-pelo-gerente";
 
-    private static readonly string[] DaRecepcao =
+    internal static readonly string[] DaRecepcao =
     [
         PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada,
         PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao,
     ];
 
-    private sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Paciente, Guid Cartao, Guid Assistencia, Guid SemTabela, Guid Igual);
+    internal sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Paciente, Guid Cartao, Guid Assistencia, Guid SemTabela, Guid Igual);
 
-    private static async Task<Cenario> CenarioAsync()
+    internal static async Task<Cenario> CenarioAsync()
     {
         var a = await AmbienteComBanco.CriarAsync(Marcacao);
         await a.PlanoInicialAsync();
@@ -79,15 +79,15 @@ public class TrocaSemAnsNaCorrecaoNoBancoTests
         return new Cenario(a, prof, paciente, cartao, assistencia, semTabela, igual);
     }
 
-    private static void Recepcao(AmbienteComBanco a) => a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
+    internal static void Recepcao(AmbienteComBanco a) => a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
 
-    private static void Gerente(AmbienteComBanco a) => a.Usuario.Entrar("Gerente Exemplo", [.. DaRecepcao, PermissoesDaRecepcao.CorrigirAtendimento], Guid.NewGuid());
+    private static void Gerente(AmbienteComBanco a) => a.Usuario.Entrar("Gerente Exemplo", [.. DaRecepcao, .. CorrecoesDoGerenteNaLinha.Permissoes], Guid.NewGuid());
 
     /// <summary>
     /// Marcado na quinta, 12/11, para a quarta, 18/11, e já com a chegada registrada no dia. <paramref name="pagar"/>: recebido no
     /// balcão. <paramref name="fase"/>: para na chegada, ou segue para "em atendimento" (o médico iniciou) ou "atendido".
     /// </summary>
-    private static async Task<Guid> ChegouAsync(Cenario c, Guid? convenio, decimal? pagar = null, SituacaoDoAgendamento fase = SituacaoDoAgendamento.Chegou)
+    internal static async Task<Guid> ChegouAsync(Cenario c, Guid? convenio, decimal? pagar = null, SituacaoDoAgendamento fase = SituacaoDoAgendamento.Chegou)
     {
         Recepcao(c.A);
         c.A.Relogio.Hoje = Marcacao;
@@ -126,10 +126,10 @@ public class TrocaSemAnsNaCorrecaoNoBancoTests
     private static Task<Resultado<string>> TrocarAsync(Cenario c, Guid id, Guid? convenio) =>
         c.A.Servico<IServicoDoAtendimento>().CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.TrocarConvenio, id, Motivo, convenio));
 
-    private static Task<Agendamento> LerAsync(AmbienteComBanco a, Guid id) => a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == id);
+    internal static Task<Agendamento> LerAsync(AmbienteComBanco a, Guid id) => a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == id);
 
     /// <summary>As contas vivas do atendimento (a chave do balcão): tem de ser uma só, ou nenhuma.</summary>
-    private static Task<List<Titulo>> ContasAsync(AmbienteComBanco a, Guid id)
+    internal static Task<List<Titulo>> ContasAsync(AmbienteComBanco a, Guid id)
     {
         var chave = ServicoDoBalcao.ChaveDoAtendimento(id);
         return a.Banco().Set<Titulo>().AsNoTracking().Include(t => t.Parcelas).Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null).ToListAsync();
@@ -163,7 +163,7 @@ public class TrocaSemAnsNaCorrecaoNoBancoTests
         (await a.Servico<IServicoDoBalcao>().CobrancaAsync(id))!.ValorSugerido.Should().Be(173m, "o balcão cobra o preço da tabela nova");
     }
 
-    private static Task<int> RecebimentosAsync(AmbienteComBanco a, Guid id) =>
+    internal static Task<int> RecebimentosAsync(AmbienteComBanco a, Guid id) =>
         a.Banco().Set<RecebimentoNoBalcao>().AsNoTracking().CountAsync(x => x.AgendamentoId == id && x.EstornadoEm == null);
 
     /// <summary>O caso da cliente: o médico já iniciou (ou já atendeu), o particular já pagou os R$ 280, e a forma certa era a assistência.</summary>
@@ -239,7 +239,7 @@ public class TrocaSemAnsNaCorrecaoNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Ja_pago_e_sem_preco_na_tabela_nova_a_troca_e_recusada_com_a_saida_e_nada_muda()
+    public async Task Ja_pago_e_sem_preco_na_tabela_nova_sem_o_valor_combinado_a_troca_nao_grava_e_nada_muda()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
@@ -247,8 +247,9 @@ public class TrocaSemAnsNaCorrecaoNoBancoTests
 
         var r = await TrocarAsync(c, id, c.SemTabela);
 
-        (r.Sucesso, r.Campo).Should().Be((false, "convenio"));
-        r.Mensagem.Should().Be(ServicoDaTrocaDeAtendimento.FraseSemPrecoComPagamento("Cartão Fictício Sem Tabela"));
+        // v114: a troca não é mais recusada pela conta; falta só o valor combinado, que a tela da troca de forma pergunta.
+        (r.Sucesso, r.Campo).Should().Be((false, "valor"));
+        r.Mensagem.Should().Be(ServicoDaTrocaDeAtendimento.FraseDoValorQueFalta("Cartão Fictício Sem Tabela"));
         (await LerAsync(a, id)).TabelaDoConvenioId.Should().BeNull("recusada, nada muda");
         (await ContasAsync(a, id)).Should().ContainSingle().Which.ValorTotal.Should().Be(280m);
         (await TrilhaAsync(a)).Should().BeEmpty();
@@ -326,5 +327,26 @@ public class TrocaSemAnsNaCorrecaoNoBancoTests
         (depois.Situacao, depois.TabelaDoConvenioId, depois.Guia, depois.MotivoDaGuiaPendente).Should().Be((SituacaoDoAgendamento.Atendido, (Guid?)c.Cartao, GuiaDoAtendimento.NaoSeAplica, (string?)null));
         (await ContasAsync(a, id)).Should().ContainSingle().Which.ValorTotal.Should().Be(173m);
         r.Valor.Should().NotContain("guia");
+    }
+
+    /// <summary>v114 ("da última vez"): a sugestão do Agendar, do encaixe e da chegada é o convênio do último atendimento a que o paciente veio.</summary>
+    [FatoComBanco]
+    public async Task Da_ultima_vez_devolve_a_assistencia_sem_ANS_de_quem_veio_e_nada_de_quem_so_marcou_ou_veio_particular()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        Recepcao(a);
+        var pacientes = a.Servico<IServicoDePacientes>();
+        (await pacientes.ConvenioDaUltimaVezAsync(c.Paciente)).Should().BeNull("nunca veio");
+
+        a.Relogio.Hoje = Marcacao;
+        var soMarcado = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Dia.AddDays(1), new TimeOnly(9, 0), TipoDeAgendamento.Consulta, c.Assistencia));
+        soMarcado.Sucesso.Should().BeTrue(soMarcado.Mensagem);
+        Recepcao(a);
+        (await pacientes.ConvenioDaUltimaVezAsync(c.Paciente)).Should().BeNull("marcado não é ter vindo");
+
+        await ChegouAsync(c, c.Cartao);
+        Recepcao(a);
+        (await pacientes.ConvenioDaUltimaVezAsync(c.Paciente)).Should().Be(c.Cartao, "veio pela tabela do cartão sem ANS");
     }
 }

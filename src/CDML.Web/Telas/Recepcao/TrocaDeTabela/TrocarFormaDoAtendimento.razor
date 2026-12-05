@@ -1,0 +1,179 @@
+@namespace CDML.Web.Telas.Recepcao
+@using CDML.Aplicacao.Recepcao
+@inject IAgendaNaTela Servico
+@inject Notificacoes Notificacoes
+@inject ILogger<TrocarFormaDoAtendimento> Log
+@* v114 (dono, 05/12/2026: "a troca passa a valer a qualquer instante, sem o chegou ou após o chegou"): particular ↔ convênio sem
+   guia ↔ convênio com guia, da linha da Recepção do dia e do detalhe da Agenda. Antes de confirmar, a prévia diz de quanto para
+   quanto, o que falta receber e o que devolver. Antes da chegada não pede motivo; depois, pede. A regra mora no motor. *@
+<Flutuante Aberto="Agendamento is not null" OnFechar="FecharAsync" Id="forma-do-atendimento" Tipo="modal modal--acao" Titulo="@TrocaDeFormaNaTela.Acao" Subtitulo="@Subtitulo">
+    <ChildContent>
+        @if (Agendamento is { } a)
+        {
+            <div class="pilha g-16" data-trocar-forma="@a.AgendamentoId">
+                <CampoEscolha Rotulo="Passa a ser" Id="fd-forma" Opcoes="Opcoes(a)" Valor="@_forma" ValorChanged="EscolherAsync" Escolha="Escolha particular ou o convênio"
+                              Erro="@Erro("Convenio")" Dica="@($"Hoje: {TrocaDeFormaNaTela.FormaDeHoje(a)}.")" data-foco />
+                @if (_lendo)
+                {
+                    <Esqueleto />
+                }
+                else if (_previa?.Recusa is { } naoPode)
+                {
+                    <Aviso Tipo="atencao" data-recusa-da-previa>@naoPode</Aviso>
+                }
+                else if (_previa?.Previa is { } p)
+                {
+                    <ResumoDaAcao data-previa-da-forma>
+                        <LinhaDoResumo Rotulo="Era">@Nome(p.De)</LinhaDoResumo>
+                        <LinhaDoResumo Rotulo="Passa a" Forte="true">@Nome(p.Para)</LinhaDoResumo>
+                        @if (p.ValorDe is not null || p.ValorPara is not null)
+                        {
+                            <LinhaDoResumo Rotulo="Valor" Forte="true" data-valor-da-forma>de <span class="num">@Valor(p.ValorDe)</span> para <span class="num">@Valor(p.ValorPara)</span></LinhaDoResumo>
+                        }
+                        @if (p.Pago > 0) {<LinhaDoResumo Rotulo="Já recebido"><span class="num">@Formato.Dinheiro(p.Pago)</span></LinhaDoResumo>}
+                        @if (p.ADevolver > 0)
+                        {
+                            <LinhaDoResumo Rotulo="Devolver ao paciente" Selo="devolver" data-a-devolver><span class="num">@Formato.Dinheiro(p.ADevolver)</span></LinhaDoResumo>
+                        }
+                        else if (p.AReceber > 0 && (p.Pago > 0 || p.AReceber != p.ValorPara))
+                        {
+                            <LinhaDoResumo Rotulo="Falta receber" Selo="cobrar no balcão" data-a-receber><span class="num">@Formato.Dinheiro(p.AReceber)</span></LinhaDoResumo>
+                        }
+                        @if (p.Aviso is { } aviso) {<Aviso Tipo="atencao" Compacto="true" data-aviso-da-forma>@aviso</Aviso>}
+                    </ResumoDaAcao>
+                }
+                @* v114: a tabela nova não tem preço para o atendimento: a tela pede o valor combinado (já recebido, é obrigatório). *@
+                @* Qualidade (N2): o campo fica enquanto a prévia é relida; quem digita e clica direto em "Trocar" espera a prévia nova, sem clicar duas vezes. *@
+                @if (_pedeValor || Erro("Valor") is not null)
+                {
+                    <CampoDinheiro Rotulo="Valor combinado" Id="fd-valor" Opcional="@(_previa?.Previa is not { Pago: > 0 })" Valor="_valor" ValorChanged="ValorAsync" Erro="@Erro("Valor")"
+                                   Dica="Sem preço nessa tabela em Serviços e preços. Em branco, o balcão cobra pelo valor informado lá." />
+                }
+                @* O motivo também aparece quando o motor o pede e a linha da tela estava velha (o paciente chegou depois que ela foi lida). *@
+                @if (TrocaDeFormaNaTela.PedeMotivo(a) || Erro("Motivo") is not null)
+                {
+                    <CampoTexto Rotulo="Motivo" Id="fd-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@Erro("Motivo")" Dica="Fica na trilha, com o seu nome e a hora." />
+                }
+                @if (_recusa is { } recusa) {<Aviso Tipo="erro" data-recusa>@recusa</Aviso>}
+            </div>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="FecharAsync">Voltar</Botao>
+        <Botao Tipo="principal" OnClick="TrocarAsync" Gravando="_gravando" RotuloAoGravar="Trocando…" Desabilitado="@(_previa?.Previa is null && !(_lendo && _pedeValor))" Dica="@PorQueTravado" data-acao="confirmar-forma">Trocar</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>A linha a trocar; nulo: fechado.</summary>
+    [Parameter] public AgendamentoNaTela? Agendamento { get; set; }
+    [Parameter] public IReadOnlyList<ConvenioDaRecepcao> Convenios { get; set; } = [];
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>Trocada: quem hospeda relê a lista.</summary>
+    [Parameter] public EventCallback OnFeito { get; set; }
+
+    private string? _forma, _motivo, _recusa;
+    private decimal? _valor;
+    private PreviaDaFormaNaTela? _previa;
+    private IReadOnlyDictionary<string, string> _erros = new Dictionary<string, string>();
+    private bool _gravando, _lendo, _pedeValor;
+    private Task _leitura = Task.CompletedTask;
+    private Guid? _abertoDe;
+
+    /// <summary>O botão principal travado diz por quê (regra da v114).</summary>
+    private string? PorQueTravado => _previa?.Previa is not null || _lendo ? null
+        : _previa?.Recusa is not null ? "Esta troca não pode ser feita: veja o aviso acima" : "Escolha para o que passa a ser";
+
+    private string? Subtitulo => Agendamento is { } a ? $"{a.Paciente} · {a.Data:dd/MM} às {a.Inicio:HH\\:mm} · {a.Profissional}" : null;
+
+    protected override void OnParametersSet()
+    {
+        if (Agendamento?.AgendamentoId == _abertoDe) return;
+        _abertoDe = Agendamento?.AgendamentoId;
+        (_forma, _motivo, _recusa, _previa, _lendo, _valor, _pedeValor) = (null, null, null, null, false, null, false);
+        _erros = new Dictionary<string, string>();
+    }
+
+    private string? Erro(string campo) => _erros.FirstOrDefault(e => string.Equals(e.Key, campo, StringComparison.OrdinalIgnoreCase)).Value;
+
+    /// <summary>Particular e os convênios ativos, menos a forma de agora (o sem guia vai pela tabela dele).</summary>
+    private List<OpcaoDeEscolha> Opcoes(AgendamentoNaTela a) =>
+        RotulosDaRecepcao.EscolhaDoConvenio(Convenios).Where(o => o.Valor != (a.VaiPor?.ToString() ?? "particular")).ToList();
+
+    private static string Nome(string forma) => forma == "particular" ? "Particular" : forma;
+
+    private static string Valor(decimal? v) => v is { } x ? Formato.Dinheiro(x) : "sem conta no balcão";
+
+    private static Guid? Convenio(string? forma) => Guid.TryParse(forma, out var id) ? id : null;
+
+    private Task EscolherAsync(string? valor)
+    {
+        (_valor, _pedeValor) = (null, false);
+        return _leitura = LerAPreviaAsync(valor);
+    }
+
+    /// <summary>O valor combinado mudou: a prévia é refeita com ele (de quanto para quanto, o que falta receber ou devolver).</summary>
+    private Task ValorAsync(decimal? combinado)
+    {
+        _valor = combinado;
+        return _leitura = LerAPreviaAsync(_forma);
+    }
+
+    private async Task LerAPreviaAsync(string? valor)
+    {
+        (_forma, _previa, _recusa, _lendo) = (valor, null, null, false);
+        _erros = new Dictionary<string, string>();
+        if (valor is null || Agendamento is not { } a) return;
+        _lendo = true;
+        var combinado = _valor;
+        try
+        {
+            var previa = await Servico.PreverTrocaDeFormaAsync(a.AgendamentoId, Convenio(valor), combinado);
+            if (_forma != valor || _valor != combinado) return; // a pessoa já escolheu outra coisa: a resposta atrasada não fica na tela
+            _previa = previa;
+            _pedeValor = previa.Previa?.PedeValor == true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Troca de forma: prévia não lida");
+            if (_forma == valor && _valor == combinado) _previa = new PreviaDaFormaNaTela(null, "Não consegui calcular o valor agora. Escolha de novo, ou feche e abra outra vez.");
+        }
+        finally
+        {
+            if (_forma == valor && _valor == combinado) _lendo = false; // a resposta atrasada não apaga o "calculando" da escolha mais nova
+        }
+    }
+
+    private async Task TrocarAsync()
+    {
+        if (_lendo) await _leitura; // o valor acabou de mudar: troca pela prévia nova, a que a tela vai mostrar
+        if (_gravando || Agendamento is not { } a || _forma is null || _previa?.Previa is null) return;
+        if (TrocaDeFormaNaTela.PedeMotivo(a) && string.IsNullOrWhiteSpace(_motivo))
+        {
+            _erros = new Dictionary<string, string> { ["Motivo"] = "Diga o motivo da troca: fica na trilha." };
+            return;
+        }
+
+        _gravando = true;
+        try
+        {
+            var r = await Servico.TrocarFormaAsync(a.AgendamentoId, Convenio(_forma), _motivo, _valor);
+            if (!r.Ok)
+            {
+                _erros = r.Erros;
+                _recusa = Erro("Motivo") is null && Erro("Convenio") is null && Erro("Valor") is null ? r.FraseSemCampo : null;
+                return;
+            }
+
+            Notificacoes.Sucesso(r.Mensagem);
+            await OnFeito.InvokeAsync();
+            await FecharAsync();
+        }
+        finally
+        {
+            _gravando = false;
+        }
+    }
+
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+}

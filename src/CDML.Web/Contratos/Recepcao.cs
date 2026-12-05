@@ -20,6 +20,9 @@ public interface IPacientesNaTela
 
     Task<IReadOnlyList<ConvenioDaRecepcao>> ConveniosAsync(CancellationToken ct = default);
 
+    /// <summary>v114: o convênio (com ou sem ANS) do último atendimento a que o paciente veio; nulo: particular, nunca veio ou convênio inativo.</summary>
+    Task<Guid?> ConvenioDaUltimaVezAsync(Guid pacienteId, CancellationToken ct = default);
+
     /// <summary>
     /// Cadastra (sem Id) ou altera. Campos da tela: Nome, NomeSocial, Nascimento, Cpf, Telefone, TelefoneSecundario, Email,
     /// Endereco, Consentimento, Responsavel, ResponsavelCpf, ResponsavelTelefone, Observacao; "Homonimo" é o aviso de cadastro
@@ -100,6 +103,9 @@ public interface IFilaNaTela
 public sealed record DeclaracaoNaTela(ResultadoDaAcao Resultado, DeclaracaoDeComparecimento? Declaracao);
 
 /// <summary>A agenda, a recepção do dia, a "Minha agenda" e os atendimentos sem guia (para o faturamento).</summary>
+/// <summary>v114: o que a tela mostra antes de confirmar a troca de forma. <paramref name="Recusa"/>: a troca não pode ser feita, e por quê.</summary>
+public sealed record PreviaDaFormaNaTela(PreviaDaForma? Previa, string? Recusa);
+
 public interface IAgendaNaTela
 {
     /// <summary>Os horários do paciente, com o estado do pagamento do particular (ficha › Atendimentos).</summary>
@@ -177,6 +183,18 @@ public interface IAgendaNaTela
 
     /// <summary>v111: a correção do gerente (Recepcao.CorrigirAtendimento), com motivo. Campos: Motivo, Convenio. A mensagem diz o que foi feito.</summary>
     Task<ResultadoDaAcao> CorrigirAsync(CorrecaoDoGerente correcao, CancellationToken ct = default);
+
+    /// <summary>
+    /// v114: a prévia da troca de forma (Recepcao.Agendar), sem gravar nada e sem registrar chegada: "de R$ X para R$ Y", o que falta
+    /// receber, o que devolver e os avisos. Com a troca recusada, vem só a <see cref="PreviaDaFormaNaTela.Recusa"/>.
+    /// </summary>
+    Task<PreviaDaFormaNaTela> PreverTrocaDeFormaAsync(Guid agendamentoId, Guid? convenioId, decimal? valorInformado = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// v114: troca a forma (particular, convênio sem ANS, convênio com guia) em qualquer situação viva, SEM registrar chegada, e acerta a
+    /// conta no mesmo salvar. O motivo só é exigido depois da chegada. Campos: Motivo, Convenio. A mensagem diz o que foi feito.
+    /// </summary>
+    Task<ResultadoDaAcao> TrocarFormaAsync(Guid agendamentoId, Guid? convenioId, string? motivo, decimal? valorInformado = null, CancellationToken ct = default);
 
     /// <summary>v111: marca atendido fora do sistema o dia de um profissional. A mensagem traz quantos entraram e os que recusaram. Campos: Motivo, Profissional.</summary>
     Task<ResultadoDaAcao> CorrigirDiaAsync(Guid profissionalId, DateOnly dia, string? motivo, CancellationToken ct = default);

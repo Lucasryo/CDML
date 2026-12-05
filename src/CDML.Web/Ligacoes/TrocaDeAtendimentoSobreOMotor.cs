@@ -13,9 +13,10 @@ public interface ITrocaDeAtendimentoNaTela
 {
     Task<TrocaNaTela?> PrepararAsync(Guid agendamentoId, CancellationToken ct = default);
 
-    Task<TrocaNaResposta> PreverTrocaAsync(Guid agendamentoId, Guid? tipoId, CancellationToken ct = default);
+    /// <summary>v114: <paramref name="valorInformado"/> é o valor combinado quando o atendimento novo não tem preço (a prévia pede).</summary>
+    Task<TrocaNaResposta> PreverTrocaAsync(Guid agendamentoId, Guid? tipoId, decimal? valorInformado = null, CancellationToken ct = default);
 
-    Task<TrocaNaResposta> TrocarAsync(Guid agendamentoId, Guid? tipoId, CancellationToken ct = default);
+    Task<TrocaNaResposta> TrocarAsync(Guid agendamentoId, Guid? tipoId, decimal? valorInformado = null, CancellationToken ct = default);
 
     Task<TrocaNaResposta> PreverAjusteAsync(Guid agendamentoId, decimal? valor, CancellationToken ct = default);
 
@@ -36,13 +37,13 @@ public sealed class TrocaDeAtendimentoSobreOMotor(IServicoDaTrocaDeAtendimento s
 
     public Task<TrocaNaTela?> PrepararAsync(Guid agendamentoId, CancellationToken ct = default) => servico.PrepararAsync(agendamentoId, ct);
 
-    public async Task<TrocaNaResposta> PreverTrocaAsync(Guid agendamentoId, Guid? tipoId, CancellationToken ct = default) =>
-        SemTipo(tipoId) ?? Resposta(await servico.PreverTrocaAsync(agendamentoId, tipoId!.Value, ct), "Prévia pronta.");
+    public async Task<TrocaNaResposta> PreverTrocaAsync(Guid agendamentoId, Guid? tipoId, decimal? valorInformado = null, CancellationToken ct = default) =>
+        SemTipo(tipoId) ?? Resposta(await servico.PreverTrocaAsync(agendamentoId, tipoId!.Value, valorInformado, ct), "Prévia pronta.");
 
-    public async Task<TrocaNaResposta> TrocarAsync(Guid agendamentoId, Guid? tipoId, CancellationToken ct = default)
+    public async Task<TrocaNaResposta> TrocarAsync(Guid agendamentoId, Guid? tipoId, decimal? valorInformado = null, CancellationToken ct = default)
     {
         if (SemTipo(tipoId) is { } falta) return falta;
-        var r = await servico.TrocarAsync(agendamentoId, tipoId!.Value, ct);
+        var r = await servico.TrocarAsync(agendamentoId, tipoId!.Value, valorInformado, ct);
         return Resposta(r, r.Valor is { } p ? $"Atendimento trocado para {p.Para}." : "Atendimento trocado.");
     }
 

@@ -234,7 +234,7 @@ else
 </Flutuante>
 
 @* ───────────── Encaixe / chegou sem horário (guia, v88) ───────────── *@
-<CorrigirAtendimento Agendamento="_correcao" Convenios="_convenios" OnFechar="() => _correcao = null" OnCorrigido="CorrigidoAsync" /><CorrigirODia Aberto="_corrigindoODia" Dia="_dia" Itens="@(_leitura.Dado?.Itens ?? [])" OnFechar="() => _corrigindoODia = false" OnCorrigido="CorrigidoAsync" />
+<CorrigirAtendimento Agendamento="_correcao" OnFechar="() => _correcao = null" OnCorrigido="CorrigidoAsync" /><TrocarFormaDoAtendimento Agendamento="_trocandoForma" Convenios="_convenios" OnFechar="() => _trocandoForma = null" OnFeito="TrocaFeitaAsync" /><CorrigirODia Aberto="_corrigindoODia" Dia="_dia" Itens="@(_leitura.Dado?.Itens ?? [])" OnFechar="() => _corrigindoODia = false" OnCorrigido="CorrigidoAsync" />
 <GuiaDeEncaixe Aberto="_encaixe" OnFechar="() => _encaixe = false" OnEncaixado="EncaixadoAsync" OnRegistrarChegada="ChegadaDoEncaixeAsync" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="TrocaFeitaAsync" /><AcrescentarProcedimento AgendamentoId="_acrescentando" OnFechar="() => _acrescentando = null" OnFeito="TrocaFeitaAsync" />
 
 @if (_mesa.Dado is { } mesaDoPainel)

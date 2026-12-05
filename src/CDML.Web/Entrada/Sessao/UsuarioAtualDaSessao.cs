@@ -58,6 +58,8 @@ public sealed class UsuarioAtualDaSessao(SessaoDaConexao sessao, CacheDeAcessos 
     public Guid? Id =>
         sessao.Usuario.Identity?.IsAuthenticated == true && Guid.TryParse(sessao.Usuario.FindFirstValue(NomesDaSessao.AfirmacaoId), out var id) ? id : null;
 
+    public string Perfil => Id is { } id ? cache.Tentar(id)?.Perfil ?? string.Empty : string.Empty;
+
     public string Nome => Id is { } id ? cache.Tentar(id)?.Nome ?? sessao.Usuario.FindFirstValue(NomesDaSessao.AfirmacaoNome) ?? string.Empty : string.Empty;
 
     /// <summary>

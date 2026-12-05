@@ -46,12 +46,28 @@ public static class CorrecoesDoGerenteNaLinha
         if (situacao == SituacaoDoAgendamento.Faltou && data < hoje) lista.Add(TipoDeCorrecao.DesfazerFalta);
         var naClinica = situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento;
         if (data <= hoje && (naClinica || situacao is SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado)) lista.Add(TipoDeCorrecao.AtendidoForaDoSistema);
-        if (!guiaCriada && (naClinica || situacao == SituacaoDoAgendamento.Atendido)) lista.Add(TipoDeCorrecao.TrocarConvenio);
+        // v114: trocar convênio ou particular saiu daqui: é a ação "Trocar particular ou convênio" da linha, em qualquer situação viva (uma porta só).
         if (!guiaCriada && situacao == SituacaoDoAgendamento.Atendido) lista.Add(TipoDeCorrecao.DesfazerAtendido);
         if (situacao == SituacaoDoAgendamento.Cancelado && data >= hoje && !semHorario) lista.Add(TipoDeCorrecao.DesfazerCancelamento);
         if (remarcado && !semHorario && situacao is SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado) lista.Add(TipoDeCorrecao.DesfazerRemarcacao);
         return lista;
     }
+
+    /// <summary>v114: a permissão de cada correção (a antiga Recepcao.CorrigirAtendimento foi separada em quatro).</summary>
+    public static string Permissao(TipoDeCorrecao tipo) => tipo switch
+    {
+        TipoDeCorrecao.AtendidoForaDoSistema => PermissoesDaRecepcao.MarcarAtendidoForaDoSistema,
+        TipoDeCorrecao.DesfazerAtendido => PermissoesDaRecepcao.DesfazerAtendido,
+        TipoDeCorrecao.TrocarConvenio => PermissoesDaRecepcao.TrocarFormaDoAtendimento,
+        _ => PermissoesDaRecepcao.CorrigirSituacao,
+    };
+
+    /// <summary>As quatro permissões de correção: quem tem alguma vê "Corrigir atendimento…".</summary>
+    public static readonly IReadOnlyList<string> Permissoes =
+    [
+        PermissoesDaRecepcao.CorrigirSituacao, PermissoesDaRecepcao.MarcarAtendidoForaDoSistema, PermissoesDaRecepcao.DesfazerAtendido,
+        PermissoesDaRecepcao.TrocarFormaDoAtendimento,
+    ];
 
     public static string Rotulo(TipoDeCorrecao tipo) => tipo switch
     {

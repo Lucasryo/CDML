@@ -14,7 +14,7 @@ public sealed record ResumoNaTela(ResultadoDaAcao Resultado, ResumoDoDia? Resumo
 
 public interface IConsultorioV8NaTela
 {
-    Task<IReadOnlyList<ProcedimentoDaTabela>> ProcedimentosDaTabelaAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<ProcedimentoDaTabela>> ProcedimentosDaTabelaAsync(Guid? atendimentoId = null, CancellationToken ct = default);
 
     /// <summary>Nulo para quem não atende este atendimento.</summary>
     Task<ContaDoAtendimento?> ContaAsync(Guid atendimentoId, CancellationToken ct = default);

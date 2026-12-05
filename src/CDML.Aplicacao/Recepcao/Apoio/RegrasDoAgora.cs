@@ -53,6 +53,15 @@ public sealed record FatosDoAgora(DateOnly Hoje, DateOnly Amanha)
 
     /// <summary>O atendimento mais antigo sem finalizar: o botão abre ele.</summary>
     public Guid? EvolucaoMaisAntiga { get; init; }
+
+    /// <summary>v114 (uso real: 21 horários): horários de dias que já passaram ainda agendados, confirmados, com chegada ou em atendimento.</summary>
+    public int PassadosEmAberto { get; init; }
+
+    /// <summary>Em quantos dias eles estão.</summary>
+    public int DiasPassadosEmAberto { get; init; }
+
+    /// <summary>O dia mais antigo com horário em aberto: o botão abre a Recepção nesse dia.</summary>
+    public DateOnly? DiaPassadoMaisAntigo { get; init; }
 }
 
 /// <summary>
@@ -92,6 +101,7 @@ public static class RegrasDoAgora
     public const string GuiasPendentes = "guias-pendentes";
     public const string PacientesEsperando = "pacientes-esperando";
     public const string EvolucoesSemFinalizar = "evolucoes-sem-finalizar";
+    public const string DiasPassadosEmAberto = "dias-passados-em-aberto";
 
     public static IReadOnlyList<RegraDoAgora> Todas { get; } =
     [
@@ -112,6 +122,13 @@ public static class RegrasDoAgora
         new(AmanhaSemConfirmar, InicioDoAgora.Recepcao, 40, [Rec.Ver, Rec.Agendar], CatalogoDeRecursos.Agenda, f => f.AmanhaSemConfirmar == 0 ? null
             : Item(AmanhaSemConfirmar, 40, $"{Quantos(f.AmanhaSemConfirmar, "paciente", "pacientes")} de {DiaQueVem(f.Hoje, f.Amanha)} sem confirmação",
                 "Confirmar", $"recepcao/agenda?dia={f.Amanha.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}", "Horários do próximo dia de atendimento ainda sem confirmação de presença.")),
+        // v114 (uso real): o dia que passou sem fechar. O caminho é o que já existe: a Recepção naquele dia, com "Marcar o dia como
+        // atendido…", e a falta ou o cancelamento na linha. Só para quem pode marcar o atendido, com as correções ligadas.
+        new(DiasPassadosEmAberto, InicioDoAgora.Recepcao, 25, [Rec.Ver, Rec.MarcarAtendidoForaDoSistema], RecursosDaClinica.CorrecoesDoGerente, f =>
+            f.PassadosEmAberto == 0 || f.DiaPassadoMaisAntigo is not { } dia ? null
+            : Item(DiasPassadosEmAberto, 25, FraseDosDiasPassados(f.PassadosEmAberto, f.DiasPassadosEmAberto), "Fechar o dia",
+                $"recepcao?dia={dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}",
+                $"Dias que já passaram com horário sem atendido, falta ou cancelamento. Abre o mais antigo ({dia:dd/MM}): lá, \"{MarcarODia}\" ou a falta na linha.")),
         new(AtendidosSemConta, InicioDoAgora.Gestao, 20, [Fin.Ver], CatalogoDeRecursos.ContasAReceber, f => f.AtendidosSemConta == 0 ? null
             : Item(AtendidosSemConta, 20, f.AtendidosSemConta == 1 ? "1 atendido sem conta" : $"{f.AtendidosSemConta} atendidos sem conta",
                 "Ver", "receber", "Particulares atendidos nos últimos 7 dias sem conta a receber e sem pacote que cubra.")),
@@ -157,6 +174,13 @@ public static class RegrasDoAgora
     /// <summary>"amanhã" quando o próximo dia de atendimento é o dia seguinte; senão o dia da semana ("segunda-feira").</summary>
     public static string DiaQueVem(DateOnly hoje, DateOnly proximo) =>
         proximo == hoje.AddDays(1) ? "amanhã" : proximo.ToString("dddd", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+
+    /// <summary>O texto da ação que fecha o dia na Recepção (o mesmo de CorrecoesNaTela.AcaoDoDia).</summary>
+    public const string MarcarODia = "Marcar o dia como atendido…";
+
+    /// <summary>"Há 21 horários de dias passados em aberto (em 6 dias)".</summary>
+    public static string FraseDosDiasPassados(int horarios, int dias) =>
+        $"Há {Quantos(horarios, "horário", "horários")} de dias passados em aberto{(dias > 1 ? $" (em {dias} dias)" : string.Empty)}";
 
     private static string Quantos(int n, string singular, string plural) => n == 1 ? $"1 {singular}" : $"{n} {plural}";
 

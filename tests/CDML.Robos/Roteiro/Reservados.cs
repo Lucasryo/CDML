@@ -25,6 +25,9 @@ internal static class Reservados
     /// <summary>CorrecoesDoGerenteTests no notebook e no celular: abre a correção e fecha sem gravar.</summary>
     public static string DaCorrecaoQueSoAbre => RecepcaoDaPrevia.ReservadosDosRobos[2];
 
+    /// <summary>TrocarFormaDoAtendimentoTests: no computador troca a forma e volta ao particular; nas outras larguras abre e fecha.</summary>
+    public static string DaTrocaDeForma => RecepcaoDaPrevia.ReservadosDosRobos[3];
+
     /// <summary>
     /// A linha do reservado na Recepção do dia, pelo nome. O horário dele já passou a qualquer hora: sem o "Faltou" na linha, é
     /// defeito (ou outro robô gravou no paciente que não é dele), e o robô reprova aqui em vez de sair mais cedo.
