@@ -128,6 +128,10 @@
                     </div>
                 </fieldset>
 
+                @if (n.Tipo != TipoDeServico.Pacote)
+                {
+                    <AvisoDeTipoParecido Nome="@n.Nome" />
+                }
                 <div class="grade grade--2">
                     <CampoTexto Rotulo="@(n.Tipo == TipoDeServico.Pacote ? "Nome do pacote" : "Nome")" Id="ns-nome" data-nome-livre Valor="@n.Nome" ValorChanged="v => n.Nome = v" Maximo="80"
                                 Exemplo="@ExemploDoNome(n.Tipo)" Erro="@_r?.Erro("nome")" data-foco />
@@ -306,12 +310,18 @@
             @if (!s2.Ativo) {<Botao Tipo="texto" OnClick="() => ReativarAsync(s2.Chave, s2.Nome)" data-acao="reativar-servico">Reativar</Botao>}
             else if (!uso.Usado) {<Botao Tipo="perigo-texto" OnClick="() => ExcluirAsync(s2.Chave, s2.Nome)" data-acao="excluir-servico">Excluir</Botao>}
             else {<Botao Tipo="texto" OnClick="() => RemoverAsync(s2.Chave, s2.Nome)" data-acao="remover-servico">Remover…</Botao>}
+            @if (s2.Ativo && PodePreco && s2.Chave.Tipo is TipoDeServico.Consulta or TipoDeServico.Retorno or TipoDeServico.Exame or TipoDeServico.Sessao)
+            {
+                <Botao Tipo="texto" OnClick="() => AbrirJuncao(s2.Chave.Id, s2.Nome)" data-acao="abrir-juntar-tipos">Juntar com outro…</Botao>
+            }
             <span class="folga"></span>
         }
         <Botao OnClick="FecharServico">Cancelar</Botao>
         @if (_aberto is { Ativo: true }) {<Botao Tipo="principal" OnClick="SalvarServicoAsync" RotuloAoGravar="Salvando…" data-acao="salvar-servico-aberto">Salvar</Botao>}
     </Rodape>
 </Flutuante>
+
+<JuntarTipos Fica="_juntarEm?.Id" Nome="@_juntarEm?.Nome" OnFechar="() => _juntarEm = null" OnJuntado="JuntadoAsync" />
 
 @code {
     private const string ColunaParticular = "particular";
@@ -632,6 +642,20 @@
             Validade = s.ValidadeEmDias?.ToString(CultureInfo.InvariantCulture),
             Precos = s.Precos.ToDictionary(p => Celula(p.ConvenioId), p => p.Valor),
         };
+    }
+
+    private (Guid Id, string Nome)? _juntarEm;
+
+    private void AbrirJuncao(Guid id, string nome)
+    {
+        FecharServico();   // um pop-out de cada vez
+        _juntarEm = (id, nome);
+    }
+
+    private async Task JuntadoAsync()
+    {
+        _juntarEm = null;
+        await CarregarAsync();
     }
 
     private void FecharServico()
