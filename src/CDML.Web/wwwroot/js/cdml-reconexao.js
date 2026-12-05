@@ -9,7 +9,10 @@
       mais de 3 minutos fora), o Blazor abre um circuito novo com o que o servidor guardou do antigo: os textos das telas que usam
       o GuardaDoDigitado voltam como estavam, sem recarregar. Por isso, com o servidor respondendo e a sessão valendo, a tela dá
       alguns segundos para o Blazor voltar ou retomar sozinho, e só então recarrega. Servidor reiniciado (versão nova) não tem o
-      que retomar: recarrega como antes. */
+      que retomar: recarrega como antes.
+   4) v114 (uso real: 817 respostas 401 em /_blazor/negotiate e /sessao/viva): a sessão vencida vai à entrada UMA vez, limpa. A
+      pergunta ao servidor sai logo na queda (não depois de 4 s de tentativas do Blazor), quando a aba volta a ficar visível e no
+      uso; 401 leva direto a /entrar?voltar=<esta tela>, sem recarregar nem deixar o Blazor tentar reconectar de novo. */
 (function () {
   'use strict';
   var VIVA = '/sessao/viva';
@@ -26,6 +29,7 @@
   var pergunta = null;
   var recarregando = false;
   var respondeuEm = 0; // quando o servidor respondeu pela primeira vez nesta queda (0: ainda não)
+  var caiuEm = 0; // v114: a pergunta sai já na queda; a sessão válida ainda dá ao Blazor os mesmos 4 s de antes para voltar sozinho
   var retomando = false;
 
   function perguntar() {
@@ -33,10 +37,29 @@
       .then(function (r) { return r.status; }, function () { return 0; });
   }
 
+  // v114: a sessão venceu. Uma ida só à entrada, com a volta para esta tela; nada de recarregar (que pede o circuito de novo).
+  function irParaAEntrada() {
+    if (recarregando || NO_PORTAL) return;
+    recarregando = true;
+    var m = document.getElementById('components-reconnect-modal');
+    if (m) m.setAttribute('data-recarregando', '');
+    location.replace('/entrar?voltar=' + encodeURIComponent(location.pathname + location.search));
+  }
+
+  function conferir() {
+    ultimaRenovacao = Date.now();
+    perguntar().then(function (s) { if (s === 401 || s === 403) irParaAEntrada(); });
+  }
+
   function emUso() {
     if (NO_PORTAL || recarregando || Date.now() - ultimaRenovacao < RENOVAR_A_CADA) return;
-    ultimaRenovacao = Date.now();
-    perguntar();
+    conferir();
+  }
+
+  // A aba que volta a ficar visível (computador acordando, aba esquecida) confere a sessão antes de o Blazor tentar reconectar.
+  function aoVoltarAAba() {
+    if (document.visibilityState !== 'visible' || NO_PORTAL || recarregando || Date.now() - ultimaRenovacao < 60 * 1000) return;
+    conferir();
   }
 
   function caido(m) {
@@ -102,10 +125,10 @@
       perguntar().then(function (s) {
         if (!caido(m)) { pergunta = null; return; }
         var deNovo = function () { pergunta = setTimeout(passo, PERGUNTAR_DE_NOVO); };
-        if (s === 401 || s === 403) { recarregar(m); return; }
+        if (s === 401 || s === 403) { irParaAEntrada(); return; }
         if (s !== 204 && s !== 200) { respondeuEm = 0; deNovo(); return; }
         if (desistiu(m)) { retomar(m, deNovo); return; }
-        if (!respondeuEm) respondeuEm = Date.now();
+        if (!respondeuEm) respondeuEm = Math.max(Date.now(), caiuEm + ESPERA_DO_BLAZOR);
         if (Date.now() - respondeuEm >= ESPERA_DA_RETOMADA) recarregar(m); else deNovo();
       });
     }, espera);
@@ -129,12 +152,14 @@
       // Recusada: o Blazor já tentou retomar e o servidor não tem o que devolver (versão nova no ar). Recarrega.
       if (m.classList.contains('components-reconnect-rejected')) recarregar(m);
       // Pausada (Blazor.pauseCircuit, só os robôs usam): o aviso bloqueia e espera o Blazor.resumeCircuit de quem pausou.
-      else if (!m.classList.contains('components-reconnect-paused')) vigiar(m, desistiu(m) ? 0 : ESPERA_DO_BLAZOR);
+      // v114: pergunta já na queda; a sessão vencida vai à entrada sem esperar as tentativas do Blazor (cada uma, um 401).
+      else if (!m.classList.contains('components-reconnect-paused')) { if (pergunta === null) caiuEm = Date.now(); vigiar(m, 0); }
     }).observe(m, { attributes: true, attributeFilter: ['class'] });
     var botao = m.querySelector('[data-recarregar]');
     if (botao) botao.addEventListener('click', function () { recarregar(m, true); });
     document.addEventListener('pointerdown', emUso, { capture: true, passive: true });
     document.addEventListener('keydown', emUso, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', aoVoltarAAba);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligar); else ligar();

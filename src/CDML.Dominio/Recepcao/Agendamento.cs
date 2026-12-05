@@ -220,7 +220,7 @@ public sealed partial class Agendamento
     /// </summary>
     public static Agendamento DoHistorico(Guid pacienteId, Guid profissionalId, DateOnly data, TimeOnly inicio, int duracaoEmMinutos, TipoDeAgendamento tipo,
         Guid? convenioId, string? codigoDoProcedimento, string? observacao, SituacaoDoAgendamento situacao, string? motivoDoCancelamento, Autor autor,
-        DateTimeOffset criadoEm, Guid? tipoDeAtendimentoId = null)
+        DateTimeOffset criadoEm, Guid? tipoDeAtendimentoId = null, Guid? tabelaDoConvenioId = null)
     {
         ArgumentNullException.ThrowIfNull(autor);
         if (situacao is not (SituacaoDoAgendamento.Atendido or SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado))
@@ -228,8 +228,9 @@ public sealed partial class Agendamento
             throw new RegraVioladaException("O histórico importado entra atendido, com falta ou cancelado.", "situacao");
         }
 
+        // v114 (Bloco 2g): o convênio sem ANS entra pela tabela dele (ConvenioId nulo), como na marcação de hoje.
         var a = Marcar(pacienteId, profissionalId, data, inicio, duracaoEmMinutos, tipo, convenioId, false, codigoDoProcedimento, observacao, autor, criadoEm,
-            tipoDeAtendimentoId);
+            tipoDeAtendimentoId, tabelaDoConvenioId: tabelaDoConvenioId);
         var quando = criadoEm;
         switch (situacao)
         {

@@ -395,7 +395,8 @@ public sealed class ServicoDaRetencao(IDadosDoFinanceiro dados, IUsuarioAtual us
     private async Task<List<VisitaDoPaciente>> VisitasAsync(IQueryable<Agendamento> agenda, CancellationToken ct) =>
         (await Dados.ListarAsync(
             from a in agenda
-            select new { a.PacienteId, a.ProfissionalId, a.TipoDeAtendimentoId, a.ConvenioId, a.Data, a.Situacao, a.CriadoEm }, ct).ConfigureAwait(false))
+            // v114 (Bloco 2d): a assistência sem ANS vai pela tabela (ConvenioId nulo); para a regra, é convênio, não particular.
+            select new { a.PacienteId, a.ProfissionalId, a.TipoDeAtendimentoId, ConvenioId = a.ConvenioId ?? a.TabelaDoConvenioId, a.Data, a.Situacao, a.CriadoEm }, ct).ConfigureAwait(false))
         // v95 (dono, 29/11: "Retirar todo vínculo de especialidade"): a retenção não lê a especialidade do profissional.
         .Select(v => new VisitaDoPaciente(v.PacienteId, new VisitaNaRetencao(v.ProfissionalId, null, v.TipoDeAtendimentoId, v.ConvenioId, v.Data, v.Situacao, v.CriadoEm)))
         .ToList();

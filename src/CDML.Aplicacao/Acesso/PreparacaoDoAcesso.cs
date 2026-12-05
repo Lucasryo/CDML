@@ -104,7 +104,7 @@ public sealed class PreparacaoDoAcesso(
         if (novas.Count > 0)
         {
             repositorio.Registrar(new EventoDeAcesso(agora, TipoDeEventoDeAcesso.PermissoesNovasIncorporadas, null, string.Empty, null,
-                "Permissões novas: " + string.Join(", ", novas.Select(p => p.Codigo)) + ".", null));
+                ListaDasNovas(novas.Select(p => p.Codigo).ToList()), null));
         }
 
         await repositorio.SalvarAsync(ct);
@@ -264,5 +264,28 @@ public sealed class PreparacaoDoAcesso(
         await repositorio.SalvarAsync(ct);
         aviso.Mudou(usuario.Id);
         return ResultadoDeAcesso.Feito(provisoria);
+    }
+
+    /// <summary>O teto da coluna do detalhe da trilha de acesso.</summary>
+    private const int DetalheMaximo = 2000;
+
+    /// <summary>
+    /// v114: "Permissões novas: a, b, c." Num banco novo todas são novas e o catálogo cresce a cada rodada: a lista passou do teto da
+    /// coluna e travava a partida. Passando, vão as que cabem e "e mais N".
+    /// </summary>
+    internal static string ListaDasNovas(IReadOnlyList<string> codigos)
+    {
+        var inteira = "Permissões novas: " + string.Join(", ", codigos) + ".";
+        if (inteira.Length <= DetalheMaximo) return inteira;
+        var cabem = new List<string>();
+        var tamanho = "Permissões novas (".Length + 40;
+        foreach (var c in codigos)
+        {
+            if (tamanho + c.Length + 2 > DetalheMaximo) break;
+            cabem.Add(c);
+            tamanho += c.Length + 2;
+        }
+
+        return $"Permissões novas ({codigos.Count}): {string.Join(", ", cabem)} e mais {codigos.Count - cabem.Count}.";
     }
 }

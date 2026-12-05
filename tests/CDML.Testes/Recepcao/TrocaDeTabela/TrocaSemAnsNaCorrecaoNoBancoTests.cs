@@ -81,7 +81,7 @@ public class TrocaSemAnsNaCorrecaoNoBancoTests
 
     internal static void Recepcao(AmbienteComBanco a) => a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
 
-    private static void Gerente(AmbienteComBanco a) => a.Usuario.Entrar("Gerente Exemplo", [.. DaRecepcao, PermissoesDaRecepcao.CorrigirAtendimento], Guid.NewGuid());
+    private static void Gerente(AmbienteComBanco a) => a.Usuario.Entrar("Gerente Exemplo", [.. DaRecepcao, .. CorrecoesDoGerenteNaLinha.Permissoes], Guid.NewGuid());
 
     /// <summary>
     /// Marcado na quinta, 12/11, para a quarta, 18/11, e já com a chegada registrada no dia. <paramref name="pagar"/>: recebido no

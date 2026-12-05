@@ -102,12 +102,22 @@ public sealed partial class ConexaoCaidaTests(AmbienteDosRobos ambiente) : RoboB
 
         // A sessão venceu (cookie que a outra cor não aceita, ou 60 min parada): o negotiate e o /sessao/viva respondem 401.
         await p.Context.ClearCookiesAsync();
+        // v114 (uso real: 817 respostas 401 seguidas): a pergunta sai já na queda e a sessão vencida vai à entrada UMA vez, sem
+        // recarregar a tela nem esperar as tentativas do Blazor. Por isso o aviso de queda pode nem chegar a ser visto aqui.
+        var idas = 0;
+        var negotiates = 0;
+        p.Request += (_, r) =>
+        {
+            if (r.ResourceType == "document" && r.Url.Contains("/entrar", StringComparison.Ordinal)) idas++;
+            if (r.Url.Contains("/_blazor/negotiate", StringComparison.Ordinal)) negotiates++;
+        };
         s.Passo("derrubar o circuito com a sessão vencida");
         await p.EvaluateAsync("() => Blazor._internal.forceCloseConnection()");
-        await ConferirOBloqueioAsync(s, largura, "vencida");
         await p.WaitForURLAsync(EntradaComAVolta(), new() { Timeout = 30_000 });
 
         await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Continuar", Exact = true })).ToBeVisibleAsync();
+        idas.Should().Be(1, "uma ida só à entrada, sem recarga no meio");
+        negotiates.Should().BeLessThanOrEqualTo(1, "a sessão vencida não fica pedindo o circuito de novo (cada pedido, um 401)");
         await DescartarOsAvisosDaQuedaAsync(s);
     }, largura, altura, toque: largura < 1024);
 

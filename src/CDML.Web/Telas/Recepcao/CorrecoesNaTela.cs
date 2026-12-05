@@ -7,13 +7,18 @@ namespace CDML.Web.Telas.Recepcao;
 public static class CorrecoesNaTela
 {
     public const string Acao = "Corrigir atendimento…";
-    public const string AcaoDoDia = "Marcar o dia como atendido…";
+    public const string AcaoDoDia = CDML.Aplicacao.Recepcao.Apoio.RegrasDoAgora.MarcarODia;
 
-    public static IReadOnlyList<TipoDeCorrecao> Possiveis(AgendamentoNaTela a, DateOnly hoje)
+    /// <param name="pode">v114: cada correção tem a sua permissão; nulo, todas (o motor confere de novo no ato).</param>
+    public static IReadOnlyList<TipoDeCorrecao> Possiveis(AgendamentoNaTela a, DateOnly hoje, Func<string, bool>? pode = null)
     {
         ArgumentNullException.ThrowIfNull(a);
-        return CorrecoesDoGerenteNaLinha.Possiveis(a.Situacao, a.Data, hoje, a.Guia == GuiaDoAtendimento.Enviada, a.SemHorario, a.Remarcacoes > 0);
+        return CorrecoesDoGerenteNaLinha.Possiveis(a.Situacao, a.Data, hoje, a.Guia == GuiaDoAtendimento.Enviada, a.SemHorario, a.Remarcacoes > 0)
+            .Where(t => pode is null || pode(CorrecoesDoGerenteNaLinha.Permissao(t))).ToList();
     }
+
+    /// <summary>Quem tem ao menos uma das quatro permissões de correção.</summary>
+    public static bool PodeAlguma(Func<string, bool> pode) => CorrecoesDoGerenteNaLinha.Permissoes.Any(pode);
 
     /// <summary>Quem ainda está para atender no dia (o que o "marcar o dia" alcança), por profissional.</summary>
     public static IReadOnlyList<(Guid ProfissionalId, string Profissional, int Horarios)> PendentesDoDia(IEnumerable<AgendamentoNaTela> itens, DateOnly hoje) =>

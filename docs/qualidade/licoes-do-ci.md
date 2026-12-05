@@ -461,3 +461,18 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (publicação da v113, 05/12, 2ª tentativa): a migração passou, mas a cor nova morria na partida, 11 vezes em 90 s: `status=31/SYS`. O `SystemCallFilter=@system-service` da `cdml@.service` não tem `mincore`, que o runtime do .NET 10 chama e o do .NET 8 não chamava. Nada virou; a produção ficou na v112. Nem o CI nem a máquina de trabalho rodam com esse filtro.
 - Regra: troca de versão do .NET (ou de runtime nativo) só vai à troca de cor depois de um ensaio no servidor: unidade transitória com o mesmo `[Service]`, soquete próprio fora do Nginx, tarefas em pausa antes de subir (`Tarefas__ArquivoDePausa` já existente), 3 minutos de pé com `/saude`, `/entrar` e `/_framework/blazor.web.js`. Chamada barrada entra uma a uma, pelo nome; nunca um grupo inteiro, nunca dos grupos negados.
 - Como provar: `journalctl -k` sem `type=1326` e `journalctl -u` sem `status=31/SYS` no ensaio e nos 5 minutos depois da troca.
+
+## 75. Catálogo que cresce: a linha da trilha que lista "tudo que é novo" passa do teto da coluna num banco novo
+- O que aconteceu (v114, Clínica): a separação da antiga `Recepcao.CorrigirAtendimento` em quatro permissões fez a linha "Permissões novas: …" de um banco recém-criado passar de 2.000 caracteres. A partida caía com `22001: value too long` e levava junto todo teste que cria o gestor. Na produção não acontecia (lá só as quatro são novas), por isso o defeito estava escondido desde que o catálogo passou de uns 80 códigos.
+- Regra: texto que junta uma lista sem limite (códigos, nomes, ids) para uma coluna com teto é cortado pela origem, com "e mais N" (`PreparacaoDoAcesso.ListaDasNovas`). O domínio não corta: o teste `Evento_da_trilha_vai_no_mesmo_salvamento_do_ato_e_falha_junto` depende de a coluna recusar.
+- Como provar: `CorrecoesSeparadasTests.A_linha_das_permissoes_novas_cabe_na_trilha_mesmo_com_o_catalogo_inteiro` e a suíte de acesso num banco novo.
+
+## 76. Prova negativa: devolver o código com `tar` ou cópia que guarda a data deixa o build incremental com o binário da prova
+- O que aconteceu (v114, Clínica): a prova negativa trocou 9 arquivos pela versão antiga, compilou, viu os testes caírem e devolveu os arquivos com `tar xf`, que restaura a data de antes. O MSBuild achou os arquivos mais velhos que a saída e não recompilou: a rodada seguinte reprovou 20 testes que estavam certos.
+- Regra: depois da prova negativa, devolva com `git checkout`/`cp` comum (data de agora) ou faça `touch` nos arquivos devolvidos antes de compilar. Resultado estranho logo depois de uma prova negativa: primeiro desconfie do binário.
+- Como provar: depois de devolver, o build mostra os projetos sendo compilados de novo e a rodada volta ao verde.
+
+## 77. A prévia e o ato precisam passar pelo mesmo caminho em todos os casos da conta
+- O que aconteceu (v114, revisão da Qualidade): a troca de forma antes da chegada mostrava "de R$ 280 para R$ 173", mas, com a conta parcelada pelo financeiro, o ato ia pelo refazer da prevista, que não mexe em conta parcelada: a conta ficava em R$ 280. A prévia era calculada pelo acerto; o ato, por outro caminho.
+- Regra: cada ramo que o ato escolhe (prevista, acerto, guia) tem a condição escrita uma vez e vale para a prévia e para o ato. Caso novo de conta (parcelada, ajustada, cancelada à mão, sem conta) entra com um fato de banco que confere a prévia E o que ficou gravado.
+- Como provar: `TrocaDeFormaNoBancoTests.Antes_da_chegada_a_conta_parcelada_pelo_financeiro_acompanha_o_valor_que_a_previa_prometeu` (sem a condição `Parcelas <= 1`, cai).

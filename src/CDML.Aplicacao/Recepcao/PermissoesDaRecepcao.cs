@@ -99,11 +99,36 @@ public static class PermissoesDaRecepcao
     public const string CobrarForaDaTabela = "Recepcao.CobrarForaDaTabela";
 
     /// <summary>
-    /// v111 (dono, 04/12/2026): as correções que antes pediam o servidor. Nasce com o Gerente (o Master tem todas).
+    /// v111 (dono, 04/12/2026): as correções que antes pediam o servidor. v114 (dono, 05/12/2026; proposta do Design): separada nas
+    /// quatro abaixo, que herdam dela (quem a tinha recebe as quatro na partida; quem a tinha retirada fica com as quatro retiradas).
+    /// Fica declarada porque é a origem da herança; sozinha não libera mais nada.
     /// </summary>
-    [Permissao("Recepção do dia", "corrigir atendimento", PerfisDePartida = PerfilDePartida.Gerente,
-        Descricao = "Com motivo: desfazer a chegada fora do prazo, desfazer a falta de outro dia, marcar atendido o que foi feito fora do sistema (um ou o dia do profissional) e trocar convênio ou particular depois da chegada.")]
+    [Permissao("Recepção do dia", "corrigir atendimento (antiga)", PerfisDePartida = PerfilDePartida.Gerente,
+        Descricao = "Substituída pelas quatro correções separadas (situação, atendido fora do sistema, desfazer o atendido e trocar a forma). Sozinha, não libera nada.")]
     public const string CorrigirAtendimento = "Recepcao.CorrigirAtendimento";
+
+    /// <summary>v114: desfazer a chegada fora do prazo, a falta de outro dia, o cancelamento e a última remarcação, com motivo.</summary>
+    [Permissao("Recepção do dia", "corrigir a situação", PerfisDePartida = PerfilDePartida.Gerente, HerdaDe = CorrigirAtendimento,
+        Descricao = "Com motivo: desfazer a chegada registrada fora do prazo, a falta de um dia que passou, o cancelamento e a última remarcação. Nada se apaga: fica na trilha.")]
+    public const string CorrigirSituacao = "Recepcao.CorrigirSituacao";
+
+    /// <summary>v114: marcar atendido o que foi feito fora do sistema, um horário ou o dia do profissional (cria as guias).</summary>
+    [Permissao("Recepção do dia", "marcar atendido fora do sistema", PerfisDePartida = PerfilDePartida.Gerente, HerdaDe = CorrigirAtendimento,
+        Descricao = "Com motivo: marcar como atendido o que foi feito no papel ou em outro sistema, um horário ou o dia inteiro do profissional. Gasta a sessão do pacote, abre o retorno e cria a guia do convênio.")]
+    public const string MarcarAtendidoForaDoSistema = "Recepcao.MarcarAtendidoForaDoSistema";
+
+    /// <summary>v114: desfazer o atendido marcado por engano (devolve a sessão do pacote e tira o retorno).</summary>
+    [Permissao("Recepção do dia", "desfazer o atendido", PerfisDePartida = PerfilDePartida.Gerente, HerdaDe = CorrigirAtendimento,
+        Descricao = "Com motivo: desfazer o atendido marcado por engano, enquanto o profissional não finalizou e não há guia criada. A sessão do pacote volta e o retorno sai.")]
+    public const string DesfazerAtendido = "Recepcao.DesfazerAtendido";
+
+    /// <summary>
+    /// v114: a troca de convênio ou particular pela correção do gerente (o caminho antigo do contrato). A ação do dia a dia, "Trocar
+    /// particular ou convênio" na linha, continua com Recepcao.Agendar.
+    /// </summary>
+    [Permissao("Recepção do dia", "trocar a forma pela correção", PerfisDePartida = PerfilDePartida.Gerente, HerdaDe = CorrigirAtendimento,
+        Descricao = "Com motivo: trocar convênio ou particular pela correção do gerente; mexe na conta do atendimento. A troca do dia a dia, na linha, é da recepção que agenda.")]
+    public const string TrocarFormaDoAtendimento = "Recepcao.TrocarFormaDoAtendimento";
 
     /// <summary>
     /// v100 (cliente, 01/12/2026): mudar só o valor de um atendimento já marcado, com motivo (desconto, cortesia, erro de cadastro).

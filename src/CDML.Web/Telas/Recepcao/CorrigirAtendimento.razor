@@ -2,6 +2,7 @@
 @using CDML.Dominio.Recepcao
 @inject IAgendaNaTela Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject Notificacoes Notificacoes
 @* v111 (dono, 04/12/2026: "o que faltou no dia a dia"): as correções que antes pediam o servidor, para o gerente, sempre com
    motivo (fica na trilha). Uma por vez: desfazer a chegada fora do prazo, desfazer a falta de outro dia, marcar atendido o que
@@ -12,7 +13,7 @@
     <ChildContent>
         @if (Agendamento is { } a)
         {
-            var possiveis = CorrecoesNaTela.Possiveis(a, Relogio.Hoje);
+            var possiveis = CorrecoesNaTela.Possiveis(a, Relogio.Hoje, Usuario.Pode);
             @if (possiveis.Count == 0)
             {
                 <EstadoVazio Titulo="Nada a corrigir aqui" Texto="Este atendimento não tem correção por aqui: o cancelado de um dia que passou se marca de novo; o atendido com guia criada se resolve no faturamento." />
@@ -60,7 +61,7 @@
         _motivo = _recusa = null;
         _erros = new Dictionary<string, string>();
         // Uma correção só possível já vem escolhida; com mais de uma, a pessoa escolhe.
-        var possiveis = Agendamento is { } a ? CorrecoesNaTela.Possiveis(a, Relogio.Hoje) : [];
+        var possiveis = Agendamento is { } a ? CorrecoesNaTela.Possiveis(a, Relogio.Hoje, Usuario.Pode) : [];
         _tipo = possiveis.Count == 1 ? possiveis[0] : null;
     }
 
