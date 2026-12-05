@@ -149,8 +149,12 @@ public static class ContaDoAgendamento
     /// cadastro fora de uso: aí o balcão cobra na chegada. Devolve o título lançado, ou nulo.
     /// </summary>
     /// <param name="valorCombinado">v100: o valor do "Ajustar valor" no lugar do preço da tabela (o particular marcado sem conta).</param>
+    /// <param name="liberarCancelada">
+    /// v114 (dono, 05/12/2026): na troca e no ajuste, feitos de propósito e com motivo, a conta cancelada à mão solta a chave e a
+    /// conta nova entra. Nas regras automáticas (marcação, chegada, passada) continua valendo o que quem cancelou decidiu.
+    /// </param>
     public static async Task<Titulo?> LancarPrevistaSemSalvarAsync(IDadosDoFinanceiro dados, Agendamento a, Autor autor, DateTimeOffset agora, Trilha auditar, CancellationToken ct,
-        string quando = "na marcação", decimal? valorCombinado = null, string? motivo = null)
+        string quando = "na marcação", decimal? valorCombinado = null, string? motivo = null, bool liberarCancelada = false)
     {
         ArgumentNullException.ThrowIfNull(dados);
         ArgumentNullException.ThrowIfNull(a);
@@ -160,10 +164,12 @@ public static class ContaDoAgendamento
         // v109 (defeito da chegada): a conta lançada neste mesmo ato e ainda não salva também conta (a troca para particular lança no
         // Alinhar e a chegada chama o LancarSeFaltar logo depois; o banco ainda não a vê e a chave única recusava o salvar).
         if (a.ConvenioId is not null || dados.Pendentes<Titulo>().Any(t => t.ChaveDeOrigem == chave)
-            || await dados.ExisteAsync(dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chave), ct).ConfigureAwait(false))
+            || await dados.ExisteAsync(dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem == chave && (!liberarCancelada || t.CanceladoEm == null)), ct).ConfigureAwait(false))
         {
             return null;
         }
+
+        var canceladas = liberarCancelada ? await dados.ListarAsync(dados.Consultar<Titulo>().Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm != null), ct).ConfigureAwait(false) : [];
 
         var preco = await PrecoAsync(dados, a, ct).ConfigureAwait(false);
         var valor = valorCombinado ?? await ValorDaTabelaAsync(dados, a, preco, ct).ConfigureAwait(false);
@@ -183,6 +189,7 @@ public static class ContaDoAgendamento
         var referente = Referente(a, preco, await NomeDoProfissionalAsync(dados, a.ProfissionalId, ct).ConfigureAwait(false));
         var novo = Titulo.Criar(NaturezaDoTitulo.Receber, a.PacienteId, referente, null, categoriaId, a.Data, [new ParcelaPlanejada(valor.Value, a.Data, a.Data)], null, null,
             OrigemDoTitulo.Atendimento, autor, agora, chave);
+        foreach (var cancelada in canceladas) cancelada.LiberarChaveDeOrigem();
         dados.Adicionar(novo);
         auditar("titulo.lancado", nameof(Titulo), novo.Id, $"Conta a receber prevista lançada {quando}: {referente}, {Dinheiro.Formatar(valor.Value)}", motivo);
         return novo;

@@ -543,6 +543,16 @@ public sealed partial class Titulo
         return AjusteDeValorDoTitulo.Novo(this, p, valor, data, competencia, origem, referenciaId, motivo, autor, agora);
     }
 
+    /// <summary>v114: soma ao título de várias parcelas, na última ainda em aberto (ou na última), com o ajuste gravado.</summary>
+    public AjusteDeValorDoTitulo SomarNaUltimaParcela(decimal valor, DateOnly data, DateOnly competencia, string origem, Guid? referenciaId, string motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (Cancelado || valor <= 0 || !Dinheiro.TemDuasCasas(valor)) throw new RegraVioladaException("O valor somado é maior que zero, com duas casas, em título que não foi cancelado.", "valor");
+        var p = _parcelas.OrderByDescending(x => x.Numero).FirstOrDefault(x => x.Saldo > 0) ?? _parcelas.OrderByDescending(x => x.Numero).First();
+        p.AjustarValor(p.Valor + valor);
+        return AjusteDeValorDoTitulo.Novo(this, p, valor, data, competencia, origem, referenciaId, motivo, autor, agora);
+    }
+
     private Parcela ParcelaUnicaParaAjuste(decimal valor)
     {
         if (Cancelado)

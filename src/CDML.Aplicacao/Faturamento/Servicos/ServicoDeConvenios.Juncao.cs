@@ -97,6 +97,8 @@ public sealed partial class ServicoDeConvenios
     public Task<Resultado> JuntarAsync(Guid sai, Guid fica, bool ficaEhOperadoraAns, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoFaturamento.Configurar, async () =>
         {
+            // v114: duas gravações (a junção e, com os preços já no que fica, as contas dos horários que mudaram de forma): tudo ou nada.
+            await using var aberta = await transacao.AbrirAsync(ct).ConfigureAwait(false);
             var par = await ParAsync(sai, fica, paraGravar: true, ct).ConfigureAwait(false);
             var previa = await PreviaAsync(par, ct).ConfigureAwait(false);
             if (!previa.PodeJuntar) throw new RegraVioladaException($"Não dá para juntar: {string.Join(" ", previa.Impedimentos)}", "fica");
@@ -104,6 +106,7 @@ public sealed partial class ServicoDeConvenios
             var hoje = Hoje;
             var nomeQueFica = par.CadastroQueFica.Nome;
             var nomeQueSai = par.CadastroQueSai.Nome;
+            await ConferirAFormaDosHorariosAsync(par, ficaEhOperadoraAns, ct).ConfigureAwait(false);
 
             // 1. O que fica: operadora ANS ou não (com o registro de um dos dois).
             if (par.Fica.EhOperadoraAns != ficaEhOperadoraAns)
@@ -145,7 +148,7 @@ public sealed partial class ServicoDeConvenios
             }
 
             // 3. O resto passa como está.
-            foreach (var a in await Dados.ListarAsync(Dados.Consultar<Agendamento>().Where(a => a.ConvenioId == sai || a.TabelaDoConvenioId == sai), ct).ConfigureAwait(false)) a.JuntarConvenio(sai, fica);
+            var naForma = await PassarOsHorariosAsync(sai, fica, ficaEhOperadoraAns, ct).ConfigureAwait(false);
             foreach (var c in await Dados.ListarAsync(Dados.Consultar<CarteirinhaDoPaciente>().Where(c => c.ConvenioId == sai), ct).ConfigureAwait(false)) c.JuntarConvenio(sai, fica);
             foreach (var g in await Dados.ListarAsync(Dados.Consultar<Guia>().Where(g => g.ConvenioId == sai), ct).ConfigureAwait(false)) g.JuntarConvenio(sai, fica);
             foreach (var x in await Dados.ListarAsync(Dados.Consultar<AutorizacaoDoAgendamento>().Where(x => x.ConvenioId == sai), ct).ConfigureAwait(false)) x.JuntarConvenio(sai, fica);
@@ -158,8 +161,11 @@ public sealed partial class ServicoDeConvenios
             Auditar("convenio.juntado", nameof(ConvenioDeFaturamento), fica,
                 $"{nomeQueSai} juntado em {nomeQueFica}: {previa.Precos} preço(s) ({historico} ao histórico, fica o de {nomeQueFica}), {previa.Agendamentos} agendamento(s), "
                 + $"{previa.Carteirinhas} carteirinha(s), {previa.Guias} guia(s), {previa.Autorizacoes} autorização(ões), {previa.RegrasDeRepasse} regra(s) de repasse; "
+                + (naForma.Count == 0 ? string.Empty : $"{naForma.Count} horário(s) ainda aberto(s) {(ficaEhOperadoraAns ? "passam a ir pela guia" : "passam a particular pela tabela dele")}; ")
                 + $"{nomeQueSai} encerrado em {hoje:dd/MM/yyyy}");
             Auditar("convenio.encerrado", nameof(ConvenioDeFaturamento), sai, $"Convênio {nomeQueSai} encerrado: juntado em {nomeQueFica}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            await AlinharAsContasAsync(naForma, hoje, ct).ConfigureAwait(false);
+            await aberta.ConfirmarAsync(ct).ConfigureAwait(false);
         }, ct);
 }

@@ -89,12 +89,12 @@ public static class PermissoesDaRecepcao
     public const string AbrirFecharCaixaDoBalcao = "Recepcao.AbrirFecharCaixaDoBalcao";
 
     /// <summary>Dar desconto no balcão, com motivo. Sem ela, o campo de desconto nem aparece.</summary>
-    [Permissao("Caixa do balcão", "dar desconto", PerfisDePartida = PerfilDePartida.Gerente,
+    [Permissao("Caixa do balcão", "dar desconto", PerfisDePartida = Balcao,
         Descricao = "Dar desconto no recebimento do balcão, com o motivo (fica no comprovante e na trilha).")]
     public const string DarDesconto = "Recepcao.DarDesconto";
 
     /// <summary>Cobrar um valor diferente da tabela do particular (ou cobrar o que a tabela não tem), com motivo.</summary>
-    [Permissao("Caixa do balcão", "cobrar fora da tabela", PerfisDePartida = PerfilDePartida.Gerente,
+    [Permissao("Caixa do balcão", "cobrar fora da tabela", PerfisDePartida = Balcao,
         Descricao = "Cobrar no balcão um valor diferente da tabela do particular, ou um atendimento que a tabela não tem, com o motivo.")]
     public const string CobrarForaDaTabela = "Recepcao.CobrarForaDaTabela";
 
@@ -107,9 +107,9 @@ public static class PermissoesDaRecepcao
 
     /// <summary>
     /// v100 (cliente, 01/12/2026): mudar só o valor de um atendimento já marcado, com motivo (desconto, cortesia, erro de cadastro).
-    /// Nasce com o Gerente (o Master tem todas); a recepção não ganha de partida, mas o Master pode dar a uma pessoa.
+    /// v114 (dono, 05/12/2026: "correção de valor sem trava"): nasce também com a Recepção, como o desconto e o valor fora da tabela.
     /// </summary>
-    [Permissao("Caixa do balcão", "ajustar o valor do atendimento", PerfisDePartida = PerfilDePartida.Gerente,
+    [Permissao("Caixa do balcão", "ajustar o valor do atendimento", PerfisDePartida = Balcao,
         Descricao = "Mudar o valor de um atendimento já marcado (desconto, cortesia, erro de cadastro), com o motivo na trilha.")]
     public const string AjustarValorDoAtendimento = "Recepcao.AjustarValorDoAtendimento";
 
