@@ -188,13 +188,13 @@ public interface IAgendaNaTela
     /// v114: a prévia da troca de forma (Recepcao.Agendar), sem gravar nada e sem registrar chegada: "de R$ X para R$ Y", o que falta
     /// receber, o que devolver e os avisos. Com a troca recusada, vem só a <see cref="PreviaDaFormaNaTela.Recusa"/>.
     /// </summary>
-    Task<PreviaDaFormaNaTela> PreverTrocaDeFormaAsync(Guid agendamentoId, Guid? convenioId, CancellationToken ct = default);
+    Task<PreviaDaFormaNaTela> PreverTrocaDeFormaAsync(Guid agendamentoId, Guid? convenioId, decimal? valorInformado = null, CancellationToken ct = default);
 
     /// <summary>
     /// v114: troca a forma (particular, convênio sem ANS, convênio com guia) em qualquer situação viva, SEM registrar chegada, e acerta a
     /// conta no mesmo salvar. O motivo só é exigido depois da chegada. Campos: Motivo, Convenio. A mensagem diz o que foi feito.
     /// </summary>
-    Task<ResultadoDaAcao> TrocarFormaAsync(Guid agendamentoId, Guid? convenioId, string? motivo, CancellationToken ct = default);
+    Task<ResultadoDaAcao> TrocarFormaAsync(Guid agendamentoId, Guid? convenioId, string? motivo, decimal? valorInformado = null, CancellationToken ct = default);
 
     /// <summary>v111: marca atendido fora do sistema o dia de um profissional. A mensagem traz quantos entraram e os que recusaram. Campos: Motivo, Profissional.</summary>
     Task<ResultadoDaAcao> CorrigirDiaAsync(Guid profissionalId, DateOnly dia, string? motivo, CancellationToken ct = default);

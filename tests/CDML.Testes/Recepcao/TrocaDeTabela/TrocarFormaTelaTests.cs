@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CDML.Testes.Recepcao.TrocaDeTabela;
 
 /// <summary>
-/// v114 (dono, 05/12/2026: "a troca passa a valer a qualquer instante, sem o chegou ou após o chegou"): o pop-out "Trocar forma:
+/// v114 (dono, 05/12/2026: "a troca passa a valer a qualquer instante, sem o chegou ou após o chegou"): o pop-out "Trocar
 /// particular ou convênio", sobre o motor e os dados fictícios da prévia (o "Cartão Fictício Mais" é convênio sem ANS, com tabela
 /// própria). Antes de confirmar, a tela mostra de quanto para quanto; antes da chegada não pede motivo; depois, pede.
 /// </summary>
@@ -40,6 +40,18 @@ public class TrocarFormaTelaTests : ContextoDasTelas
         }
 
         throw new InvalidOperationException("A prévia não tem particular com preço na tabela do cartão nesta situação.");
+    }
+
+    /// <summary>Uma linha particular da prévia sem preço na tabela do cartão: a prévia pede o valor combinado.</summary>
+    private async Task<AgendamentoNaTela?> SemPrecoNoCartaoAsync(Guid cartao)
+    {
+        var servico = Services.GetRequiredService<IAgendaNaTela>();
+        foreach (var a in (await FilaAsync()).Where(a => a.Aberto && a.Particular && a.TabelaDoConvenioId is null))
+        {
+            if ((await servico.PreverTrocaDeFormaAsync(a.AgendamentoId, cartao)).Previa is { PedeValor: true }) return a;
+        }
+
+        return null;
     }
 
     private static void Escolher(IRenderedComponent<TrocarFormaDoAtendimento> t, string nome)
@@ -91,6 +103,30 @@ public class TrocarFormaTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=confirmar-forma]").Click());
         Esperar(t, () => feitos == 1);
         (await FilaAsync()).Single(a => a.AgendamentoId == alvo.AgendamentoId).TabelaDoConvenioId.Should().Be(cartao.ConvenioId);
+    }
+
+    /// <summary>
+    /// v114 (junção com o Financeiro): a tabela nova não tem preço para o atendimento. O pop-out pede o valor combinado e refaz a
+    /// prévia com ele ("de … para R$ 150,00"); a troca grava com esse valor.
+    /// </summary>
+    [Fact]
+    public async Task Sem_preco_na_tabela_nova_pede_o_valor_combinado_e_a_previa_usa_o_valor()
+    {
+        var (convenios, cartao) = await ConveniosAsync();
+        var alvo = await SemPrecoNoCartaoAsync(cartao.ConvenioId);
+        alvo.Should().NotBeNull("a prévia tem particular marcado sem preço na tabela do cartão (o caso que pede o valor)");
+        var feitos = 0;
+        var t = RenderComponent<TrocarFormaDoAtendimento>(p => p.Add(x => x.Agendamento, alvo).Add(x => x.Convenios, convenios).Add(x => x.OnFeito, () => feitos++));
+
+        t.FindAll("#fd-valor").Should().BeEmpty("antes de escolher, nada a perguntar");
+        Escolher(t, CartaoSemAns);
+        Esperar(t, () => t.FindAll("#fd-valor").Count == 1);
+        NaFila(t, () => t.Find("#fd-valor").Change("150,00"));
+        Esperar(t, () => t.FindAll("[data-valor-da-forma]").Count == 1 && t.Find("[data-valor-da-forma]").TextContent.Contains("150,00", StringComparison.Ordinal));
+
+        NaFila(t, () => t.Find("[data-acao=confirmar-forma]").Click());
+        Esperar(t, () => feitos == 1);
+        (await FilaAsync()).Single(a => a.AgendamentoId == alvo!.AgendamentoId).TabelaDoConvenioId.Should().Be(cartao.ConvenioId);
     }
 
     /// <summary>

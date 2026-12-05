@@ -5,7 +5,7 @@
 @inject Notificacoes Notificacoes
 @* v111 (dono, 04/12/2026: "o que faltou no dia a dia"): as correções que antes pediam o servidor, para o gerente, sempre com
    motivo (fica na trilha). Uma por vez: desfazer a chegada fora do prazo, desfazer a falta de outro dia, marcar atendido o que
-   foi feito fora do sistema. v114: trocar convênio ou particular saiu daqui (é a ação "Trocar forma" da linha). Quais cabem é regra do motor. *@
+   foi feito fora do sistema. v114: trocar convênio ou particular saiu daqui (é a ação "Trocar particular ou convênio" da linha). Quais cabem é regra do motor. *@
 <Flutuante Aberto="Agendamento is not null" OnFechar="FecharAsync" Id="correcao-do-gerente" Tipo="modal modal--acao modal--detalhe" Titulo="Corrigir atendimento"
            Subtitulo="@Subtitulo">
     <Miniatura>@TitulosDoPopout.Iniciais(Agendamento?.Paciente ?? string.Empty)</Miniatura>

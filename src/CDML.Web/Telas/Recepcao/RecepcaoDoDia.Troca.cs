@@ -52,7 +52,7 @@ public partial class RecepcaoDoDia
 
     private Task TrocaFeitaAsync() => CarregarAsync();
 
-    // v114 (dono, 05/12/2026): "Trocar forma: particular ou convênio" em qualquer situação viva (o pop-out TrocarFormaDoAtendimento).
+    // v114 (dono, 05/12/2026): "Trocar particular ou convênio" em qualquer situação viva (o pop-out TrocarFormaDoAtendimento).
     private AgendamentoNaTela? _trocandoForma;
 
     private async Task AbrirFormaAsync(AgendamentoNaTela a)

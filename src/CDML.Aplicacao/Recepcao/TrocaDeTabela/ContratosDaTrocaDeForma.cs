@@ -11,7 +11,7 @@ namespace CDML.Aplicacao.Recepcao;
 /// <param name="Pago">O que já foi recebido desta conta.</param>
 /// <param name="AReceber">O que falta receber na forma nova.</param>
 /// <param name="ADevolver">O que foi recebido a mais: a devolução é feita no caixa, nada se devolve sozinho.</param>
-/// <param name="PedeValor">A tabela nova não tem preço para este atendimento: o valor se informa no balcão.</param>
+/// <param name="PedeValor">A tabela nova não tem preço para este atendimento: a tela pede o valor combinado (já recebido, sem ele a troca não grava).</param>
 /// <param name="Aviso">O que mais a pessoa precisa saber antes de confirmar (o ajuste à mão que sai, o pacote, a guia).</param>
 /// <param name="Feito">Só depois do ato: a frase do que aconteceu, para a tela.</param>
 public sealed record PreviaDaForma(string De, string Para, decimal? ValorDe, decimal? ValorPara, decimal Pago, decimal AReceber, decimal ADevolver, bool PedeValor,

@@ -86,7 +86,7 @@
             _conta = await Servico.ContaAsync(Atendimento.Id);
             if (Atendimento.PodeEditar && _conta is { Particular: true } && _opcoes.Count == 0)
             {
-                _opcoes = (await Servico.ProcedimentosDaTabelaAsync()).Select(p => new OpcaoDeEscolha(p.PrecoId.ToString(), p.Descricao, $"{p.Codigo} · {Formato.Dinheiro(p.Valor)}")).ToList();
+                _opcoes = (await Servico.ProcedimentosDaTabelaAsync(Atendimento.Id)).Select(p => new OpcaoDeEscolha(p.PrecoId.ToString(), p.Descricao, $"{p.Codigo} · {Formato.Dinheiro(p.Valor)}")).ToList();
             }
         }
 #pragma warning disable CA1031 // a tela mostra a falha

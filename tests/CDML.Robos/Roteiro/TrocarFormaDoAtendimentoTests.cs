@@ -29,7 +29,7 @@ public sealed class TrocarFormaDoAtendimentoTests(AmbienteDosRobos ambiente) : R
             if (largura >= 1024) await Menu.IrAsync(s, "Recepção", "Recepção do dia"); else await Menu.ClicarAsync(p, "Recepção > Recepção do dia");
             var paciente = Reservados.DaTrocaDeForma;
 
-            s.Passo("o detalhe de quem ainda não chegou traz Trocar forma; antes da chegada o pop-out não pede motivo");
+            s.Passo("o detalhe de quem ainda não chegou traz Trocar particular ou convênio; antes da chegada o pop-out não pede motivo");
             var popout = await AbrirATrocaAsync(s, paciente);
             await Expect(popout).ToContainTextAsync(paciente);
             await Expect(popout.Locator("#fd-motivo")).ToHaveCountAsync(0);
@@ -42,7 +42,7 @@ public sealed class TrocarFormaDoAtendimentoTests(AmbienteDosRobos ambiente) : R
             await Expect(valor).ToContainTextAsync("de R$");
             await Expect(valor).ToContainTextAsync("para R$");
             await Expect(popout.Locator("[data-acao=confirmar-forma]")).ToBeEnabledAsync();
-            await SemSobraAsync(p, popout.Locator("[data-acao=confirmar-forma]"), "o botão Trocar forma");
+            await SemSobraAsync(p, popout.Locator("[data-acao=confirmar-forma]"), "o botão Trocar");
             await s.ConferirAsync($"trocar forma, com a prévia ({largura})");
             await CapturarAsync(p, $"v114-trocar-forma-{largura}.png");
 
@@ -73,7 +73,7 @@ public sealed class TrocarFormaDoAtendimentoTests(AmbienteDosRobos ambiente) : R
         }
     }, largura: largura, altura: altura, toque: toque);
 
-    /// <summary>Abre o detalhe da linha do reservado e clica "Trocar forma" (no celular, atrás de "Mais ações").</summary>
+    /// <summary>Abre o detalhe da linha do reservado e clica "Trocar particular ou convênio" (no celular, atrás de "Mais ações").</summary>
     private static async Task<Microsoft.Playwright.ILocator> AbrirATrocaAsync(Sessao s, string paciente)
     {
         var p = s.Pagina;

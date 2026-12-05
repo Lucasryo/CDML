@@ -6,7 +6,7 @@ namespace CDML.Web.Ligacoes;
 /// <summary>O consultório v8 sobre o núcleo (IServicoDoAtendimentoV8 e IAgendaDoMedico). Só traduz o Resultado para a tela.</summary>
 public sealed class ConsultorioV8SobreOMotor(IServicoDoAtendimentoV8 atendimento, IAgendaDoMedico agenda) : IConsultorioV8NaTela
 {
-    public Task<IReadOnlyList<ProcedimentoDaTabela>> ProcedimentosDaTabelaAsync(CancellationToken ct = default) => atendimento.ProcedimentosDaTabelaAsync(ct);
+    public Task<IReadOnlyList<ProcedimentoDaTabela>> ProcedimentosDaTabelaAsync(Guid? atendimentoId = null, CancellationToken ct = default) => atendimento.ProcedimentosDaTabelaAsync(atendimentoId, ct);
 
     public Task<ContaDoAtendimento?> ContaAsync(Guid atendimentoId, CancellationToken ct = default) => atendimento.ContaAsync(atendimentoId, ct);
 

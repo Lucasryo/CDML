@@ -154,6 +154,37 @@ public class TrocaDeFormaNoBancoTests
         (await T.ContasAsync(a, id)).Should().ContainSingle().Which.ValorTotal.Should().Be(320m);
     }
 
+    /// <summary>
+    /// v114 (ordem do dono): já pago e a tabela nova sem preço não recusa mais. A prévia pede o valor combinado; sem ele a troca não
+    /// grava (campo "valor"); com ele, a mesma conta vai ao valor combinado e fica a diferença a receber.
+    /// </summary>
+    [FatoComBanco]
+    public async Task Ja_pago_e_tabela_sem_preco_a_recepcao_informa_o_valor_combinado_e_fica_a_diferenca_a_receber()
+    {
+        var c = await T.CenarioAsync();
+        await using var a = c.A;
+        var id = await T.ChegouAsync(c, null, pagar: 280m, SituacaoDoAgendamento.EmAtendimento);
+        var servico = Servico(c);
+
+        var semValor = await servico.PreverTrocaDeFormaAsync(id, c.SemTabela);
+        (semValor.Sucesso, semValor.Valor!.PedeValor, semValor.Valor.ValorPara, semValor.Valor.Pago).Should().Be((true, true, (decimal?)null, 280m));
+        semValor.Valor.Aviso.Should().Contain("informe o valor combinado");
+        var recusa = await servico.TrocarFormaAsync(id, c.SemTabela, Motivo);
+        (recusa.Sucesso, recusa.Campo).Should().Be((false, "valor"));
+        (await T.LerAsync(a, id)).TabelaDoConvenioId.Should().BeNull("sem o valor, nada muda");
+
+        var comValor = await servico.PreverTrocaDeFormaAsync(id, c.SemTabela, 300m);
+        (comValor.Valor!.PedeValor, comValor.Valor.ValorDe, comValor.Valor.ValorPara, comValor.Valor.AReceber, comValor.Valor.ADevolver).Should().Be((true, 280m, 300m, 20m, 0m));
+        var r = await servico.TrocarFormaAsync(id, c.SemTabela, Motivo, 300m);
+
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        r.Valor!.Feito.Should().Contain("falta receber");
+        (await T.LerAsync(a, id)).TabelaDoConvenioId.Should().Be(c.SemTabela);
+        var conta = (await T.ContasAsync(a, id)).Should().ContainSingle("uma conta só").Subject;
+        (conta.ValorTotal, conta.Parcelas.Sum(p => p.ValorBaixado)).Should().Be((300m, 280m));
+        (await T.RecebimentosAsync(a, id)).Should().Be(1, "o recebimento continua");
+    }
+
     [FatoComBanco]
     public async Task Tabela_sem_preco_a_previa_pede_o_valor_e_a_troca_sem_pagamento_segue()
     {
