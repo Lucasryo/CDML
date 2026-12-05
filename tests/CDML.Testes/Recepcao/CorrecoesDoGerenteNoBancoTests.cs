@@ -25,7 +25,7 @@ public class CorrecoesDoGerenteNoBancoTests
     private static void Gerente(T.Cenario c) =>
         c.A.Usuario.Entrar("Gerente Exemplo", [.. T.DaRecepcao, PermissoesDaRecepcao.CorrigirAtendimento], Guid.NewGuid());
 
-    private static void Recepcao(T.Cenario c) => c.A.Usuario.Entrar("Joana Recepção", T.DaRecepcao, Guid.NewGuid());
+    internal static void Recepcao(T.Cenario c) => c.A.Usuario.Entrar("Joana Recepção", T.DaRecepcao, Guid.NewGuid());
 
     private static Task<Agendamento> LerAsync(AmbienteComBanco a, Guid ag) => a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == ag);
 
@@ -38,7 +38,7 @@ public class CorrecoesDoGerenteNoBancoTests
     private static async Task ChegarAsync(T.Cenario c, Guid ag) =>
         (await c.A.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(ag, new ConferenciaDaChegada("(11) 90000-0071", null, null))).Sucesso.Should().BeTrue();
 
-    private static async Task<Guid> ConvenioAsync(T.Cenario c)
+    internal static async Task<Guid> ConvenioAsync(T.Cenario c)
     {
         c.A.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoFaturamento.Configurar, .. T.DaRecepcao]);
         var contraparte = await c.A.ContraparteAsync("Convênio Ômega Exemplo", TipoDeContraparte.Convenio);
@@ -170,7 +170,7 @@ public class CorrecoesDoGerenteNoBancoTests
         (await T.TrilhaAsync(a, "recepcao.convenio-trocado-pelo-gerente")).Should().BeEmpty();
     }
 
-    private static void Gestora(T.Cenario c) => c.A.Usuario.Entrar("Renata Gestora",
+    internal static void Gestora(T.Cenario c) => c.A.Usuario.Entrar("Renata Gestora",
         [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular, PermissoesDasEspecialidades.Configurar, PermissoesDoFaturamento.Configurar, .. T.DaRecepcao]);
 
     [FatoComBanco]

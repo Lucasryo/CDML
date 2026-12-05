@@ -538,30 +538,6 @@ public sealed partial class Agendamento
         AtendidoForaDoSistema = true;
     }
 
-    /// <summary>
-    /// v111: troca o convênio (ou passa a particular) DEPOIS da chegada, pela correção do gerente, enquanto a guia não foi criada.
-    /// No atendido, a guia passa a pendente (convênio) ou deixa de se aplicar (particular). A conta é de quem chama.
-    /// </summary>
-    public void TrocarConvenioDepoisDaChegada(Guid? convenioId, Guid? tabelaDoConvenioId)
-    {
-        if (Situacao is not (SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido))
-        {
-            throw new RegraVioladaException(Aberto ? "Antes da chegada, o convênio se troca na própria chegada." : $"Agendamento {Minusculo(Situacao)}: o convênio não muda mais.", "situacao");
-        }
-
-        if (GuiaId is not null || Guia == GuiaDoAtendimento.Enviada)
-        {
-            throw new RegraVioladaException("A guia deste atendimento já foi criada: cancele a guia no faturamento antes de trocar.", "guia");
-        }
-
-        ConferirConvenios(convenioId, tabelaDoConvenioId);
-        ConvenioId = convenioId;
-        TabelaDoConvenioId = tabelaDoConvenioId;
-        var pendente = Situacao == SituacaoDoAgendamento.Atendido && convenioId is not null;
-        Guia = pendente ? GuiaDoAtendimento.Pendente : GuiaDoAtendimento.NaoSeAplica;
-        MotivoDaGuiaPendente = pendente ? "A guia ainda não foi criada." : null;
-    }
-
     public void RegistrarGuia(Guid guiaId)
     {
         if (Situacao != SituacaoDoAgendamento.Atendido || ConvenioId is null)

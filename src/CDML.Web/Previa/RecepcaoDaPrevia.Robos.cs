@@ -25,6 +25,7 @@ public sealed partial class RecepcaoDaPrevia
         "Zélia Reservada Fictícia",   // DesfazerFaltaTests (registra a falta e desfaz)
         "Zeca Reservado Fictício",    // CorrecoesDoGerenteTests, computador (fica atendido)
         "Zilda Reservada Fictícia",   // CorrecoesDoGerenteTests, notebook e celular (abre e fecha sem gravar)
+        "Zuleica Reservada Fictícia", // TrocarFormaDoAtendimentoTests (troca a forma e volta ao particular)
     ];
 
     private static void SemearReservadosDosRobos(DadosEmMemoria d, DateOnly hoje, DateTimeOffset agoraReal)
