@@ -61,7 +61,7 @@ public class FluxoGuiadoTests : ContextoDasTelas
 
         c.FindAll("[data-acao=fluxo-voltar]").Should().BeEmpty("não há para onde voltar");
         c.FindAll("[data-acao=fluxo-pular]").Should().BeEmpty("Pular só existe quando a tela deixa adiar");
-        c.Find("[data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue();
+        c.Find("[data-acao=fluxo-principal]").Travado().Should().BeTrue();
         c.Find("[data-motivo-do-botao]").TextContent.Should().Be("Escolha o horário", "o motivo fica à vista, não só no title");
         c.FindAll("[data-fluxo-onde] span").Should().HaveCount(1, "sem contexto, só o passo");
     }

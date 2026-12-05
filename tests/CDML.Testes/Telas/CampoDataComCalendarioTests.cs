@@ -58,11 +58,11 @@ public class CampoDataComCalendarioTests : ContextoDasTelas
         var t = Campo(escolhas, [], Agenda);
         t.Find("[data-acao=abrir-calendario]").Click();
 
-        t.Find("[data-dia='2026-12-06']").HasAttribute("disabled").Should().BeTrue("domingo sem atendimento");
+        t.Find("[data-dia='2026-12-06']").Travado().Should().BeTrue("domingo sem atendimento");
         t.Find("[data-dia='2026-12-25']").GetAttribute("data-situacao").Should().Be("feriado");
         t.Find("[data-dia='2026-12-10']").ClassList.Should().Contain("calendario__dia--riscado");
         var cheio = t.Find("[data-dia='2026-12-03']");
-        cheio.HasAttribute("disabled").Should().BeFalse("cheio aceita encaixe");
+        cheio.Travado().Should().BeFalse("cheio aceita encaixe");
         cheio.GetAttribute("aria-label").Should().EndWith("cheio, só encaixe", "estado nunca só por cor");
         t.FindAll("[data-legenda-do-calendario] [data-nome-da-chave]").Select(l => l.TextContent).Should().Equal("cheio, só encaixe", "sem atendimento", "feriado", "bloqueado");
 
@@ -104,7 +104,7 @@ public class CampoDataComCalendarioTests : ContextoDasTelas
             .Add(x => x.Minimo, new DateOnly(2026, 12, 15)).Add(x => x.SituacaoDoDia, d => d < new DateOnly(2026, 12, 15) ? SituacaoDoDia.SemAtendimento : SituacaoDoDia.Livre));
         c.Find("#dia").Click();
         var passado = c.Find("[data-dia='2026-12-10']");
-        passado.HasAttribute("disabled").Should().BeTrue();
+        passado.Travado().Should().BeTrue();
         passado.ClassList.Should().NotContain("calendario__dia--riscado", "o passado não é \"sem atendimento\": só não se escolhe");
         c.FindAll("[data-legenda-do-calendario]").Should().BeEmpty();
     }

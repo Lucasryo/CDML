@@ -44,7 +44,7 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] #fa-com").Count == 1);
         t.Find("#fa-com").GetAttribute("data-valor").Should().StartWith("p:", "o profissional do livre vem escolhido");
         t.Find(DiaEscolhido).GetAttribute("data-dia-da-faixa").Should().Be("2026-11-12", "e o dia do livre");
-        t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeFalse("o horário do livre já está escolhido: dá para seguir");
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado().Should().BeFalse("o horário do livre já está escolhido: dá para seguir");
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-escolha-de-horario=fa-quando] [data-acao=semana-seguinte]").Click());
         Esperar(t, () => t.FindAll("[data-escolha-de-horario=fa-quando] [data-dia-da-faixa='2026-11-22']").Count == 1);
         var domingo = t.Find("[data-escolha-de-horario=fa-quando] [data-dia-da-faixa='2026-11-22']");
-        domingo.HasAttribute("disabled").Should().BeTrue("domingo: sem atendimento, não se escolhe");
+        domingo.Travado().Should().BeTrue("domingo: sem atendimento, não se escolhe");
         domingo.GetAttribute("aria-label").Should().Contain("sem atendimento");
         t.FindAll("[data-escolha-de-horario=fa-quando] [data-hora-livre]").Should().NotBeEmpty("o dia escolhido não muda: os livres dele continuam embaixo");
         t.Find("[data-escolha-de-horario=fa-quando] .horas").GetAttribute("aria-label").Should().Contain("16/11");
@@ -110,12 +110,12 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
         var t = RenderComponent<Agenda>();
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-escolha-de-horario=fa-quando] [data-hora-livre]").Count > 0);
         NaFila(t, () => t.FindAll("[data-escolha-de-horario=fa-quando] [data-hora-livre]")[0].Click());
-        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado());
 
         NaFila(t, () => t.Find("[data-escolha-de-horario=fa-quando] [data-dia-da-faixa='2026-11-17']").Click());
         Esperar(t, () => t.Find(DiaEscolhido).GetAttribute("data-dia-da-faixa") == "2026-11-17");
         t.FindAll("[data-escolha-de-horario=fa-quando] [data-hora-livre][aria-pressed=true]").Should().BeEmpty("a hora do dia 16 não vale no dia 17");
-        t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("sem hora no dia novo não se segue");
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado().Should().BeTrue("sem hora no dia novo não se segue");
     }
 
     [Fact]
@@ -164,13 +164,15 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
         Services.GetRequiredService<NavigationManager>().NavigateTo($"recepcao/agenda?acao=agendar&paciente={helena.PacienteId}&profissional={livia.ProfissionalId}&dia=2026-11-16");
         var t = RenderComponent<Agenda>();
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-escolha-de-horario=fa-quando] [data-hora-livre]").Count > 0);
+        IrPorParticular(t, "fa-convenio");
+        Esperar(t, () => t.FindAll("[data-escolha-de-horario=fa-quando] [data-hora-livre]").Count > 0);
         NaFila(t, () => t.FindAll("[data-escolha-de-horario=fa-quando] [data-hora-livre]")[0].Click());
         Esperar(t, () => t.FindAll("[data-repetir]").Count == 1);
 
         NaFila(t, () => t.Find("[data-repetir]").Change(true));
         Esperar(t, () => t.FindAll("[data-campos-da-serie]").Count == 1);
         t.Find("[data-dia-da-serie=Monday]").HasAttribute("checked").Should().BeTrue("o dia do horário já vem marcado");
-        t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("prova negativa: sem ver as datas, não segue");
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado().Should().BeTrue("prova negativa: sem ver as datas, não segue");
         t.Find($"{Fluxo} [data-motivo-do-botao]").TextContent.Should().Be("Veja as datas da série.");
 
         // Prova negativa: "até" na mesma semana é uma sessão só, e a regra recusa.
@@ -207,7 +209,7 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
         var t = RenderComponent<Agenda>();
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] [data-acao=fluxo-usar-horario]").Count == 1);
         NaFila(t, () => t.Find("[data-acao=fluxo-usar-horario]").Click());
-        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado());
         var com = t.FindAll("[data-resumo-do-fluxo] .resumo-acao__linha").First(l => l.TextContent.StartsWith("Com", StringComparison.Ordinal)).TextContent;
         com.Should().Contain("Lívia");
 
@@ -219,7 +221,7 @@ public class AgendarPeloGuiaTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[id^=fa-tipo-op-]").Count == 0);
         EscolherNoChip(t, "fa-convenio", "Particular");
 
-        t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeFalse("o horário escolhido continua: trocar o tipo não o apaga");
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado().Should().BeFalse("o horário escolhido continua: trocar o tipo não o apaga");
         t.FindAll("[data-resumo-do-fluxo] .resumo-acao__linha").First(l => l.TextContent.StartsWith("Com", StringComparison.Ordinal)).TextContent
             .Should().Contain("Lívia").And.NotContain("—");
     }

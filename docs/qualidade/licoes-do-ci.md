@@ -486,3 +486,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (v114, Bloco 3i): `GroupBy(r => r.Dia).Select(g => new RecusasNoDia(g.Key, g.Sum(...), g.Count()))` compilou e passou no teste de memória, e só caiu no PostgreSQL ("could not be translated").
 - Regra: depois de `GroupBy`, projete para tipo anônimo no banco e monte o record na memória. Consulta só se prova rodando no banco.
 - Como provar: `RecusasNoBancoTests.A_lista_traz_o_total_por_dia_as_mais_frequentes_primeiro_e_so_o_master_le`.
+
+## 80. Botão travado com `aria-disabled`: o Playwright não clica, a pessoa clica
+- O que aconteceu (v114, 05/12): o botão principal travado passou a ficar clicável (`aria-disabled="true"` + `data-leva-a`, sem `disabled`), para o clique levar ao que falta. O robô novo esperava 15 s no `ClickAsync` ("element is not enabled") e 87 testes de tela ainda conferiam `HasAttribute("disabled")`. Junto, o robô escolhia a assistência no "Vai por" enquanto o pop-out da escolha anterior ainda saía ("element is not stable", depois "detached").
+- Regra: travado se confere com `.Travado()` (tests/CDML.Testes/Telas/Apoio/BotaoTravado.cs: `disabled` ou `aria-disabled` com `data-leva-a`); no robô, o clique no travado vai com `Force = true` e a prova é o foco no que falta (`ToBeFocusedAsync`). Antes de abrir outra escolha, `Expect([data-escolha-popout]).ToHaveCountAsync(0)`.
+- Como provar: `FullyQualifiedName~VaiPorDaV114Tests` (perfil Recepção, 390/1024/1366/1920) e `FullyQualifiedName~VaiPorTelaTests`.

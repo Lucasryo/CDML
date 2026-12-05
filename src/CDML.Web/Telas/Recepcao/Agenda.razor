@@ -837,7 +837,7 @@
                 @if (RotulosDaRecepcao.Pagamento(a) is { } pgp) {<span data-pagamento="@pgp.Texto"><Selo Texto="@pgp.Texto" Tipo="@pgp.Tom" /></span>}
                 @if (a.Encaixe) {<Selo Texto="Encaixe" Tipo="contorno" />}
                 @if (b.Sessao is { } sessao) {<Selo Texto="@sessao" Tipo="contorno" />}
-                <span class="t-12 suave">@b.Tipo · @(a.Convenio ?? "Particular")</span>
+                <span class="t-12 suave">@b.Tipo · @VaiPorNaTela.Nome(a)</span>
             </span>
             <dl class="dados dados--compactos">
                 <dt>Telefone</dt><dd class="num">@(a.Telefone ?? "Não cadastrado")</dd>

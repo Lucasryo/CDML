@@ -86,13 +86,13 @@ public class TrocaPedeOGerenteTelaTests : ContextoDasTelas
         var t = Prevista();
         t.Find("[data-pede-o-gerente]").TextContent.Should().Contain("Peça ao gerente");
         t.Find("[data-aviso-do-repasse]").TextContent.Should().Contain("entra como ajuste no repasse de 12/2026");
-        t.Find("[data-acao=confirmar-troca]").HasAttribute("disabled").Should().BeTrue("a troca fica desabilitada");
+        t.Find("[data-acao=confirmar-troca]").Travado().Should().BeTrue("a troca fica desabilitada");
         NaFila(t, () => t.Find("[data-acao=confirmar-troca]").Click());
         _troca.Trocas.Should().Be(0);
 
         NaFila(t, () => t.Find("[data-acao=pedir-ao-gerente]").Click());
         Esperar(t, () => _troca.Pedidos == 1);
-        Esperar(t, () => t.Find("[data-acao=pedir-ao-gerente]").HasAttribute("disabled"));
+        Esperar(t, () => t.Find("[data-acao=pedir-ao-gerente]").Travado());
         t.Find("[data-acao=pedir-ao-gerente]").TextContent.Should().Contain("Pedido enviado", "não pede duas vezes");
     }
 
@@ -128,6 +128,6 @@ public class TrocaPedeOGerenteTelaTests : ContextoDasTelas
         _troca.PedeOGerente = null;
         var t = Prevista();
         t.FindAll("[data-pede-o-gerente], [data-acao=pedir-ao-gerente]").Should().BeEmpty();
-        t.Find("[data-acao=confirmar-troca]").HasAttribute("disabled").Should().BeFalse();
+        t.Find("[data-acao=confirmar-troca]").Travado().Should().BeFalse();
     }
 }

@@ -35,7 +35,7 @@
     </ChildContent>
     <Rodape>
         <Botao OnClick="FecharAsync">Voltar</Botao>
-        <Botao Tipo="principal" OnClick="CorrigirAsync" Gravando="_gravando" RotuloAoGravar="Corrigindo…" Desabilitado="@(_tipo is null)" data-acao="corrigir">@(_tipo is { } t ? CorrecoesDoGerenteNaLinha.Rotulo(t) : "Corrigir")</Botao>
+        <Botao Tipo="principal" OnClick="CorrigirAsync" Gravando="_gravando" RotuloAoGravar="Corrigindo…" Desabilitado="@(_tipo is null)" Dica="@(_tipo is null ? "Escolha o que corrigir." : null)" LevaA="#cg-tipo" data-acao="corrigir">@(_tipo is { } t ? CorrecoesDoGerenteNaLinha.Rotulo(t) : "Corrigir")</Botao>
     </Rodape>
 </Flutuante>
 

@@ -74,3 +74,18 @@
   .balcao-receber__lado { position: static; }
   .flutua__corpo .balcao-receber__lado [data-pe-do-receber] { position: sticky; bottom: calc(-1 * var(--esp-24)); margin-bottom: calc(-1 * var(--esp-24)); padding: var(--esp-16) 0 var(--esp-24); }
 }
+
+/* v114: "O PIX apareceu como pago" junto do botão que ele libera (PixConferido). Em atenção enquanto falta marcar; marcado, neutro.
+   No pé (do recebimento embutido, que quebra ao contrário, e do pop-out) ocupa a linha de cima inteira, logo acima do botão. */
+.pix-conferido { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-4) var(--esp-16); padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-8);
+  background: var(--cor-superficie-2); transition: background-color var(--mov-rapido) var(--curva-padrao); }
+.pix-conferido[data-falta] { background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); }
+.pix-conferido .marca { font-weight: var(--peso-medio); }
+.pix-conferido__apoio { color: var(--cor-texto-suave); }
+.pix-conferido[data-falta] .pix-conferido__apoio { color: inherit; }
+.pix-conferido .erro-msg { flex: 1 1 100%; }
+.balcao-pe__pix { order: 2; flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--esp-8); } /* a marca do PIX e o Receber num bloco só: ela logo acima dele */
+.balcao-pe__pix > .botao { align-self: flex-end; }
+.flutua__pe:has(> .pix-conferido) { flex-wrap: wrap; }
+.flutua__pe > .pix-conferido { order: -1; flex: 1 1 100%; }
+@media (prefers-reduced-motion: reduce) { .pix-conferido { transition: none; } }

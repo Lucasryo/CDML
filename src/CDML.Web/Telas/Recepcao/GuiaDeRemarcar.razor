@@ -14,7 +14,7 @@
 
 <FluxoGuiado Aberto="Aberto" Id="remarcar" Titulo="@Titulo" Passo="_passo" Total="2" Contexto="@Contexto" Rodape="@Origem"
              RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync" OnVoltar="@(_feito ? default : EventCallback.Factory.Create(this, () => _passo = 1))"
-             OnFechar="FecharAsync" PrincipalDesabilitado="@(Faltando is not null)" MotivoDesabilitado="@Faltando" Concluido="_feito"
+             OnFechar="FecharAsync" PrincipalDesabilitado="@(Faltando is not null)" MotivoDesabilitado="@Faltando" OndeFalta="@(_outroDia is not null && !_outro ? "#rm-hora, #rm-quando" : "#rm-quando")" Concluido="_feito"
              OnDesfazer="@(PodeDesfazer ? EventCallback.Factory.Create(this, DesfazerAsync) : default)" RotuloDesfazer="Desfazer: voltar ao horário antigo">
     <Miniatura>@(Agendamento is { } a ? TitulosDoPopout.Iniciais(a.Paciente) : null)</Miniatura>
     <ChildContent>

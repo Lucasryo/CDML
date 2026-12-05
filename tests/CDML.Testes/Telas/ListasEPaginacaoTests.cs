@@ -72,7 +72,7 @@ public class ListasEPaginacaoTests : ContextoDasTelas
         t.FindAll("[data-pagina]").Select(b => b.TextContent).Should().Equal("1", "2", "3", "4");
         t.Find("[aria-current=page]").TextContent.Should().Be("1");
         t.Find("[data-pagina='2']").GetAttribute("aria-label").Should().Be("Página 2");
-        t.Find("[data-pagina-anterior]").HasAttribute("disabled").Should().BeTrue("na primeira página não há anterior");
+        t.Find("[data-pagina-anterior]").Travado().Should().BeTrue("na primeira página não há anterior");
         t.Find("[data-pagina-proxima]").GetAttribute("aria-label").Should().Be("Próxima página");
         t.Find(".lista").ClassList.Should().Contain("lista--fixa", "a lista paginada estica até o pé da janela");
         t.Find(".tabela-caixa").ClassList.Should().Contain("tabela-caixa--paginas", "com mais de uma página a caixa fica com a altura toda");

@@ -110,7 +110,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
         t.FindAll("[id^=r-data-op-]").Select(o => o.TextContent).Should().Equal("hoje", "ontem", "escolher data…");
         t.FindAll("[id^=r-data-op-]")[2].Click();
         Esperar(t, () => t.FindAll(".calendario [data-dia]").Count > 0);
-        t.FindAll(".calendario [data-dia]").Where(b => b.HasAttribute("disabled")).Should().OnlyContain(b => string.CompareOrdinal(b.GetAttribute("data-dia"), "2026-11-12") > 0, "data futura não entra");
+        t.FindAll(".calendario [data-dia]").Where(b => b.Travado()).Should().OnlyContain(b => string.CompareOrdinal(b.GetAttribute("data-dia"), "2026-11-12") > 0, "data futura não entra");
         t.Find(".calendario [data-dia='2026-11-05']").Click();
         Esperar(t, () => t.FindAll(".calendario").Count == 0);
         t.Find("#r-data").TextContent.Should().Contain("05/11");
@@ -143,7 +143,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
         Contem(t, "[data-ultima-vez]", "Primeiro recebimento");
         t.Find("#r-forma").ClassList.Should().Contain("campo-frase--marcado");
         t.Find("#r-conta").ClassList.Should().Contain("campo-frase--marcado");
-        t.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled").Should().BeTrue("sem forma e conta não se registra");
+        t.Find("[data-acao=confirmar-baixa]").Travado().Should().BeTrue("sem forma e conta não se registra");
 
         t.Find("#r-valor").Input("9.999,00");
         Contem(t, "[data-popout-recebimento]", "Acima do saldo");
@@ -151,7 +151,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
         NaFila(t, () => t.Find("#r-conta").Click());
         Esperar(t, () => t.FindAll("[id^=r-conta-op-]").Count > 0);
         NaFila(t, () => t.FindAll("[id^=r-conta-op-]")[0].Click());
-        Esperar(t, () => !t.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled"));
+        Esperar(t, () => !t.Find("[data-acao=confirmar-baixa]").Travado());
         NaFila(t, () => t.Find("[data-acao=confirmar-baixa]").Click());
         Esperar(t, () => t.FindAll("[data-popout-recebimento] [role=alert]").Count > 0);
         Services.GetRequiredService<Notificacoes>().Itens.Should().BeEmpty();
@@ -179,7 +179,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
         NaFila(t, () => t.Find("#r-conta").Click());
         Esperar(t, () => t.FindAll("[id^=r-conta-op-]").Count > 0);
         NaFila(t, () => t.FindAll("[id^=r-conta-op-]")[0].Click());
-        Esperar(t, () => !t.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled"));
+        Esperar(t, () => !t.Find("[data-acao=confirmar-baixa]").Travado());
 
         portao.SetResult();
         // A tela pede o vencimento do resto logo depois de aplicar a "última vez": daí em diante, a resposta já entrou.
@@ -187,7 +187,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
         NaFila(t, () => { });
         t.Find("#r-forma").TextContent.Should().Contain("Pix", "a resposta atrasada não apaga a forma escolhida");
         t.Find("#r-conta").ClassList.Should().NotContain("campo-frase--marcado", "nem a conta");
-        t.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled").Should().BeFalse();
+        t.Find("[data-acao=confirmar-baixa]").Travado().Should().BeFalse();
     }
 
     /// <summary>
@@ -218,7 +218,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
         NaFila(t, () => { });
         t.Find("#r-forma").TextContent.Should().Contain("Pix");
         t.Find("#r-conta").ClassList.Should().NotContain("campo-frase--marcado", "a conta da última vez vem mesmo com as contas chegando depois");
-        t.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled").Should().BeFalse();
+        t.Find("[data-acao=confirmar-baixa]").Travado().Should().BeFalse();
     }
 
     private static async Task<IReadOnlyList<ContaFinanceira>> ContasDepoisDo(Task portao, CDML.Web.Previa.CadastrosDaPrevia real)
@@ -342,7 +342,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
         var t = RenderComponent<Cadastros>();
         Pronto(t);
         t.Find("[data-acao=novo]").Click();
-        t.WaitForElement("[data-acao=consultar-cnpj]").HasAttribute("disabled").Should().BeTrue("sem 14 números não há o que consultar");
+        t.WaitForElement("[data-acao=consultar-cnpj]").Travado().Should().BeTrue("sem 14 números não há o que consultar");
         t.Find("#f-doc").Input("00.000.000/0009-10");
         t.Find("[data-acao=consultar-cnpj]").Click();
         Esperar(t, () => t.Find("#f-nome").GetAttribute("value") == "FORNECEDORA EXEMPLO DE MATERIAIS LTDA");
@@ -498,7 +498,7 @@ public class FluxosDasTelasTests : ContextoDasTelas
         Pronto(t);
         // B18 (v13): com item pendente, o botão diz o que falta e não abre a pergunta; o mês anterior em aberto aparece como aviso.
         var b = t.Find("[data-acao=fechar-mes]");
-        b.HasAttribute("disabled").Should().BeTrue();
+        b.Travado().Should().BeTrue();
         (b.GetAttribute("title") ?? t.Markup).Should().Contain("resolva antes de fechar");
         t.Find("[data-itens-do-mes]").TextContent.Should().Contain("ainda está aberto");
         t.FindAll("[data-acao=fechar-mes]").Should().HaveCount(1);

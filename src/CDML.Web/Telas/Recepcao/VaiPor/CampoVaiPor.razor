@@ -1,0 +1,86 @@
+@namespace CDML.Web.Telas.Recepcao
+@using CDML.Aplicacao.Recepcao
+@* v114 (dono, 05/12/2026): "Vai por" (Particular, cada assistência, cada convênio) sempre aberto e em destaque, nunca atrás de um
+   link. Até quatro opções, botões grandes lado a lado; com mais, o campo de escolha com busca. Com paciente e Sugerir, a forma do
+   último atendimento a que ele veio entra escolhida, com o selo "da última vez" (a pessoa troca se quiser). Com o recurso
+   "Escolher por onde vai ao marcar" ligado (nasce desligado), nada vem marcado e a tela que hospeda trava o passo até escolher.
+   Sem convênio nem assistência no cadastro não há o que escolher: o campo não aparece. A tela guarda o valor; aqui só se desenha. *@
+@inject IPacientesNaTela Pacientes
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject ILogger<CampoVaiPor> Log
+@if (Lista.Count > 1)
+{
+    @if (Lista.Count <= VaiPorNaTela.LadoALado)
+    {
+        <CampoSegmentado Rotulo="@Rotulo" Id="@Id" Opcoes="VaiPorNaTela.Curtas(Lista)" Valor="@Valor" ValorChanged="EscolherAsync" Erro="@Erro" Dica="@DicaNaTela"
+                         Selo="@Selo" Classe="vai-por" data-vai-por="lado-a-lado" data-valor="@Valor" />
+    }
+    else
+    {
+        <CampoEscolha Rotulo="@Rotulo" Id="@Id" Opcoes="Lista" Valor="@Valor" ValorChanged="EscolherAsync" Erro="@Erro" Dica="@DicaNaTela" Escolha="Escolha por onde vai"
+                      Procurar="Nome do convênio ou da assistência" Classe="vai-por" data-vai-por="lista" />
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter] public string Rotulo { get; set; } = VaiPorNaTela.Rotulo;
+    [Parameter] public IReadOnlyList<ConvenioDaRecepcao> Convenios { get; set; } = [];
+
+    /// <summary>As opções prontas, quando a tela mostra só uma parte (a "Tabela" depois de "Como vai pagar hoje?"). Nulo: Particular e todos.</summary>
+    [Parameter] public IReadOnlyList<OpcaoDeEscolha>? Opcoes { get; set; }
+
+    /// <summary>"particular", o id do convênio ou da assistência; nulo: nada escolhido (o modo de escolha obrigatória).</summary>
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public EventCallback<string?> ValorChanged { get; set; }
+    [Parameter] public string? Erro { get; set; }
+    [Parameter] public string? Dica { get; set; }
+
+    /// <summary>O paciente, para ler por onde ele veio da última vez.</summary>
+    [Parameter] public Guid? PacienteId { get; set; }
+
+    /// <summary>
+    /// Marcação nova (Agendar, Encaixe): a forma da última vez entra escolhida. Falso (a chegada: o horário já tem a forma dele):
+    /// a última vez só é dita embaixo do campo, quando difere.
+    /// </summary>
+    [Parameter] public bool Sugerir { get; set; }
+
+    private Guid? _lidoPara, _ultimaVez;
+    private bool _mexeu;
+
+    private IReadOnlyList<OpcaoDeEscolha> Lista => Opcoes ?? RotulosDaRecepcao.EscolhaDoConvenio(Convenios);
+
+    private string? NomeDaUltimaVez => _ultimaVez is { } u ? Lista.FirstOrDefault(o => o.Valor == u.ToString())?.Rotulo : null;
+
+    private string? Selo => NomeDaUltimaVez is not null && Valor == _ultimaVez?.ToString() ? VaiPorNaTela.SeloDaUltimaVez : null;
+
+    private string? DicaNaTela => Dica
+        ?? (Selo is not null && Lista.Count > VaiPorNaTela.LadoALado ? VaiPorNaTela.DicaDaUltimaVez : null)   // na lista não cabe o selo: a frase diz o mesmo
+        ?? (NomeDaUltimaVez is { } nome && Selo is null ? $"Da última vez veio por {nome}." : null)
+        ?? (Convenios.FirstOrDefault(c => c.ConvenioId.ToString() == Valor) is { EhOperadoraAns: false } ? RotulosDaRecepcao.ApoioDoConvenioSemAns : null);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (PacienteId == _lidoPara) return;
+        _lidoPara = PacienteId;
+        _ultimaVez = null;
+        _mexeu = false;
+        if (PacienteId is not { } paciente) return;
+        var obrigatorio = false;
+        try
+        {
+            _ultimaVez = await Pacientes.ConvenioDaUltimaVezAsync(paciente);
+            if (Sugerir) obrigatorio = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoDesign.EscolherPorOndeVai);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Vai por: a última vez não foi lida"); }
+        if (_lidoPara != paciente || _mexeu || !Sugerir || Valor != VaiPorNaTela.Particular) return;   // a pessoa já escolheu: a escolha dela vale
+        if (NomeDaUltimaVez is not null) await ValorChanged.InvokeAsync(_ultimaVez!.Value.ToString());
+        else if (obrigatorio && Lista.Count > 1) await ValorChanged.InvokeAsync(null);
+    }
+
+    private Task EscolherAsync(string? valor)
+    {
+        _mexeu = true;
+        return ValorChanged.InvokeAsync(valor);
+    }
+}

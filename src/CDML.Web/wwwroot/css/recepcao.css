@@ -186,6 +186,13 @@ button.selo.selo--botao:hover { box-shadow: inset 0 0 0 var(--traco-1) var(--cor
 @media (pointer: coarse), (max-width: 1023px) {
   .pergunta-pagamento .segmento-opcao { min-height: var(--controle-48); }
 }
+/* v114 "Vai por" (dono, 05/12/2026): Particular, cada assistência e cada convênio em botões grandes lado a lado (até quatro), sempre
+   à vista. Dividem a largura por igual; na coluna estreita do resumo e no celular descem para duas por linha, e o nome longo
+   quebra dentro do botão. O toque é de 48 em qualquer tela: é a escolha que decide o preço. */
+.vai-por .segmentos { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--larg-128), 1fr)); }
+.vai-por .segmento-opcao { height: auto; min-height: var(--controle-48); padding-block: var(--esp-8); justify-content: center; text-align: center;
+  white-space: normal; border-radius: var(--raio-16); font-weight: var(--peso-medio); }
+.vai-por .segmento-opcao:focus-visible { border-radius: var(--raio-16); }
 /* v109 "Acrescentar procedimento" (Design e UX): a partir de 768, a lista rola sozinha na coluna da esquerda e a da direita
    (quantidade, total, o que já está no atendimento) fica sempre à vista; no celular, uma coluna, sem rolagem própria. */
 .acrescimo__lista { max-height: var(--alt-480); overflow-y: auto; }

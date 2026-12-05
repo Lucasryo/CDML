@@ -89,3 +89,11 @@
 @media (max-width: 767px) {
   .horas__grade { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* v114 (dono, 05/12/2026): o botão principal travado diz por quê em atenção (ícone e texto) e leva ao que falta: continua
+   clicável (aria-disabled, não disabled) e o que falta ganha um contorno de atenção por um instante. */
+.botao__motivo--atencao { display: inline-flex; align-items: center; gap: var(--esp-8); max-width: none; padding: var(--esp-8) var(--esp-16); border-radius: var(--raio-8);
+  background: var(--cor-atencao-fundo); color: var(--cor-atencao-texto); font: var(--tipo-corpo); font-weight: var(--peso-medio); }
+.botao__motivo--atencao .icone { flex: none; }
+.botao[data-leva-a] { cursor: pointer; }
+[data-falta-aqui] { outline: var(--traco-2) solid var(--cor-atencao); outline-offset: var(--esp-4); border-radius: var(--raio-8); }

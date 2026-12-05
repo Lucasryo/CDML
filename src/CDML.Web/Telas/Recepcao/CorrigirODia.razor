@@ -27,7 +27,7 @@
     </ChildContent>
     <Rodape>
         <Botao OnClick="FecharAsync">Voltar</Botao>
-        <Botao Tipo="principal" OnClick="MarcarAsync" Gravando="_gravando" RotuloAoGravar="Marcando…" Desabilitado="@(Escolhido is null)" data-acao="marcar-o-dia">@(Escolhido is { } e ? $"Marcar {CorrecoesNaTela.QuantosHorarios(e.Horarios)}" : "Marcar como atendidos")</Botao>
+        <Botao Tipo="principal" OnClick="MarcarAsync" Gravando="_gravando" RotuloAoGravar="Marcando…" Desabilitado="@(Escolhido is null)" Dica="@(Escolhido is null ? "Escolha o profissional." : null)" LevaA="#cd-profissional" data-acao="marcar-o-dia">@(Escolhido is { } e ? $"Marcar {CorrecoesNaTela.QuantosHorarios(e.Horarios)}" : "Marcar como atendidos")</Botao>
     </Rodape>
 </Flutuante>
 

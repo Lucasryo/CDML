@@ -120,7 +120,7 @@ public class CobrancaTelaTests : ContextoDasTelas
         var t = Abrir("tarefas");
 
         t.Find("[data-emails]").TextContent.Should().Contain("registrados como não enviados").And.Contain("Ligue o e-mail em Integrações");
-        t.Find("[data-acao=reenviar-nao-configurados]").HasAttribute("disabled").Should().BeTrue();
+        t.Find("[data-acao=reenviar-nao-configurados]").Travado().Should().BeTrue();
     }
 
     [Fact]

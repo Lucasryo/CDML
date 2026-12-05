@@ -66,7 +66,7 @@ public class RecursosDoDesignNaV113Tests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-item]").Count > 0);
 
         var botao = t.Find("[data-linha-item='Gaze estéril'] td[data-minimo] [data-acao=editar-minimo]");
-        botao.HasAttribute("disabled").Should().BeTrue("desligado, a célula só mostra o número");
+        botao.Travado().Should().BeTrue("desligado, a célula só mostra o número");
         botao.TextContent.Trim().Should().Be("40");
         t.FindAll("#es-minimo").Should().BeEmpty();
     }
@@ -76,7 +76,7 @@ public class RecursosDoDesignNaV113Tests : ContextoDasTelas
     {
         var t = RenderComponent<Estoque>(p => p.AddCascadingValue<IReadOnlySet<string>>("RecursosDesligados", Desligado(RecursosDoDesign.ListasLeves)));
         Esperar(t, () => t.FindAll("[data-item]").Count > 0);
-        t.Find("[data-linha-item='Gaze estéril'] td[data-minimo] [data-acao=editar-minimo]").HasAttribute("disabled").Should().BeFalse();
+        t.Find("[data-linha-item='Gaze estéril'] td[data-minimo] [data-acao=editar-minimo]").Travado().Should().BeFalse();
     }
 
     // ---------- Item 7: listas longas leves ----------

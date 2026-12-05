@@ -26,6 +26,10 @@ public sealed partial class RecepcaoDaPrevia
         "Zeca Reservado Fictício",    // CorrecoesDoGerenteTests, computador (fica atendido)
         "Zilda Reservada Fictícia",   // CorrecoesDoGerenteTests, notebook e celular (abre e fecha sem gravar)
         "Zuleica Reservada Fictícia", // TrocarFormaDoAtendimentoTests (troca a forma e volta ao particular)
+        "Zoraide Reservada Fictícia", // VaiPorDaV114Tests, computador (troca a forma na chegada e volta)
+        "Zenon Reservado Fictício",   // VaiPorDaV114Tests, notebook
+        "Zulmira Reservada Fictícia", // VaiPorDaV114Tests, celular
+        "Zacarias Reservado Fictício", // VaiPorDaV114Tests, monitor largo
     ];
 
     private static void SemearReservadosDosRobos(DadosEmMemoria d, DateOnly hoje, DateTimeOffset agoraReal)
@@ -41,7 +45,7 @@ public sealed partial class RecepcaoDaPrevia
             c.DefinirContato(null, $"(00) 97777-{6001 + i:D4}", null);
             d.Por(c);
             d.Por(Paciente.Criar(c, new FichaInformada(null, new DateOnly(1980 + i, 2, 10 + i), SexoDoPaciente.NaoInformado, null, null, null, null, null, null), hoje.AddDays(-1), autor, semeadoEm));
-            // Sempre já passado: de 90 a 60 minutos atrás, em dezenas; de madrugada fica preso à meia-noite de hoje.
+            // Sempre já passado: de 90 minutos atrás em diante, de dez em dez (o último, 20 minutos atrás); de madrugada fica preso à meia-noite de hoje.
             var t = agoraReal.AddMinutes(-(90 - (10 * i)));
             if (t < inicioDeHoje) t = inicioDeHoje;
             d.Por(Agendamento.Marcar(c.Id, profissional.Id, hoje, new TimeOnly(t.Hour, t.Minute / 10 * 10), 30, TipoDeAgendamento.Consulta, null, true, null, null, autor, semeadoEm));

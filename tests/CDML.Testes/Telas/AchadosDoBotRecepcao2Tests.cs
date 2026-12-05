@@ -84,7 +84,7 @@ public class AchadosDoBotRecepcao2Tests : ContextoDasTelas
         NaFila(t, () => t.Find("#ep-busca").Input("Helena"));
         Esperar(t, () => t.FindAll($"[data-achado='{helena.PacienteId}']").Count == 1);
         NaFila(t, () => t.Find($"[data-achado='{helena.PacienteId}']").Click());
-        Esperar(t, () => !t.Find("[data-fluxo=encaixe] [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        Esperar(t, () => !t.Find("[data-fluxo=encaixe] [data-acao=fluxo-principal]").Travado());
         NaFila(t, () => t.Find("[data-fluxo=encaixe] [data-acao=fluxo-principal]").Click());
 
         // Sem fila por ordem de chegada, o guia não trava: a sugestão é um encaixe com quem tem grade hoje.

@@ -20,7 +20,7 @@
 
 <FluxoGuiado Aberto="Aberto" Id="bloqueio" Titulo="@Titulo" Passo="@(_feito ? 3 : _passo)" Total="3" Contexto="@Contexto"
              RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync" OnVoltar="@(_feito ? default : EventCallback.Factory.Create(this, () => _passo--))"
-             OnFechar="FecharAsync" PrincipalDesabilitado="@(Faltando is not null)" MotivoDesabilitado="@Faltando" Concluido="_feito"
+             OnFechar="FecharAsync" PrincipalDesabilitado="@(Faltando is not null)" MotivoDesabilitado="@Faltando" OndeFalta="@OndeFalta" Concluido="_feito"
              Gravando="_gravando" RotuloAoGravar="@(Ausencia ? "Avisando…" : "Bloqueando…")">
     <Miniatura><Icone Nome="@(Ausencia ? "atencao" : "cadeado")" /></Miniatura>
     <ChildContent>
@@ -85,6 +85,9 @@
     private string? RotuloPrincipal => _feito ? null : _passo == 1 ? "Próximo: motivo" : Ausencia ? "Avisar a recepção" : "Bloquear";
 
     private string? MotivoFinal => _motivo == "outro" ? _motivoOutro?.Trim() : _motivo;
+
+    /// <summary>v114: onde está o que falta para seguir (o botão travado leva até lá).</summary>
+    private string? OndeFalta => _passo == 2 ? "#bl-motivos, #bl-motivo" : _de is null ? "#bl-de" : _tipo == SaiAntes ? "#bl-sai" : "#bl-hde";
 
     private string? Faltando => _feito ? null : _passo switch
     {

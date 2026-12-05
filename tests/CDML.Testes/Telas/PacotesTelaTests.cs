@@ -32,7 +32,7 @@ public class PacotesTelaTests : ContextoDasTelas
         t.Find("[data-no-catalogo]").TextContent.Should().Contain("R$");
         t.FindAll("[data-escolha-o-paciente]").Should().ContainSingle();
         // D047: sem paciente, "Vender pacote" não fica mudo: diz o que falta (e leva o foco à busca).
-        t.Find("[data-acao=vender]").HasAttribute("disabled").Should().BeFalse();
+        t.Find("[data-acao=vender]").Travado().Should().BeFalse();
         NaFila(t, () => t.Find("[data-acao=vender]").Click());
         Esperar(t, () => t.FindAll("[data-escolha-o-paciente-primeiro]").Count == 1);
         t.FindAll("[data-flutuante=vender]").Should().BeEmpty("sem paciente, a venda não abre");
@@ -111,14 +111,14 @@ public class PacotesTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-fluxo=vender-pacote]").Count == 1 && t.FindAll("[data-fluxo-pilulas=fp-pacote]").Count == 1);
         var fluxo = () => t.Find("[data-fluxo=vender-pacote]");
         fluxo().GetAttribute("data-passo").Should().Be("1");
-        t.Find("[data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("sem pacote, a ação diz o que falta");
+        t.Find("[data-acao=fluxo-principal]").Travado().Should().BeTrue("sem pacote, a ação diz o que falta");
         NaFila(t, () => t.FindAll("[data-fluxo-pilulas=fp-pacote] [data-valor]").First(b => b.TextContent.Contains("Fisioterapia", StringComparison.Ordinal)).Click());
         t.Find("[data-resumo-do-pacote]").TextContent.Should().Contain("Fisioterapia").And.Contain("até");
 
         NaFila(t, () => t.Find("[data-acao=fluxo-principal]").Click());
         Esperar(t, () => fluxo().GetAttribute("data-passo") == "2");
         NaFila(t, () => t.Find("#fp-forma-Pix").Click());
-        t.Find("[data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("o PIX pede a conferência antes de gravar");
+        t.Find("[data-acao=fluxo-principal]").Travado().Should().BeTrue("o PIX pede a conferência antes de gravar");
         NaFila(t, () => t.Find("#fp-pix-conferido").Change(true));
         t.Find("[data-acao=fluxo-principal]").TextContent.Trim().Should().StartWith("Vender e receber");
         NaFila(t, () => t.Find("[data-acao=fluxo-principal]").Click());

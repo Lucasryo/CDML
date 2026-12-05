@@ -19,7 +19,7 @@
 
 <FluxoGuiado Aberto="Aberto" Id="encaixe" Titulo="@Titulo" Passo="_passo" Total="3" Contexto="@Contexto"
              RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync" OnVoltar="@(_feito ? default : EventCallback.Factory.Create(this, Voltar))"
-             OnFechar="FecharAsync" PrincipalDesabilitado="@(Faltando is not null)" MotivoDesabilitado="@Faltando" Concluido="_feito"
+             OnFechar="FecharAsync" PrincipalDesabilitado="@(Faltando is not null)" MotivoDesabilitado="@Faltando" OndeFalta="@OndeFalta" Concluido="_feito"
              Gravando="_gravando" RotuloAoGravar="Encaixando…">
     <Miniatura>@if (_paciente is null) {<Icone Nome="relogio" />} else {@TitulosDoPopout.Iniciais(_paciente)}</Miniatura>
     <ChildContent>
@@ -41,6 +41,11 @@
             @* Até o passo 2 a fila sugerida não aparece no resumo: é sugestão, não escolha (o sistema não põe palpite no resumo). *@
             <LinhaDoResumo Rotulo="Com">@(_passo >= 2 && Escolhida is { } c ? c.Nome : "—")</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Na espera">@(_passo >= 2 && Escolhida is { } f ? Espera(f) : "—")</LinhaDoResumo>
+            @if (_convenios.Count > 0) {<LinhaDoResumo Rotulo="Vai por" data-vai-por-do-encaixe>@(_passo >= 2 ? VaiPorNoResumo : "—")</LinhaDoResumo>}
+            @if (_passo >= 2 && Escolhida is not null && _convenio is not null)
+            {
+                <PrecoPrevisto ProfissionalId="Escolhida.ProfissionalId" Tipo="_tipo" Data="Relogio.Hoje" VaiPor="VaiPorNaTela.Id(_convenio)" Convenios="_convenios" />
+            }
             <LinhaDoResumo Rotulo="Como" Forte="true">@Como()</LinhaDoResumo>
         </ResumoDaAcao>
         @if (Conferidos().Count > 0) {<ConferidosDoFluxo Itens="Conferidos()" Vivo="!_feito" />}
@@ -63,7 +68,7 @@
     private string? _paciente, _preCadastro, _hora;
     private string _quando = Agora;
     private TipoDeAgendamento _tipo = TipoDeAgendamento.Consulta;
-    private string _convenio = "particular";
+    private string? _convenio = VaiPorNaTela.Particular;
     private CondicaoDePrioridade _prioridade;
     private IReadOnlyList<FilaDoProfissional> _filas = [];
     private IReadOnlyList<ConvenioDaRecepcao> _convenios = [];
@@ -86,9 +91,13 @@
     {
         1 when _pacienteId is null => "Escolha o paciente ou cadastre.",
         2 when _profissionalId is null => "Escolha com quem.",
+        2 when _convenio is null => VaiPorNaTela.FaltaEscolher,
         3 when !PorOrdem && _quando == MaisTarde && Formato.LerHora(_hora) is null => "Diga a hora do encaixe.",
         _ => null,
     };
+
+    /// <summary>v114: onde está o que falta para seguir (o botão travado leva até lá).</summary>
+    private string? OndeFalta => Faltando is null ? null : _passo switch { 1 => "[data-passo-quem]", 2 when _profissionalId is null => "[data-passo-com-quem]", 2 => "#en-convenio", _ => "#en-hora" };
 
     private string? RotuloPrincipal => _feito ? null : _passo switch
     {
@@ -117,7 +126,7 @@
             }
             else
             {
-                <EscolhaDePaciente PacienteId="_pacienteId" PacienteIdChanged="v => _pacienteId = v" Nome="@_paciente" NomeChanged="v => _paciente = v"
+                <EscolhaDePaciente PacienteId="_pacienteId" PacienteIdChanged="v => (_pacienteId, _convenio) = (v, VaiPorNaTela.Particular)" Nome="@_paciente" NomeChanged="v => _paciente = v"
                                    AoPreCadastrar="v => _preCadastro = v ?? string.Empty" />
             }
         </div>
@@ -158,12 +167,12 @@
                 {
                     <ListaDeEscolha Id="en-com" Rotulo="Outras filas" Itens="OutrasFilas()" Escolhido="@_profissionalId?.ToString()" OnEscolher="v => _profissionalId = Guid.Parse(v)" BuscaAPartirDe="int.MaxValue" />
                 }
-                <div class="grade grade--2">
+                <div class="pilha g-16">
                     <CampoSegmentado Rotulo="Tipo" Id="en-tipo" Opcoes="RotulosDaRecepcao.Tipos" Valor="@_tipo.ToString()"
                                      ValorChanged="v => _tipo = Enum.TryParse<TipoDeAgendamento>(v, out var t) ? t : TipoDeAgendamento.Consulta" />
-                    <CampoEscolha Rotulo="Vai por" Id="en-convenio" Opcoes="OpcoesDeConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenio"
-                                  Erro="@_erro?.Erro("Convenio")" />
                 </div>
+                <CampoVaiPor Id="en-convenio" Convenios="_convenios" Valor="@_convenio" ValorChanged="TrocarConvenio" PacienteId="_pacienteId" Sugerir="true"
+                             Erro="@_erro?.Erro("Convenio")" />
             }
         </div>
     };
@@ -173,9 +182,9 @@
     private static string Espera(FilaDoProfissional f) =>
         f.NaFrente == 0 ? "ninguém esperando" : $"{Formato.Quantos(f.NaFrente, "esperando", "esperando")}, cerca de {f.EsperaEmMinutos} min";
 
-    private void TrocarConvenio(string? v) => _convenio = v ?? "particular";
+    private string VaiPorNoResumo => _convenio is null ? "—" : VaiPorNaTela.Id(_convenio) is { } id ? _convenios.FirstOrDefault(c => c.ConvenioId == id)?.Nome ?? "Convênio" : "Particular";
 
-    private List<OpcaoDeEscolha> OpcoesDeConvenio() => RotulosDaRecepcao.EscolhaDoConvenio(_convenios);
+    private void TrocarConvenio(string? v) => _convenio = v;   // nulo: nada escolhido (o recurso "Escolher por onde vai" ligado)
 
     /// <summary>Quem atende hoje (grade no dia ou por ordem de chegada), a fila de cada um e a ordem pela fila menor.</summary>
     private async Task LerFilasAsync()
