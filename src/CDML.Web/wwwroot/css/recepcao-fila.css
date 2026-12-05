@@ -264,13 +264,15 @@
   .pagina:has(> [data-porta="recepcao-do-dia"]) > .linha-de-numeros { grid-row: 3; }
   .pagina:has(> [data-porta="recepcao-do-dia"]):has(> .area-fixa) > [data-abas] { grid-row: 4; }
   .pagina:has(> [data-porta="recepcao-do-dia"]) > .area-fixa { grid-row: 5; }
-  .pagina:has(> [data-porta="recepcao-do-dia"]) > .alertas-da-mesa { grid-column: 2; grid-row: 2 / 6; align-self: start; max-height: 100%; overflow-y: auto; }
+  .pagina:has(> [data-porta="recepcao-do-dia"]) > :is(.alertas-da-mesa, .faixa-acao:has([data-alertas-resumo]), [data-mesa-falhou]) { grid-column: 2; grid-row: 2 / 6; align-self: start; max-height: 100%; overflow-y: auto; }
   /* Salas e painel: a lista é a linha que estica; os números das salas descem a coluna da direita, um por linha (o fio separa por cima). */
   .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) { grid-template-rows: auto auto minmax(0, 1fr); }
   .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) > [role=group] { grid-column: 2; grid-row: 2 / 4; align-self: start;
     grid-template-columns: minmax(0, 1fr); }
   .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) > [role=group] > .indicador + .indicador { border-left: 0; border-top: var(--traco-1) solid var(--cor-borda); }
-  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) > :is(.lista, .cartao, .estado-vazio) { grid-row: 3; }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) > :is(.lista, .cartao, .estado-vazio, .falha) { grid-row: 3; }
+  /* Qualidade (v114): a falha de leitura não estica com a linha; fica do tamanho do texto, no alto. */
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) > .falha { align-self: start; }
 }
 
 /* Lição 27 (v89): o toque de 48 do celular vale também no tablet e em toda tela de toque (o robô da Qualidade mede em 768).

@@ -64,6 +64,13 @@ public sealed class AjustesDaV114Tests(AmbienteDosRobos ambiente) : RoboBase(amb
             b.Direita.Should().BeLessThanOrEqualTo(1, $"{vista}: a tela vai até a borda da janela");
             b.LarguraDoConteudo.Should().BeLessThanOrEqualTo(1441, $"{vista}: o conteúdo fica na largura de leitura, sem esticar");
             b.SobraDeLado.Should().BeLessThanOrEqualTo(0, $"{vista} não rola de lado");
+            if (vista == "Mesa do dia")
+            {
+                // Qualidade (revisão da v114): com 3 ou mais avisos a faixa recolhida caía no pé da tela, abaixo da área das abas.
+                var abaixo = await p.EvaluateAsync<int>(@"() => { const area = document.querySelector('.pagina > .area-fixa').getBoundingClientRect().top;
+                    return [...document.querySelectorAll('.pagina > .alertas-da-mesa, .pagina > .faixa-acao, .pagina > [data-mesa-falhou]')].filter(e => e.getBoundingClientRect().top > area).length; }");
+                abaixo.Should().Be(0, "os avisos da mesa (abertos, recolhidos ou a falha de leitura) ficam acima da área das abas, na coluna da direita");
+            }
             await CapturarAsync(p, $"{largura}-{vista.ToLowerInvariant().Replace(' ', '-')}");
         }
         await s.ConferirAsync("depois de trocar de vista");
