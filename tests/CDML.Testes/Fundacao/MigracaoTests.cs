@@ -153,12 +153,15 @@ public class MigracaoTests
             await using (var banco = new BancoCdml(new DbContextOptionsBuilder<BancoCdml>().UseNpgsql(conexao, BancoCdmlNoDesenho.RegistroDasMigracoes).Options))
             {
                 await banco.Database.MigrateAsync();
-                ultima = (await banco.Database.GetAppliedMigrationsAsync()).Last();
+                var aplicadas = (await banco.Database.GetAppliedMigrationsAsync()).ToList();
+                ultima = aplicadas[^1];
+                // Sem a última migração, qualquer que seja ela: o próprio Down a desfaz (v114: antes o teste apagava à mão só o que
+                // a v113 criava, e a migração seguinte já não subia de novo).
+                await Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<IMigrator>(banco).MigrateAsync(aplicadas[^2]);
             }
 
-            // Como a produção antes da v113: sem a última migração, e o nome solto apontando primeiro para o schema cdml.
-            await ExecutarAsync(conexao, $"DELETE FROM public.\"__EFMigrationsHistory\" WHERE \"MigrationId\" = '{ultima}'; " +
-                "DROP TABLE cdml.\"ErrosDoSistema\"; " + $"ALTER DATABASE \"{nome}\" SET search_path = cdml, public; " +
+            // Como a produção antes da última versão: sem a última migração, e o nome solto apontando primeiro para o schema cdml.
+            await ExecutarAsync(conexao, $"ALTER DATABASE \"{nome}\" SET search_path = cdml, public; " +
                 // A sobra da tentativa de 05/12: um registro VAZIO no schema cdml. Não pode ser ele o lido.
                 "CREATE TABLE cdml.\"__EFMigrationsHistory\" (\"MigrationId\" varchar(150) PRIMARY KEY, \"ProductVersion\" varchar(32) NOT NULL)");
             (await ContarAsync(conexao, "SELECT count(*) FROM public.\"__EFMigrationsHistory\"")).Should().BeGreaterThan(40);
