@@ -205,7 +205,7 @@
     </ChildContent>
     <Rodape>
         <Botao OnClick="() => _saida = null">Cancelar</Botao>
-        <Botao Tipo="principal" OnClick="LancarSaidaAsync" RotuloAoGravar="Lançando…" Desabilitado="@(_categorias is not { Count: > 0 })" data-acao="confirmar-saida">@(PedeConfirmacao(_saida) is null ? "Lançar saída" : "Lançar mesmo assim")</Botao>
+        <Botao Tipo="principal" OnClick="LancarSaidaAsync" RotuloAoGravar="Lançando…" Desabilitado="@(_categorias is not { Count: > 0 })" Dica="@(_categorias is { Count: 0 } ? "Nenhuma categoria de saída cadastrada." : null)" data-acao="confirmar-saida">@(PedeConfirmacao(_saida) is null ? "Lançar saída" : "Lançar mesmo assim")</Botao>
     </Rodape>
 </Flutuante>
 

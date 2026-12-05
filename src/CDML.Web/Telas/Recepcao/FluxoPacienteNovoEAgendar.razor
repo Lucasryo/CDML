@@ -22,7 +22,7 @@
 
 <FluxoGuiado Aberto="Aberto" Id="paciente-agendar" Titulo="@Titulo" Passo="_passo" Total="3" Contexto="@Contexto" Rodape="@RodapeDoPasso"
              RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync" OnVoltar="@(_agendamentoId is null ? EventCallback.Factory.Create(this, Voltar) : default)" OnFechar="FecharAsync"
-             PrincipalDesabilitado="@(Faltando is not null)" MotivoDesabilitado="@Faltando" Concluido="_concluido"
+             PrincipalDesabilitado="@(Faltando is not null)" MotivoDesabilitado="@Faltando" OndeFalta="@OndeFalta" Concluido="_concluido"
              OnDesfazer="@(PodeDesfazer ? EventCallback.Factory.Create(this, DesfazerAsync) : default)" RotuloDesfazer="Desfazer: cancelar este horário">
     <Miniatura>@if (_paciente is null) {<Icone Nome="pessoa" />} else {@TitulosDoPopout.Iniciais(_paciente)}</Miniatura>
     <ChildContent>
@@ -50,7 +50,7 @@
             else if (!Particular && _preco is { } doConvenio) {<LinhaDoResumo Rotulo="Valor do convênio" data-valor-do-convenio>@Formato.Dinheiro(doConvenio)</LinhaDoResumo>}
             <LinhaDoResumo Rotulo="Pagamento" Forte="true">@Pagamento()</LinhaDoResumo>
         </ResumoDaAcao>
-        @if (!_umaColuna && !_concluido && _passo == 2 && _escolha is not null) {<CampoEscolha Rotulo="Convênio" Id="fa-convenio" Opcoes="EscolhaDoConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" />}
+        @if (!_umaColuna && !_concluido && _passo == 2) {<CampoVaiPor Id="fa-convenio" Convenios="_convenios" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" PacienteId="_pacienteId" Sugerir="true" />}
         @if (Conferidos().Count > 0) {<ConferidosDoFluxo Itens="Conferidos()" />}
     </Lado>
 </FluxoGuiado>
@@ -113,7 +113,7 @@
     /// <summary>Os livres do "outro dia" vieram do expediente (sem grade): o horário escolhido ali entra como encaixe.</summary>
     private bool _livresSemGrade;
     private Guid? _tipoId;
-    private string _convenio = "particular";
+    private string? _convenio = VaiPorNaTela.Particular;
     private bool _procurando;
 
     // Passo 3 e fim
@@ -167,6 +167,7 @@
     private string? Faltando => _concluido || _recebendo ? null : _passo switch
     {
         1 when _pacienteId is null => "Escolha o paciente ou cadastre.",
+        2 when _convenio is null => VaiPorNaTela.FaltaEscolher,
         2 when _horario is null => "Escolha o horário.",
         2 when _tipos.Count > 0 && _tipoId is null => "Escolha o tipo de atendimento.",
         2 when _repetir && _previaSerie is null => "Veja as datas da série.",
@@ -273,7 +274,7 @@
             }
             else
             {
-                <EscolhaDePaciente PacienteId="_pacienteId" PacienteIdChanged="v => _pacienteId = v" Nome="@_paciente" NomeChanged="v => _paciente = v"
+                <EscolhaDePaciente PacienteId="_pacienteId" PacienteIdChanged="v => (_pacienteId, _convenio) = (v, VaiPorNaTela.Particular)" Nome="@_paciente" NomeChanged="v => _paciente = v"
                                    AoPreCadastrar="v => _preCadastro = v ?? string.Empty" />
             }
         </div>
@@ -306,7 +307,7 @@
                                   Dica="@(_tipoId is null && _avisoDoTipo is null ? "Escolha o que vai ser feito: a duração e o preço vêm do tipo." : null)" data-tipo-escolhido="@(_tipoId is null ? "nao" : "sim")" />
                 }
             </div>
-            @if (_umaColuna && _escolha is not null) {<CampoEscolha Rotulo="Convênio" Id="fa-convenio" Opcoes="EscolhaDoConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" />}
+            @if (_umaColuna) {<CampoVaiPor Id="fa-convenio" Convenios="_convenios" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" PacienteId="_pacienteId" Sugerir="true" />}
             @if (_procurando)
             {
                 <p class="so-leitor" role="status">Procurando o próximo horário livre…</p>
@@ -503,11 +504,9 @@
 
     private async Task TrocarConvenioAsync(string? valor)
     {
-        _convenio = valor ?? "particular";
+        _convenio = valor;   // nulo: nada escolhido (o recurso "Escolher por onde vai" ligado); o passo espera a escolha
         await PrecoAsync();
     }
-
-    private List<OpcaoDeEscolha> EscolhaDoConvenio() => RotulosDaRecepcao.EscolhaDoConvenio(_convenios);
 
     /// <summary>"Qualquer profissional": o primeiro livre de todos (v95: no lugar da escolha por especialidade).</summary>
     private const string QualquerProfissional = "qualquer";
@@ -762,15 +761,15 @@
     private async Task PrecoAsync()
     {
         _preco = null;
-        if (_horario is not { } h) return;
+        // v114: com o profissional escolhido e ainda sem horário, o valor já aparece (o preço de hoje) e muda com o "Vai por".
+        if ((_horario is { } h ? (h.ProfissionalId, h.Data) : ProfissionalDaEscolha is { } p ? (p, Relogio.Hoje) : ((Guid, DateOnly)?)null) is not var (prof, dia)) return;
         // v91/v92: convênio (com ou sem ANS) usa a tabela dele; o particular, a do particular.
         var convenio = IdDoConvenio;
         if (_convenio != "particular" && convenio is null) return;
         var natureza = Natureza;
         try
         {
-            _preco = convenio is null ? await Marcacao.PrecoPrevistoAsync(h.ProfissionalId, natureza, _tipoId, h.Data)
-                : await Marcacao.PrecoPrevistoAsync(h.ProfissionalId, natureza, _tipoId, h.Data, convenio);
+            _preco = convenio is null ? await Marcacao.PrecoPrevistoAsync(prof, natureza, _tipoId, dia) : await Marcacao.PrecoPrevistoAsync(prof, natureza, _tipoId, dia, convenio);
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Fluxo de agendar: preço não lido"); }
     }

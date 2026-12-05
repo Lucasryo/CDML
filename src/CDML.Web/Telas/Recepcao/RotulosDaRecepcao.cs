@@ -49,8 +49,8 @@ public static class RotulosDaRecepcao
 
     public static string Tipo(TipoDeAgendamento t) => Agendamento.Rotulo(t);
 
-    /// <summary>A linha de apoio do paciente: convênio ou particular, e o encaixe.</summary>
-    public static string Pagador(AgendamentoNaTela a) => (a.Convenio ?? "Particular") + (a.Encaixe ? " · encaixe" : string.Empty) + (a.SemHorario ? " · sem horário" : string.Empty);
+    /// <summary>A linha de apoio do paciente: por onde vai (particular, o convênio ou, v114, o nome da assistência sem ANS) e o encaixe.</summary>
+    public static string Pagador(AgendamentoNaTela a) => VaiPorNaTela.Nome(a) + (a.Encaixe ? " · encaixe" : string.Empty) + (a.SemHorario ? " · sem horário" : string.Empty);
 
     /// <summary>
     /// O selo do pagamento do particular, igual na Agenda, na Recepção do dia, no Meu dia e na ficha (dono, 20/11/2026): "Pago · PIX"

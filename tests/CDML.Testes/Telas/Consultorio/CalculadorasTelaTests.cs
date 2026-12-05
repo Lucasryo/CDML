@@ -53,7 +53,7 @@ public class CalculadorasTelaTests : ContextoDasTelas
         var t = Calc(peso: null, altura: null, sexo: SexoDoPaciente.NaoInformado);
         Abrir(t);
         t.Find("[data-falta-para-calcular]").TextContent.Should().Be("Preencha o peso e a altura para calcular.");
-        t.Find("[data-acao=inserir-na-evolucao]").HasAttribute("disabled").Should().BeTrue();
+        t.Find("[data-acao=inserir-na-evolucao]").Travado().Should().BeTrue();
         t.FindAll(".erro-msg").Should().BeEmpty("campo em branco não é erro: só falta");
 
         NaFila(t, () => t.Find("[data-calculadora=clearance]").Click());

@@ -1,0 +1,52 @@
+@namespace CDML.Web.Telas.Recepcao
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@* v114: a linha "Valor" do resumo, pela tabela de por onde o atendimento vai (particular, assistência sem ANS ou convênio). Muda
+   na hora em que a escolha muda, antes de gravar. Enquanto lê, fica o valor de antes (a linha não pisca); sem preço na tabela,
+   a linha diz isso (nunca um palpite). *@
+@inject IMarcacaoNaTela Marcacao
+@inject ILogger<PrecoPrevisto> Log
+<LinhaDoResumo Rotulo="@Rotulo" data-preco-previsto="@(_preco?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? (_lido ? "sem-preco" : "lendo"))">
+    @(_preco is { } v ? Formato.Dinheiro(v) : _lido ? "sem preço na tabela" : "—")
+</LinhaDoResumo>
+
+@code {
+    [Parameter, EditorRequired] public Guid ProfissionalId { get; set; }
+    [Parameter, EditorRequired] public TipoDeAgendamento Tipo { get; set; }
+    [Parameter] public Guid? TipoDeAtendimentoId { get; set; }
+    [Parameter, EditorRequired] public DateOnly Data { get; set; }
+
+    /// <summary>O convênio ou a assistência escolhida; nulo: particular.</summary>
+    [Parameter] public Guid? VaiPor { get; set; }
+    [Parameter] public IReadOnlyList<ConvenioDaRecepcao> Convenios { get; set; } = [];
+
+    private (Guid, TipoDeAgendamento, Guid?, DateOnly, Guid?)? _chave;
+    private decimal? _preco;
+    private bool _lido;
+
+    private string Rotulo => Convenios.FirstOrDefault(c => c.ConvenioId == VaiPor) switch
+    {
+        { EhOperadoraAns: false } semAns => $"Valor ({semAns.Nome})",
+        { } => "Valor do convênio",
+        _ => "Valor",
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var chave = (ProfissionalId, Tipo, TipoDeAtendimentoId, Data, VaiPor);
+        if (chave == _chave) return;
+        _chave = chave;
+        try
+        {
+            var preco = VaiPor is { } convenio ? await Marcacao.PrecoPrevistoAsync(ProfissionalId, Tipo, TipoDeAtendimentoId, Data, convenio)
+                : await Marcacao.PrecoPrevistoAsync(ProfissionalId, Tipo, TipoDeAtendimentoId, Data);
+            if (chave != _chave) return;   // a escolha mudou enquanto lia: vale a leitura mais nova
+            (_preco, _lido) = (preco, true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (chave == _chave) (_preco, _lido) = (null, false);
+            Log.LogWarning(ex, "Preço previsto não lido");
+        }
+    }
+}

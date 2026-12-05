@@ -169,7 +169,7 @@ public class ServicosEPrecosTelaTests : ContextoDasTelas
 
         Services.AddScoped<IUsuarioAtual>(_ => new Usuario(CDML.Aplicacao.Cadastros.Especialidades.PermissoesDasEspecialidades.Configurar));
         var t = Abrir();
-        t.FindAll("[data-acao=editar-preco]").Should().NotBeEmpty().And.OnlyContain(b => b.HasAttribute("disabled"), "sem a permissão da tabela, o preço só se lê");
+        t.FindAll("[data-acao=editar-preco]").Should().NotBeEmpty().And.OnlyContain(b => b.Travado(), "sem a permissão da tabela, o preço só se lê");
         t.FindAll("[data-acao=novo-servico]").Should().HaveCount(1, "o cadastro é da permissão das especialidades");
     }
 

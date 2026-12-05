@@ -63,7 +63,7 @@ public class ConveniosTelaTests : ContextoDasTelas
         var t = AbrirConvenio("Convênio Fictício A");
         NaFila(t, () => t.Find("[data-acao=juntar]").Click());
         Esperar(t, () => t.FindAll("#jc-fica").Count == 1);
-        t.Find("[data-acao=confirmar-juntar]").HasAttribute("disabled").Should().BeTrue("sem o convênio que fica, não há o que confirmar");
+        t.Find("[data-acao=confirmar-juntar]").Travado().Should().BeTrue("sem o convênio que fica, não há o que confirmar");
         t.Find("#jc-ans-sim").GetAttribute("aria-checked").Should().Be("true", "a sugestão é o valor do que sai");
         t.FindAll("#jc-fica option").Select(o => o.TextContent).Should().NotContain(x => x.Contains("Convênio Fictício A", StringComparison.Ordinal) || x.Contains("Convênio Fictício D", StringComparison.Ordinal),
             "nem ele mesmo nem o encerrado");
@@ -72,7 +72,7 @@ public class ConveniosTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#jc-fica").Change(IdDe("Cartão Fictício Mais").ToString()));
         Esperar(t, () => t.FindAll("[data-previa-da-juncao]").Count == 1);
         t.Find("[data-conta=precos]").TextContent.Should().Contain($"{precosAntes} preço");
-        t.Find("[data-acao=confirmar-juntar]").HasAttribute("disabled").Should().BeFalse();
+        t.Find("[data-acao=confirmar-juntar]").Travado().Should().BeFalse();
         // Prova negativa: escolher e ver a prévia não grava nada.
         Services.GetRequiredService<FaturamentoDaPrevia>().Convenios.Single(c => c.Nome == "Convênio Fictício A").Situacao.Should().Be(SituacaoDoConvenio.Ativo);
 

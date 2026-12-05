@@ -301,7 +301,7 @@ public class RepassesTelaTests : ContextoDasTelas
         AbrirProfissional(t, "Dr. Rafael Moura");
         t.FindAll("#rp-vencimento, [data-acao=incluir-ajuste]").Should().BeEmpty();
         var fechar = t.Find("[data-acao=fechar-repasse]");
-        fechar.HasAttribute("disabled").Should().BeTrue("quem só vê não fecha: o botão diz isso no estado, sem frase solta");
+        fechar.Travado().Should().BeTrue("quem só vê não fecha: o botão diz isso no estado, sem frase solta");
         fechar.GetAttribute("title").Should().Be("Só a gestora fecha o repasse");
         NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button:not([data-mais-acoes])").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional]").Count == 0);

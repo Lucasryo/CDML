@@ -34,10 +34,11 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
     private static void QuandoComOProximoLivre(IRenderedComponent<Agenda> t)
     {
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] #fa-com").Count == 1);
+        IrPorParticular(t, "fa-convenio");
         EscolherNoChip(t, "fa-com", "Dra. Lívia Moraes");
         Esperar(t, () => t.FindAll($"{Fluxo} [data-proximo-livre]").Count == 1);
         NaFila(t, () => t.Find($"{Fluxo} [data-acao=fluxo-usar-horario]").Click());
-        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado());
         Principal(t);
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='3'] [data-confirmacao]").Count == 1);
     }
@@ -89,7 +90,7 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
     public void Paciente_novo_cadastrado_na_hora_agendado_a_receber_com_a_mensagem_pronta_e_o_comprovante()
     {
         var t = AbrirOFluxo();
-        t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("sem paciente não se segue");
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado().Should().BeTrue("sem paciente não se segue");
         t.Find($"{Fluxo} [data-motivo-do-botao]").TextContent.Should().Be("Escolha o paciente ou cadastre.");
         t.Find($"{Fluxo} [data-resumo-do-fluxo]").TextContent.Should().NotContain("Pago agora", "o pagamento só aparece no passo 3: antes é palpite");
 
@@ -140,7 +141,7 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
         NaFila(t, () => t.Find("#ep-busca").Input("Helena"));
         Esperar(t, () => t.FindAll($"[data-achado='{helena.PacienteId}']").Count == 1);
         NaFila(t, () => t.Find($"[data-achado='{helena.PacienteId}']").Click());
-        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado());
         Principal(t);
 
         QuandoComOProximoLivre(t);
@@ -172,7 +173,7 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
         NaFila(t, () => t.Find("#ep-busca").Input("Helena"));
         Esperar(t, () => t.FindAll($"[data-achado='{helena.PacienteId}']").Count == 1);
         NaFila(t, () => t.Find($"[data-achado='{helena.PacienteId}']").Click());
-        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado());
         Principal(t);
         QuandoComOProximoLivre(t);
         Principal(t);
@@ -200,7 +201,7 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
         NaFila(t, () => t.Find("#pr-telefone").Input("(00) 90000-4391"));
         NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2']").Count == 1);
-        t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("sem horário não se segue");
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado().Should().BeTrue("sem horário não se segue");
 
         NaFila(t, () => t.Find($"{Fluxo} [data-acao=fluxo-voltar]").Click());
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='1'] [data-paciente-escolhido]").Count == 1);

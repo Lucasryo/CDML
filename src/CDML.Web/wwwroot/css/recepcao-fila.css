@@ -265,6 +265,9 @@
   .pagina:has(> [data-porta="recepcao-do-dia"]):has(> .area-fixa) > [data-abas] { grid-row: 4; }
   .pagina:has(> [data-porta="recepcao-do-dia"]) > .area-fixa { grid-row: 5; }
   .pagina:has(> [data-porta="recepcao-do-dia"]) > :is(.alertas-da-mesa, .faixa-acao:has([data-alertas-resumo]), [data-mesa-falhou]) { grid-column: 2; grid-row: 2 / 6; align-self: start; max-height: 100%; overflow-y: auto; }
+  /* Na coluna estreita o botão do aviso desce para a linha de baixo: ao lado, espremia o texto e partia o nome no meio. */
+  .pagina:has(> [data-porta="recepcao-do-dia"]) > .alertas-da-mesa .aviso { flex-wrap: wrap; row-gap: var(--esp-8); }
+  .pagina:has(> [data-porta="recepcao-do-dia"]) > .alertas-da-mesa .aviso__texto { flex: 1 1 0; min-width: 75%; }
   /* Salas e painel: a lista é a linha que estica; os números das salas descem a coluna da direita, um por linha (o fio separa por cima). */
   .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) { grid-template-rows: auto auto minmax(0, 1fr); }
   .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) > [role=group] { grid-column: 2; grid-row: 2 / 4; align-self: start;

@@ -17,7 +17,7 @@ public class GuiasDaAgendaTests : ContextoDasTelas
     private static void Principal(IRenderedFragment t, string fluxo) => NaFila(t, () => t.Find($"[data-fluxo={fluxo}] [data-acao=fluxo-principal]").Click());
 
     private static bool Ligado(IRenderedFragment t, string fluxo) =>
-        t.FindAll($"[data-fluxo={fluxo}] [data-acao=fluxo-principal]") is { Count: 1 } b && !b[0].HasAttribute("disabled");
+        t.FindAll($"[data-fluxo={fluxo}] [data-acao=fluxo-principal]") is { Count: 1 } b && !b[0].Travado();
 
     private static int Principais(IRenderedFragment t) => t.FindAll(".sobreposto .botao--principal").Count;
 
@@ -119,7 +119,7 @@ public class GuiasDaAgendaTests : ContextoDasTelas
         {
             var doDia = $"{Quando} [data-dia-da-faixa='{d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}']";
             for (var semana = 0; semana < 4 && t.FindAll(doDia).Count == 0; semana++) NaFila(t, () => t.Find($"{Quando} [data-acao=semana-seguinte]").Click());
-            if (t.Find(doDia).HasAttribute("disabled")) return false;
+            if (t.Find(doDia).Travado()) return false;
             NaFila(t, () => t.Find(doDia).Click());
             Esperar(t, () => t.Find(doDia).GetAttribute("aria-pressed") == "true" && t.FindAll($"{Quando} [data-hora-livre], [data-sem-livre-no-dia]").Count > 0);
             return t.FindAll($"{Quando} [data-hora-livre]").Count > 0;
@@ -152,6 +152,7 @@ public class GuiasDaAgendaTests : ContextoDasTelas
 
         // Passo 2: a fila menor sugerida, com quantos esperam; os outros em pílulas.
         Esperar(t, () => t.FindAll("[data-fluxo=encaixe][data-passo='2'] [data-fila-menor]").Count == 1);
+        IrPorParticular(t, "en-convenio");
         t.Find("[data-fila-menor]").TextContent.Should().MatchRegex("(ninguém esperando|esperando, cerca de \\d+ min)");
         Principais(t).Should().Be(1);
         var caio = t.FindAll("[data-fluxo=encaixe] [data-fila-menor], [data-fluxo=encaixe] [data-lista-de-escolha=en-com] button")
@@ -183,6 +184,7 @@ public class GuiasDaAgendaTests : ContextoDasTelas
         Esperar(t, () => Ligado(t, "encaixe"));
         Principal(t, "encaixe");
         Esperar(t, () => t.FindAll("[data-fila-menor]").Count == 1);
+        IrPorParticular(t, "en-convenio");
         // Alguém com grade (não o Dr. Caio, que atende por ordem de chegada).
         if (t.Find("[data-fila-menor]").TextContent.Contains("Dr. Caio", StringComparison.Ordinal))
         {

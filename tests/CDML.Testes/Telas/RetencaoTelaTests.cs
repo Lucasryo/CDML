@@ -165,7 +165,7 @@ public class RetencaoTelaTests : ContextoDasTelas
         vao.Should().BeGreaterThan(0);
         t.Find("[data-custo]").TextContent.Should().Contain("R$");
         t.Find("[data-texto-do-convite]").TextContent.Should().Contain("Quero agendar").And.NotContain("Lívia", "o convite não leva profissional");
-        t.Find("[data-acao=enviar-lote]").HasAttribute("disabled").Should().BeTrue("só depois de conferir");
+        t.Find("[data-acao=enviar-lote]").Travado().Should().BeTrue("só depois de conferir");
         NaFila(t, () => t.Find("[data-conferi]").Change(true));
         NaFila(t, () => t.Find("[data-acao=enviar-lote]").Click());
         Esperar(t, () => t.FindAll("[data-resultado-do-lote]").Count == 1);

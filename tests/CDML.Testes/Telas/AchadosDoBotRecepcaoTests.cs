@@ -29,7 +29,7 @@ public class AchadosDoBotRecepcaoTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=salvar-pre-cadastro]").Click());
         // v89: o livre da grade abre o guia com o horário escolhido; cadastrado, o paciente leva ao passo 2 e daí ao 3 (confirmar).
         Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar][data-passo='2']").Count == 1);
-        Esperar(t, () => !t.Find("[data-fluxo=paciente-agendar] [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        Esperar(t, () => !t.Find("[data-fluxo=paciente-agendar] [data-acao=fluxo-principal]").Travado());
         NaFila(t, () => t.Find("[data-fluxo=paciente-agendar] [data-acao=fluxo-principal]").Click());
         Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar][data-passo='3'] [data-confirmacao]").Count == 1);
         return t;

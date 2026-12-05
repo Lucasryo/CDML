@@ -168,7 +168,7 @@ public class MovimentoDaFase2Tests : ContextoDasTelas
         Esperar(t, () => t.Find("[data-acao=confirmar-passo]").GetAttribute("data-estado") == "feito");
         var botao = t.Find("[data-acao=confirmar-passo]");
         botao.TextContent.Trim().Should().Be("Recurso preparado");
-        botao.HasAttribute("disabled").Should().BeTrue();
+        botao.Travado().Should().BeTrue();
         await t.InvokeAsync(() => t.Find("[data-acao=confirmar-passo]").ClickAsync(new()));   // o segundo clique cai no "feito"
 
         espera.SetVoidResult();

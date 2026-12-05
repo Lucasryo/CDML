@@ -183,7 +183,7 @@ else
                             <Botao Tipo="texto" Compacto="true" Icone="lote" OnClick="() => AbrirVendaDoPacote(a)" data-acao="vender-pacote-na-chegada">Vender pacote</Botao>
                         </p>
                     }
-                    @if (ReceberNaChegada(a) && !ChegadaTravada(a))
+                    @if (FormaMudou(a) && ReceberNaChegada(a) && !ChegadaTravada(a)) {<TrocaDeFormaNaChegada Texto="@TextoDoBloco(a)" Rotulo="@RotuloDaTroca(a)" OnAplicar="() => GravarAFormaAsync(a)" />} else if (ReceberNaChegada(a) && !ChegadaTravada(a))
                     {
                         @* Rodada v13 (dono): o particular paga ao marcar ou na chegada. A conferência em cima, o recebimento embaixo, no mesmo
                            pop-out; o pé dele faz os dois atos: "Receber R$ X e registrar chegada" ou "Só registrar a chegada". *@
@@ -255,7 +255,7 @@ else
                  Contexto="@ContextoDaChegada(ch)" Passo="passo" Total="total" Concluido="_passoDaChegada == PassoPronto"
                  Rodape="@(_passoDaChegada == PassoPronto ? $"Lançado por {Usuario.Nome}" : _passoDaChegada == PassoConferir && ReceberNaChegada(ch) ? "No passo 2: receber agora (PIX, cartão ou dinheiro) ou deixar a receber" : null)"
                  OnVoltar="@(_passoDaChegada == PassoReceber ? Cb(() => { _passoDaChegada = PassoConferir; return Task.CompletedTask; }) : default)"
-                 RotuloPrincipal="@RotuloDaChegada(ch)" OnPrincipal="() => PrincipalDaChegadaAsync(ch)" Gravando="@(_gravando ? true : null)" PrincipalDesabilitado="ChegadaTravada(ch)" MotivoDesabilitado="@(LendoAChegada(ch) ? PerguntaDoPagamento.Lendo : PerguntaDoPagamento.AvisoParaEscolher)"
+                 RotuloPrincipal="@RotuloDaChegada(ch)" OnPrincipal="() => PrincipalDaChegadaAsync(ch)" Gravando="@(_gravando ? true : null)" PrincipalDesabilitado="ChegadaTravada(ch)" MotivoDesabilitado="@(LendoAChegada(ch) ? PerguntaDoPagamento.Lendo : PerguntaDoPagamento.AvisoParaEscolher)" OndeFalta="@(LendoAChegada(ch) ? null : "#ch-pagamento")"
                  RotuloAoGravar="Registrando…" Lado="@(_passoDaChegada == PassoReceber ? null : LadoDaChegada(ch))"
                  OnDesfazer="@(PodeDesfazerAChegada(ch) ? Cb(() => DesfazerChegadaAsync(ch)) : default)"
                  RotuloDesfazer="@($"Desfazer a chegada (até {CDML.Dominio.Recepcao.Agendamento.MinutosParaDesfazerAChegada} min)")">
@@ -397,8 +397,8 @@ else
         switch (_passoDaChegada)
         {
             case PassoConferir when ReceberNaChegada(a):
-                _r = null;
-                _passoDaChegada = PassoReceber;
+                if (await GravarAFormaAsync(a)) _passoDaChegada = PassoReceber;   // v114: a forma trocada é gravada antes de receber
+                else if (_r is null && _chegando is { } semReceber && !ReceberNaChegada(semReceber)) await ConcluirChegadaAsync(semReceber, pago: false);
                 break;
             case PassoConferir:
                 await ConcluirChegadaAsync(a, pago: false);
@@ -533,12 +533,12 @@ else
             </ResumoDaAcao>
             return;
         }
-        var nome = _convenioEscolhido is { } cv ? _convenios.FirstOrDefault(x => x.ConvenioId == cv)?.Nome ?? a.Convenio ?? "Convênio" : "Particular";
+        var nome = VaiPorNaTela.Nome(_convenioEscolhido, _convenios, a);
         <ResumoDaAcao>
             <LinhaDoResumo Rotulo="Paciente">@a.Paciente</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Quando">@(a.SemHorario ? "sem horário" : RotulosDaRecepcao.Hora(a.Inicio)) · @a.Profissional</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Vai por">@nome</LinhaDoResumo>
-            @if (RotulosDaRecepcao.Pagamento(a) is { } pg) {<LinhaDoResumo Rotulo="Pagamento" Forte="true">@pg.Texto</LinhaDoResumo>}
+            @if (PagamentoNoResumo(a) is { } pg) {<LinhaDoResumo Rotulo="Pagamento" Forte="true" data-pagamento-da-chegada>@pg</LinhaDoResumo>}
         </ResumoDaAcao>
         <ConferidosDoFluxo Itens="ConferidosDaChegada()" RotuloAcessivel="O que o sistema conferiu" />
     };
@@ -910,11 +910,11 @@ else
             <p class="t-12 suave">Confira com o paciente. O que já está no cadastro vem preenchido.</p>
             @if (_chegada is { FichaIncompleta: true }) {<Aviso Tipo="atencao" data-ficha-incompleta>Ficha incompleta: depois do atendimento, complete em Pacientes.</Aviso>}
             @if (_chegada is { Aviso: { } avisoDaCarteirinha } && _convenioEscolhido == a.ConvenioId) {<Aviso Tipo="atencao" data-aviso-carteirinha>@avisoDaCarteirinha</Aviso>}
+            <ConvenioNaChegada @key="a.AgendamentoId" Agendamento="a" Convenios="_convenios" ConvenioDaPergunta="ConvenioDaPergunta(a)" Forma="FormaDe(a)" OnForma="v => EscolherPagamento(a, v)"
+                               FaltaEscolher="_faltaEscolherDe == a.AgendamentoId" Escolhido="_convenioEscolhido" OnEscolhido="v => TrocarAFormaAsync(a, v)" SemAns="EscolhidoSemAns" Erro="_r" Troca="@TextoDaTroca(a)" Recusa="@RecusaDaForma(a)"
+                               Carteirinha="@_carteirinha" OnCarteirinha="v => _carteirinha = v" Validade="_validade" OnValidade="v => _validade = v" />
             <CampoTexto Rotulo="Telefone" Id="ch-telefone" Valor="@_telefone" ValorChanged="v => _telefone = v" Tipo="tel" Erro="@_r?.Erro("Telefone")" Opcional="true" />
             <CampoTexto Rotulo="Endereço" Id="ch-endereco" Valor="@_endereco" ValorChanged="v => _endereco = v" Maximo="400" Erro="@_r?.Erro("Endereco")" Opcional="true" />
-            <ConvenioNaChegada @key="a.AgendamentoId" Agendamento="a" Convenios="_convenios" ConvenioDaPergunta="ConvenioDaPergunta(a)" Forma="FormaDe(a)" OnForma="v => EscolherPagamento(a, v)"
-                               FaltaEscolher="_faltaEscolherDe == a.AgendamentoId" Escolhido="_convenioEscolhido" OnEscolhido="TrocarConvenio" SemAns="EscolhidoSemAns" Erro="_r"
-                               Carteirinha="@_carteirinha" OnCarteirinha="v => _carteirinha = v" Validade="_validade" OnValidade="v => _validade = v" />
             <MarcasDePrioridade Id="ch-prioridade" @bind-Valor="_prioridade" Nascimento="_chegada?.DataDeNascimento" Erro="@_r?.Erro("Prioridade")" />
         </div>
     };

@@ -9,6 +9,9 @@ public sealed class RecursosDoDesign : IRecursosDaArea
     public const string MinimoNaLista = "minimo-direto-na-lista";
     public const string ListasLeves = "listas-longas-leves";
 
+    /// <summary>v114: ao agendar e ao encaixar, "Vai por" nasce sem nada marcado e a recepção escolhe. Piloto: nasce desligado.</summary>
+    public const string EscolherPorOndeVai = "escolher-por-onde-vai";
+
     public IReadOnlyList<DefinicaoDeRecurso> Recursos =>
     [
         new(PergunteAoCdml, "Pergunte ao CDML",
@@ -26,5 +29,8 @@ public sealed class RecursosDoDesign : IRecursosDaArea
         new(ListasLeves, "Listas longas mais leves",
             "Lista com mais de 150 linhas desenha só as que estão à vista, e a tela não pesa ao rolar. Na impressão saem todas. Desligado, a lista desenha todas as linhas de uma vez, como antes.",
             "Equipe", "Em todas as listas longas", NovoDesde: "v113"),
+        new(EscolherPorOndeVai, "Escolher por onde vai ao marcar",
+            "Ao agendar e ao encaixar, o campo \"Vai por\" (Particular, assistência ou convênio) nasce sem nada marcado e o passo só segue depois da escolha; quem já veio por uma assistência ou convênio continua com ela sugerida. Desligado, nasce em Particular, como antes.",
+            "Recepção", "Recepção › Agendar e Encaixe", LigadoPorPadrao: false, NovoDesde: "v114"),
     ];
 }

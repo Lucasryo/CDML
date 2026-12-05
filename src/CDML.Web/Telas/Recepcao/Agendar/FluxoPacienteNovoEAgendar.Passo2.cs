@@ -20,6 +20,19 @@ public partial class FluxoPacienteNovoEAgendar
     /// aparelho com o guia aberto continua com o campo à vista, no lugar de antes.</summary>
     private bool _umaColuna, _perguntarALargura = true;
 
+    /// <summary>O profissional escolhido no campo "Profissional" ("p:id"); nulo com "Qualquer profissional" ou sem escolha.</summary>
+    private Guid? ProfissionalDaEscolha => _escolha is { Length: > 2 } e && e.StartsWith("p:", StringComparison.Ordinal) && Guid.TryParse(e.AsSpan(2), out var p) ? p : null;
+
+    /// <summary>v114: onde está o que falta para seguir (o botão travado leva até lá).</summary>
+    private string? OndeFalta => Faltando is null ? null : _passo switch
+    {
+        1 => "[data-passo-quem]",
+        2 when _convenio is null => "#fa-convenio",
+        2 when _horario is null => _escolha is null ? "#fa-com" : "[data-escolha-de-horario], #fa-com",
+        2 when _tipos.Count > 0 && _tipoId is null => "#fa-tipo",
+        _ => "[data-passo-quando]",
+    };
+
     private async Task PerguntarALarguraAsync()
     {
         if (!_perguntarALargura) return;

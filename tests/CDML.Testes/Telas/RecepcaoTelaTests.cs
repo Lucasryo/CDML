@@ -43,9 +43,9 @@ public class RecepcaoTelaTests : ContextoDasTelas
         t.Find("[data-acao=escolher-dia]").GetAttribute("aria-expanded").Should().Be("true");
         t.Find("#rd-dia-calendario [data-dia='2026-11-12']").GetAttribute("aria-pressed").Should().Be("true", "o dia da tela vem marcado");
         Esperar(t, () => t.Find("#rd-dia-calendario [data-dia='2026-11-22']").GetAttribute("data-situacao") == "sem-atendimento");
-        t.Find("#rd-dia-calendario [data-dia='2026-11-22']").HasAttribute("disabled").Should().BeTrue("domingo a clínica da prévia não abre");
+        t.Find("#rd-dia-calendario [data-dia='2026-11-22']").Travado().Should().BeTrue("domingo a clínica da prévia não abre");
         t.Find("#rd-dia-calendario [data-dia='2026-11-20']").GetAttribute("data-situacao").Should().Be("feriado");
-        t.Find("#rd-dia-calendario [data-dia='2026-11-13']").HasAttribute("disabled").Should().BeFalse();
+        t.Find("#rd-dia-calendario [data-dia='2026-11-13']").Travado().Should().BeFalse();
 
         // Esc fecha (lição 38: o foco volta ao botão, que o JS do navegador confere; aqui, o calendário some).
         NaFila(t, () => t.Find("[data-calendario-do-dia] [role=dialog]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" }));
@@ -127,7 +127,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Particular_mostra_se_pagou_tem_a_aba_a_receber_e_o_convenio_fica_atras_de_um_clique()
+    public void Particular_mostra_se_pagou_tem_a_aba_a_receber_e_o_vai_por_fica_sempre_aberto()
     {
         var t = Abrir<RecepcaoDoDia>(x => x.FindAll("tr[data-linha]").Count > 0);
         Esperar(t, () => t.FindAll("tr[data-linha] [data-pagamento]").Count > 0);
@@ -135,12 +135,14 @@ public class RecepcaoTelaTests : ContextoDasTelas
         selos.Should().Contain(x => x.StartsWith("A receber", StringComparison.Ordinal), "particular sem recebimento no balcão");
         SoParticularMostraValor(t);
 
-        // Um particular marcado: a chegada não abre o convênio; ele fica atrás de "É por convênio?".
+        // Um particular marcado: a chegada mostra o "Vai por" aberto, em Particular (v114; antes ficava atrás de "É por convênio?").
         var particular = t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains("Particular", StringComparison.Ordinal) && l.QuerySelector("[data-pagamento]")?.GetAttribute("data-pagamento")?.StartsWith("A receber", StringComparison.Ordinal) == true
             && l.QuerySelector("[data-acao-rapida=chegada]") is not null);
         NaFila(t, () => particular.Click());
         Esperar(t, () => t.FindAll("[data-chegada]").Count == 1);
-        t.FindAll("#ch-convenio").Should().BeEmpty("particular é o caminho principal");
+        t.FindAll("#ch-convenio").Should().ContainSingle("v114: o \"Vai por\" fica sempre aberto, nunca atrás de um link");
+        t.Find("#ch-convenio").GetAttribute("data-valor").Should().Be("particular", "o horário foi marcado como particular");
+        t.FindAll("[data-acao=por-convenio]").Should().BeEmpty("o link \"É por convênio?\" saiu");
         // Rodada v13 (dono): o particular paga na chegada. A conferência em cima, o recebimento embutido embaixo, no mesmo pop-out;
         // o pé dele faz os dois atos, e o "Registrar chegada" sozinho sai do rodapé (uma ação principal).
         particular.QuerySelector("[data-acao-rapida]")!.GetAttribute("data-acao-rapida").Should().Be("receber", "a linha a receber tem uma ação só");
@@ -148,8 +150,6 @@ public class RecepcaoTelaTests : ContextoDasTelas
         t.Find("[data-receber-na-chegada] [data-pe-do-receber]").TextContent.Should().Contain("e registrar chegada").And.Contain("Só registrar a chegada");
         t.FindAll("[data-acao=chegada]").Should().BeEmpty();
         t.FindAll("[data-acao=receber]").Where(b => b.Closest("[data-receber-na-chegada]") is null).Should().BeEmpty("o recebimento já está no pop-out");
-        NaFila(t, () => t.Find("[data-acao=por-convenio]").Click());
-        Esperar(t, () => t.FindAll("#ch-convenio").Count == 1);
 
         // Pacotes (dono, 25/11/2026): quem chega sem pacote pode comprar ali mesmo, quando algum pacote do catálogo cobre o
         // atendimento (consulta, na prévia; o exame não tem pacote e não mostra o botão). A venda abre NO LUGAR do check-in
@@ -323,7 +323,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         // v89: o livre abre o guia com o horário; cadastrado, o paciente leva ao passo 2.
         Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar][data-passo='2'] #fa-convenio").Count == 1);
         t.Find("#fa-convenio").GetAttribute("data-valor").Should().Be("particular");
-        Esperar(t, () => !t.Find("[data-fluxo=paciente-agendar] [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        Esperar(t, () => !t.Find("[data-fluxo=paciente-agendar] [data-acao=fluxo-principal]").Travado());
         NaFila(t, () => t.Find("[data-fluxo=paciente-agendar] [data-acao=fluxo-principal]").Click());
         Esperar(t, () => t.FindAll("[data-fluxo=paciente-agendar][data-passo='3'] [data-confirmacao]").Count == 1);
         t.Find("#fa-pagamento [data-valor=pago]").GetAttribute("aria-checked").Should().Be("true", "o particular paga ao marcar: Pago agora já vem escolhido");

@@ -40,7 +40,7 @@ public class TodasAsTelasAbremTests
         tela.FindAll("button, a.botao, a[href]").Should().NotBeEmpty($"{nome} tem ao menos uma ação ou um caminho de saída");
         foreach (var rotulo in rotulos)
         {
-            if (Botoes(tela).FirstOrDefault(b => Rotulo(b) == rotulo) is not { } primeiro || primeiro.HasAttribute("disabled")) continue;
+            if (Botoes(tela).FirstOrDefault(b => Rotulo(b) == rotulo) is not { } primeiro || primeiro.Travado()) continue;
             var acao = () => Clicar(tela, () => Botoes(tela).FirstOrDefault(b => Rotulo(b) == rotulo));
             acao.Should().NotThrow($"o botão «{rotulo}» de {nome} não pode quebrar a tela");
             Assentar(tela);
@@ -48,7 +48,7 @@ public class TodasAsTelasAbremTests
             foreach (var dentro in tela.FindAll(".sobreposto button, .comando button").Select(Rotulo).Distinct().ToList())
             {
                 var b = tela.FindAll(".sobreposto button").FirstOrDefault(x => Rotulo(x) == dentro);
-                if (b is null || b.HasAttribute("disabled")) continue;
+                if (b is null || b.Travado()) continue;
                 var acaoDentro = () => Clicar(tela, () => tela.FindAll(".sobreposto button").FirstOrDefault(x => Rotulo(x) == dentro));
                 acaoDentro.Should().NotThrow($"«{rotulo}» → «{dentro}» em {nome}");
                 Assentar(tela);

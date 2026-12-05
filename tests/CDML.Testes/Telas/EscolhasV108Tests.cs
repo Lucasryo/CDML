@@ -82,13 +82,13 @@ public class EscolhasV108Tests : ContextoDasTelas
         dias.Should().HaveCount(7);
         dias[0].GetAttribute("data-dia-da-faixa").Should().Be("2026-12-03");
         dias[0].TextContent.Should().Contain("hoje");
-        c.Find("[data-dia-da-faixa='2026-12-06']").HasAttribute("disabled").Should().BeTrue("domingo sem atendimento vem riscado");
+        c.Find("[data-dia-da-faixa='2026-12-06']").Travado().Should().BeTrue("domingo sem atendimento vem riscado");
         c.FindAll(".horas__titulo").Select(h => h.TextContent).Should().Equal("Manhã 2 livres", "Tarde 1 livre");
         c.Find("[data-hora-livre='11:20']").ClassList.Should().Contain("hora--proximo");
         c.Find("[data-hora-livre='14:00']").GetAttribute("aria-pressed").Should().Be("true");
         c.Find(".horas__legenda").TextContent.Should().Be("o próximo livre");
 
-        c.Find("[data-acao=semana-anterior]").HasAttribute("disabled").Should().BeTrue("nunca antes de hoje");
+        c.Find("[data-acao=semana-anterior]").Travado().Should().BeTrue("nunca antes de hoje");
         c.Find("[data-acao=semana-seguinte]").Click();
         c.Find("[data-dia-da-faixa]").GetAttribute("data-dia-da-faixa").Should().Be("2026-12-10");
         c.Find("[data-dia-da-faixa='2026-12-11']").Click();
