@@ -11,22 +11,23 @@ namespace CDML.Aplicacao.Recepcao;
 /// atendimento (particular ↔ convênio sem ANS ↔ convênio com guia) num caminho só, para qualquer situação viva. Antes da chegada é
 /// ato comum da recepção (sem motivo obrigatório); depois da chegada pede o motivo. A prévia e o ato passam pelas mesmas contas:
 /// a tela mostra "de R$ X para R$ Y", o que falta receber e o que devolver ANTES de confirmar.
-/// Ficam de trava: mês fechado, guia já criada e o que não é situação viva. Enquanto o acerto do Financeiro não entra, ficam também
-/// (com a frase de sempre): repasse fechado, particular já pago indo para convênio com guia e tabela sem preço com pagamento.
+/// Ficam de trava: mês fechado, guia já criada e o que não é situação viva. O dinheiro é do acerto do Financeiro
+/// (ServicoDaTrocaDeAtendimento.AcertarATabelaAsync e AcertarParaConvenioAsync), que nunca recusa pelo estado da conta: conta
+/// parcelada, repasse já fechado e particular já pago que passa para convênio seguem, com o aviso na prévia; sem preço na tabela
+/// nova, a tela pede o valor combinado. Uma exceção fica: convênio com guia que volta ao particular com o repasse já fechado.
 /// </summary>
 public sealed partial class ServicoDoAtendimento
 {
     public const string AcaoDaFormaAntesDaChegada = "recepcao.forma-trocada";
     public const string AcaoDaFormaDepoisDaChegada = "recepcao.convenio-trocado-pelo-gerente";
-    public const string MotivoDaSessaoNaTroca = "O atendimento passou para convênio: a sessão volta ao pacote";
 
-    public Task<Resultado<PreviaDaForma>> PreverTrocaDeFormaAsync(Guid agendamentoId, Guid? convenioId, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.Agendar, () => FormaAsync(agendamentoId, convenioId, null, gravar: false, ct), ct);
+    public Task<Resultado<PreviaDaForma>> PreverTrocaDeFormaAsync(Guid agendamentoId, Guid? convenioId, decimal? valorInformado = null, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.Agendar, () => FormaAsync(agendamentoId, convenioId, null, gravar: false, ct, valorInformado), ct);
 
-    public Task<Resultado<PreviaDaForma>> TrocarFormaAsync(Guid agendamentoId, Guid? convenioId, string? motivo, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.Agendar, () => FormaAsync(agendamentoId, convenioId, motivo, gravar: true, ct), ct);
+    public Task<Resultado<PreviaDaForma>> TrocarFormaAsync(Guid agendamentoId, Guid? convenioId, string? motivo, decimal? valorInformado = null, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.Agendar, () => FormaAsync(agendamentoId, convenioId, motivo, gravar: true, ct, valorInformado), ct);
 
-    private async Task<PreviaDaForma> FormaAsync(Guid agendamentoId, Guid? convenioId, string? motivo, bool gravar, CancellationToken ct)
+    private async Task<PreviaDaForma> FormaAsync(Guid agendamentoId, Guid? convenioId, string? motivo, bool gravar, CancellationToken ct, decimal? valorInformado = null)
     {
         // A prévia lê sem rastrear e não mexe no agendamento: o valor novo sai da tabela escolhida; só o ato troca e grava.
         var a = await ObterAsync((gravar ? Dados.Consultar<Agendamento>() : Dados.Ler<Agendamento>()).Where(x => x.Id == agendamentoId),
@@ -51,7 +52,12 @@ public sealed partial class ServicoDoAtendimento
             throw new RegraVioladaException(ServicoDaTrocaDeAtendimento.FraseDoMesFechado(a.Data), "situacao");
         }
 
-        if (await Dados.ExisteAsync(from item in Dados.Ler<ItemDaProducaoNoFechamento>()
+        var eraParticular = a.ConvenioId is null;
+        var ficaParticular = convenioNovo is null;
+        var soATabela = eraParticular && ficaParticular;
+        // O repasse já fechado não trava mais a troca do particular (o acerto avisa e ajusta no próximo repasse). Fica só para a guia
+        // que volta ao particular: ali não há acerto de repasse a fazer sem risco.
+        if (!eraParticular && await Dados.ExisteAsync(from item in Dados.Ler<ItemDaProducaoNoFechamento>()
                 join f in Dados.Ler<FechamentoDeRepasse>() on item.FechamentoId equals f.Id
                 where item.AgendamentoId == a.Id && item.EstornadoEm == null && f.EstornadoEm == null
                 select item.Id, ct).ConfigureAwait(false))
@@ -59,31 +65,20 @@ public sealed partial class ServicoDoAtendimento
             throw new RegraVioladaException("O repasse deste atendimento já foi fechado: estorne o fechamento em Repasses antes de trocar.", "situacao");
         }
 
-        var eraParticular = a.ConvenioId is null;
-        var ficaParticular = convenioNovo is null;
-        var soATabela = eraParticular && ficaParticular;
         var conta = await ContaDeAgoraAsync(a.Id, ct).ConfigureAwait(false);
-        if (eraParticular && !ficaParticular && conta.Recebido)
-        {
-            throw new RegraVioladaException("Este atendimento já tem recebimento: estorne no caixa antes de passar para convênio.", "convenio");
-        }
-
         var pacote = await PacoteNaFormaNovaAsync(a, eraParticular, ficaParticular, ct).ConfigureAwait(false);
         var precoNovo = ficaParticular ? await ValorNaTabelaAsync(a, tabelaNova, ct).ConfigureAwait(false) : null;
         var de = await FormaDoAtendimentoAsync(a.ConvenioId ?? a.TabelaDoConvenioId, ct).ConfigureAwait(false);
         var para = await FormaDoAtendimentoAsync(convenioId, ct).ConfigureAwait(false);
-        if (soATabela && precoNovo is null && conta.Recebido && pacote is null)
-        {
-            throw new RegraVioladaException(ServicoDaTrocaDeAtendimento.FraseSemPrecoComPagamento(tabelaNova is null ? "A tabela do particular" : para), "convenio");
-        }
-
-        if (soATabela && conta.Parcelas > 1 && precoNovo != conta.Total && pacote is null)
-        {
-            // A mesma recusa do acerto (ServicoDaTrocaDeAtendimento.AcertarAsync), dita já na prévia.
-            throw new RegraVioladaException("Esta conta foi parcelada pelo financeiro: o valor se ajusta em Financeiro › Contas a receber.", "valor");
-        }
-
-        var previa = Previa(conta, new Destino(de, para, ficaParticular, precoNovo, pacote));
+        var troca = new ServicoDaTrocaDeAtendimento(Dados, Usuario, Relogio, Calendario);
+        var nomeDaTabela = tabelaNova is null ? "A tabela do particular" : para;
+        // O acerto do Financeiro, sem gravar: diz se falta o valor (tabela sem preço) e o que acontece com o repasse já fechado.
+        var acerto = soATabela ? pacote is not null ? null : await troca.AcertarATabelaAsync(a, tabelaNova, nomeDaTabela, porque, valorInformado, gravar: false, ct).ConfigureAwait(false)
+            : eraParticular ? await troca.AcertarParaConvenioAsync(a, porque, gravar: false, ct).ConfigureAwait(false)
+            : null;
+        var pedeValor = soATabela && precoNovo is null && pacote is null;
+        var previa = Previa(conta, new Destino(de, para, ficaParticular, precoNovo ?? (pedeValor ? valorInformado : null), pacote, pedeValor ? nomeDaTabela : null));
+        if (acerto?.AvisoDoRepasse is { } repasse) previa = previa with { Aviso = previa.Aviso is null ? repasse : $"{previa.Aviso} {repasse}" };
         if (!gravar) return previa;
 
         a.TrocarForma(convenioNovo, tabelaNova);
@@ -91,11 +86,11 @@ public sealed partial class ServicoDoAtendimento
         if (soATabela)
         {
             // Coberto por pacote: a troca de tabela não muda a cobrança (o pacote cobre o particular em qualquer tabela).
-            var previstaSemPagamento = antesDaChegada && !conta.Recebido;
+            // Sem preço na tabela e com o valor combinado, a conta entra pelo acerto (a prevista de sempre só conhece a tabela).
+            var previstaSemPagamento = antesDaChegada && !conta.Recebido && (precoNovo is not null || valorInformado is null);
             feito = pacote is not null ? previa.Aviso ?? string.Empty
                 : previstaSemPagamento ? string.Empty
-                : await new ServicoDaTrocaDeAtendimento(Dados, Usuario, Relogio, Calendario)
-                    .AcertarATabelaSemSalvarAsync(a, tabelaNova is null ? "A tabela do particular" : para, porque, ct).ConfigureAwait(false);
+                : DoAcerto(await troca.AcertarATabelaAsync(a, tabelaNova, nomeDaTabela, porque, valorInformado, gravar: true, ct).ConfigureAwait(false));
             // Antes da chegada e sem pagamento: a regra da chegada (v92). A conta prevista acompanha a tabela nova, uma só.
             if (pacote is null && previstaSemPagamento) await ContaDoAgendamento.RefazerPrevistaAsync(Dados, a, Autor, Agora, Hoje, Trilha, ct).ConfigureAwait(false);
             var como = tabelaNova is null ? $"voltou ao particular (era pela tabela de {de})" : $"passou de {de} para a tabela de {para}";
@@ -115,11 +110,27 @@ public sealed partial class ServicoDoAtendimento
             var como = eraParticular ? "de particular para convênio" : ficaParticular ? "de convênio para particular" : "de um convênio para outro";
             Auditar(antesDaChegada ? AcaoDaFormaAntesDaChegada : AcaoDaFormaDepoisDaChegada, nameof(Agendamento), a.Id,
                 $"{Quando(antesDaChegada)}, o atendimento de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm} passou {como} ({de} → {para})", porque);
-            feito = await TrocarComGuiaAsync(a, antesDaChegada, ficaParticular, porque, ct).ConfigureAwait(false);
+            feito = await TrocarComGuiaAsync(a, antesDaChegada, ficaParticular, porque, (troca, conta), ct).ConfigureAwait(false);
         }
 
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
         return previa with { Feito = feito };
+    }
+
+    /// <summary>A frase do que o acerto do Financeiro fez com a conta, para a tela e a trilha.</summary>
+    private static string DoAcerto(PreviaDaTroca p)
+    {
+        static string M(decimal? v) => Dinheiro.Formatar(v ?? 0m);
+        var frase = p.ADevolver > 0 ? $"Já recebido {M(p.Pago)} e o preço novo é {M(p.ValorPara)}: devolver {M(p.ADevolver)} ao paciente. Nada foi devolvido sozinho: registre a devolução no caixa."
+            : p.Pago > 0 && p.AReceber > 0 ? $"Já recebido {M(p.Pago)} e o preço novo é {M(p.ValorPara)}: falta receber {M(p.AReceber)}."
+            : p.Pago > 0 ? $"Já recebido {M(p.Pago)}, e o preço novo é o mesmo: nada a acertar."
+            : p.ValorDe is null && p.ValorPara is null ? "Sem preço nessa tabela: o balcão cobra pelo valor informado."
+            : p.ValorDe is null ? p.AReceber > 0 && p.Cobertura is null ? $"A conta a receber entrou por {M(p.ValorPara)}."
+                : $"O preço nessa tabela é {M(p.ValorPara)}. A conta a receber não foi lançada aqui: o balcão cobra."
+            : p.ValorPara is not { } valor ? "Sem preço nessa tabela: a conta a receber saiu e o balcão cobra pelo valor informado."
+            : p.ValorDe == valor ? $"A conta a receber continua em {M(valor)}."
+            : $"A conta a receber foi de {M(p.ValorDe)} para {M(valor)}.";
+        return p.AvisoDoRepasse is { } repasse ? $"{frase} {repasse}" : frase;
     }
 
     private static string DaContaPrevista(decimal? antes, decimal? depois) =>
@@ -145,14 +156,20 @@ public sealed partial class ServicoDoAtendimento
     }
 
     /// <summary>Entra ou sai o convênio com guia: no convênio não há conta no balcão; no particular, a conta entra pelo preço da tabela.</summary>
-    private async Task<string> TrocarComGuiaAsync(Agendamento a, bool antesDaChegada, bool ficaParticular, string motivo, CancellationToken ct)
+    private async Task<string> TrocarComGuiaAsync(Agendamento a, bool antesDaChegada, bool ficaParticular, string motivo, (ServicoDaTrocaDeAtendimento Troca, ContaDeAgora Conta) acerto,
+        CancellationToken ct)
     {
         if (!ficaParticular)
         {
-            // A sessão do pacote já baixada volta (convênio não gasta pacote); a conta prevista do particular, sem pagamento, sai.
-            await SessaoNoAtendimento.DevolverSemSalvarAsync(Dados, a.Id, MotivoDaSessaoNaTroca, Autor, Agora, Trilha, ct).ConfigureAwait(false);
-            await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
-            return a.Situacao == SituacaoDoAgendamento.Atendido ? "Passou para convênio. A guia ficou pendente para o faturamento." : "Passou para convênio.";
+            // O acerto do Financeiro, num lugar só: a sessão do pacote já baixada volta (convênio não gasta pacote); a conta sem pagamento
+            // sai; a já recebida fica no que foi recebido, o recibo fica e a frase diz quanto devolver (nada se devolve sozinho).
+            var p = await acerto.Troca.AcertarParaConvenioAsync(a, motivo, gravar: true, ct).ConfigureAwait(false);
+            var passou = a.Situacao == SituacaoDoAgendamento.Atendido ? "Passou para convênio. A guia ficou pendente para o faturamento." : "Passou para convênio.";
+            // Recebido no balcão sem conta viva: o acerto não vê conta; a frase do devolver sai daqui, com o líquido do balcão.
+            var dinheiro = p.ADevolver == 0m && acerto.Conta.Pago > 0m
+                ? $"Já recebido {Dinheiro.Formatar(acerto.Conta.Pago)} como particular: devolver {Dinheiro.Formatar(acerto.Conta.Pago)} ao paciente. Nada foi devolvido sozinho e o recibo fica: registre a devolução no caixa."
+                : p.Cobertura;
+            return string.Join(" ", new[] { passou, dinheiro, p.AvisoDoRepasse }.Where(x => x is { Length: > 0 }));
         }
 
         Titulo? conta = null;
@@ -174,7 +191,8 @@ public sealed partial class ServicoDoAtendimento
 
     private sealed record ContaDeAgora(decimal? Total, decimal Pago, bool Recebido, decimal? AjusteAMao, int Parcelas);
 
-    private sealed record Destino(string De, string Para, bool Particular, decimal? Preco, CoberturaNaTroca? Pacote);
+    /// <param name="PedeValor">O nome da tabela nova quando ela não tem preço para o atendimento (a tela pede o valor combinado); nulo: tem preço.</param>
+    private sealed record Destino(string De, string Para, bool Particular, decimal? Preco, CoberturaNaTroca? Pacote, string? PedeValor = null);
 
     /// <param name="GastaSessao">Sai do convênio já atendido: a sessão do pacote é usada no ato da troca.</param>
     private sealed record CoberturaNaTroca(string Nome, bool SessaoJaBaixada, bool GastaSessao);
@@ -212,7 +230,8 @@ public sealed partial class ServicoDoAtendimento
         {
             if (d.Pacote is { SessaoJaBaixada: true } baixada) avisos.Add($"A sessão já usada do pacote {baixada.Nome} volta ao pacote.");
 
-            avisos.Add(conta.Total is null ? "Convênio: sem conta no balcão, o atendimento vai pela guia."
+            avisos.Add(conta.Pago > 0m ? "Convênio: o atendimento vai pela guia. O que já foi recebido como particular se devolve ao paciente: o recibo fica e nada é devolvido sozinho, registre a devolução no caixa."
+                : conta.Total is null ? "Convênio: sem conta no balcão, o atendimento vai pela guia."
                 : "Convênio: a conta a receber do particular sai e o atendimento vai pela guia.");
             return new PreviaDaForma(d.De, d.Para, conta.Total, null, conta.Pago, 0m, conta.Pago, false, string.Join(" ", avisos));
         }
@@ -231,13 +250,15 @@ public sealed partial class ServicoDoAtendimento
 
         if (d.Preco is not { } valor)
         {
-            avisos.Add(conta.Total is null ? "Sem preço nessa tabela: o balcão cobra pelo valor informado."
+            // Já recebido e sem preço: só segue com o valor combinado (a tela pergunta). Sem pagamento, o valor é opcional.
+            avisos.Add(d.PedeValor is { } tabelaSemPreco && conta.Recebido ? ServicoDaTrocaDeAtendimento.FraseDoValorQueFalta(tabelaSemPreco)
+                : conta.Total is null ? "Sem preço nessa tabela: o balcão cobra pelo valor informado."
                 : "Sem preço nessa tabela: a conta a receber sai e o balcão cobra pelo valor informado.");
-            return new PreviaDaForma(d.De, d.Para, conta.Total, null, conta.Pago, 0m, 0m, true, string.Join(" ", avisos));
+            return new PreviaDaForma(d.De, d.Para, conta.Total, null, conta.Pago, 0m, 0m, d.PedeValor is not null, string.Join(" ", avisos));
         }
 
         if (conta.Pago > valor) avisos.Add("Nada é devolvido sozinho: registre a devolução no caixa.");
-        return new PreviaDaForma(d.De, d.Para, conta.Total, valor, conta.Pago, Math.Max(0m, valor - conta.Pago), Math.Max(0m, conta.Pago - valor), false,
+        return new PreviaDaForma(d.De, d.Para, conta.Total, valor, conta.Pago, Math.Max(0m, valor - conta.Pago), Math.Max(0m, conta.Pago - valor), d.PedeValor is not null,
             avisos.Count == 0 ? null : string.Join(" ", avisos));
     }
 

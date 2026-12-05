@@ -433,13 +433,13 @@ public interface IServicoDaAgenda
 public interface IServicoDoAtendimento
 {
     /// <summary>Recepcao.Agendar, v114. A prévia da troca de forma, sem gravar nada: "de R$ X para R$ Y", o que falta receber, o que devolver e os avisos.</summary>
-    Task<Resultado<PreviaDaForma>> PreverTrocaDeFormaAsync(Guid agendamentoId, Guid? convenioId, CancellationToken ct = default);
+    Task<Resultado<PreviaDaForma>> PreverTrocaDeFormaAsync(Guid agendamentoId, Guid? convenioId, decimal? valorInformado = null, CancellationToken ct = default);
 
     /// <summary>
     /// Recepcao.Agendar, v114. Troca a forma (particular, convênio sem ANS, convênio com guia) em qualquer situação viva, sem registrar
     /// chegada, e acerta a conta no mesmo salvar. O motivo só é exigido depois da chegada. Campos: motivo, convenio, situacao, guia.
     /// </summary>
-    Task<Resultado<PreviaDaForma>> TrocarFormaAsync(Guid agendamentoId, Guid? convenioId, string? motivo, CancellationToken ct = default);
+    Task<Resultado<PreviaDaForma>> TrocarFormaAsync(Guid agendamentoId, Guid? convenioId, string? motivo, decimal? valorInformado = null, CancellationToken ct = default);
 
     /// <summary>Recepcao.CorrigirAtendimento (gerente), v111. Uma correção com motivo; devolve a frase do que foi feito. Campos: motivo, convenio, situacao.</summary>
     Task<Resultado<string>> CorrigirAsync(CorrecaoDoGerente correcao, CancellationToken ct = default);
