@@ -61,6 +61,9 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 # @resources fica liberado: o .NET chama sched_setaffinity ao subir e morreria com SIGSYS (visto na primeira implantação).
 SystemCallFilter=~@privileged @mount @swap @reboot @raw-io @module @cpu-emulation @debug @obsolete
+# .NET 10 (publicação da v113, 05/12): o runtime chama mincore nas threads do pool e ela não está no @system-service;
+# sem esta linha o processo morre na partida (status=31/SYS, seccomp syscall=27). Fica DEPOIS da linha de cima (ordem ensaiada).
+SystemCallFilter=mincore
 # O .NET compila em tempo de execução (JIT): precisa de memória gravável e executável.
 MemoryDenyWriteExecute=no
 
