@@ -121,7 +121,8 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
             if (gravar && pedeOGerente is not null) throw new RegraVioladaException(pedeOGerente, "tipo");
             var avisoDoRepasse = await RepasseFechadoAsync(a, antes, tipo, gravar, ct).ConfigureAwait(false);
             if (gravar) a.TrocarTipoDeAtendimento(tipo.Id, tipo.Natureza, tipo.CodigoDoProcedimento, duracao);
-            previa = await AcertarAsync(a, titulo, novo, $"{OrigemDaTroca}: de {antes} para {tipo.Nome}", OrigemDaTroca, gravar, ct, pacote).ConfigureAwait(false);
+            previa = await AcertarAsync(a, titulo, novo, $"{OrigemDaTroca}: de {antes} para {tipo.Nome}", OrigemDaTroca, gravar, ct, pacote,
+                precoNovo is null ? valorInformado : null).ConfigureAwait(false);
             previa = previa with
             {
                 De = antes, Para = tipo.Nome, ValorDe = previa.ValorDe ?? valorAntes, AvisoDoHorario = aviso, AvisoDoRepasse = avisoDoRepasse, PedeOGerente = pedeOGerente,
@@ -219,22 +220,35 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
     /// <paramref name="gravar"/>; a conta que muda leva o ajuste (com o motivo) e a trilha. Devolve o que a tela mostra.
     /// </summary>
     /// <param name="pacote">Na troca: o pacote que cobre hoje e o que cobre o tipo novo (nulo no ajuste: o pacote é o de sempre).</param>
+    /// <param name="combinado">
+    /// v114 (Qualidade, B3): o valor informado na tela quando o tipo novo não tem preço. Sem conta, ela nasce por ele (como no
+    /// "Ajustar valor" sem preço): a prévia dizia "para R$ X" e o ato não lançava conta nenhuma.
+    /// </param>
     private async Task<PreviaDaTroca> AcertarAsync(Agendamento a, Titulo? titulo, decimal? novo, string motivo, string origem, bool gravar, CancellationToken ct,
-        Pacotes? pacote = null)
+        Pacotes? pacote = null, decimal? combinado = null)
     {
         pacote ??= new Pacotes(null, (await PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false))?.Nome);
         var naoCobre = pacote.Antes is { } antes && pacote.Novo is null ? $"O pacote {antes} não cobre o atendimento novo: passa a ser cobrado." : null;
         if (titulo is null)
         {
             // Sem conta: a regra de sempre (marcado: a conta prevista acompanha o agendamento; já chegou: entra pelo preço vigente).
+            var peloCombinado = combinado is > 0m && pacote.Novo is null;
+            Titulo? lancada = null;
             if (gravar)
             {
-                if (a.Aberto) await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
+                if (peloCombinado)
+                {
+                    lancada = await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "na troca do atendimento", combinado, motivo,
+                        liberarCancelada: true).ConfigureAwait(false);
+                }
+                else if (a.Aberto) await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
                 else if (pacote.Novo is null) await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "na troca do atendimento", liberarCancelada: true).ConfigureAwait(false);
             }
 
             var cobertura = pacote.Novo is { } nome ? $"Coberto pelo pacote {nome}."
-                : novo is null ? "Sem preço em Serviços e preços: o valor se combina no balcão." : naoCobre;
+                : novo is null ? "Sem preço em Serviços e preços: o valor se combina no balcão."
+                : gravar && peloCombinado && lancada is null ? "A conta a receber não foi lançada aqui (balcão sem configurar, mês fechado ou cadastro do paciente fora de uso): o balcão cobra."
+                : naoCobre;
             return new PreviaDaTroca(string.Empty, string.Empty, null, pacote.Novo is null ? novo : null, 0m, pacote.Novo is null ? novo ?? 0m : 0m, 0m, false, cobertura, null);
         }
 

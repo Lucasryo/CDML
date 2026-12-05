@@ -57,7 +57,7 @@
                 @if (_pedeValor)
                 {
                     <CampoDinheiro Rotulo="Valor combinado" Id="tr-valor-combinado" Valor="_combinado" ValorChanged="InformarOValorAsync" Erro="@_resposta?.Resultado.Erro("Valor")"
-                                   Dica="Este atendimento não tem preço na tabela: informe o valor combinado com o paciente." />
+                                   Dica="Sem preço na tabela: informe o valor combinado com o paciente." />
                 }
             }
             @if (_previa is { } p) {@Resumo(p)}
