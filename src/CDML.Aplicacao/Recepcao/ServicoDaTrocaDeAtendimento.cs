@@ -261,7 +261,7 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
                 Dados.Adicionar(titulo.AbaterDoValor(corte, Hoje, competencia, origem, a.Id, motivo, Autor, Agora));
             }
 
-            if (origem == OrigemDaTroca)
+            if (origem is OrigemDaTroca or OrigemDaTabela)
             {
                 titulo.DefinirDescricao(ContaDoAgendamento.Referente(a, await ContaDoAgendamento.PrecoAsync(Dados, a, ct).ConfigureAwait(false),
                     await ContaDoAgendamento.NomeDoProfissionalAsync(Dados, a.ProfissionalId, ct).ConfigureAwait(false)), titulo.Documento);
