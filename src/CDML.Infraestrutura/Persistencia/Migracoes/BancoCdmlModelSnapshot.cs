@@ -9108,6 +9108,74 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.ToTable("ErrosDoSistema", "cdml");
                 });
 
+            modelBuilder.Entity("CDML.Dominio.Situacao.RecusaDoDia", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Assinatura")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Campo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long>("Contagem")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly>("Dia")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Frase")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Operacao")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Perfil")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTimeOffset>("PrimeiraVez")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Tela")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("UltimaVez")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("VersaoDaLinha")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Dia", "Assinatura")
+                        .IsUnique()
+                        .HasDatabaseName("IX_RecusasDoSistema_Dia_Assinatura");
+
+                    b.ToTable("RecusasDoSistema", "cdml");
+                });
+
             modelBuilder.Entity("CDML.Dominio.Acesso.CodigoDeRecuperacao", b =>
                 {
                     b.HasOne("CDML.Dominio.Acesso.Usuario", null)
