@@ -43,7 +43,8 @@
                     </ResumoDaAcao>
                 }
                 @* v114: a tabela nova não tem preço para o atendimento: a tela pede o valor combinado (já recebido, é obrigatório). *@
-                @if (!_lendo && (_previa?.Previa is { PedeValor: true } || Erro("Valor") is not null))
+                @* Qualidade (N2): o campo fica enquanto a prévia é relida; quem digita e clica direto em "Trocar" espera a prévia nova, sem clicar duas vezes. *@
+                @if (_pedeValor || Erro("Valor") is not null)
                 {
                     <CampoDinheiro Rotulo="Valor combinado" Id="fd-valor" Opcional="@(_previa?.Previa is not { Pago: > 0 })" Valor="_valor" ValorChanged="ValorAsync" Erro="@Erro("Valor")"
                                    Dica="Sem preço nessa tabela em Serviços e preços. Em branco, o balcão cobra pelo valor informado lá." />
@@ -59,7 +60,7 @@
     </ChildContent>
     <Rodape>
         <Botao OnClick="FecharAsync">Voltar</Botao>
-        <Botao Tipo="principal" OnClick="TrocarAsync" Gravando="_gravando" RotuloAoGravar="Trocando…" Desabilitado="@(_previa?.Previa is null)" Dica="@PorQueTravado" data-acao="confirmar-forma">Trocar</Botao>
+        <Botao Tipo="principal" OnClick="TrocarAsync" Gravando="_gravando" RotuloAoGravar="Trocando…" Desabilitado="@(_previa?.Previa is null && !(_lendo && _pedeValor))" Dica="@PorQueTravado" data-acao="confirmar-forma">Trocar</Botao>
     </Rodape>
 </Flutuante>
 
@@ -75,7 +76,8 @@
     private decimal? _valor;
     private PreviaDaFormaNaTela? _previa;
     private IReadOnlyDictionary<string, string> _erros = new Dictionary<string, string>();
-    private bool _gravando, _lendo;
+    private bool _gravando, _lendo, _pedeValor;
+    private Task _leitura = Task.CompletedTask;
     private Guid? _abertoDe;
 
     /// <summary>O botão principal travado diz por quê (regra da v114).</summary>
@@ -88,7 +90,7 @@
     {
         if (Agendamento?.AgendamentoId == _abertoDe) return;
         _abertoDe = Agendamento?.AgendamentoId;
-        (_forma, _motivo, _recusa, _previa, _lendo, _valor) = (null, null, null, null, false, null);
+        (_forma, _motivo, _recusa, _previa, _lendo, _valor, _pedeValor) = (null, null, null, null, false, null, false);
         _erros = new Dictionary<string, string>();
     }
 
@@ -106,15 +108,15 @@
 
     private Task EscolherAsync(string? valor)
     {
-        _valor = null;
-        return LerAPreviaAsync(valor);
+        (_valor, _pedeValor) = (null, false);
+        return _leitura = LerAPreviaAsync(valor);
     }
 
     /// <summary>O valor combinado mudou: a prévia é refeita com ele (de quanto para quanto, o que falta receber ou devolver).</summary>
     private Task ValorAsync(decimal? combinado)
     {
         _valor = combinado;
-        return LerAPreviaAsync(_forma);
+        return _leitura = LerAPreviaAsync(_forma);
     }
 
     private async Task LerAPreviaAsync(string? valor)
@@ -129,6 +131,7 @@
             var previa = await Servico.PreverTrocaDeFormaAsync(a.AgendamentoId, Convenio(valor), combinado);
             if (_forma != valor || _valor != combinado) return; // a pessoa já escolheu outra coisa: a resposta atrasada não fica na tela
             _previa = previa;
+            _pedeValor = previa.Previa?.PedeValor == true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -143,6 +146,7 @@
 
     private async Task TrocarAsync()
     {
+        if (_lendo) await _leitura; // o valor acabou de mudar: troca pela prévia nova, a que a tela vai mostrar
         if (_gravando || Agendamento is not { } a || _forma is null || _previa?.Previa is null) return;
         if (TrocaDeFormaNaTela.PedeMotivo(a) && string.IsNullOrWhiteSpace(_motivo))
         {
