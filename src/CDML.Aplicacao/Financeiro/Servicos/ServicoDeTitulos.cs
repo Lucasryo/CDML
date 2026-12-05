@@ -144,7 +144,7 @@ public sealed class ServicoDeTitulos(IDadosDoFinanceiro dados, IUsuarioAtual usu
         }, ct);
 
     public Task<Resultado> CancelarAsync(Guid tituloId, string motivo, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
+        ExecutarAsync(PermissoesDoFinanceiro.CancelarDocumentos, async () =>
         {
             var t = await ObterAsync(Dados.Consultar<Titulo>().Where(x => x.Id == tituloId), "Conta não encontrada.", null, ct).ConfigureAwait(false);
             if (await ServicoDeRepasses.EhContaDeRepasseVigenteAsync(Dados, t.Id, ct).ConfigureAwait(false))

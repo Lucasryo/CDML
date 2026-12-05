@@ -92,7 +92,7 @@ else
         </AcaoDoPagoAgora>
         <AcoesDoDetalhe Context="c">
             <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(c)" data-acao="recibo">@(c.PagaEm is not null ? "Recibo" : "Recibo com PIX para cobrar")</Botao>
-            @if (Usuario.Pode(P.Estornar))
+            @if (Usuario.Pode(c.PagaEm is not null ? P.Estornar : P.CancelarDocumentos))
             {
                 @if (c.PagaEm is not null && c.MovimentoId is not null)
                 {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirSemVolta(c, true)" data-acao="estornar-recebimento">Devolver o recebimento</Botao>}

@@ -572,7 +572,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
         }, ct);
 
     public Task<Resultado> EstornarAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
+        ExecutarAsync(PermissoesDoFinanceiro.DevolverAoPaciente, async () =>
         {
             var r = await ObterAsync(Dados.Consultar<RecebimentoNoBalcao>().Where(x => x.Id == recebimentoId), "Recebimento não encontrado: recarregue a lista.", null, ct).ConfigureAwait(false);
             if (await DevolvidoDoRecebimentoAsync(r.Id, ct).ConfigureAwait(false) > 0) throw new RegraVioladaException(JaTeveParteDevolvida, "recebimento");

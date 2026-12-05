@@ -19,7 +19,7 @@ public sealed record TrocaDeForma(Guid RecebimentoId, FormaNoBalcao De, FormaNoB
 public sealed partial class ServicoDoBalcao
 {
     public Task<Resultado> TrocarFormaAsync(TrocaDeForma t, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
+        ExecutarAsync(PermissoesDoFinanceiro.CorrigirFormaDePagamento, async () =>
         {
             ArgumentNullException.ThrowIfNull(t);
             var motivo = (t.Motivo ?? string.Empty).Trim();

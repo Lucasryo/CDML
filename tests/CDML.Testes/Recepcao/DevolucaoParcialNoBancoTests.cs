@@ -19,7 +19,7 @@ public class DevolucaoParcialNoBancoTests
 {
     private static void Recepcao(AmbienteComBanco a) => a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
 
-    private static void Financeiro(AmbienteComBanco a) => a.Usuario.Entrar("Fernanda Financeiro", [.. DaRecepcao, PermissoesDoFinanceiro.Ver, PermissoesDoFinanceiro.Estornar], Guid.NewGuid());
+    private static void Financeiro(AmbienteComBanco a) => a.Usuario.Entrar("Fernanda Financeiro", [.. DaRecepcao, PermissoesDoFinanceiro.Ver, PermissoesDoFinanceiro.Estornar, PermissoesDoFinanceiro.DevolverAoPaciente], Guid.NewGuid());
 
     private static async Task<Titulo> PrincipalAsync(AmbienteComBanco a, Guid ag) =>
         await a.Banco().Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.ChaveDeOrigem == ServicoDoBalcao.ChaveDoAtendimento(ag) && t.CanceladoEm == null);

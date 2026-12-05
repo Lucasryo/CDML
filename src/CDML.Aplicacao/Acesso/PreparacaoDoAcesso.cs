@@ -85,8 +85,11 @@ public sealed class PreparacaoDoAcesso(
         foreach (var permissao in novas)
         {
             foreach (var perfil in perfis.Where(p => !p.TodasAsPermissoes
-                         && (PerfisDoSistema.Recebe(p.Partida, permissao)
-                             || (Herda(permissao) && existiam.Contains(p) && p.Permissoes.Contains(permissao.HerdaDe!, StringComparer.Ordinal)))))
+                         // v114: perfil que já existia recebe a herdada SÓ se tinha a de origem (o Gerente de quem o Master tirou a
+                         // origem não a ganha de volta pela porta da permissão nova).
+                         && (Herda(permissao) && existiam.Contains(p)
+                             ? p.Permissoes.Contains(permissao.HerdaDe!, StringComparer.Ordinal)
+                             : PerfisDoSistema.Recebe(p.Partida, permissao))))
             {
                 perfil.Acrescentar(permissao.Codigo);
             }
@@ -101,10 +104,11 @@ public sealed class PreparacaoDoAcesso(
 
         mudouPerfil |= AplicarAjustes(perfis, conhecidas, novas, agora);
 
-        if (novas.Count > 0)
+        // Em blocos: numa instalação nova a lista toda passa dos 2000 caracteres do detalhe e a partida falharia.
+        foreach (var bloco in novas.Select(p => p.Codigo).Chunk(25))
         {
             repositorio.Registrar(new EventoDeAcesso(agora, TipoDeEventoDeAcesso.PermissoesNovasIncorporadas, null, string.Empty, null,
-                "Permissões novas: " + string.Join(", ", novas.Select(p => p.Codigo)) + ".", null));
+                "Permissões novas: " + string.Join(", ", bloco) + ".", null));
         }
 
         await repositorio.SalvarAsync(ct);

@@ -73,7 +73,7 @@
                             <td><Selo Texto="@Nome(nota)" Tipo="@Tom(nota.Situacao)" /></td>
                             <td class="col-acao"><span class="linha g-8 fim">
                                 @if (nota.Situacao == SituacaoDaNfse.AEmitir && Usuario.Pode(P.Receber)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirEmissao(nota)" data-acao="emitir">Emitir</Botao>}
-                                @if (nota.Situacao != SituacaoDaNfse.Cancelada && Usuario.Pode(P.Estornar)) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirCancelamento(nota)" RotuloAcessivel="@($"Cancelar a nota de {nota.Tomador}")" data-acao="cancelar-nota">Cancelar nota</Botao>}
+                                @if (nota.Situacao != SituacaoDaNfse.Cancelada && Usuario.Pode(P.CancelarDocumentos)) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirCancelamento(nota)" RotuloAcessivel="@($"Cancelar a nota de {nota.Tomador}")" data-acao="cancelar-nota">Cancelar nota</Botao>}
                             </span></td>
                         </tr>
                     }

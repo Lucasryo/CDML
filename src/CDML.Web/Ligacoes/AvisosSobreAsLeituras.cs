@@ -251,7 +251,7 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
             {
                 var c = await balcao.ConferenciaAsync(ct);
                 // Só para quem estorna (B5, v13): quem só vê não encontraria o botão.
-                if (c.Pedidos.Count > 0 && usuario.Pode(PermissoesDoFinanceiro.Estornar))
+                if (c.Pedidos.Count > 0 && usuario.Pode(PermissoesDoFinanceiro.DevolverAoPaciente))
                     itens.Add(new AvisoDaCentral("balcao:estornos", "atencao",
                         $"{c.Pedidos.Count} {(c.Pedidos.Count == 1 ? "pedido de estorno do balcão" : "pedidos de estorno do balcão")}",
                         "A recepção pediu; confira e estorne em Entradas e saídas", PortaDoBalcao, c.Pedidos.Count));

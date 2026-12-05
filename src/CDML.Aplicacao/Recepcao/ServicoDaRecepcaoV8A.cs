@@ -71,7 +71,7 @@ public sealed class ServicoDaRecepcaoV8A(IDadosDoFinanceiro dados, IUsuarioAtual
         var nome = nomes.ToDictionary(p => p.Id, p => p.Nome);
         // v114 (bloco 3, h): o orçamento oferecia só a tabela do particular. Entram também os preços dos convênios sem ANS (a
         // assistência, o cartão), com o nome da tabela: o paciente da assistência sai com o orçamento pelo preço dela.
-        var semAns = (await Dados.ListarAsync(from c in Dados.Ler<CDML.Dominio.Faturamento.ConvenioDeFaturamento>().Where(c => !c.EhOperadoraAns)
+        var semAns = (await Dados.ListarAsync(from c in Dados.Ler<CDML.Dominio.Faturamento.ConvenioDeFaturamento>().Where(c => !c.EhOperadoraAns && c.Situacao == CDML.Dominio.Faturamento.SituacaoDoConvenio.Ativo)
             join p in Dados.Ler<CDML.Dominio.Cadastros.Contraparte>() on c.ContraparteId equals p.Id
             select new { c.Id, p.Nome }, ct).ConfigureAwait(false)).ToDictionary(c => c.Id, c => c.Nome);
         var precos = await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>(), ct).ConfigureAwait(false);

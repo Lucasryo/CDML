@@ -3,6 +3,7 @@
 @inject ITrocaDeAtendimentoNaTela Servico
 @inject Notificacoes Notificacoes
 @inject ILogger<TrocaDoAtendimento> Log
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @* v100 (cliente, 01/12/2026): "Trocar atendimento" e "Ajustar valor" de um horário já marcado, abertos do detalhe do agendamento
    (Recepção do dia e Agenda). Mesmo paciente, dia, hora e profissional. Antes de confirmar, a prévia diz de quanto para quanto e o
    que acontece com o dinheiro (a receber ou a devolver); nada sai sozinho: a devolução a recepção registra em Entradas e saídas.
@@ -30,7 +31,7 @@
             @if (feito.ADevolver > 0)
             {
                 <p class="t-14" data-devolver="@feito.ADevolver.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)">
-                    Devolva <strong class="num">@Formato.Dinheiro(feito.ADevolver)</strong> ao paciente e registre a saída em Entradas e saídas.
+                    Devolva <strong class="num">@Formato.Dinheiro(feito.ADevolver)</strong> ao paciente@(Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.DevolverAoPaciente) ? " e registre a saída em Entradas e saídas." : ": a saída é lançada por quem tem a permissão de devolver.")
                 </p>
             }
         }
@@ -67,7 +68,8 @@
         @if (_feito is { ADevolver: > 0 } devolver)
         {
             <Botao OnClick="FecharAsync">Fechar</Botao>
-            <Botao Tipo="principal" Href="@LinkDaDevolucao(devolver)" data-acao="registrar-devolucao">Registrar a devolução</Botao>
+            @if (Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.DevolverAoPaciente))
+            {<Botao Tipo="principal" Href="@LinkDaDevolucao(devolver)" data-acao="registrar-devolucao">Registrar a devolução</Botao>}
         }
         else if (_feito is not null || Bloqueio is not null || _falhou)
         {

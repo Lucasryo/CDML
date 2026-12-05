@@ -250,7 +250,8 @@ else
     }
 
     /// <summary>Quem estorna cancela o pacote; a recepção só pede, e uma vez: com o pedido feito, o botão sai (o selo "Cancelamento pedido" fica).</summary>
-    private bool PodeEstornarPacote => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Estornar);
+    private bool PodeEstornarPacote => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.DevolverAoPaciente)
+        || Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.CancelarDocumentos);
 
     private bool VePacotes => Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ReceberNoBalcao) || Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver);
 

@@ -305,6 +305,37 @@ public class UsuariosEAcessosTests
         (await ambiente.TrilhaAsync()).Should().ContainSingle(t => t.Tipo == TipoDeEventoDeAcesso.PermissoesNovasIncorporadas);
     }
 
+    /// <summary>
+    /// v114 (dono, 05/12/2026): o estorno virou quatro permissões. Numa instalação que já existe, quem tinha "estornar" passa a ter as
+    /// três novas; de quem o Master a tirou (o Gerente), continua sem as três: a permissão nova não devolve o que foi retirado.
+    /// </summary>
+    [FatoComPostgres]
+    public async Task As_permissoes_separadas_do_estorno_vao_para_quem_o_tinha_e_a_retirada_continua_retirada()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        await ambiente.GestorProntoAsync();
+        string[] novas = [Fin.CancelarDocumentos, Fin.DevolverAoPaciente, Fin.CorrigirFormaDePagamento];
+        // Como antes desta versão: as três não existiam; o Financeiro ganhou o estorno à mão e o Gerente ficou sem ele.
+        await ambiente.LerAsync(async b =>
+        {
+            var perfis = await b.Set<Perfil>().ToListAsync();
+            var gerente = perfis.Single(p => p.Partida == PerfilDePartida.Gerente);
+            gerente.DefinirPermissoes(gerente.Permissoes.Except(novas.Append(Fin.Estornar)));
+            var financeiro = perfis.Single(p => p.Partida == PerfilDePartida.Financeiro);
+            financeiro.DefinirPermissoes(financeiro.Permissoes.Except(novas).Append(Fin.Estornar));
+            await b.SaveChangesAsync();
+            return await b.Database.ExecuteSqlRawAsync("DELETE FROM cdml.acesso_permissoes_conhecidas WHERE \"Codigo\" IN ('Financeiro.CancelarDocumentos', 'Financeiro.DevolverAoPaciente', 'Financeiro.CorrigirFormaDePagamento')");
+        });
+
+        await PrepararAsync(ambiente);
+        await PrepararAsync(ambiente);
+
+        var depois = await ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().ToListAsync());
+        depois.Single(p => p.Partida == PerfilDePartida.Financeiro).Permissoes.Should().Contain(novas);
+        depois.Single(p => p.Partida == PerfilDePartida.Gerente).Permissoes.Should().NotContain(novas.Append(Fin.Estornar));
+        depois.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().NotContain(novas);
+    }
+
     /// <summary>Uma instalação de antes de 15/11/2026: com o perfil de partida Faturamento (número 2) e o Financeiro sem as guias.</summary>
     private static async Task<Perfil> FaturamentoAntigoAsync(AmbienteDeAcesso ambiente)
     {
