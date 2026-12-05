@@ -269,4 +269,90 @@ public class JuntarConveniosSemAnsNoBancoTests
         (await a.Banco().Set<Titulo>().CountAsync()).Should().Be(titulos);
         (await a.Banco().Set<AjusteDeValorDoTitulo>().CountAsync()).Should().Be(ajustes);
     }
+
+    /// <summary>Revisão da Qualidade: o horário marcado e já pago como particular não vira "pelo convênio" (a guia cobraria de novo).</summary>
+    [FatoComBanco]
+    public async Task Com_horario_marcado_ja_pago_pela_tabela_do_que_passa_a_operadora_a_juncao_e_recusada_e_a_conta_paga_fica()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var adiantado = await MarcarAsync(c, 0, Depois, 9, c.Assistencia);
+        Recepcao(a);
+        var balcao = a.Servico<IServicoDoBalcao>();
+        (await balcao.AbrirCaixaAsync(null, 100m)).Sucesso.Should().BeTrue();
+        var pago = await balcao.ReceberAsync(new PagamentoNoBalcao(adiantado, null, 0m, null, [new ParteInformada(FormaNoBalcao.Dinheiro, 173m)], false, Guid.NewGuid()));
+        pago.Sucesso.Should().BeTrue(pago.Mensagem);
+        Gestao(a);
+
+        var r = await a.Servico<IServicoDeConvenios>().JuntarAsync(c.Assistencia, c.Operadora, ficaEhOperadoraAns: true);
+
+        (r.Sucesso, r.Campo).Should().Be((false, "ficaEhOperadoraAns"));
+        r.Mensagem.Should().Contain("1 horário(s)").And.Contain("Devolva o recebimento");
+        var depois = await LerAsync(a, adiantado);
+        (depois.ConvenioId, depois.TabelaDoConvenioId, depois.Situacao).Should().Be(((Guid?)null, (Guid?)c.Assistencia, SituacaoDoAgendamento.Agendado));
+        var conta = (await ContasAsync(a, adiantado)).Should().ContainSingle().Subject;
+        (conta.ValorTotal, conta.Parcelas.Sum(p => p.ValorBaixado)).Should().Be((173m, 173m));
+    }
+
+    /// <summary>Revisão da Qualidade: atendido com guia pendente não fica preso num convênio que deixa de ser operadora.</summary>
+    [FatoComBanco]
+    public async Task Com_atendido_de_guia_pendente_no_convenio_que_deixa_de_ser_operadora_a_juncao_e_recusada()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var atendido = await MarcarAsync(c, 0, Hoje, 15, c.Operadora);
+        // O estado que a produção guarda quando o código do procedimento falta: atendido, pelo convênio, com a guia pendente.
+        await a.Banco().Set<Agendamento>().Where(x => x.Id == atendido)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Situacao, SituacaoDoAgendamento.Atendido).SetProperty(x => x.Guia, GuiaDoAtendimento.Pendente));
+
+        var r = await a.Servico<IServicoDeConvenios>().JuntarAsync(c.Assistencia, c.Operadora, ficaEhOperadoraAns: false);
+
+        (r.Sucesso, r.Campo).Should().Be((false, "ficaEhOperadoraAns"));
+        r.Mensagem.Should().Contain("1 atendimento(s) com guia pendente").And.Contain("Sem guia");
+        (await LerAsync(a, atendido)).ConvenioId.Should().Be(c.Operadora);
+    }
+
+    /// <summary>Revisão da Qualidade: quem ficou em "chegou" num dia passado também segura a junção (não fica pelo convênio de um sem ANS).</summary>
+    [FatoComBanco]
+    public async Task Com_paciente_que_ficou_em_chegou_num_dia_passado_a_juncao_tambem_e_recusada()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var esquecido = await MarcarAsync(c, 0, Hoje, 15, c.Operadora);
+        Recepcao(a);
+        (await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(esquecido, new ConferenciaDaChegada("(11) 90000-0091", null, null))).Sucesso.Should().BeTrue();
+        a.Relogio.Hoje = Hoje.AddDays(5);
+        Gestao(a);
+
+        var r = await a.Servico<IServicoDeConvenios>().JuntarAsync(c.Assistencia, c.Operadora, ficaEhOperadoraAns: false);
+
+        (r.Sucesso, r.Campo).Should().Be((false, "ficaEhOperadoraAns"));
+        r.Mensagem.Should().Contain("1 paciente(s)");
+    }
+
+    /// <summary>Tudo ou nada: a segunda gravação (as contas) falha e a junção inteira volta, sem nada pela metade.</summary>
+    [FatoComBanco]
+    public async Task Quando_a_gravacao_das_contas_falha_a_juncao_inteira_volta()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var aberto = await MarcarAsync(c, 0, Depois, 9, c.Operadora);
+        // A falha plantada: o banco recusa qualquer conta nova (só neste banco de teste).
+        await a.Banco().Database.ExecuteSqlRawAsync("""
+            CREATE FUNCTION cdml.recusa_de_teste() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'falha plantada pelo teste'; END $$;
+            CREATE TRIGGER recusa_de_teste BEFORE INSERT ON cdml."Titulos" FOR EACH ROW EXECUTE FUNCTION cdml.recusa_de_teste();
+            """);
+
+        var juntar = async () => await a.Servico<IServicoDeConvenios>().JuntarAsync(c.Assistencia, c.Operadora, ficaEhOperadoraAns: false);
+        await juntar.Should().ThrowAsync<Exception>();
+
+        var banco = a.Banco(); // escopo novo: lê o que ficou no banco
+        var horario = await banco.Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == aberto);
+        (horario.ConvenioId, horario.TabelaDoConvenioId).Should().Be(((Guid?)c.Operadora, (Guid?)null), "a primeira gravação voltou junto");
+        var convenios = await banco.Set<ConvenioDeFaturamento>().AsNoTracking().ToListAsync();
+        convenios.Single(x => x.Id == c.Assistencia).Situacao.Should().Be(SituacaoDoConvenio.Ativo);
+        convenios.Single(x => x.Id == c.Operadora).EhOperadoraAns.Should().BeTrue();
+        (await banco.Set<PrecoDoParticular>().AsNoTracking().CountAsync(p => p.ConvenioId == c.Assistencia)).Should().Be(1);
+        (await banco.Set<RegistroDeAuditoria>().AsNoTracking().CountAsync(x => x.Acao == "convenio.juntado")).Should().Be(0);
+    }
 }

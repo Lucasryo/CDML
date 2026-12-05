@@ -106,7 +106,7 @@ public sealed partial class ServicoDeConvenios
             var hoje = Hoje;
             var nomeQueFica = par.CadastroQueFica.Nome;
             var nomeQueSai = par.CadastroQueSai.Nome;
-            await ConferirAFormaDosHorariosAsync(par, ficaEhOperadoraAns, hoje, ct).ConfigureAwait(false);
+            await ConferirAFormaDosHorariosAsync(par, ficaEhOperadoraAns, ct).ConfigureAwait(false);
 
             // 1. O que fica: operadora ANS ou não (com o registro de um dos dois).
             if (par.Fica.EhOperadoraAns != ficaEhOperadoraAns)
