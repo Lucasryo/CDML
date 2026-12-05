@@ -23,9 +23,9 @@ namespace CDML.Testes.Recepcao;
 /// </summary>
 public class AcrescentarProcedimentoNoBancoTests
 {
-    private const string Curativo = "20104219";       // códigos fictícios
+    internal const string Curativo = "20104219";       // códigos fictícios
     private const string Infiltracao = "20103344";
-    private static readonly DateOnly Hoje = new(2026, 11, 12);
+    internal static readonly DateOnly Hoje = new(2026, 11, 12);
 
     private static readonly string[] DaRecepcao =
     [
@@ -33,16 +33,16 @@ public class AcrescentarProcedimentoNoBancoTests
         PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.Chamar, PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao,
     ];
 
-    private static readonly string[] DoProfissional =
+    internal static readonly string[] DoProfissional =
     [
         PermissoesDaRecepcao.VerPropriaAgenda, PermissoesDaRecepcao.Chamar, PermissoesDoConsultorio.Atender, PermissoesDoConsultorio.VerProntuario,
     ];
 
-    private sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Medico, Guid Paciente, Guid Convenio, Guid ReceitaDoParticular);
+    internal sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Medico, Guid Paciente, Guid Convenio, Guid ReceitaDoParticular);
 
-    private static void Recepcao(AmbienteComBanco a, params string[] mais) => a.Usuario.Entrar("Joana Recepção", [.. DaRecepcao, .. mais], Guid.NewGuid());
+    internal static void Recepcao(AmbienteComBanco a, params string[] mais) => a.Usuario.Entrar("Joana Recepção", [.. DaRecepcao, .. mais], Guid.NewGuid());
 
-    private static async Task<Cenario> CenarioAsync()
+    internal static async Task<Cenario> CenarioAsync()
     {
         var a = await AmbienteComBanco.CriarAsync(Hoje);
         await a.PlanoInicialAsync();
