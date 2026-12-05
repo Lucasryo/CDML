@@ -50,6 +50,7 @@
             else if (!Particular && _preco is { } doConvenio) {<LinhaDoResumo Rotulo="Valor do convênio" data-valor-do-convenio>@Formato.Dinheiro(doConvenio)</LinhaDoResumo>}
             <LinhaDoResumo Rotulo="Pagamento" Forte="true">@Pagamento()</LinhaDoResumo>
         </ResumoDaAcao>
+        @if (!_umaColuna && !_concluido && _passo == 2 && _escolha is not null) {<CampoEscolha Rotulo="Convênio" Id="fa-convenio" Opcoes="EscolhaDoConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" />}
         @if (Conferidos().Count > 0) {<ConferidosDoFluxo Itens="Conferidos()" />}
     </Lado>
 </FluxoGuiado>
@@ -188,7 +189,7 @@
         if (!Aberto) { _abertoAntes = false; return; }
         if (!_carregado) await CarregarAsync();
         if (_abertoAntes) return;
-        _abertoAntes = true;
+        _abertoAntes = _perguntarALargura = true;
         await PreencherAsync();
     }
 
@@ -305,6 +306,7 @@
                                   Dica="@(_tipoId is null && _avisoDoTipo is null ? "Escolha o que vai ser feito: a duração e o preço vêm do tipo." : null)" data-tipo-escolhido="@(_tipoId is null ? "nao" : "sim")" />
                 }
             </div>
+            @if (_umaColuna && _escolha is not null) {<CampoEscolha Rotulo="Convênio" Id="fa-convenio" Opcoes="EscolhaDoConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" />}
             @if (_procurando)
             {
                 <p class="so-leitor" role="status">Procurando o próximo horário livre…</p>
@@ -353,14 +355,9 @@
                     </div>
                 }
                 @if (_horario is not null && Usuario.Pode(P.Agendar)) {@Serie()}
-                <CampoEscolha Rotulo="Convênio" Id="fa-convenio" Opcoes="EscolhaDoConvenio()" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" />
             }
         </div>
     };
-
-    private static readonly IReadOnlyList<Opcao> FrequenciasDaSerie = [new("1", "Toda semana"), new("2", "A cada duas semanas")];
-    private static readonly IReadOnlyList<Opcao> FinsDaSerie = [new("vezes", "Quantas vezes"), new("data", "Até a data")];
-    private static readonly DayOfWeek[] DiasDaSerieNaTela = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday];
 
     /// <summary>
     /// "Repetir (série)": os dias da semana, toda semana ou a cada duas, quantas vezes ou até a data; a prévia mostra cada data com a
@@ -919,6 +916,7 @@
 
     protected override async Task OnAfterRenderAsync(bool primeira)
     {
+        await PerguntarALarguraAsync(); // v114: o lugar do Convênio (FluxoPacienteNovoEAgendar.Passo2.razor.cs)
         if (_concluido && _mensagem is null && _horario is { } h && _paciente is { } p)
         {
             var clinica = (await Clinica.LerAsync())?.Nome;
