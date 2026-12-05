@@ -87,7 +87,8 @@ public sealed partial class ServicoDoAtendimento
         {
             // Coberto por pacote: a troca de tabela não muda a cobrança (o pacote cobre o particular em qualquer tabela).
             // Sem preço na tabela e com o valor combinado, a conta entra pelo acerto (a prevista de sempre só conhece a tabela).
-            var previstaSemPagamento = antesDaChegada && !conta.Recebido && (precoNovo is not null || valorInformado is null);
+            // A conta parcelada pelo financeiro vai pelo acerto, que desce pelas parcelas em aberto (a prevista só refaz parcela única).
+            var previstaSemPagamento = antesDaChegada && !conta.Recebido && conta.Parcelas <= 1 && (precoNovo is not null || valorInformado is null);
             feito = pacote is not null ? previa.Aviso ?? string.Empty
                 : previstaSemPagamento ? string.Empty
                 : DoAcerto(await troca.AcertarATabelaAsync(a, tabelaNova, nomeDaTabela, porque, valorInformado, gravar: true, ct).ConfigureAwait(false));

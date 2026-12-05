@@ -223,4 +223,37 @@ public class TrocaDeFormaNoBancoTests
         (await T.LerAsync(a, id)).TabelaDoConvenioId.Should().Be(c.Assistencia);
         (await TrilhaAsync(a, ServicoDoAtendimento.AcaoDaFormaAntesDaChegada)).Should().BeEmpty();
     }
+
+    /// <summary>
+    /// Qualidade (revisão de dd2c87bd, B1): antes da chegada, sem pagamento, a conta prevista que o financeiro parcelou. A prévia promete o
+    /// valor novo; o ato tem de cumprir (antes, a prevista de sempre não mexia em conta parcelada e a conta ficava no valor velho).
+    /// </summary>
+    [FatoComBanco]
+    public async Task Antes_da_chegada_a_conta_parcelada_pelo_financeiro_acompanha_o_valor_que_a_previa_prometeu()
+    {
+        var c = await T.CenarioAsync();
+        await using var a = c.A;
+        var id = await MarcadoAsync(c, null);
+        var prevista = (await T.ContasAsync(a, id)).Should().ContainSingle().Subject;
+        a.Usuario.Entrar("Renata Gestora", UsuarioFalso.TodasAsPermissoes, Guid.NewGuid());
+        (await a.Servico<IServicoDeTitulos>().CancelarAsync(prevista.Id, "Refeita em duas parcelas (fictício)")).Sucesso.Should().BeTrue();
+        var banco = a.Banco();
+        // A cancelada solta a chave (como o financeiro faz ao refazer a conta), e a parcelada entra com ela.
+        await banco.Set<Titulo>().Where(t => t.Id == prevista.Id).ExecuteUpdateAsync(x => x.SetProperty(t => t.ChaveDeOrigem, t => t.ChaveDeOrigem + ":cancelado:teste"));
+        banco.Add(Titulo.Criar(NaturezaDoTitulo.Receber, c.Paciente, "Consulta parcelada (fictícia)", null, await a.CategoriaAsync("1.01"), T.Marcacao,
+            [new ParcelaPlanejada(140m, T.Dia, T.Dia), new ParcelaPlanejada(140m, T.Dia.AddDays(30), T.Dia.AddDays(30))], null, null, OrigemDoTitulo.Atendimento,
+            new Autor(Guid.NewGuid(), "Financeiro Exemplo"), a.Relogio.Agora, ServicoDoBalcao.ChaveDoAtendimento(id)));
+        await banco.SaveChangesAsync();
+        var servico = Servico(c);
+
+        var previa = await servico.PreverTrocaDeFormaAsync(id, c.Cartao);
+        (previa.Valor!.ValorDe, previa.Valor.ValorPara).Should().Be((280m, 173m));
+        var r = await servico.TrocarFormaAsync(id, c.Cartao, null);
+
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        var conta = (await T.ContasAsync(a, id)).Should().ContainSingle("a mesma conta, nunca duas").Subject;
+        conta.ValorTotal.Should().Be(173m, "o ato cumpre o que a prévia mostrou");
+        conta.Parcelas.OrderBy(p => p.Numero).Select(p => p.Valor).Should().Equal(140m, 33m);
+        r.Valor!.Feito.Should().Contain(Dinheiro.Formatar(173m)).And.NotContain("continua em");
+    }
 }

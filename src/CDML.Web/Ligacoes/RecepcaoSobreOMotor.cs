@@ -156,7 +156,7 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
         ["duracao"] = "Duracao", ["turnos"] = "Turnos", ["procedimento"] = "Procedimento", ["usuario"] = "Usuario", ["profissional"] = "Profissional",
         ["de"] = "De", ["ate"] = "Ate", ["horaAte"] = "HoraAte", ["motivo"] = "Motivo", ["paciente"] = "Paciente", ["data"] = "Data",
         ["inicio"] = "Inicio", ["tipo"] = "Tipo", ["convenio"] = "Convenio", ["observacao"] = "Observacao", ["telefone"] = "Telefone",
-        ["numero"] = "Carteirinha", ["prioridade"] = "Prioridade", ["endereco"] = "Endereco",
+        ["numero"] = "Carteirinha", ["prioridade"] = "Prioridade", ["endereco"] = "Endereco", ["valor"] = "Valor",
     };
 
     public Task<IReadOnlyList<ProfissionalNaAgenda>> ProfissionaisAsync(CancellationToken ct = default) => consultas.ProfissionaisAsync(ct);
