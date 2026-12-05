@@ -249,6 +249,29 @@
   .pagina:has(> [data-lista-do-dia]) > .agora-cartao { grid-column: 4; grid-row: 2 / 5; align-self: start; max-height: 100%; margin-bottom: 0; overflow-y: auto; }
   .recepcao-lista thead th.col-profissional { width: var(--larg-240); }
 }
+/* v114, as vistas irmãs (Chefe, 05/12/2026): de 1680 para cima a Mesa do dia e Salas e painel começam no mesmo lugar da Lista do dia
+   (do menu à borda, sem centrar), para a tela não andar de lado ao trocar de vista. O conteúdo fica com a largura de leitura (até
+   1440) e o que pede atenção ou resume vai para a coluna da direita: os alertas da mesa e os números das salas. Abaixo de 1680
+   nada muda; com uma vista só (sem as pílulas das vistas) vale a regra geral da página. */
+@media not all and (max-width: 1679px) {
+  .app .app__conteudo > .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) { max-width: none; display: grid; column-gap: var(--esp-24);
+    grid-template-columns: minmax(0, 1fr) max(var(--larg-320), calc(100% - var(--esp-24) - 2 * var(--larg-720))); align-content: start; }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) > * { grid-column: 1; }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) > .pagina__cab { grid-column: 1 / -1; grid-row: 1; }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) > .porta-com-visoes { grid-row: 2; margin-bottom: 0; }
+  /* Mesa do dia: a área das abas é a linha que estica; os alertas atravessam as linhas pela direita, sem empurrar nenhuma. */
+  .pagina:has(> [data-porta="recepcao-do-dia"]):has(> .area-fixa) { grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+  .pagina:has(> [data-porta="recepcao-do-dia"]) > .linha-de-numeros { grid-row: 3; }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):has(> .area-fixa) > [data-abas] { grid-row: 4; }
+  .pagina:has(> [data-porta="recepcao-do-dia"]) > .area-fixa { grid-row: 5; }
+  .pagina:has(> [data-porta="recepcao-do-dia"]) > .alertas-da-mesa { grid-column: 2; grid-row: 2 / 6; align-self: start; max-height: 100%; overflow-y: auto; }
+  /* Salas e painel: a lista é a linha que estica; os números das salas descem a coluna da direita, um por linha (o fio separa por cima). */
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) { grid-template-rows: auto auto minmax(0, 1fr); }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) > [role=group] { grid-column: 2; grid-row: 2 / 4; align-self: start;
+    grid-template-columns: minmax(0, 1fr); }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) > [role=group] > .indicador + .indicador { border-left: 0; border-top: var(--traco-1) solid var(--cor-borda); }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) > :is(.lista, .cartao, .estado-vazio) { grid-row: 3; }
+}
 
 /* Lição 27 (v89): o toque de 48 do celular vale também no tablet e em toda tela de toque (o robô da Qualidade mede em 768).
    Só as medidas do alvo; o arranjo de cada tela continua abaixo de 768. */
