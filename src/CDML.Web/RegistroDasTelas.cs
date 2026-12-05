@@ -78,6 +78,9 @@ public static class RegistroDasTelas
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Radar.IRadarDoDia, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));   // v111
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Radar.IMesQueVemAi, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));   // v111
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Financeiro.Estoque.IServicoDeEstoque, CDML.Aplicacao.Financeiro.Estoque.ServicoDeEstoque>(sp)));
+        // v114: o "atendido sem conta" de Contas a receber lê ao lado da lista: um escopo por chamada.
+        servicos.TryAddScoped<CDML.Aplicacao.Recepcao.ServicoDosAtendidosSemConta>();
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Recepcao.IAtendidosSemConta, CDML.Aplicacao.Recepcao.ServicoDosAtendidosSemConta>(sp)));
         Ligar<IContagensDoMenu, Ligacoes.ContagensSobreOMotor>(servicos);
         Ligar<IPainelFinanceiro, Ligacoes.PainelSobreOMotor>(servicos);
         Ligar<IPainelVivo, Ligacoes.PainelVivoSobreOMotor>(servicos);
@@ -248,6 +251,7 @@ public static class RegistroDasTelas
         servicos.AddSingleton<CDML.Web.Entrada.Sessao.ILimiteDePermissoes>(sp => sp.GetRequiredService<VerComoNaPrevia>());
         servicos.AddScoped<IUsuarioAtual, UsuarioDaPrevia>();
         servicos.AddScoped<IContagensDoMenu, ContagensDaPrevia>();
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recepcao.IAtendidosSemConta, AtendidosSemContaDaPrevia>());
         servicos.AddScoped<IPainelFinanceiro, PainelDaPrevia>();
         servicos.AddScoped<IPainelVivo, PainelVivoDaPrevia>();
         servicos.AddScoped<Telas.Financeiro.IInicioDoParticular, Telas.Financeiro.InicioDoParticularDaPrevia>();

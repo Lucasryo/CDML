@@ -1,69 +1,92 @@
 @using CDML.Aplicacao.Recepcao
 @using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
-@inject IServiceProvider Servicos
+@inject IAtendidosSemConta Servico
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject Notificacoes Notificacoes
 @inject ILogger<AtendidosSemContaNaTela> Log
-@* v114: o particular atendido que ficou sem conta a receber e sem pagamento, com o lançamento na própria linha. *@
+@* v114: o particular atendido que ficou sem conta a receber e sem pagamento. Uma faixa; a lista e o lançamento no pop-out. *@
 
-@if (_lista is { Count: > 0 } lista)
+@if (_falhou)
 {
-    <section class="cartao" data-atendidos-sem-conta>
-        <h2>Atendido sem conta (@lista.Count)</h2>
-        <p>Particulares atendidos sem conta a receber e sem pagamento. Se foi cobrado por fora, lance e registre o recebimento.</p>
-        @if (_erro is not null)
-        {
-            <Aviso Tipo="erro" data-recusa>@_erro</Aviso>
-        }
-        @foreach (var a in lista)
-        {
-            <div class="linha linha--quebra g-8" data-atendido="@a.AgendamentoId" @key="a.AgendamentoId">
-                <span>@a.Data.ToString("dd/MM/yyyy") @a.Inicio.ToString("HH\\:mm") · @a.Paciente · @a.Atendimento com @a.Profissional</span>
-                @if (a.Valor is { } valor)
-                {
-                    <Valor Quantia="valor" />
-                }
-                else if (Usuario.Pode(P.Lancar))
-                {
-                    <CampoDinheiro Rotulo="Valor combinado" Id="@($"asc-{a.AgendamentoId}")" Valor="_combinados.GetValueOrDefault(a.AgendamentoId)"
-                                   ValorChanged="v => _combinados[a.AgendamentoId] = v" Dica="Sem preço na tabela: informe o valor combinado com o paciente." />
-                }
-                @if (Usuario.Pode(P.Lancar))
-                {
-                    <Botao OnClick="() => LancarAsync(a)" data-acao="lancar-conta">Lançar a conta</Botao>
-                }
-            </div>
-        }
-    </section>
+    <Aviso Tipo="erro" Compacto="true">A lista dos atendidos sem conta não foi lida. Recarregue a página.</Aviso>
 }
+else if (_lista.Count > 0)
+{
+    <FaixaDeAcao Tipo="atencao" Compacta="true" data-atendidos-sem-conta>
+        <ChildContent>@Formato.Quantos(_lista.Count, "particular atendido", "particulares atendidos") sem conta a receber</ChildContent>
+        <Acao>
+            @if (Usuario.Pode(P.Lancar))
+            {
+                <Botao Tipo="texto" OnClick="() => _aberto = true" data-acao="ver-sem-conta">Ver e lançar</Botao>
+            }
+        </Acao>
+    </FaixaDeAcao>
+}
+
+<Flutuante Aberto="_aberto && _lista.Count > 0" OnFechar="() => _aberto = false" Id="atendidos-sem-conta" Tipo="modal modal--acao modal--detalhe" Titulo="Atendidos sem conta"
+           Subtitulo="Se foi cobrado por fora, lance e registre o recebimento.">
+    <ChildContent>
+        @if (_lista.Any(a => a.Valor is null))
+        {
+            <p>Sem preço na tabela: informe o valor combinado com o paciente.</p>
+        }
+        <TabelaExtrato TItem="AtendidoSemConta" Itens="_lista" Chave="a => a.AgendamentoId.ToString()" Legenda="Particulares atendidos sem conta a receber">
+            <Cabecalho><th scope="col">Paciente</th><th scope="col" class="num">Valor</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
+            <Linha Context="a">
+                <td data-atendido="@a.AgendamentoId"><Celula Sub="@($"{Formato.Data(a.Data)} {a.Inicio.ToString("HH:mm", Formato.PtBr)} · {a.Atendimento} com {a.Profissional}")">@a.Paciente</Celula></td>
+                <td class="num">
+                    @if (a.Valor is { } valor)
+                    {
+                        <Valor Quantia="valor" />
+                    }
+                    else
+                    {
+                        <CampoDinheiro Rotulo="@($"Valor combinado de {a.Paciente}")" Classe="campo--sem-rotulo" Id="@($"asc-{a.AgendamentoId}")" Valor="_combinados.GetValueOrDefault(a.AgendamentoId)" ValorChanged="v => _combinados[a.AgendamentoId] = v"
+                                       Erro="@_erros.GetValueOrDefault(a.AgendamentoId)" />
+                    }
+                </td>
+                <td class="col-acao">
+                    <Botao Tipo="texto" Compacto="true" LevaA="@(a.Valor is null ? $"asc-{a.AgendamentoId}" : null)" Travado="@(a.Valor is null && _combinados.GetValueOrDefault(a.AgendamentoId) is not > 0m)"
+                           OnClick="() => LancarAsync(a)" data-acao="lancar-conta">Lançar a conta</Botao>
+                    @if (a.Valor is not null && _erros.GetValueOrDefault(a.AgendamentoId) is { } erro)
+                    {
+                        <Aviso Tipo="erro" Compacto="true" data-recusa>@erro</Aviso>
+                    }
+                </td>
+            </Linha>
+        </TabelaExtrato>
+    </ChildContent>
+</Flutuante>
 
 @code {
     [Parameter] public EventCallback AoLancar { get; set; }
 
-    private IReadOnlyList<AtendidoSemConta>? _lista;
+    private IReadOnlyList<AtendidoSemConta> _lista = [];
     private readonly Dictionary<Guid, decimal?> _combinados = [];
-    private string? _erro;
-
-    /// <summary>Opcional: a montagem sem o serviço (testes de outras partes da tela) só não mostra o quadro.</summary>
-    private IAtendidosSemConta? Servico => (IAtendidosSemConta?)Servicos.GetService(typeof(IAtendidosSemConta));
+    private readonly Dictionary<Guid, string?> _erros = [];
+    private bool _falhou;
+    private bool _aberto;
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 
     private async Task CarregarAsync()
     {
-        if (Servico is not { } servico) return;
-        try { _lista = await servico.ListarAsync(); }
+        try
+        {
+            _lista = await Servico.ListarAsync();
+            _falhou = false;
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogError(ex, "Falha ao ler os atendidos sem conta");
-            _erro = "A lista dos atendidos sem conta não foi lida.";
+            _falhou = true;
         }
     }
 
     private async Task LancarAsync(AtendidoSemConta a)
     {
-        var r = await Servico!.LancarAsync(a.AgendamentoId, _combinados.GetValueOrDefault(a.AgendamentoId));
-        _erro = r.Sucesso ? null : r.Mensagem;
+        var r = await Servico.LancarAsync(a.AgendamentoId, _combinados.GetValueOrDefault(a.AgendamentoId));
+        _erros[a.AgendamentoId] = r.Sucesso ? null : r.Mensagem;
         if (!r.Sucesso) return;
         Notificacoes.Sucesso("Conta a receber lançada.");
         await CarregarAsync();
