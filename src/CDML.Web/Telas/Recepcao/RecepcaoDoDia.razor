@@ -25,7 +25,7 @@
 @* A RECEPÇÃO DO DIA SIMPLES (dono, 26/11/2026: "SOMENTE dos botões Receber, Chegou e Faltou e tudo num único lugar"):
    UMA lista do dia, por horário, com todos os pacientes; em cada linha três lugares, Pagamento · Chegada · Falta. A ação já
    feita vira o estado no mesmo lugar ("Chegou 09:12", "Pago · PIX", "Faltou"); a próxima fica em destaque (botão cheio). Quem
-   já terminou ocupa uma linha só; a marca "Agora" separa quem ainda vai chegar. Atraso, prioridade e "a receber" em selo
+   já terminou ocupa uma linha só; a marca "Próximo" (v114; antes "Agora") separa quem ainda vai chegar. Atraso, prioridade e "a receber" em selo
    discreto. Busca por paciente e profissional, nada mais. Clicar na linha abre o detalhe (pop-out grande) com o resto das
    ações (chamar, iniciar, atendido, declaração, remarcar, cancelar, prioridade, saída, ficha): nenhuma função saiu.
    A MESA DO DIA (/recepcao/mesa, no "Mais" da Recepção): os profissionais do dia, a linha do tempo, os retornos a marcar e os
@@ -69,7 +69,7 @@ else
 {
 @* Qualidade, 27/11/2026: o dia da fila que está na tela (a fila anterior fica à vista enquanto o outro dia é lido): o robô que anda de
    dia em dia espera este marcador chegar ao dia do cabeçalho. *@
-@if (_leitura.Dado is { } filaLida) {<span hidden data-fila-lida="@filaLida.Data.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)"></span>}
+<span hidden data-lista-do-dia></span>@if (_leitura.Dado is { } filaLida) {<span hidden data-fila-lida="@filaLida.Data.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)"></span>}
 @switch (_leitura.Estado)
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
@@ -118,7 +118,7 @@ else
                        DetalheGrande="true" Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" NoLugar="@VistaNoLugarDoDia()">
             <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col" class="col-profissional">Profissional</th><th scope="col" class="slot-recepcao">Pagamento</th><th scope="col" class="slot-recepcao">Chegada</th><th scope="col" class="slot-recepcao">Falta</th></Cabecalho>
             <Linha Context="a">
-                <td class="num col-hora" data-horario>@if (a.AgendamentoId == agoraId) {<span class="marca-agora" data-marca-agora>Agora</span>}@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
+                <td class="num col-hora" data-horario>@if (a.AgendamentoId == agoraId) {<span class="marca-agora" data-marca-agora>Próximo</span>}@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
                 <td class="col-folga">
                     <span class="recepcao-paciente"><Celula><span class="forte" data-paciente>@a.Paciente</span></Celula>@SelosDaLinha(a, fila, agora)<WhatsAppDaLinha Agendamento="a" Textos="_textosDoWhatsApp" Aberta="@fila.PeloWhatsApp.GetValueOrDefault(a.AgendamentoId)" /></span>
                     <span class="t-12 suave recepcao-paciente__apoio">@RotulosDaRecepcao.Tipo(a.Tipo) · @RotulosDaRecepcao.Pagador(a)</span>
@@ -1061,13 +1061,13 @@ else
         return d;
     }
 
-    // ───── A lista única (dono, 26/11/2026): os três lugares, os selos e a marca "Agora" ─────
+    // ───── A lista única (dono, 26/11/2026): os três lugares, os selos e a marca "Próximo" ─────
 
     /// <summary>Para a recepção não há mais nada a fazer na linha: faltou, cancelou, ou chegou e não há o que receber (uma linha só, suave).</summary>
     private bool Concluida(AgendamentoNaTela a) =>
         a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado || (!a.Aberto && !a.AReceber && !ReceberExtra(a));
 
-    /// <summary>A marca "Agora": o primeiro marcado a partir da hora de agora (quem não tem horário não entra na conta).</summary>
+    /// <summary>A marca "Próximo" (v114: "Agora" sobre 10:00 às 09:33 parecia hora errada): o primeiro marcado a partir de agora (sem horário não conta).</summary>
     private Guid? PrimeiroDepoisDeAgora(IReadOnlyList<AgendamentoNaTela> itens, DateTimeOffset agora)
     {
         var hora = TimeOnly.FromDateTime(Formato.NaClinica(agora).DateTime);
@@ -1211,7 +1211,7 @@ else
         new("retornos", "Retornos"),
     ];
 
-    /// <summary>Ao abrir o dia, a lista rola até a marca "Agora" (uma vez ao abrir ou trocar de dia, não a cada releitura de 60 s).</summary>
+    /// <summary>Ao abrir o dia, a lista rola até a marca "Próximo" (uma vez ao abrir ou trocar de dia, não a cada releitura de 60 s).</summary>
     private bool _rolarParaAgora;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

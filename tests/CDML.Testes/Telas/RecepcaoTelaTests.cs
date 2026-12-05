@@ -121,7 +121,7 @@ public class RecepcaoTelaTests : ContextoDasTelas
         // v89 (dono, 28/11/2026): "Agendar" é a ação principal do cabeçalho; nas linhas, o destaque é o próximo passo de cada paciente.
         t.FindAll(".pagina__cab .botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("agendar");
         t.FindAll(".botao--principal").Where(b => b.Closest(".pagina__cab") is null).Should().OnlyContain(b => b.Closest("[data-slot]") != null, "o destaque é o próximo passo de cada paciente, na linha");
-        t.FindAll("tr[data-agora]").Count.Should().BeLessThanOrEqualTo(1, "a marca Agora é uma só");
+        t.FindAll("tr[data-agora]").Count.Should().BeLessThanOrEqualTo(1, "a marca Próximo (antes Agora) é uma só");
         t.FindAll("tr[data-concluida]").Should().OnlyContain(l => l.QuerySelector("[data-acao-rapida=chegada]") == null, "quem já terminou não tem o que fazer na linha");
         SoParticularMostraValor(t);
     }
