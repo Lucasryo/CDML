@@ -64,6 +64,7 @@ public sealed partial class ServicoDoBalcao
             var motivo = d.Motivo!.Trim();
             var (movimento, ajuste) = titulo.DevolverParteDaBaixa(contaId, d.Valor, forma, Hoje, fechado ? Titulo.PrimeiroDia(Hoje) : mesDaConta, sessao,
                 OrigemDaDevolucaoParcial, r.AgendamentoId, motivo, Autor, Agora);
+            titulo.MarcarADevolver(Math.Max(0m, (titulo.ADevolver ?? 0m) - d.Valor));
             var devolucao = DevolucaoNoBalcao.Registrar(r, ja, d.Forma, d.Valor, motivo, movimento.Id, d.ChaveDeIdempotencia, Hoje, Autor, Agora);
             Dados.Adicionar(movimento);
             Dados.Adicionar(ajuste);

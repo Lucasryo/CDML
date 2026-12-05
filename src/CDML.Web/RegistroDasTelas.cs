@@ -80,6 +80,8 @@ public static class RegistroDasTelas
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Financeiro.Estoque.IServicoDeEstoque, CDML.Aplicacao.Financeiro.Estoque.ServicoDeEstoque>(sp)));
         // v114: o "atendido sem conta" de Contas a receber lê ao lado da lista: um escopo por chamada.
         servicos.TryAddScoped<CDML.Aplicacao.Recepcao.ServicoDosAtendidosSemConta>();
+        servicos.TryAddScoped<CDML.Aplicacao.Recepcao.ServicoDasDevolucoesPendentes>();
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Recepcao.IDevolucoesPendentes, CDML.Aplicacao.Recepcao.ServicoDasDevolucoesPendentes>(sp)));
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Recepcao.IAtendidosSemConta, CDML.Aplicacao.Recepcao.ServicoDosAtendidosSemConta>(sp)));
         servicos.TryAddScoped<CDML.Aplicacao.Cadastros.Servicos.ServicoDeJuntarTipos>();
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Cadastros.Servicos.IJuntarTiposDeAtendimento, CDML.Aplicacao.Cadastros.Servicos.ServicoDeJuntarTipos>(sp)));
@@ -255,6 +257,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<IContagensDoMenu, ContagensDaPrevia>();
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Cadastros.Servicos.IJuntarTiposDeAtendimento, JuntarTiposDaPrevia>());
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recepcao.IAtendidosSemConta, AtendidosSemContaDaPrevia>());
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recepcao.IDevolucoesPendentes, DevolucoesPendentesDaPrevia>());
         servicos.AddScoped<IPainelFinanceiro, PainelDaPrevia>();
         servicos.AddScoped<IPainelVivo, PainelVivoDaPrevia>();
         servicos.AddScoped<Telas.Financeiro.IInicioDoParticular, Telas.Financeiro.InicioDoParticularDaPrevia>();

@@ -60,7 +60,8 @@ public static class RotulosDaRecepcao
     /// tipo, sem conta, é "A receber · escolher o tipo" (o preço só sai do tipo).
     /// </summary>
     public static (string Texto, string Tom)? Pagamento(AgendamentoNaTela a) =>
-        !a.Particular || a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou ? null
+        a.ADevolver is { } d && !a.ExtraAReceber ? ($"Devolver {Formato.Dinheiro(d)}", "atencao")   // v114: vale também quando o atendimento passou ao convênio
+        : !a.Particular || a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou ? null
         : a.ExtraAReceber ? ("Extra a receber", "atencao")
         : a.Pago ? (a.FormaPaga is { Length: > 0 } forma ? $"Pago · {char.ToUpperInvariant(forma[0])}{forma[1..]}" : "Pago", "sucesso")
         : a.Pacote is { } pacote ? (pacote, a.PacoteAcabando ? "atencao" : "sucesso")   // B55: coberto por pacote; acabando ou vencendo, em atenção (dono, 25/11)

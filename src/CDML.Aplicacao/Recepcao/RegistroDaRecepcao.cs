@@ -79,6 +79,7 @@ public static class RegistroDaRecepcao
         // v104: a passada das contas previstas que faltam (a mesma tarefa, na subida e às 00h05).
         servicos.AddScoped<IContaQueFaltou, ServicoDaContaQueFaltou>();
         servicos.AddScoped<IAtendidosSemConta, ServicoDosAtendidosSemConta>();
+        servicos.AddScoped<IDevolucoesPendentes, ServicoDasDevolucoesPendentes>();
         servicos.AddScoped<CDML.Aplicacao.Cadastros.Servicos.IJuntarTiposDeAtendimento, CDML.Aplicacao.Cadastros.Servicos.ServicoDeJuntarTipos>();
         servicos.AddScoped<IServicoDasEntradasESaidas>(sp => (IServicoDasEntradasESaidas)sp.GetRequiredService<IServicoDoBalcao>());
         servicos.AddScoped<IServicoDaTabelaDoParticular, ServicoDaTabelaDoParticular>();

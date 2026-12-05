@@ -1,0 +1,48 @@
+@using CDML.Aplicacao.Recepcao
+@inject IDevolucoesPendentes Servico
+@inject ILogger<DevolucoesPendentesNaTela> Log
+@* v114: o que falta devolver a pacientes depois de uma troca ou de um ajuste. Uma faixa; a lista no pop-out. Nada se devolve daqui:
+   a devolução se registra no recibo, em Entradas e saídas. *@
+
+@if (_falhou)
+{
+    <Aviso Tipo="erro" Compacto="true">A lista do que falta devolver não foi lida. Recarregue a página.</Aviso>
+}
+else if (_lista.Count > 0)
+{
+    <FaixaDeAcao Tipo="atencao" Compacta="true" data-a-devolver-pendente>
+        <ChildContent>Devolver @Formato.Dinheiro(_lista.Sum(d => d.Valor)) a @Formato.Quantos(_lista.Count, "conta paga", "contas pagas")</ChildContent>
+        <Acao><Botao Tipo="texto" OnClick="() => _aberto = true" data-acao="ver-a-devolver">Ver quem</Botao></Acao>
+    </FaixaDeAcao>
+}
+
+<Flutuante Aberto="_aberto && _lista.Count > 0" OnFechar="() => _aberto = false" Id="a-devolver" Tipo="modal modal--acao modal--detalhe" Titulo="A devolver"
+           Subtitulo="Registre a devolução no recibo, em Entradas e saídas.">
+    <ChildContent>
+        <TabelaExtrato TItem="DevolucaoPendente" Itens="_lista" Chave="d => d.TituloId.ToString()" Legenda="O que falta devolver a pacientes">
+            <Cabecalho><th scope="col">Paciente</th><th scope="col" class="num">Devolver</th></Cabecalho>
+            <Linha Context="d">
+                <td data-conta-a-devolver="@d.TituloId"><Celula Sub="@d.Referente">@d.Paciente</Celula></td>
+                <td class="num"><Valor Quantia="d.Valor" /></td>
+            </Linha>
+        </TabelaExtrato>
+    </ChildContent>
+</Flutuante>
+
+@code {
+    private IReadOnlyList<DevolucaoPendente> _lista = [];
+    private bool _falhou, _aberto;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _lista = await Servico.ListarAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Falha ao ler o que falta devolver");
+            _falhou = true;
+        }
+    }
+}

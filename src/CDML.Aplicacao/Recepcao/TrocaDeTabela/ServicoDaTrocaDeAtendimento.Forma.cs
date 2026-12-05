@@ -152,6 +152,7 @@ public sealed partial class ServicoDaTrocaDeAtendimento
             return new PreviaDaTroca(string.Empty, string.Empty, total, null, 0m, 0m, 0m, true, $"A conta a receber de {Moeda(total)} sai: o convênio paga pela guia.{daSessao}", null, repasse);
         }
 
+        if (gravar) await ServicoDasDevolucoesPendentes.MarcarSemSalvarAsync(Dados, titulo, a.Id, 0m, ct).ConfigureAwait(false);
         if (gravar && total > pago)
         {
             var competencia = await MesFechadoAsync(titulo.Competencia, ct).ConfigureAwait(false) ? Hoje : titulo.Competencia;

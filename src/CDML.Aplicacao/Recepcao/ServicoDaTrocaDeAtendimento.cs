@@ -299,6 +299,8 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
             Auditar("titulo.valor", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento: de {Moeda(total)} para {Moeda(titulo.ValorTotal)}", motivo);
         }
 
+        if (gravar) await ServicoDasDevolucoesPendentes.MarcarSemSalvarAsync(Dados, titulo, a.Id, novo.Value, ct).ConfigureAwait(false);
+
         // Cortesia (zero, nada pago): a conta fica, em zero, para a chegada e a remarcação não a refazerem pelo preço da tabela.
         return new PreviaDaTroca(string.Empty, string.Empty, total, novo, pago, Math.Max(0m, novo.Value - pago), Math.Max(0m, pago - novo.Value), false,
             novo == 0m && pago == 0m ? "Cortesia: nada a cobrar." : naoCobre, null);
