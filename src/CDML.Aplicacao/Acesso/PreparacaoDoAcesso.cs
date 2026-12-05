@@ -85,8 +85,11 @@ public sealed class PreparacaoDoAcesso(
         foreach (var permissao in novas)
         {
             foreach (var perfil in perfis.Where(p => !p.TodasAsPermissoes
-                         && (PerfisDoSistema.Recebe(p.Partida, permissao)
-                             || (Herda(permissao) && existiam.Contains(p) && p.Permissoes.Contains(permissao.HerdaDe!, StringComparer.Ordinal)))))
+                         // v114: perfil que já existia recebe a herdada SÓ se tinha a de origem (o Gerente de quem o Master tirou a
+                         // origem não a ganha de volta pela porta da permissão nova).
+                         && (Herda(permissao) && existiam.Contains(p)
+                             ? p.Permissoes.Contains(permissao.HerdaDe!, StringComparer.Ordinal)
+                             : PerfisDoSistema.Recebe(p.Partida, permissao))))
             {
                 perfil.Acrescentar(permissao.Codigo);
             }
@@ -101,10 +104,11 @@ public sealed class PreparacaoDoAcesso(
 
         mudouPerfil |= AplicarAjustes(perfis, conhecidas, novas, agora);
 
-        if (novas.Count > 0)
+        // Em blocos: numa instalação nova a lista toda passa dos 2000 caracteres do detalhe e a partida falharia.
+        foreach (var bloco in novas.Select(p => p.Codigo).Chunk(25))
         {
             repositorio.Registrar(new EventoDeAcesso(agora, TipoDeEventoDeAcesso.PermissoesNovasIncorporadas, null, string.Empty, null,
-                ListaDasNovas(novas.Select(p => p.Codigo).ToList()), null));
+                "Permissões novas: " + string.Join(", ", bloco) + ".", null));
         }
 
         await repositorio.SalvarAsync(ct);
@@ -264,28 +268,5 @@ public sealed class PreparacaoDoAcesso(
         await repositorio.SalvarAsync(ct);
         aviso.Mudou(usuario.Id);
         return ResultadoDeAcesso.Feito(provisoria);
-    }
-
-    /// <summary>O teto da coluna do detalhe da trilha de acesso.</summary>
-    private const int DetalheMaximo = 2000;
-
-    /// <summary>
-    /// v114: "Permissões novas: a, b, c." Num banco novo todas são novas e o catálogo cresce a cada rodada: a lista passou do teto da
-    /// coluna e travava a partida. Passando, vão as que cabem e "e mais N".
-    /// </summary>
-    internal static string ListaDasNovas(IReadOnlyList<string> codigos)
-    {
-        var inteira = "Permissões novas: " + string.Join(", ", codigos) + ".";
-        if (inteira.Length <= DetalheMaximo) return inteira;
-        var cabem = new List<string>();
-        var tamanho = "Permissões novas (".Length + 40;
-        foreach (var c in codigos)
-        {
-            if (tamanho + c.Length + 2 > DetalheMaximo) break;
-            cabem.Add(c);
-            tamanho += c.Length + 2;
-        }
-
-        return $"Permissões novas ({codigos.Count}): {string.Join(", ", cabem)} e mais {codigos.Count - cabem.Count}.";
     }
 }

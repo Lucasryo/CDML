@@ -23,6 +23,9 @@ public class ModeloDaFraseTests
         "Você não tem permissão para ajustar o valor do atendimento: peça ao Master para liberar.")]
     [InlineData("A guia TISS do convênio sem ANS não existe: use Particular.", "A guia TISS do convênio sem ANS não existe: use Particular.")]
     [InlineData("Paciente Carlos Exemplo de Souza faltou.", "Paciente … faltou.")]
+    [InlineData("MARIA EXEMPLO DA SILVA já tem horário neste dia.", "… já tem horário neste dia.")]
+    [InlineData("O horário de JOANA TESTE foi remarcado pelo CRM do convênio.", "O horário de … foi remarcado pelo CRM do convênio.")]
+    [InlineData("Informe o CPF e o CEP: a guia TUSS pede.", "Informe o CPF e o CEP: a guia TUSS pede.")]
     public void A_frase_fica_sem_nome_numero_nem_aspas_e_as_palavras_do_sistema_ficam(string frase, string modelo) =>
         RecusasDoSistema.ModeloDaFrase(frase).Should().Be(modelo);
 

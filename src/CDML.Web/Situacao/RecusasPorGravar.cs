@@ -88,6 +88,14 @@ public sealed partial class GravadorDeRecusas(RecusasPorGravar porGravar, IServi
         return base.StartAsync(cancellationToken);
     }
 
+    /// <summary>Qualidade (v114, N1): ao parar, desliga o ouvido se ainda é o deste servidor (outro host no mesmo processo não
+    /// manda recusas para uma memória que ninguém grava mais).</summary>
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (ReferenceEquals(RecusasDoSistema.Ouvido, porGravar)) RecusasDoSistema.Ouvido = null;
+        await base.StopAsync(cancellationToken);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var relogio = new PeriodicTimer(GravadorDeErros.Intervalo);

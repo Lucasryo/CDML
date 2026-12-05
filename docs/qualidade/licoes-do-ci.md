@@ -464,8 +464,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 
 ## 75. Catálogo que cresce: a linha da trilha que lista "tudo que é novo" passa do teto da coluna num banco novo
 - O que aconteceu (v114, Clínica): a separação da antiga `Recepcao.CorrigirAtendimento` em quatro permissões fez a linha "Permissões novas: …" de um banco recém-criado passar de 2.000 caracteres. A partida caía com `22001: value too long` e levava junto todo teste que cria o gestor. Na produção não acontecia (lá só as quatro são novas), por isso o defeito estava escondido desde que o catálogo passou de uns 80 códigos.
-- Regra: texto que junta uma lista sem limite (códigos, nomes, ids) para uma coluna com teto é cortado pela origem, com "e mais N" (`PreparacaoDoAcesso.ListaDasNovas`). O domínio não corta: o teste `Evento_da_trilha_vai_no_mesmo_salvamento_do_ato_e_falha_junto` depende de a coluna recusar.
-- Como provar: `CorrecoesSeparadasTests.A_linha_das_permissoes_novas_cabe_na_trilha_mesmo_com_o_catalogo_inteiro` e a suíte de acesso num banco novo.
+- Regra: texto que junta uma lista sem limite (códigos, nomes, ids) para uma coluna com teto vai em blocos que cabem (`PreparacaoDoAcesso`: um evento a cada 25 códigos, todos guardados). O domínio não corta: o teste `Evento_da_trilha_vai_no_mesmo_salvamento_do_ato_e_falha_junto` depende de a coluna recusar.
+- Como provar: a suíte de acesso num banco novo (a partida grava o catálogo inteiro).
 
 ## 76. Prova negativa: devolver o código com `tar` ou cópia que guarda a data deixa o build incremental com o binário da prova
 - O que aconteceu (v114, Clínica): a prova negativa trocou 9 arquivos pela versão antiga, compilou, viu os testes caírem e devolveu os arquivos com `tar xf`, que restaura a data de antes. O MSBuild achou os arquivos mais velhos que a saída e não recompilou: a rodada seguinte reprovou 20 testes que estavam certos.

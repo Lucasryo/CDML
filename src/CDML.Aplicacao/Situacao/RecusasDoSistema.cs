@@ -98,7 +98,8 @@ public static partial class RecusasDoSistema
     /// <summary>
     /// O modelo da frase: tira o que pode ser dado de alguém. Texto entre aspas vira "…", e-mail vira "…", número (valor, data,
     /// hora, CPF, telefone) vira "#", e palavra com maiúscula no meio da frase (nome de pessoa) vira "…", salvo as siglas e as
-    /// palavras do próprio sistema (Master, Recepção, Particular…). No início da frase, a palavra com maiúscula só sai quando a
+    /// palavras do próprio sistema (Master, Recepção, Particular…). Palavra toda em maiúsculas sai, salvo as siglas da lista
+    /// fechada (CPF, TISS…). No início da frase, a palavra com maiúscula só sai quando a
     /// seguinte também tem (nome e sobrenome); um nome SOZINHO no início da frase fica (limite conhecido, declarado).
     /// Na dúvida, tira: perder uma palavra é melhor que guardar um nome.
     /// </summary>
@@ -110,6 +111,9 @@ public static partial class RecusasDoSistema
         t = Numero().Replace(t, "#");
         var antes = t;
         t = Palavra().Replace(antes, m => DoSistema.Contains(m.Value) || (InicioDeFrase(antes, m.Index) && !SeguidaDeNome(antes, m.Index + m.Length)) ? m.Value : "…");
+        // Qualidade (v114, B1): nome em caixa alta ("MARIA SOUZA", como o legado importado grava) não é sigla. Só as siglas da
+        // lista fechada ficam; qualquer outra palavra toda em maiúsculas sai.
+        t = Maiusculas().Replace(t, m => Siglas.Contains(m.Value) ? m.Value : "…");
         t = NomesJuntos().Replace(t, "…");
         return t.Length <= Dominio.Situacao.RecusaDoDia.FraseMaxima ? t : t[..Dominio.Situacao.RecusaDoDia.FraseMaxima];
     }
@@ -141,6 +145,17 @@ public static partial class RecusasDoSistema
         "Ajustar", "Trocar", "Receber", "Estornar", "Desfazer", "Salvar", "Recarregar", "Entrar", "Configuração", "Equipe", "Acessos", "Serviços",
         "Preços", "Tabela", "Guia", "Guias", "Repasse", "Repasses", "Meu", "Dia", "Pacientes", "Paciente", "Retorno", "Exames", "Documentos",
     };
+
+    /// <summary>As siglas que ficam na frase (lista fechada; sigla nova entra aqui, com teste).</summary>
+    private static readonly HashSet<string> Siglas = new(StringComparer.Ordinal)
+    {
+        "CPF", "CNPJ", "ANS", "TISS", "TUSS", "CID", "CRM", "CRO", "COREN", "RQE", "PIX", "RDO", "NFS", "NFSE", "UF", "PDF", "CSV", "ZIP", "XML", "OFX",
+        "DICOM", "CEP", "RG", "SUS", "LGPD", "QR", "TEF", "DMED", "IR", "ISS", "OK",
+    };
+
+    /// <summary>Palavra toda em maiúsculas, com 2 letras ou mais.</summary>
+    [GeneratedRegex(@"\b\p{Lu}{2,}\b")]
+    private static partial Regex Maiusculas();
 
     [GeneratedRegex("\"[^\"]*\"|“[^”]*”|'[^']*'")]
     private static partial Regex Aspas();

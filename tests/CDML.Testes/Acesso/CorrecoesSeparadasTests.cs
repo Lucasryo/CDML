@@ -59,13 +59,13 @@ public class CorrecoesSeparadasTests
         await ambiente.UsuariosAsync(s => s.CriarAsync("Bruno Recepção Fictício", "recepcao2@clinica.exemplo", recepcao.Id));
         await ambiente.UsuariosAsync(s => s.CriarAsync("Carla Financeiro Fictícia", "financeiro@clinica.exemplo", financeiro.Id));
 
-        // A produção de antes da v114: a Recepção com a antiga (o Master a deu), uma pessoa da Recepção com ela retirada, uma do
-        // Financeiro com ela a mais; as quatro ainda não existem (nenhum perfil as tem e a partida nunca as viu).
+        // A produção de antes da v114: a Recepção com a antiga (o Master a deu), o Gerente SEM ela (o Master tirou), uma pessoa da
+        // Recepção com ela retirada, uma do Financeiro com ela a mais; as quatro ainda não existem (a partida nunca as viu).
         await ambiente.LerAsync(async b =>
         {
             foreach (var perfil in await b.Set<Perfil>().Where(p => !p.TodasAsPermissoes).ToListAsync())
             {
-                var sem = perfil.Permissoes.Where(c => !Quatro.Contains(c)).ToList();
+                var sem = perfil.Permissoes.Where(c => !Quatro.Contains(c) && c != P.CorrigirAtendimento).ToList();
                 perfil.DefinirPermissoes(perfil.Partida == PerfilDePartida.Recepcao ? [.. sem, P.CorrigirAtendimento] : sem);
             }
 
@@ -82,7 +82,8 @@ public class CorrecoesSeparadasTests
 
         Task<Perfil> Perfil(PerfilDePartida partida) => ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().SingleAsync(p => p.Partida == partida));
         (await Perfil(PerfilDePartida.Recepcao)).Permissoes.Should().Contain(Quatro, "a Recepção da produção tinha a antiga: recebe as quatro sozinha");
-        (await Perfil(PerfilDePartida.Gerente)).Permissoes.Should().Contain(Quatro, "o Gerente é perfil de partida delas");
+        (await Perfil(PerfilDePartida.Gerente)).Permissoes.Should().NotContain(Quatro,
+            "o Gerente é perfil de partida delas, mas o Master tirou a antiga dele: a permissão nova não a devolve (Qualidade, B2)");
         (await Perfil(PerfilDePartida.Financeiro)).Permissoes.Should().NotContain(Quatro);
         var bruno = await ambiente.UsuarioAsync("recepcao2@clinica.exemplo");
         bruno.PermissoesRetiradas.Should().Contain(Quatro, "quem tinha a antiga retirada fica com as quatro retiradas");
@@ -129,21 +130,5 @@ public class CorrecoesSeparadasTests
         (await a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == ag)).Situacao.Should().NotBe(SituacaoDoAgendamento.Atendido);
         (await servico.CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.TrocarConvenio, ag, Motivo, null))).Motivo
             .Should().Be(MotivoDaFalha.SemPermissao, "a troca pela correção pede a sua");
-    }
-
-    /// <summary>
-    /// v114: num banco novo todas as permissões são "novas" e, com as quatro a mais, a linha da trilha passou do teto da coluna (2000) e
-    /// travava a partida. A lista longa vira "e mais N"; a curta fica inteira.
-    /// </summary>
-    [Fact]
-    public void A_linha_das_permissoes_novas_cabe_na_trilha_mesmo_com_o_catalogo_inteiro()
-    {
-        var todas = Enumerable.Range(1, 300).Select(i => $"Area.PermissaoFicticia{i:000}").ToList();
-
-        var linha = PreparacaoDoAcesso.ListaDasNovas(todas);
-
-        linha.Length.Should().BeLessThanOrEqualTo(2000);
-        linha.Should().StartWith("Permissões novas (300): Area.PermissaoFicticia001").And.MatchRegex(@"e mais \d+\.$");
-        PreparacaoDoAcesso.ListaDasNovas([P.CorrigirSituacao, P.DesfazerAtendido]).Should().Be($"Permissões novas: {P.CorrigirSituacao}, {P.DesfazerAtendido}.");
     }
 }
