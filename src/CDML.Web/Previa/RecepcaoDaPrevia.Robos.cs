@@ -41,7 +41,7 @@ public sealed partial class RecepcaoDaPrevia
             c.DefinirContato(null, $"(00) 97777-{6001 + i:D4}", null);
             d.Por(c);
             d.Por(Paciente.Criar(c, new FichaInformada(null, new DateOnly(1980 + i, 2, 10 + i), SexoDoPaciente.NaoInformado, null, null, null, null, null, null), hoje.AddDays(-1), autor, semeadoEm));
-            // Sempre já passado: de 90 a 70 minutos atrás, em dezenas; de madrugada fica preso à meia-noite de hoje.
+            // Sempre já passado: de 90 a 60 minutos atrás, em dezenas; de madrugada fica preso à meia-noite de hoje.
             var t = agoraReal.AddMinutes(-(90 - (10 * i)));
             if (t < inicioDeHoje) t = inicioDeHoje;
             d.Por(Agendamento.Marcar(c.Id, profissional.Id, hoje, new TimeOnly(t.Hour, t.Minute / 10 * 10), 30, TipoDeAgendamento.Consulta, null, true, null, null, autor, semeadoEm));

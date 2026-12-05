@@ -52,6 +52,8 @@ public sealed partial class ServicoDoAtendimento
                     return concluido.Guia == GuiaDoAtendimento.Pendente ? "Marcado como atendido. A guia ficou pendente para o faturamento."
                         : concluido.Guia == GuiaDoAtendimento.Enviada ? "Marcado como atendido. A guia foi para o faturamento." : "Marcado como atendido.";
                 case TipoDeCorrecao.TrocarConvenio:
+                    // v114: a tela não oferece mais esta correção (é a ação "Trocar forma" da linha). O caso fica para quem ainda
+                    // chama pelo contrato antigo, e passa pelo mesmo caminho único (FormaAsync).
                     return (await FormaAsync(correcao.AgendamentoId, correcao.ConvenioId, motivo, gravar: true, ct).ConfigureAwait(false)).Feito ?? "Trocado.";
                 case TipoDeCorrecao.DesfazerAtendido:
                     return await DesfazerAtendidoAsync(correcao.AgendamentoId, motivo, ct).ConfigureAwait(false);

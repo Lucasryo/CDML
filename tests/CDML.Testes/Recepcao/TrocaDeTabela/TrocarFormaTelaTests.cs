@@ -58,6 +58,7 @@ public class TrocarFormaTelaTests : ContextoDasTelas
         var t = RenderComponent<TrocarFormaDoAtendimento>(p => p.Add(x => x.Agendamento, alvo).Add(x => x.Convenios, convenios).Add(x => x.OnFeito, () => feitos++));
 
         t.Find("[data-acao=confirmar-forma]").HasAttribute("disabled").Should().BeTrue("sem escolher a forma não há o que confirmar");
+        t.Markup.Should().Contain("Escolha para o que passa a ser", "o botão principal travado diz por quê");
         t.FindAll("#fd-motivo").Should().BeEmpty("antes da chegada é ato comum da recepção: não pede motivo");
         Escolher(t, CartaoSemAns);
         Esperar(t, () => t.FindAll("[data-previa-da-forma]").Count == 1);
@@ -90,6 +91,32 @@ public class TrocarFormaTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=confirmar-forma]").Click());
         Esperar(t, () => feitos == 1);
         (await FilaAsync()).Single(a => a.AgendamentoId == alvo.AgendamentoId).TabelaDoConvenioId.Should().Be(cartao.ConvenioId);
+    }
+
+    /// <summary>
+    /// Revisão da Qualidade: a linha da tela estava velha (marcado) e o paciente já chegou. O motor pede o motivo; o campo aparece
+    /// com o erro, em vez de o botão voltar sem dizer nada.
+    /// </summary>
+    [Fact]
+    public async Task Com_a_linha_velha_o_motivo_que_o_motor_pede_aparece_na_tela()
+    {
+        var (convenios, cartao) = await ConveniosAsync();
+        var chegou = await ComPrecoNoCartaoAsync(cartao.ConvenioId, a => a.Situacao == SituacaoDoAgendamento.Chegou);
+        var velha = chegou with { Situacao = SituacaoDoAgendamento.Agendado };
+        var feitos = 0;
+        var t = RenderComponent<TrocarFormaDoAtendimento>(p => p.Add(x => x.Agendamento, velha).Add(x => x.Convenios, convenios).Add(x => x.OnFeito, () => feitos++));
+
+        t.FindAll("#fd-motivo").Should().BeEmpty("pelo retrato da tela, ainda não chegou");
+        Escolher(t, CartaoSemAns);
+        Esperar(t, () => t.FindAll("[data-previa-da-forma]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=confirmar-forma]").Click());
+        Esperar(t, () => t.FindAll("#fd-motivo").Count == 1);
+        t.Markup.Should().Contain("Diga o motivo");
+        feitos.Should().Be(0);
+
+        t.Find("#fd-motivo").Input("Marcado na forma errada no balcão");
+        NaFila(t, () => t.Find("[data-acao=confirmar-forma]").Click());
+        Esperar(t, () => feitos == 1);
     }
 
     /// <summary>O convênio sem ANS é particular pela tabela dele: a lista "Passa a ser" tira a forma de agora, não o "Particular".</summary>
@@ -127,6 +154,9 @@ public class TrocarFormaTelaTests : ContextoDasTelas
         TrocaDeFormaNaTela.Cabe(modelo with { Situacao = SituacaoDoAgendamento.Cancelado }).Should().BeFalse();
         TrocaDeFormaNaTela.Cabe(modelo with { Situacao = SituacaoDoAgendamento.Faltou }).Should().BeFalse();
         TrocaDeFormaNaTela.Cabe(modelo with { Situacao = SituacaoDoAgendamento.Atendido, Guia = GuiaDoAtendimento.Enviada }).Should().BeFalse("com guia criada, segue o faturamento");
+        (TrocaDeFormaNaTela.FormaDeHoje(modelo with { ConvenioId = null, TabelaDoConvenioId = null, Convenio = null }),
+                TrocaDeFormaNaTela.FormaDeHoje(modelo with { Convenio = "Particular · Cartão Fictício Mais" }), TrocaDeFormaNaTela.FormaDeHoje(modelo with { Convenio = "Convênio Fictício Norte" }))
+            .Should().Be(("Particular", "Cartão Fictício Mais", "Convênio Fictício Norte"));
         (TrocaDeFormaNaTela.PedeMotivo(modelo with { Situacao = SituacaoDoAgendamento.Confirmado }), TrocaDeFormaNaTela.PedeMotivo(modelo with { Situacao = SituacaoDoAgendamento.EmAtendimento }))
             .Should().Be((false, true));
     }

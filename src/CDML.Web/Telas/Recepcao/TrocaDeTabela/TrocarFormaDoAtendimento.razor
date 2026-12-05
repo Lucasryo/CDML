@@ -12,7 +12,7 @@
         {
             <div class="pilha g-16" data-trocar-forma="@a.AgendamentoId">
                 <CampoEscolha Rotulo="Passa a ser" Id="fd-forma" Opcoes="Opcoes(a)" Valor="@_forma" ValorChanged="EscolherAsync" Escolha="Escolha particular ou o convênio"
-                              Erro="@Erro("Convenio")" Dica="@($"Hoje: {a.Convenio ?? "Particular"}. {TrocaDeFormaNaTela.Ajuda}")" data-foco />
+                              Erro="@Erro("Convenio")" Dica="@($"Hoje: {TrocaDeFormaNaTela.FormaDeHoje(a)}.")" data-foco />
                 @if (_lendo)
                 {
                     <Esqueleto />
@@ -35,14 +35,15 @@
                         {
                             <LinhaDoResumo Rotulo="Devolver ao paciente" Selo="devolver" data-a-devolver><span class="num">@Formato.Dinheiro(p.ADevolver)</span></LinhaDoResumo>
                         }
-                        else if (p.AReceber > 0)
+                        else if (p.AReceber > 0 && (p.Pago > 0 || p.AReceber != p.ValorPara))
                         {
                             <LinhaDoResumo Rotulo="Falta receber" Selo="cobrar no balcão" data-a-receber><span class="num">@Formato.Dinheiro(p.AReceber)</span></LinhaDoResumo>
                         }
                         @if (p.Aviso is { } aviso) {<Aviso Tipo="atencao" Compacto="true" data-aviso-da-forma>@aviso</Aviso>}
                     </ResumoDaAcao>
                 }
-                @if (TrocaDeFormaNaTela.PedeMotivo(a))
+                @* O motivo também aparece quando o motor o pede e a linha da tela estava velha (o paciente chegou depois que ela foi lida). *@
+                @if (TrocaDeFormaNaTela.PedeMotivo(a) || Erro("Motivo") is not null)
                 {
                     <CampoTexto Rotulo="Motivo" Id="fd-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@Erro("Motivo")" Dica="Fica na trilha, com o seu nome e a hora." />
                 }
@@ -52,7 +53,7 @@
     </ChildContent>
     <Rodape>
         <Botao OnClick="FecharAsync">Voltar</Botao>
-        <Botao Tipo="principal" OnClick="TrocarAsync" Gravando="_gravando" RotuloAoGravar="Trocando…" Desabilitado="@(_previa?.Previa is null)" data-acao="confirmar-forma">Trocar forma</Botao>
+        <Botao Tipo="principal" OnClick="TrocarAsync" Gravando="_gravando" RotuloAoGravar="Trocando…" Desabilitado="@(_previa?.Previa is null)" Dica="@PorQueTravado" data-acao="confirmar-forma">Trocar forma</Botao>
     </Rodape>
 </Flutuante>
 
@@ -69,6 +70,10 @@
     private IReadOnlyDictionary<string, string> _erros = new Dictionary<string, string>();
     private bool _gravando, _lendo;
     private Guid? _abertoDe;
+
+    /// <summary>O botão principal travado diz por quê (regra da v114).</summary>
+    private string? PorQueTravado => _previa?.Previa is not null || _lendo ? null
+        : _previa?.Recusa is not null ? "Esta troca não pode ser feita: veja o aviso acima" : "Escolha para o que passa a ser";
 
     private string? Subtitulo => Agendamento is { } a ? $"{a.Paciente} · {a.Data:dd/MM} às {a.Inicio:HH\\:mm} · {a.Profissional}" : null;
 
@@ -100,7 +105,9 @@
         _lendo = true;
         try
         {
-            _previa = await Servico.PreverTrocaDeFormaAsync(a.AgendamentoId, Convenio(valor));
+            var previa = await Servico.PreverTrocaDeFormaAsync(a.AgendamentoId, Convenio(valor));
+            if (_forma != valor) return; // a pessoa já escolheu outra: a resposta atrasada não fica na tela
+            _previa = previa;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

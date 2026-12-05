@@ -257,7 +257,7 @@ public sealed partial class Agendamento
     /// registrada, na hora em que a pessoa chegou. Quem chama confere antes que o profissional atende assim.
     /// </summary>
     public static Agendamento ChegadaSemHorario(Guid pacienteId, Guid profissionalId, DateOnly hoje, int duracaoEmMinutos, TipoDeAgendamento tipo,
-        Guid? convenioId, CondicaoDePrioridade prioridade, string? observacao, Autor autor, DateTimeOffset agora)
+        Guid? convenioId, CondicaoDePrioridade prioridade, string? observacao, Autor autor, DateTimeOffset agora, Guid? tabelaDoConvenioId = null)
     {
         var hora = new TimeOnly(agora.Hour, agora.Minute);
         if (hora.AddMinutes(duracaoEmMinutos) <= hora)
@@ -265,7 +265,7 @@ public sealed partial class Agendamento
             duracaoEmMinutos = AgendaDoProfissional.DuracaoMinima;
         }
 
-        var a = Marcar(pacienteId, profissionalId, hoje, hora, duracaoEmMinutos, tipo, convenioId, false, null, observacao, autor, agora);
+        var a = Marcar(pacienteId, profissionalId, hoje, hora, duracaoEmMinutos, tipo, convenioId, false, null, observacao, autor, agora, tabelaDoConvenioId: tabelaDoConvenioId);
         a.SemHorario = true;
         a.Prioridade = prioridade;
         a.RegistrarChegada(hoje, autor, agora);

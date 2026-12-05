@@ -26,6 +26,11 @@ public static class TrocaDeFormaNaTela
         return !a.Aberto;
     }
 
-    public const string Ajuda = "A conta acompanha: vai ao preço da tabela escolhida (particular ou a do convênio sem guia); no convênio com guia, sai do balcão. " +
-        "O que já foi recebido não muda sozinho: a tela diz quanto falta receber ou quanto devolver.";
+    /// <summary>A forma de agora, para a dica do campo: "Particular" ou só o nome do convênio (o sem guia vem como "Particular · Nome").</summary>
+    public static string FormaDeHoje(AgendamentoNaTela a)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        const string prefixo = "Particular · ";
+        return a.Convenio is not { Length: > 0 } nome ? "Particular" : nome.StartsWith(prefixo, StringComparison.Ordinal) ? nome[prefixo.Length..] : nome;
+    }
 }
