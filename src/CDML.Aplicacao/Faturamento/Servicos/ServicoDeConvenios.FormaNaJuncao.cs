@@ -1,0 +1,88 @@
+using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Faturamento;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recepcao;
+
+namespace CDML.Aplicacao.Faturamento.Servicos;
+
+/// <summary>
+/// v114 (defeito da produção, 05/12/2026): na junção, o convênio que fica pode não ser (ou deixar de ser) operadora ANS enquanto os
+/// horários vinham "pelo convênio" (com guia). O sem ANS é guardado como PARTICULAR pela tabela dele (<see cref="ConvenioSemTiss"/>):
+/// horário aberto que ficasse "pelo convênio" de um sem ANS travava no balcão e esperava uma guia que nunca sai. Aqui, num lugar só:
+/// o que impede (as mesmas travas de "deixar de ser operadora ANS" na edição do convênio) e a passagem dos horários, com a conta.
+/// </summary>
+public sealed partial class ServicoDeConvenios
+{
+    /// <summary>
+    /// Recusa antes de qualquer mudança: guia pela metade num convênio que deixa de ser operadora, e paciente que já chegou (ou está
+    /// em atendimento) numa forma que a junção mudaria. O que tem saída na tela é dito na frase.
+    /// </summary>
+    private async Task ConferirAFormaDosHorariosAsync(Par par, bool ficaEhOperadoraAns, DateOnly hoje, CancellationToken ct)
+    {
+        var ids = new[] { par.Sai.Id, par.Fica.Id };
+        if (!ficaEhOperadoraAns)
+        {
+            var eramOperadoras = new[] { par.Sai, par.Fica }.Where(c => c.EhOperadoraAns).Select(c => c.Id).ToList();
+            if (eramOperadoras.Count == 0) return;
+            var guias = await Dados.ContarAsync(Dados.Ler<Guia>().Where(g => eramOperadoras.Contains(g.ConvenioId)
+                && (g.Situacao == SituacaoDaGuia.Rascunho || g.Situacao == SituacaoDaGuia.Pronta)), ct).ConfigureAwait(false);
+            if (guias > 0)
+            {
+                throw new RegraVioladaException($"Não dá para juntar: {guias} guia(s) ainda não registrada(s) num convênio que deixa de ser operadora ANS. "
+                    + "Termine ou cancele as guias no faturamento antes de juntar.", "ficaEhOperadoraAns");
+            }
+
+            var emCurso = await Dados.ContarAsync(Dados.Ler<Agendamento>().Where(a => a.ConvenioId != null && eramOperadoras.Contains(a.ConvenioId.Value) && a.Data >= hoje
+                && (a.Situacao == SituacaoDoAgendamento.Chegou || a.Situacao == SituacaoDoAgendamento.EmAtendimento)), ct).ConfigureAwait(false);
+            if (emCurso > 0)
+            {
+                throw new RegraVioladaException($"Não dá para juntar agora: {emCurso} paciente(s) já chegou(aram) ou está(ão) em atendimento por um convênio que deixa de ser "
+                    + "operadora ANS. Espere o atendimento terminar, ou corrija o atendimento na Recepção do dia, e junte depois.", "ficaEhOperadoraAns");
+            }
+
+            return;
+        }
+
+        var semAns = new[] { par.Sai, par.Fica }.Where(c => !c.EhOperadoraAns).Select(c => c.Id).ToList();
+        if (semAns.Count == 0) return;
+        var pelaTabela = await Dados.ContarAsync(Dados.Ler<Agendamento>().Where(a => a.TabelaDoConvenioId != null && semAns.Contains(a.TabelaDoConvenioId.Value) && a.Data >= hoje
+            && (a.Situacao == SituacaoDoAgendamento.Chegou || a.Situacao == SituacaoDoAgendamento.EmAtendimento)), ct).ConfigureAwait(false);
+        if (pelaTabela > 0)
+        {
+            throw new RegraVioladaException($"Não dá para juntar agora: {pelaTabela} paciente(s) já chegou(aram) ou está(ão) em atendimento como particular pela tabela de um "
+                + "convênio que passa a operadora ANS. Espere o atendimento terminar e junte depois.", "ficaEhOperadoraAns");
+        }
+    }
+
+    /// <summary>
+    /// Os horários do que sai passam ao que fica; os ainda abertos (dos dois) ficam na forma do que fica. O que já aconteceu
+    /// (atendido, falta, cancelado) guarda a forma do dia. Devolve os que mudaram de forma, para a conta ir junto depois.
+    /// </summary>
+    private async Task<List<Agendamento>> PassarOsHorariosAsync(Guid sai, Guid fica, bool ficaEhOperadoraAns, CancellationToken ct)
+    {
+        var horarios = await Dados.ListarAsync(Dados.Consultar<Agendamento>().Where(a => a.ConvenioId == sai || a.TabelaDoConvenioId == sai
+            || ((a.ConvenioId == fica || a.TabelaDoConvenioId == fica)
+                && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado))), ct).ConfigureAwait(false);
+        var naForma = new List<Agendamento>();
+        foreach (var a in horarios.OrderBy(a => a.Data).ThenBy(a => a.Inicio))
+        {
+            var eraPelaGuia = a.ConvenioId is not null;
+            a.JuntarConvenio(sai, fica, ficaEhOperadoraAns);
+            if (eraPelaGuia != (a.ConvenioId is not null)) naForma.Add(a);
+        }
+
+        return naForma;
+    }
+
+    /// <summary>
+    /// A conta do horário de hoje em diante que mudou de forma, pela regra de sempre (<see cref="ContaDoAgendamento.AlinharAsync"/>):
+    /// virou particular, entra a conta prevista pelo preço da tabela; virou convênio, a prevista sem pagamento sai. Vem DEPOIS de a
+    /// junção estar gravada (na mesma transação): o preço é lido do banco, e antes disso ainda estava no convênio que sai.
+    /// </summary>
+    private async Task AlinharAsContasAsync(List<Agendamento> naForma, DateOnly hoje, CancellationToken ct)
+    {
+        foreach (var a in naForma.Where(a => a.Data >= hoje))
+            await ContaDoAgendamento.AlinharAsync(Dados, a, Autor, Agora, hoje, (acao, entidade, id, resumo, motivo) => Auditar(acao, entidade, id, resumo, motivo), ct).ConfigureAwait(false);
+        await Dados.SalvarAsync(ct).ConfigureAwait(false);
+    }
+}
