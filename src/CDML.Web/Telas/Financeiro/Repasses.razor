@@ -18,7 +18,12 @@
    fechamento são da gestora (o serviço confere de novo). *@
 
 <PageTitle>Repasses · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Repasses" Serve="O fechamento do mês: o repasse de cada profissional, com de onde veio cada valor. Fechar gera a conta a pagar. As regras ficam no cadastro de cada profissional." />
+<CabecalhoDaPagina Titulo="Repasses" Serve="O fechamento do mês: o repasse de cada profissional, com de onde veio cada valor. Fechar gera a conta a pagar, um a um ou o mês em lote. As regras ficam no cadastro de cada profissional.">
+    <Acoes>
+        @* Repasses em lote (docs/decisoes/repasses-em-lote.md): a ação principal da lista abre a prévia do lote; nada grava sem ela. *@
+        <Botao Tipo="principal" Icone="check" OnClick="AbrirLoteAsync" Desabilitado="@(!PodeFechar)" Dica="@(PodeFechar ? null : "Só a gestora fecha o repasse")" data-acao="abrir-lote">Fechar o mês em lote</Botao>
+    </Acoes>
+</CabecalhoDaPagina>
 
 <div class="barra-ferramentas">
     <CampoSelecao Rotulo="Mês" Id="repasses-mes" Opcoes="_meses" Valor="@ChaveDoMes" ValorChanged="TrocarDeMesAsync" Classe="campo--sem-rotulo campo--mes" />
@@ -258,6 +263,120 @@
     </Rodape>
 </Flutuante>
 
+@* O lote do mês: a prévia (quem entra, com o valor, e quem fica de fora, com o motivo) e o resultado de cada um, no mesmo pop-out grande. *@
+<Flutuante Aberto="_loteAberto" OnFechar="FecharLote" Id="fechar-em-lote" Tipo="modal modal--acao modal--detalhe" Titulo="Fechar o mês em lote" Subtitulo="@_periodo.Rotulo">
+    <Miniatura><Icone Nome="check" /></Miniatura>
+    <ChildContent>
+        <section class="pilha g-24" aria-label="Repasses do mês em lote" data-lote>
+            @if (_resultadoDoLote is { } feito)
+            {
+                <Aviso Tipo="@(feito.Recusados > 0 ? "atencao" : "sucesso")" data-lote-feito>@_rLote?.Mensagem</Aviso>
+                <div class="tabela-caixa"><div class="tabela-rolagem">
+                    <table class="tabela" data-lote-resultado data-tabela-rotulada>
+                        <caption class="so-leitor">O que aconteceu com cada repasse do lote de @NomeDoMes</caption>
+                        <thead><tr><th scope="col">Profissional</th><th scope="col">Situação</th><th scope="col" class="num">Repasse</th></tr></thead>
+                        <tbody>
+                            @foreach (var i in feito.Itens)
+                            {
+                                <tr @key="i.ProfissionalId" data-lote-item="@i.Desfecho">
+                                    <td class="quebra"><Celula Sub="@i.Frase"><span class="forte">@i.Nome</span></Celula></td>
+                                    <td data-rotulo="Situação"><Selo Texto="@RotuloDoDesfecho(i.Desfecho)" Tipo="@TipoDoDesfecho(i.Desfecho)" /></td>
+                                    <td class="num" data-rotulo="Repasse"><Valor Quantia="i.Valor" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div></div>
+            }
+            else
+            {
+                @switch (_previaDoLote.Estado)
+                {
+                    case EstadoDaLeitura.Carregando:
+                        <p class="so-leitor" role="status">Calculando o lote do mês…</p>
+                        <div data-estado="carregando"><Esqueleto Tamanho="medio" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                        break;
+                    case EstadoDaLeitura.Falha:
+                        <FalhaAoCarregar Titulo="Falha ao calcular o lote" Texto="Os repasses do mês não foram lidos. Nada foi fechado nem alterado." OnTentarDeNovo="CarregarLoteAsync" Quando="_previaDoLote.FalhouEm" />
+                        break;
+                    default:
+                        var l = _previaDoLote.Dado!;
+                        @if (l.Impedimento is not null)
+                        {
+                            <Aviso data-lote-impedido>@l.Impedimento</Aviso>
+                        }
+                        else if (l.Prontos.Count == 0)
+                        {
+                            <EstadoVazio Titulo="@($"Nenhum repasse a fechar em {NomeDoMes}")" Texto="@(l.DeFora.Count == 0 ? "Não há repasse calculado neste mês." : "Quem tem repasse neste mês está abaixo, com o motivo de ficar de fora.")" data-lote-vazio />
+                        }
+                        else
+                        {
+                            @if (_rLote is { Ok: false } recusa && recusa.Erro("Vencimento") is null) {<Aviso Tipo="erro" data-lote-recusa>@recusa.FraseSemCampo</Aviso>}
+                            <div class="grade grade--3">
+                                <CampoData Rotulo="Vencimento das contas a pagar" Id="lote-vencimento" Valor="_vencimentoDoLote" ValorChanged="TrocarVencimentoDoLote" Erro="@_rLote?.Erro("Vencimento")" data-foco />
+                            </div>
+                            <div class="tabela-caixa"><div class="tabela-rolagem">
+                                <table class="tabela" data-lote-prontos data-tabela-rotulada>
+                                    <caption class="so-leitor">Repasses que entram no lote de @NomeDoMes</caption>
+                                    <thead><tr><th scope="col">Entram no lote</th><th scope="col" class="num">Atendimentos</th><th scope="col" class="num">Particular</th><th scope="col" class="num">Convênio</th><th scope="col" class="num">Repasse</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var p in l.Prontos)
+                                        {
+                                            <tr @key="p.ProfissionalId" data-lote-pronto="@p.Nome">
+                                                <td><span class="pessoa"><span class="iniciais" aria-hidden="true">@Iniciais(p.Nome)</span><Celula><span class="forte">@p.Nome</span></Celula></span></td>
+                                                <td class="num" data-rotulo="Atendimentos">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
+                                                <td class="num" data-rotulo="Particular"><Valor Quantia="p.DoParticular" /></td>
+                                                <td class="num" data-rotulo="Convênio"><Valor Quantia="p.DoConvenio" /></td>
+                                                <td class="num forte" data-rotulo="Repasse"><Valor Quantia="p.Valor" /></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                    <tfoot><tr><td colspan="4">@Formato.Quantos(l.Prontos.Count, "conta a pagar a gerar", "contas a pagar a gerar")</td><td class="num" data-rotulo="Total" data-lote-total>@Formato.Dinheiro(l.Total)</td></tr></tfoot>
+                                </table>
+                            </div></div>
+                        }
+                        @if (l.Impedimento is null && l.DeFora.Count > 0)
+                        {
+                            <div class="tabela-caixa"><div class="tabela-rolagem">
+                                <table class="tabela" data-lote-fora data-tabela-rotulada>
+                                    <caption class="so-leitor">Repasses que ficam de fora do lote, com o motivo</caption>
+                                    <thead><tr><th scope="col">Ficam de fora</th><th scope="col" class="num">Repasse</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var f in l.DeFora)
+                                        {
+                                            <tr @key="f.ProfissionalId" data-lote-de-fora="@f.Motivo">
+                                                <td class="quebra"><Celula Sub="@f.Frase"><span class="forte">@f.Nome</span></Celula></td>
+                                                <td class="num" data-rotulo="Repasse"><Valor Quantia="f.Valor" /></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div></div>
+                        }
+                        break;
+                }
+            }
+        </section>
+    </ChildContent>
+    <Rodape>
+        @if (_resultadoDoLote is not null)
+        {
+            <Botao Tipo="texto" Href="pagar" data-acao="lote-contas-a-pagar">Contas a pagar</Botao>
+            <Botao OnClick="FecharLote">Fechar</Botao>
+        }
+        else if (_previaDoLote is { Estado: EstadoDaLeitura.Pronto, Dado: { Impedimento: null, Prontos.Count: > 0 } pl })
+        {
+            <Botao OnClick="FecharLote">Cancelar</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="FecharEmLoteAsync" RotuloAoGravar="Fechando…" data-acao="confirmar-lote">@($"Fechar {Formato.Quantos(pl.Prontos.Count, "repasse", "repasses")}")</Botao>
+        }
+        else
+        {
+            @* Carregando, falha, vazio ou impedido: o rodapé fica reduzido a "Fechar" (popout-de-acao.md, três estados). *@
+            <Botao OnClick="FecharLote">Fechar</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
 <DemonstrativoDoRepasse Repasse="@(_demonstrativo && _escolhido is null ? _detalhe.Dado : null)" Competencia="@_periodo.Rotulo" Agora="Relogio.Agora" OnFechar="() => _demonstrativo = false" />
 
 <Flutuante Aberto="@((_ajustando) && !(_escolhido is not null))" OnFechar="() => _ajustando = false" Id="ajuste" Tipo="modal modal--dialogo" Titulo="Ajuste no repasse" Subtitulo="@_detalhe.Dado?.Nome">
@@ -303,6 +422,13 @@
     private string? _quemRecebe;
     private string? _categoria;
     private ResultadoDaAcao? _rFechar;
+
+    private bool _loteAberto;
+    private readonly Leitura<PreviaDoLoteDeRepasse> _previaDoLote = new();
+    private DateOnly? _vencimentoDoLote;
+    private Guid _chaveDoLote;
+    private ResultadoDaAcao? _rLote;
+    private ResultadoDoLoteDeRepasse? _resultadoDoLote;
 
     private RepasseFechado? _estornando;
     private string? _motivoDoEstorno;
@@ -402,6 +528,62 @@
         _rFechar = null; _vencimento = null; _quemRecebe = null; _categoria = null;
         await CarregarMesAsync();
     }
+
+    // ───────────── O mês em lote (docs/decisoes/repasses-em-lote.md) ─────────────
+
+    /// <summary>Abre a prévia do lote. A chave de idempotência nasce aqui: o mesmo pedido, reenviado, não fecha nada duas vezes.</summary>
+    private Task AbrirLoteAsync()
+    {
+        _escolhido = null;
+        _loteAberto = true;
+        _vencimentoDoLote = null;
+        _rLote = null;
+        _resultadoDoLote = null;
+        _chaveDoLote = Guid.NewGuid();
+        return CarregarLoteAsync();
+    }
+
+    private Task CarregarLoteAsync() =>
+        _previaDoLote.CarregarAsync(ct => Servico.PreverLoteAsync(_periodo.Inicio.Year, _periodo.Inicio.Month, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Repasses: prévia do lote não lida"));
+
+    private void FecharLote() { _loteAberto = false; _resultadoDoLote = null; _rLote = null; }
+
+    /// <summary>O erro some quando a pessoa corrige o campo (licoes-do-cdml.md, "um erro por clique").</summary>
+    private void TrocarVencimentoDoLote(DateOnly? vencimento) { _vencimentoDoLote = vencimento; _rLote = null; }
+
+    private async Task FecharEmLoteAsync()
+    {
+        if (_previaDoLote.Dado is not { Impedimento: null } l || l.Prontos.Count == 0) return;
+        var pedido = new PedidoDeFechamentoEmLote(l.Ano, l.Mes, _vencimentoDoLote, l.Prontos.Select(p => p.ProfissionalId).ToList(), _chaveDoLote);
+        // Sem vencimento não há o que confirmar: o serviço devolve a frase junto do campo. Com ele, a pergunta diz quanto e quando.
+        if (_vencimentoDoLote is { } vencimento &&
+            !await Dialogos.ConfirmarAsync($"Fechar {Formato.Quantos(l.Prontos.Count, "repasse", "repasses")} de {NomeDoMes}",
+                $"Gera {Formato.Quantos(l.Prontos.Count, "conta a pagar", "contas a pagar")}, {Formato.Dinheiro(l.Total)} no total, com vencimento em {Formato.Data(vencimento)}. Depois de fechado, cada repasse só muda reabrindo o mês dele.",
+                $"Fechar {Formato.Quantos(l.Prontos.Count, "repasse", "repasses")}", perigo: true)) return;
+        RespostaDoLote resposta;
+        try
+        {
+            resposta = await Servico.FecharEmLoteAsync(pedido);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Não sei (DX 8): a resposta não chegou. Nada se repete sozinho; a mesma chave deixa tentar de novo sem fechar duas vezes.
+            Log.LogError(ex, "Repasses: lote sem resposta");
+            _rLote = ResultadoDaAcao.Recusado("Não sei se o lote foi fechado: a resposta não chegou. Confira a lista; se tentar de novo, o que já foi fechado não fecha duas vezes.");
+            await CarregarMesAsync();
+            return;
+        }
+
+        _rLote = resposta.Acao;
+        if (!resposta.Acao.Ok || resposta.Lote is null) return;
+        _resultadoDoLote = resposta.Lote;
+        Notificacoes.Sucesso(resposta.Acao.Mensagem);
+        await CarregarMesAsync();
+    }
+
+    private static string RotuloDoDesfecho(DesfechoNoLote d) => d switch { DesfechoNoLote.Fechado => "Fechado", DesfechoNoLote.JaFechado => "Já estava fechado", _ => "Não fechado" };
+
+    private static string TipoDoDesfecho(DesfechoNoLote d) => d switch { DesfechoNoLote.Fechado => "sucesso", DesfechoNoLote.JaFechado => string.Empty, _ => "erro" };
 
     private void AbrirEstorno(RepasseFechado fechado) { _estornando = fechado; _motivoDoEstorno = null; _rEstornar = null; }
 

@@ -69,7 +69,10 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
 15. **A conta do repasse só sai pelo estorno do fechamento.** Cancelar essa conta direto em Contas a pagar é
     recusado com a frase "estorne o fechamento em Repasses, e a conta é cancelada junto". Assim a tela de
     Repasses nunca diz "Fechado" sem conta viva por trás.
-16. **Permissões**: ver = `Financeiro.Ver`; regras = `Financeiro.ConfigurarRepasses`; fechar =
+16. **Fechar em lote** (06/12/2026, [`repasses-em-lote.md`](repasses-em-lote.md)): a prévia do mês mostra quem está pronto e
+    quem fica de fora, e por quê; o lote fecha cada um pelo mesmo fechamento desta decisão (inteiro ou nada, por profissional),
+    com a chave de idempotência na trilha.
+17. **Permissões**: ver = `Financeiro.Ver`; regras = `Financeiro.ConfigurarRepasses`; fechar =
     `Financeiro.FecharRepasses` (que também estorna o fechamento). As duas novas nascem só no perfil Gestor e chegam às instalações pelo
     mecanismo de permissões novas (`acesso preparar` / partida da aplicação).
 

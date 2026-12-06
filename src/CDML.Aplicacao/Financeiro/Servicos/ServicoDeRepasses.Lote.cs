@@ -1,0 +1,132 @@
+using CDML.Dominio.Faturamento;
+using CDML.Dominio.Financeiro;
+
+namespace CDML.Aplicacao.Financeiro.Servicos;
+
+/// <summary>
+/// Fechar os repasses do mês em lote (docs/decisoes/repasses-em-lote.md). Nenhuma conta nova: a prévia lê o resumo da competência
+/// (a mesma conta da lista) e o lote fecha cada profissional pelo MESMO fechamento do individual (<c>FecharUmAsync</c>). Cada
+/// fechamento entra inteiro (linhas, conta a pagar e trilha num salvamento) ou não entra; o lote devolve o desfecho de cada um.
+/// </summary>
+public sealed partial class ServicoDeRepasses
+{
+    /// <summary>A linha da trilha que liga um fechamento ao lote que o fez (gravada no mesmo salvamento do fechamento).</summary>
+    internal const string AcaoDoFechamentoEmLote = "repasse.fechado.em.lote";
+
+    /// <summary>O lote que está fechando: quantos foram confirmados e a marca da chave de idempotência, que vai no motivo da trilha.</summary>
+    private sealed record LoteEmCurso(int Confirmados, string? Marca);
+
+    /// <summary>"lote:{chave}": o que a trilha guarda para reconhecer o mesmo pedido repetido.</summary>
+    internal static string MarcaDoLote(Guid chave) => $"lote:{chave:N}";
+
+    public async Task<PreviaDoLoteDeRepasse> PreverLoteAsync(int ano, int mes, CancellationToken ct = default)
+    {
+        ExigirVer();
+        var resumo = await ResumirAsync(ano, mes, ct).ConfigureAwait(false);
+        if (FechamentoDeRepasse.ImpedimentoDeData(ano, mes, Hoje) is { } cedo)
+        {
+            return new PreviaDoLoteDeRepasse(ano, mes, cedo, [], []);
+        }
+
+        var ids = resumo.Profissionais.Select(p => p.ProfissionalId).ToList();
+        var ligados = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => ids.Contains(p.Id) && p.ContraparteId != null).Select(p => p.Id), ct).ConfigureAwait(false))
+            .ToHashSet();
+        var temCategoria = await CategoriaDeRepassesAsync(ct).ConfigureAwait(false) is not null;
+        var fechados = (await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.Ano == ano && f.Mes == mes && f.EstornadoEm == null)
+            .Select(f => new { f.ProfissionalId, f.FechadoPorNome, f.FechadoEm }), ct).ConfigureAwait(false)).ToDictionary(f => f.ProfissionalId);
+
+        var prontos = new List<RepasseProntoNoLote>();
+        var deFora = new List<RepasseForaDoLote>();
+        foreach (var p in resumo.Profissionais)
+        {
+            switch (p.Situacao)
+            {
+                case SituacaoDoRepasse.Fechado:
+                    var quem = fechados.GetValueOrDefault(p.ProfissionalId);
+                    deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.Valor, MotivoDeFicarForaDoLote.JaFechado, quem is null
+                        ? "Já fechado neste mês. A conta a pagar está em Contas a pagar."
+                        : $"Já fechado por {quem.FechadoPorNome} em {DiaEmBrasilia.De(quem.FechadoEm):dd/MM/yyyy}. A conta a pagar está em Contas a pagar."));
+                    break;
+                case SituacaoDoRepasse.SemValor:
+                    deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.Valor, MotivoDeFicarForaDoLote.SemValor, p.GuiasSemRegra > 0
+                        ? $"Sem valor a fechar: {Plural.Contagem(p.GuiasSemRegra, "atendimento sem regra de repasse", "atendimentos sem regra de repasse")}. Cadastre a regra no profissional (Equipe › Valores e repasse)."
+                        : "Sem valor a fechar neste mês."));
+                    break;
+                default:
+                    if (!ligados.Contains(p.ProfissionalId))
+                    {
+                        deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.Valor, MotivoDeFicarForaDoLote.SemQuemRecebe,
+                            "Ainda não está ligado a um cadastro para pagamento: feche pelo repasse dele, escolhendo quem recebe."));
+                    }
+                    else if (!temCategoria)
+                    {
+                        deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.Valor, MotivoDeFicarForaDoLote.SemCategoria,
+                            "O plano de contas não tem a categoria de repasses: feche pelo repasse dele, escolhendo a categoria."));
+                    }
+                    else
+                    {
+                        prontos.Add(new RepasseProntoNoLote(p.ProfissionalId, p.Nome, p.Valor, p.DoParticular, p.DoConvenio, p.Atendimentos));
+                    }
+
+                    break;
+            }
+        }
+
+        return new PreviaDoLoteDeRepasse(ano, mes, null, prontos, deFora.OrderBy(f => f.Motivo).ToList());
+    }
+
+    public Task<Resultado<ResultadoDoLoteDeRepasse>> FecharEmLoteAsync(PedidoDeFechamentoEmLote pedido, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoFinanceiro.FecharRepasses, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(pedido);
+            var confirmados = (pedido.Profissionais ?? []).Distinct().ToList();
+            if (confirmados.Count == 0)
+            {
+                throw new RegraVioladaException("Nenhum repasse confirmado para fechar: abra a prévia de novo.", "profissionais");
+            }
+
+            // O que vale para o lote inteiro recusa tudo antes de gravar qualquer um: um erro, uma frase, junto do campo.
+            if (FechamentoDeRepasse.ImpedimentoDeData(pedido.Ano, pedido.Mes, Hoje) is { } cedo)
+            {
+                throw new RegraVioladaException(cedo, "mes");
+            }
+
+            ConferirVencimento(pedido.Vencimento);
+
+            // O mesmo pedido repetido (duplo envio, a resposta que se perdeu): o que este lote já fechou volta como fechado, sem gravar de novo.
+            var marca = pedido.ChaveDeIdempotencia is { } chave && chave != Guid.Empty ? MarcaDoLote(chave) : null;
+            var doMesmoLote = marca is null
+                ? []
+                : (await Dados.ListarAsync(Dados.Ler<RegistroDeAuditoria>().Where(r => r.Acao == AcaoDoFechamentoEmLote && r.Motivo == marca && r.EntidadeId != null)
+                    .Select(r => r.EntidadeId!.Value), ct).ConfigureAwait(false)).ToHashSet();
+            var nomes = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => confirmados.Contains(p.Id)).Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false))
+                .ToDictionary(p => p.Id, p => p.Nome);
+            var lote = new LoteEmCurso(confirmados.Count, marca);
+            var itens = new List<RepasseNoLote>();
+            foreach (var id in confirmados)
+            {
+                var nome = nomes.GetValueOrDefault(id, "Profissional");
+                var vigente = await Dados.PrimeiroAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.ProfissionalId == id && f.Ano == pedido.Ano && f.Mes == pedido.Mes && f.EstornadoEm == null)
+                    .Select(f => new { f.Id, f.Total, f.FechadoPorNome, f.FechadoEm }), ct).ConfigureAwait(false);
+                if (vigente is not null)
+                {
+                    itens.Add(doMesmoLote.Contains(vigente.Id)
+                        ? new RepasseNoLote(id, nome, DesfechoNoLote.Fechado, vigente.Total, vigente.Id, FraseDeFechado(vigente.Total))
+                        : new RepasseNoLote(id, nome, DesfechoNoLote.JaFechado, vigente.Total, vigente.Id,
+                            $"Já estava fechado por {vigente.FechadoPorNome} em {DiaEmBrasilia.De(vigente.FechadoEm):dd/MM/yyyy}: este lote não mexeu nele."));
+                    continue;
+                }
+
+                // Cada um pelo fechamento do individual, com as mesmas recusas; a recusa de um não desfaz nem segura os outros.
+                var um = await ExecutarAsync(PermissoesDoFinanceiro.FecharRepasses,
+                    () => FecharUmAsync(new PedidoDeFechamentoDeRepasse(id, pedido.Ano, pedido.Mes, pedido.Vencimento), lote, ct), ct).ConfigureAwait(false);
+                itens.Add(um.Sucesso
+                    ? new RepasseNoLote(id, nome, DesfechoNoLote.Fechado, um.Valor.Total, um.Valor.FechamentoId, FraseDeFechado(um.Valor.Total))
+                    : new RepasseNoLote(id, nome, DesfechoNoLote.Recusado, 0m, null, um.Mensagem ?? "Não foi fechado."));
+            }
+
+            return new ResultadoDoLoteDeRepasse(pedido.Ano, pedido.Mes, itens);
+        }, ct);
+
+    private static string FraseDeFechado(decimal total) => $"Fechado: conta a pagar de {Moeda(total)} gerada.";
+}
