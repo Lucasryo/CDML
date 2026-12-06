@@ -19,4 +19,10 @@ internal static partial class RegistrosDeLog
 
     [LoggerMessage(EventId = 7302, Level = LogLevel.Warning, Message = "WhatsApp (Cloud API) sem resposta: {Erro}.")]
     public static partial void WhatsAppSemResposta(this ILogger log, string erro);
+
+    [LoggerMessage(EventId = 7401, Level = LogLevel.Warning, Message = "Assistente da consulta sem resposta ({Caso}): {Motivo}. Nada foi gravado.")]
+    public static partial void AssistenteSemResposta(this ILogger log, string caso, string motivo);
+
+    [LoggerMessage(EventId = 7402, Level = LogLevel.Warning, Message = "Assistente da consulta recusado ({Caso}): {Motivo}.")]
+    public static partial void AssistenteRecusou(this ILogger log, string caso, string motivo);
 }

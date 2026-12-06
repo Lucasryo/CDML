@@ -1,0 +1,185 @@
+@using CDML.Aplicacao.Consultorio.Assistente
+@using CDML.Aplicacao.Portas
+@inject IServicoDoAssistenteDaConsulta Servico
+@inject ILogger<AssistenteDaConsulta> Log
+@* v115, Assistente da consulta (IA; docs/decisoes/assistente-da-consulta-ia.md). Só aparece com o recurso "assistente-da-consulta"
+   ligado, a permissão, o adaptador configurado e quem atende: senão, não desenha nada. Duas ações secundárias junto da evolução; a
+   proposta abre num pop-out grande com o rascunho ao lado. Nada entra no prontuário sem o clique: "Usar" põe o texto no campo e a
+   evolução salva como sempre. A regra (quem pode, o que sai, a trilha) mora em ConducaoDoAssistente; aqui só a tela. *@
+
+@if (_disponivel)
+{
+    <span class="linha linha--quebra g-8" data-assistente>
+        <Botao Tipo="texto" Compacto="true" Icone="roteiro" OnClick="() => PedirAsync(CasoDoAssistente.OrganizarEmSoap)" Desabilitado="Vazio" Dica="@DicaDoBotao"
+               data-acao="assistente-soap">Organizar em SOAP</Botao>
+        <Botao Tipo="texto" Compacto="true" Icone="atencao" OnClick="() => PedirAsync(CasoDoAssistente.PontosDeAtencao)" Desabilitado="Vazio" Dica="@DicaDoBotao"
+               data-acao="assistente-pontos">Pontos de atenção</Botao>
+    </span>
+
+    <Flutuante Aberto="_aberto" OnFechar="FecharAsync" Id="assistente" Tipo="modal modal--acao modal--detalhe" Titulo="@ConducaoDoAssistente.Nome(_caso)"
+               Subtitulo="Proposta para você conferir. Nada entra no prontuário sem o seu clique; a evolução assinada é sua."
+               Atributos="@(new Dictionary<string, object> { ["data-proposta-do-assistente"] = "" })">
+        <Miniatura><Icone Nome="@(_caso == CasoDoAssistente.OrganizarEmSoap ? "roteiro" : "atencao")" /></Miniatura>
+        <ChildContent>
+            @if (_pensando)
+            {
+                <div class="pilha g-16" role="status" data-estado="carregando">
+                    <p class="t-14 suave">Lendo o rascunho…</p>
+                    <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="medio" />
+                </div>
+            }
+            else if (_proposta is { Desfecho: DesfechoExterno.NaoSeSabe } semResposta)
+            {
+                <div data-estado="erro"><FalhaAoCarregar Titulo="Sem resposta do assistente" Texto="@(semResposta.Mensagem ?? ConducaoDoAssistente.FraseSemResposta)" OnTentarDeNovo="TentarDeNovoAsync" /></div>
+            }
+            else if (_proposta is { Ok: false } recusa && recusa.Desfecho != DesfechoExterno.Sucesso)
+            {
+                <Aviso Tipo="atencao" data-estado="recusado">@recusa.Mensagem</Aviso>
+            }
+            else if (_proposta is { Ok: false } nada)
+            {
+                <EstadoVazio Titulo="Nada a apontar" Texto="@(nada.Mensagem ?? "Nenhum ponto a conferir encontrado.")" Icone="check" data-estado="vazio" />
+            }
+            else if (_proposta is { } p)
+            {
+                <div class="grade grade--2 g-16" data-lado-a-lado>
+                    <section class="cartao pilha g-8" aria-labelledby="assistente-rascunho-t" data-rascunho>
+                        <h3 id="assistente-rascunho-t" class="t-12 suave">Seu rascunho</h3>
+                        <p class="texto-corrido">@_rascunho</p>
+                    </section>
+                    <section class="cartao pilha g-8" aria-labelledby="assistente-proposta-t" data-proposta>
+                        <h3 id="assistente-proposta-t" class="t-12 suave">@(_editando ? "Proposta, editando" : "Proposta")</h3>
+                        @if (_editando)
+                        {
+                            <Campo Rotulo="Texto que vai para a evolução" Id="assistente-edicao">
+                                <textarea class="entrada" id="assistente-edicao" rows="12" value="@_texto" @oninput="e => _texto = e.Value?.ToString() ?? string.Empty" data-campo-da-proposta></textarea>
+                            </Campo>
+                        }
+                        else if (p.Caso == CasoDoAssistente.PontosDeAtencao)
+                        {
+                            <ul class="pilha g-8" data-pontos>
+                                @foreach (var ponto in p.Pontos) {<li class="texto-corrido">@ponto.Texto</li>}
+                            </ul>
+                        }
+                        else
+                        {
+                            <p class="texto-corrido" data-texto-proposto>@_texto</p>
+                        }
+                    </section>
+                </div>
+            }
+        </ChildContent>
+        <Rodape>
+            @if (_proposta is { Ok: true } && !_pensando)
+            {
+                <Botao Tipo="texto" OnClick="FecharAsync" data-acao="assistente-descartar">Descartar</Botao>
+                @if (!_editando) {<Botao OnClick="() => _editando = true" data-acao="assistente-editar">Editar</Botao>}
+                <Botao Tipo="principal" Icone="check" OnClick="UsarAsync" Desabilitado="@string.IsNullOrWhiteSpace(_texto)" Dica="@DicaDoUsar" data-acao="assistente-usar">@RotuloDoUsar</Botao>
+            }
+            else
+            {
+                <Botao OnClick="FecharAsync" data-acao="assistente-fechar">Fechar</Botao>
+            }
+        </Rodape>
+    </Flutuante>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid AtendimentoId { get; set; }
+    /// <summary>O rascunho como está no campo da evolução agora.</summary>
+    [Parameter] public string? Texto { get; set; }
+    /// <summary>O texto novo do campo inteiro, quando o médico usa a proposta (a evolução salva sozinha, como sempre).</summary>
+    [Parameter] public EventCallback<string> AoUsar { get; set; }
+
+    private Guid _lido;
+    private bool _disponivel, _aberto, _pensando, _editando;
+    private CasoDoAssistente _caso = CasoDoAssistente.OrganizarEmSoap;
+    private string _rascunho = string.Empty, _texto = string.Empty;
+    private PropostaDoAssistente? _proposta;
+
+    private bool Vazio => string.IsNullOrWhiteSpace(Texto);
+    private string? DicaDoBotao => Vazio ? "Escreva ou dite a evolução primeiro." : null;
+    private string RotuloDoUsar => _caso == CasoDoAssistente.OrganizarEmSoap ? "Usar na evolução" : "Inserir na evolução";
+    private string DicaDoUsar => _caso == CasoDoAssistente.OrganizarEmSoap
+        ? "Troca o rascunho por este texto. Ele salva como a evolução, e você ainda pode mudar tudo."
+        : "Acrescenta os pontos no fim da evolução.";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == AtendimentoId) return;
+        _lido = AtendimentoId;
+        try { _disponivel = await Servico.DisponivelAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Na dúvida, o assistente não aparece: a tela segue a de sempre.
+            Log.LogWarning(ex, "Assistente da consulta: disponibilidade não lida");
+            _disponivel = false;
+        }
+    }
+
+    private async Task PedirAsync(CasoDoAssistente caso)
+    {
+        if (_pensando || Vazio) return;
+        _caso = caso;
+        _rascunho = Texto!.Trim();
+        _aberto = true;
+        await ProporAsync();
+    }
+
+    private Task TentarDeNovoAsync() => _pensando ? Task.CompletedTask : ProporAsync();
+
+    private async Task ProporAsync()
+    {
+        _pensando = true;
+        _editando = false;
+        _proposta = null;
+        StateHasChanged();
+        try
+        {
+            _proposta = await Servico.ProporAsync(new PedidoDoAssistenteNaTela(AtendimentoId, _caso, _rascunho));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Assistente da consulta: proposta não lida");
+            _proposta = PropostaDoAssistente.Falha(_caso, DesfechoExterno.NaoSeSabe, ConducaoDoAssistente.FraseSemResposta);
+        }
+        finally
+        {
+            _pensando = false;
+        }
+
+        _texto = _proposta.Texto ?? string.Empty;
+    }
+
+    private async Task UsarAsync()
+    {
+        if (_proposta is not { Ok: true } p || string.IsNullOrWhiteSpace(_texto)) return;
+        var editou = _editando && _texto.Trim() != (p.Texto ?? string.Empty).Trim();
+        var novo = _caso == CasoDoAssistente.OrganizarEmSoap ? _texto.Trim() : $"{(Texto ?? string.Empty).TrimEnd()}\n\n{_texto.Trim()}";
+        _aberto = false;
+        await AoUsar.InvokeAsync(novo);
+        await RegistrarAsync(editou ? DecisaoDoMedico.Editou : DecisaoDoMedico.Usou, _texto.Trim().Length);
+        Limpar();
+    }
+
+    /// <summary>Fechar (Esc, véu ou "Descartar") com uma proposta na tela conta como descartada; o rascunho fica como estava.</summary>
+    private async Task FecharAsync()
+    {
+        _aberto = false;
+        if (_proposta is { Ok: true }) await RegistrarAsync(DecisaoDoMedico.Descartou, 0);
+        Limpar();
+    }
+
+    private async Task RegistrarAsync(DecisaoDoMedico decisao, int tamanho)
+    {
+        try { await Servico.RegistrarDecisaoAsync(new DecisaoSobreAProposta(AtendimentoId, _caso, decisao, tamanho)); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Assistente da consulta: decisão não registrada na trilha"); }
+    }
+
+    private void Limpar()
+    {
+        _proposta = null;
+        _editando = false;
+        _texto = string.Empty;
+    }
+}

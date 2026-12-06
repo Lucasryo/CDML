@@ -111,8 +111,8 @@ public class RecursosNoBancoTests
 
         // O cache: lido agora, guarda; a mudança o descarta (o próximo pedido relê o banco).
         var cache = a.Servico<CacheDosRecursos>();
-        (await recursos.DesligadosAsync()).Should().BeEquivalentTo([CatalogoDeRecursos.Orcamentos, RecursosDoDesign.EscolherPorOndeVai],
-            "a Renata não é do perfil Recepção e tudo nasce ligado (dono, 21/11), menos Orçamentos (v89) e o piloto \"Escolher por onde vai\" (v114)");
+        (await recursos.DesligadosAsync()).Should().BeEquivalentTo([CatalogoDeRecursos.Orcamentos, RecursosDoDesign.EscolherPorOndeVai, RecursosDoAssistente.AssistenteDaConsulta],
+            "a Renata não é do perfil Recepção e tudo nasce ligado (dono, 21/11), menos Orçamentos (v89), o piloto \"Escolher por onde vai\" (v114) e o assistente da consulta (IA, v115: só com a decisão da direção)");
         (await admin.MudarAsync(new MudancaPedida(chave, EscopoDoRecurso.Ambiente, "Production", false, null))).Sucesso.Should().BeTrue();
         (await recursos.DesligadosAsync()).Should().Contain(chave, "a mudança vale na hora, sem esperar os 30 s do cache");
 
