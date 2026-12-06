@@ -1,0 +1,320 @@
+using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recepcao;
+using CDML.Aplicacao.Recursos;
+using CDML.Dominio.Cadastros;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Portal;
+using CDML.Dominio.Recepcao;
+using CDML.Dominio.Recursos;
+
+namespace CDML.Aplicacao.Portal;
+
+/// <summary>O link que a recepção copia para o paciente. <paramref name="Token"/> só existe nesta resposta: o banco guarda o hash.</summary>
+public sealed record LinkDoOrcamento(Guid EnvioId, string Token, string Caminho, DateOnly ValidoAte);
+
+/// <summary>
+/// Onde está o orçamento enviado ao portal, para a barra de passos da recepção (enviado › visto › aceito/recusado › pago).
+/// <paramref name="Pago"/> vem do fluxo de sempre (o recebimento no balcão do horário convertido ou a conta do pacote quitada); o
+/// PIX gerado no portal não marca pago.
+/// </summary>
+public sealed record AndamentoDoOrcamentoNoPortal(Guid OrcamentoId, Guid EnvioId, PassoDoOrcamentoNoPortal Passo, bool Pago, bool Revogado, bool LinkVale,
+    DateTimeOffset EnviadoEm, string EnviadoPor, DateTimeOffset? VistoEm, DateTimeOffset? AceitoEm, DateTimeOffset? RecusadoEm, string? MotivoDaRecusa,
+    DateTimeOffset? RevogadoEm, string? EnderecoDaDecisao)
+{
+    /// <summary>Quantos dos 4 passos já foram: enviado (1), visto (2), decidido (3), pago (4).</summary>
+    public int Feitos => Pago ? 4 : Passo switch
+    {
+        PassoDoOrcamentoNoPortal.Aceito or PassoDoOrcamentoNoPortal.Recusado => 3,
+        PassoDoOrcamentoNoPortal.Visto => 2,
+        _ => 1,
+    };
+}
+
+/// <summary>Os andamentos (o último envio de cada orçamento) e os pacientes que têm acesso ativo ao portal (só eles recebem o link).</summary>
+public sealed record AndamentosDosOrcamentos(IReadOnlyDictionary<Guid, AndamentoDoOrcamentoNoPortal> PorOrcamento, IReadOnlySet<Guid> PacientesComPortal);
+
+/// <summary>Um orçamento aceito pelo portal que ainda espera a recepção (converter em horário ou pacote, ou receber).</summary>
+public sealed record OrcamentoAceitoParaResolver(Guid OrcamentoId, int Numero, Guid PacienteId, string Paciente, decimal Total, DateTimeOffset AceitoEm);
+
+/// <summary>O que o paciente pode fazer com o orçamento aberto no portal.</summary>
+public enum SituacaoDoOrcamentoNoPortal
+{
+    PodeDecidir = 1,
+    Aceito = 2,
+    Recusado = 3,
+    Vencido = 4,
+    Cancelado = 5,
+    ResolvidoNaRecepcao = 6,
+}
+
+/// <summary>
+/// O orçamento como o paciente vê no portal: o que foi congelado no envio. <paramref name="Pix"/> só depois do aceite, com o PIX ligado
+/// e ainda não pago; <paramref name="SemPix"/> diz por que não há PIX quando a clínica não configurou a chave.
+/// </summary>
+public sealed record OrcamentoNoPortal(Guid EnvioId, int Numero, IReadOnlyList<ItemCongeladoDoOrcamento> Itens, decimal Subtotal, decimal Desconto, decimal Total,
+    DateOnly ValidoAte, string? Condicoes, string Texto, SituacaoDoOrcamentoNoPortal Situacao, string? Frase, DateTimeOffset? AceitoEm, DateTimeOffset? RecusadoEm,
+    bool Pago, PixGerado? Pix, string? SemPix);
+
+/// <summary>
+/// Orçamento aceito pelo paciente no portal (docs/decisoes/orcamento-aceito-no-portal.md). A recepção envia e revoga (permissão de
+/// agendar, a mesma de converter o orçamento); o paciente abre, aceita ou recusa, sempre pelo paciente DA SESSÃO do portal: o link de
+/// outro paciente responde como se não existisse.
+/// </summary>
+public interface IServicoDoOrcamentoNoPortal
+{
+    /// <summary>Gera o link do portal para o paciente aceitar. Enviar de novo revoga o link anterior.</summary>
+    Task<Resultado<LinkDoOrcamento>> EnviarAsync(Guid orcamentoId, CancellationToken ct = default);
+
+    /// <summary>Cancela o link ativo do orçamento (o paciente vê "link cancelado pela clínica").</summary>
+    Task<Resultado> RevogarAsync(Guid orcamentoId, CancellationToken ct = default);
+
+    Task<AndamentosDosOrcamentos> AndamentosAsync(CancellationToken ct = default);
+
+    /// <summary>Os aceites que esperam a recepção (o orçamento continua em aberto): viram aviso na central.</summary>
+    Task<IReadOnlyList<OrcamentoAceitoParaResolver>> AceitosParaResolverAsync(CancellationToken ct = default);
+
+    /// <summary>O orçamento do link, só para o paciente da sessão; marca "visto" na primeira vez. Nulo: não existe ou não é dele.</summary>
+    Task<OrcamentoNoPortal?> AbrirAsync(Guid pacienteId, string? token, CancellationToken ct = default);
+
+    /// <param name="endereco">O endereço de origem do pedido, já resolvido pelo servidor.</param>
+    Task<Resultado> AceitarAsync(Guid pacienteId, string? token, string? endereco, CancellationToken ct = default);
+
+    Task<Resultado> RecusarAsync(Guid pacienteId, string? token, string? motivo, string? endereco, CancellationToken ct = default);
+}
+
+public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario, IGeradorDePix pix,
+    IServicoDeRecursos? recursos = null)
+    : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoOrcamentoNoPortal
+{
+    /// <summary>O caminho do link no portal; o token vem no fim (opaco: nada do paciente no endereço).</summary>
+    public const string CaminhoDoLink = "/portal/orcamento/";
+
+    public const string FraseNaoEncontrado = "Orçamento não encontrado. Confira o link ou peça um novo à recepção.";
+    public const string FraseSemPortal = "O paciente ainda não tem acesso ao portal: gere o acesso na ficha dele e envie de novo.";
+
+    /// <summary>Quem assina a trilha quando o ato é do paciente, pelo portal.</summary>
+    public static readonly Autor PeloPaciente = new(null, "Paciente, pelo portal");
+
+    // ═════════════ O lado da recepção ═════════════
+
+    public Task<Resultado<LinkDoOrcamento>> EnviarAsync(Guid orcamentoId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.Agendar, async () =>
+        {
+            var o = await ObterAsync(Dados.Consultar<OrcamentoDoParticular>().Where(x => x.Id == orcamentoId), "Orçamento não encontrado.", "orcamento", ct).ConfigureAwait(false);
+            if (o.PacienteId is { } pid
+                && !await Dados.ExisteAsync(Dados.Ler<AcessoDoPaciente>().Where(a => a.PacienteId == pid && a.Ativo), ct).ConfigureAwait(false))
+            {
+                throw new RegraVioladaException(FraseSemPortal, "paciente");
+            }
+
+            var anteriores = await Dados.ListarAsync(Dados.Consultar<EnvioDoOrcamento>().Where(e => e.OrcamentoId == orcamentoId && e.RevogadoEm == null), ct).ConfigureAwait(false);
+            if (anteriores.FirstOrDefault(e => e.AceitoEm is not null) is not null) throw new RegraVioladaException("O paciente já aceitou este orçamento pelo portal.", "orcamento");
+            foreach (var e in anteriores) e.Revogar(Autor, Agora);
+
+            var token = EnvioDoOrcamento.GerarToken();
+            var envio = EnvioDoOrcamento.Enviar(o, EnvioDoOrcamento.Hash(token), Hoje, Autor, Agora);
+            Dados.Adicionar(envio);
+            Auditar("recepcao.orcamento-enviado-ao-portal", nameof(OrcamentoDoParticular), o.Id,
+                $"Orçamento nº {o.Numero} enviado ao portal do paciente: {Moeda(envio.Total)}, válido até {envio.ValidoAte:dd/MM/yyyy}"
+                + (anteriores.Count > 0 ? "; o link anterior foi cancelado" : string.Empty));
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return new LinkDoOrcamento(envio.Id, token, CaminhoDoLink + token, envio.ValidoAte);
+        }, ct);
+
+    public Task<Resultado> RevogarAsync(Guid orcamentoId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.Agendar, async () =>
+        {
+            var o = await ObterAsync(Dados.Ler<OrcamentoDoParticular>().Where(x => x.Id == orcamentoId), "Orçamento não encontrado.", "orcamento", ct).ConfigureAwait(false);
+            var ativos = await Dados.ListarAsync(Dados.Consultar<EnvioDoOrcamento>().Where(e => e.OrcamentoId == orcamentoId && e.RevogadoEm == null), ct).ConfigureAwait(false);
+            if (ativos.Count == 0) throw new RegraVioladaException("Este orçamento não tem link ativo no portal.", "orcamento");
+            foreach (var e in ativos) e.Revogar(Autor, Agora);
+            Auditar("recepcao.orcamento-link-cancelado", nameof(OrcamentoDoParticular), o.Id, $"Link do orçamento nº {o.Numero} no portal cancelado");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public async Task<AndamentosDosOrcamentos> AndamentosAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var envios = await Dados.ListarAsync(Dados.Ler<EnvioDoOrcamento>().OrderByDescending(e => e.EnviadoEm).Take(400), ct).ConfigureAwait(false);
+        var ultimos = envios.GroupBy(e => e.OrcamentoId).Select(g => g.First()).ToList();
+        var pagos = await PagosAsync(ultimos.Where(e => e.AceitoEm is not null).Select(e => e.OrcamentoId).ToList(), ct).ConfigureAwait(false);
+        var comPortal = (await Dados.ListarAsync(Dados.Ler<AcessoDoPaciente>().Where(a => a.Ativo).Select(a => a.PacienteId), ct).ConfigureAwait(false)).ToHashSet();
+        var porOrcamento = ultimos.ToDictionary(e => e.OrcamentoId, e => Andamento(e, pagos.Contains(e.OrcamentoId)));
+        return new AndamentosDosOrcamentos(porOrcamento, comPortal);
+    }
+
+    public async Task<IReadOnlyList<OrcamentoAceitoParaResolver>> AceitosParaResolverAsync(CancellationToken ct = default)
+    {
+        ExigirLeitura(PermissoesDaRecepcao.Ver);
+        var linhas = await Dados.ListarAsync(
+            from e in Dados.Ler<EnvioDoOrcamento>().Where(e => e.AceitoEm != null && e.RevogadoEm == null)
+            join o in Dados.Ler<OrcamentoDoParticular>().Where(o => o.Situacao == SituacaoDoOrcamento.Aberto) on e.OrcamentoId equals o.Id
+            select new { e.OrcamentoId, e.NumeroDoOrcamento, e.PacienteId, o.Nome, e.Total, AceitoEm = e.AceitoEm!.Value }, ct).ConfigureAwait(false);
+        return linhas.OrderBy(l => l.AceitoEm).Select(l => new OrcamentoAceitoParaResolver(l.OrcamentoId, l.NumeroDoOrcamento, l.PacienteId, l.Nome, l.Total, l.AceitoEm)).ToList();
+    }
+
+    private static AndamentoDoOrcamentoNoPortal Andamento(EnvioDoOrcamento e, bool pago) =>
+        new(e.OrcamentoId, e.Id, e.Passo, pago, e.Revogado, !e.Revogado && !e.Decidido, e.EnviadoEm, e.EnviadoPorNome, e.VistoEm, e.AceitoEm, e.RecusadoEm,
+            e.MotivoDaRecusa, e.RevogadoEm, e.EnderecoDaDecisao);
+
+    /// <summary>
+    /// Pago pelo fluxo de sempre: o horário em que o orçamento virou tem recebimento no balcão (não estornado), ou o pacote vendido a
+    /// partir dele tem a conta quitada. O PIX do portal sozinho não marca pago: a baixa é da conciliação ou do balcão.
+    /// </summary>
+    private async Task<HashSet<Guid>> PagosAsync(IReadOnlyList<Guid> orcamentos, CancellationToken ct)
+    {
+        var pagos = new HashSet<Guid>();
+        if (orcamentos.Count == 0) return pagos;
+        var ligados = await Dados.ListarAsync(Dados.Ler<OrcamentoDoParticular>().Where(o => orcamentos.Contains(o.Id) && o.Situacao == SituacaoDoOrcamento.Convertido)
+            .Select(o => new { o.Id, o.AgendamentoId, o.PacoteId }), ct).ConfigureAwait(false);
+        var horarios = ligados.Where(l => l.AgendamentoId is not null).Select(l => l.AgendamentoId!.Value).ToList();
+        if (horarios.Count > 0)
+        {
+            var recebidos = (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => horarios.Contains(r.AgendamentoId) && r.EstornadoEm == null)
+                .Select(r => r.AgendamentoId), ct).ConfigureAwait(false)).ToHashSet();
+            pagos.UnionWith(ligados.Where(l => l.AgendamentoId is { } a && recebidos.Contains(a)).Select(l => l.Id));
+        }
+
+        var pacotes = ligados.Where(l => l.PacoteId is not null).Select(l => l.PacoteId!.Value).ToList();
+        if (pacotes.Count > 0)
+        {
+            var titulos = await Dados.ListarAsync(Dados.Ler<PacoteDoPaciente>().Where(p => pacotes.Contains(p.Id) && p.CanceladoEm == null).Select(p => new { p.Id, p.TituloId }), ct)
+                .ConfigureAwait(false);
+            var ids = titulos.Select(t => t.TituloId).ToList();
+            var quitados = (await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => ids.Contains(t.Id) && t.CanceladoEm == null), ct).ConfigureAwait(false))
+                .Where(t => t.Parcelas.Sum(p => p.Saldo) <= 0).Select(t => t.Id).ToHashSet();
+            var pacotesPagos = titulos.Where(t => quitados.Contains(t.TituloId)).Select(t => t.Id).ToHashSet();
+            pagos.UnionWith(ligados.Where(l => l.PacoteId is { } p && pacotesPagos.Contains(p)).Select(l => l.Id));
+        }
+
+        return pagos;
+    }
+
+    // ═════════════ O lado do paciente (portal) ═════════════
+
+    public async Task<OrcamentoNoPortal?> AbrirAsync(Guid pacienteId, string? token, CancellationToken ct = default)
+    {
+        if (!EnvioDoOrcamento.FormaDeToken(token)) return null;
+        var hash = EnvioDoOrcamento.Hash(token!);
+        var envio = await Dados.PrimeiroAsync(Dados.Consultar<EnvioDoOrcamento>().Where(e => e.HashDoToken == hash && e.PacienteId == pacienteId), ct).ConfigureAwait(false);
+        if (envio is null) return null;
+        var o = await Dados.PrimeiroAsync(Dados.Ler<OrcamentoDoParticular>().Where(x => x.Id == envio.OrcamentoId), ct).ConfigureAwait(false);
+        if (o is null) return null;
+
+        if (envio.MarcarVisto(Agora))
+        {
+            Dados.Adicionar(RegistroDeAuditoria.Novo("portal.orcamento-visto", nameof(OrcamentoDoParticular), o.Id,
+                $"Orçamento nº {envio.NumeroDoOrcamento} aberto pelo paciente no portal", null, PeloPaciente, Agora));
+            try
+            {
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            }
+            catch (GravacaoConcorrenteException)
+            {
+                // A recepção revogou (ou o paciente decidiu noutra aba) no mesmo instante: o "visto" fica para a próxima abertura.
+                Dados.Descartar();
+                envio = await Dados.PrimeiroAsync(Dados.Ler<EnvioDoOrcamento>().Where(e => e.Id == envio.Id), ct).ConfigureAwait(false);
+                if (envio is null) return null;
+            }
+        }
+
+        var pago = envio.AceitoEm is not null && (await PagosAsync([o.Id], ct).ConfigureAwait(false)).Count > 0;
+        var (situacao, frase) = Situacao(envio, o);
+        PixGerado? pixGerado = null;
+        string? semPix = null;
+        if (situacao == SituacaoDoOrcamentoNoPortal.Aceito && !pago && envio.Total > 0 && await PixLigadoAsync(ct).ConfigureAwait(false))
+        {
+            var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoFinanceiro>(), ct).ConfigureAwait(false);
+            if (config is null || string.IsNullOrWhiteSpace(config.ChavePix) || string.IsNullOrWhiteSpace(config.NomeDoRecebedor) || string.IsNullOrWhiteSpace(config.CidadeDoRecebedor))
+            {
+                semPix = "O pagamento por PIX ainda não está ligado na clínica: pague na recepção.";
+            }
+            else
+            {
+                // O valor exato congelado no envio; o identificador começa por "O" (orçamento) e leva o envio.
+                pixGerado = pix.Gerar(new CobrancaPix(config.ChavePix, config.NomeDoRecebedor, config.CidadeDoRecebedor, envio.Total, $"O{envio.Id:N}"[..25], null));
+            }
+        }
+
+        return new OrcamentoNoPortal(envio.Id, envio.NumeroDoOrcamento, envio.Itens(), envio.Subtotal, envio.Desconto, envio.Total, envio.ValidoAte, envio.Condicoes,
+            envio.TextoCongelado, situacao, frase, envio.AceitoEm, envio.RecusadoEm, pago, pixGerado, semPix);
+    }
+
+    private (SituacaoDoOrcamentoNoPortal, string?) Situacao(EnvioDoOrcamento e, OrcamentoDoParticular o)
+    {
+        if (e.AceitoEm is not null) return (SituacaoDoOrcamentoNoPortal.Aceito, null);
+        if (e.RecusadoEm is not null) return (SituacaoDoOrcamentoNoPortal.Recusado, null);
+        var recusa = e.PorQueNaoAceita(o, Hoje);
+        if (recusa is null) return (SituacaoDoOrcamentoNoPortal.PodeDecidir, null);
+        if (e.Revogado) return (SituacaoDoOrcamentoNoPortal.Cancelado, recusa);
+        return o.Situacao == SituacaoDoOrcamento.Aberto ? (SituacaoDoOrcamentoNoPortal.Vencido, recusa) : (SituacaoDoOrcamentoNoPortal.ResolvidoNaRecepcao, recusa);
+    }
+
+    public Task<Resultado> AceitarAsync(Guid pacienteId, string? token, string? endereco, CancellationToken ct = default) =>
+        DecidirAsync(pacienteId, token, aceite: true, (e, o) =>
+        {
+            if (!e.Aceitar(o, Hoje, Agora, endereco)) return false;
+            Dados.Adicionar(RegistroDeAuditoria.Novo("portal.orcamento-aceito", nameof(OrcamentoDoParticular), o.Id,
+                $"Orçamento nº {e.NumeroDoOrcamento} aceito pelo paciente no portal: {Moeda(e.Total)} (texto {e.ImpressaoDoTexto[..16]})", null, PeloPaciente, Agora));
+            return true;
+        }, ct);
+
+    public Task<Resultado> RecusarAsync(Guid pacienteId, string? token, string? motivo, string? endereco, CancellationToken ct = default) =>
+        DecidirAsync(pacienteId, token, aceite: false, (e, o) =>
+        {
+            if (!e.Recusar(o, motivo, Hoje, Agora, endereco)) return false;
+            // O motivo é texto livre do paciente: fica no envio, não na trilha (que só diz que houve motivo).
+            Dados.Adicionar(RegistroDeAuditoria.Novo("portal.orcamento-recusado", nameof(OrcamentoDoParticular), o.Id,
+                $"Orçamento nº {e.NumeroDoOrcamento} recusado pelo paciente no portal{(e.MotivoDaRecusa is null ? string.Empty : ", com motivo")}", null, PeloPaciente, Agora));
+            return true;
+        }, ct);
+
+    /// <summary>
+    /// Aceite e recusa: o envio do paciente da sessão, o ato no domínio e a trilha no mesmo salvamento. O toque duplo não grava duas vezes:
+    /// o domínio devolve falso (já feito) e, se os dois chegarem juntos, a versão da linha segura o segundo, que relê e responde igual.
+    /// </summary>
+    private async Task<Resultado> DecidirAsync(Guid pacienteId, string? token, bool aceite, Func<EnvioDoOrcamento, OrcamentoDoParticular, bool> ato, CancellationToken ct)
+    {
+        if (!EnvioDoOrcamento.FormaDeToken(token)) return Resultado.Falha(FraseNaoEncontrado, "orcamento");
+        var hash = EnvioDoOrcamento.Hash(token!);
+        try
+        {
+            var e = await Dados.PrimeiroAsync(Dados.Consultar<EnvioDoOrcamento>().Where(x => x.HashDoToken == hash && x.PacienteId == pacienteId), ct).ConfigureAwait(false);
+            if (e is null) return Resultado.Falha(FraseNaoEncontrado, "orcamento");
+            var o = await Dados.PrimeiroAsync(Dados.Consultar<OrcamentoDoParticular>().Where(x => x.Id == e.OrcamentoId), ct).ConfigureAwait(false);
+            if (o is null) return Resultado.Falha(FraseNaoEncontrado, "orcamento");
+            if (ato(e, o)) await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return Resultado.Ok();
+        }
+        catch (RegraVioladaException ex)
+        {
+            Dados.Descartar();
+            return Resultado.Falha(ex.Message, ex.Campo);
+        }
+        catch (GravacaoConcorrenteException)
+        {
+            Dados.Descartar();
+            // Dois toques juntos: o primeiro gravou o mesmo ato, e o segundo responde como ele (nada gravado duas vezes).
+            var agora = await Dados.PrimeiroAsync(Dados.Ler<EnvioDoOrcamento>().Where(x => x.HashDoToken == hash && x.PacienteId == pacienteId), ct).ConfigureAwait(false);
+            if (agora is not null && (aceite ? agora.AceitoEm : agora.RecusadoEm) is not null) return Resultado.Ok();
+            return Resultado.Falha("A clínica acabou de mexer neste orçamento. Recarregue a página e confira.", "orcamento", MotivoDaFalha.Conflito);
+        }
+    }
+
+    private async Task<bool> PixLigadoAsync(CancellationToken ct)
+    {
+        if (recursos is null) return true;
+        try
+        {
+            return await recursos.EstaLigadoParaAsync(CatalogoDeRecursos.PixNoPortal, null, ct).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // como nos avisos do paciente: a leitura do recurso que falha vira o padrão (ligado); o PIX só é gerado com a chave configurada
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return true;
+        }
+#pragma warning restore CA1031
+    }
+}

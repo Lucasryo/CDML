@@ -35,7 +35,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes? pacotes = null,
     IPrimeiraConfiguracao? primeiraConfiguracao = null,
     IFilaNaTela? fila = null,
-    CDML.Aplicacao.Consultorio.IDocumentosProfissionais? documentosPro = null, MemoriaDaLeitura? memoria = null) : IAvisosDaCentral
+    CDML.Aplicacao.Consultorio.IDocumentosProfissionais? documentosPro = null, MemoriaDaLeitura? memoria = null,
+    CDML.Aplicacao.Portal.IServicoDoOrcamentoNoPortal? orcamentos = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -178,6 +179,29 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
             }
 #pragma warning disable CA1031 // idem
             catch (Exception ex) { FonteFalhou(log, ex, "os pedidos do portal"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        // O orçamento aceito pelo paciente no portal (docs/decisoes/orcamento-aceito-no-portal.md): um aviso por aceite (a chave é o
+        // orçamento: o lido não volta), para a recepção marcar o horário ou vender o pacote. Some quando o orçamento é convertido.
+        if (orcamentos is not null && usuario.Pode(PermissoesDaRecepcao.Ver))
+        {
+            try
+            {
+                const int Detalhados = 5;
+                var aceitos = await orcamentos.AceitosParaResolverAsync(ct);
+                itens.AddRange(aceitos.Take(Detalhados).Select(x => new AvisoDaCentral($"recepcao:orcamento-aceito:{x.OrcamentoId:N}", "atencao",
+                    $"{x.Paciente} aceitou o orçamento nº {x.Numero}", $"{Formato.Dinheiro(x.Total)} · pelo portal, em {Formato.DataHora(x.AceitoEm)} · converta em horário ou pacote",
+                    $"recepcao/orcamentos?orcamento={x.OrcamentoId}", 1)));
+                if (aceitos.Count > Detalhados)
+                {
+                    var resto = aceitos.Count - Detalhados;
+                    itens.Add(new AvisoDaCentral("recepcao:orcamentos-aceitos:outros", "atencao", $"Mais {resto} {(resto == 1 ? "orçamento aceito" : "orçamentos aceitos")} pelo portal",
+                        "Veja em Recepção › Orçamentos", "recepcao/orcamentos", resto));
+                }
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "os orçamentos aceitos no portal"); incompleto = true; }
 #pragma warning restore CA1031
         }
 

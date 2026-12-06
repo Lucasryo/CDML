@@ -27,6 +27,9 @@ public abstract class PaginaDoPortal : ComponentBase
     /// <summary>A tela de nova senha liga isto: com a troca pendente, ela é a única que abre.</summary>
     protected virtual bool AbreComTrocaPendente => false;
 
+    /// <summary>Sem sessão, a entrada volta a esta página depois de entrar (o link do orçamento).</summary>
+    protected virtual bool VoltaDepoisDeEntrar => false;
+
     protected void IrPara(string endereco) => Navegacao.NavigateTo(endereco);
 
     protected override async Task OnInitializedAsync()
@@ -34,7 +37,9 @@ public abstract class PaginaDoPortal : ComponentBase
         Sessao = await SessaoDoPedidoAsync(Http);
         if (Sessao is null)
         {
-            IrPara("/portal/entrar");
+            // O link do orçamento volta para ele depois da entrada (só esse caminho: EnderecoDoPortal.VoltaSegura).
+            var volta = VoltaDepoisDeEntrar ? EnderecoDoPortal.VoltaSegura(Http.Request.Path.Value) : null;
+            IrPara(volta is null ? "/portal/entrar" : $"/portal/entrar?volta={Uri.EscapeDataString(volta)}");
             return;
         }
 
