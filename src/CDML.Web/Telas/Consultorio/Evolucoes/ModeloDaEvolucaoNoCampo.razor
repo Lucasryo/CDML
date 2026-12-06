@@ -38,7 +38,7 @@
                                 <Interruptor Rotulo="Compartilhar com a clínica" Valor="f.Compartilhar" ValorChanged="v => f.Compartilhar = v" data-compartilhar-modelo />
                             </div>
                             @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<p class="erro-msg" role="alert" data-erro-campo><Icone Nome="erro" /><span>@recusa.Mensagem</span></p>}
-                            <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Salvando…" data-acao="confirmar-modelo-da-evolucao">Salvar modelo</Botao>
+                            <Botao Tipo="principal" Enviar="true" Gravando="_salvando" RotuloAoGravar="Salvando…" data-acao="confirmar-modelo-da-evolucao">Salvar modelo</Botao>
                         </form>
                     }
                 </PopOut></span>
@@ -72,6 +72,10 @@
     private Formulario? _form;
     private ResultadoDaAcao? _r;
     private bool _irAoComeco;
+
+    /// <summary>UX 7: o botão de enviar não tem OnClick, então o Botao não se marca ocupado; a guarda mora aqui (duplo clique ou Enter
+    /// duas vezes não grava duas vezes).</summary>
+    private bool _salvando;
 
     /// <summary>O textarea entrega o texto com "\n": as posições são contadas no mesmo texto que o navegador vê.</summary>
     protected override void OnParametersSet() => _lacunas = ConferenciaAntesDeAssinar.Lacunas(Texto?.ReplaceLineEndings("\n"));
@@ -123,7 +127,14 @@
 
     private async Task SalvarAsync(bool atualizar)
     {
-        if (_form is not { } f) return;
+        if (_form is not { } f || _salvando) return;
+        _salvando = true;
+        try { await SalvarDeVezAsync(f, atualizar); }
+        finally { _salvando = false; }
+    }
+
+    private async Task SalvarDeVezAsync(Formulario f, bool atualizar)
+    {
         var r = await Evolucoes.SalvarComoModeloAsync(AtendimentoId, new ModeloDaEvolucaoInformado(f.Nome, Texto, f.Compartilhar, atualizar));
         if (!r.Resultado.Ok || r.Salvo is not { } salvo)
         {

@@ -207,3 +207,41 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         depois.Markup.Should().NotContain("192.168.0.9", "o IP do aceite fica só no envio, como prova; não vai para a tela do dia a dia");
     }
 }
+
+/// <summary>UX 4: o andamento no portal que não foi lido não se parece com "não enviado" (dados fictícios, sobre a prévia).</summary>
+public class AndamentoNoPortalNaoLidoTelaTests : ContextoDasTelas
+{
+    private sealed class AndamentoQueFalha : IServicoDoOrcamentoNoPortal
+    {
+        public Task<CDML.Aplicacao.Financeiro.Resultado<LinkDoOrcamento>> EnviarAsync(Guid orcamentoId, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<CDML.Aplicacao.Financeiro.Resultado> RevogarAsync(Guid orcamentoId, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<AndamentosDosOrcamentos> AndamentosAsync(CancellationToken ct = default) => throw new InvalidOperationException("portal fora (teste)");
+
+        public Task<IReadOnlyList<OrcamentoAceitoParaResolver>> AceitosParaResolverAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<OrcamentoAceitoParaResolver>>([]);
+
+        public Task<OrcamentoNoPortal?> AbrirAsync(Guid pacienteId, string? token, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<CDML.Aplicacao.Financeiro.Resultado> AceitarAsync(Guid pacienteId, string? token, string? endereco, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<CDML.Aplicacao.Financeiro.Resultado> RecusarAsync(Guid pacienteId, string? token, string? motivo, string? endereco, CancellationToken ct = default) => throw new NotSupportedException();
+    }
+
+    public AndamentoNoPortalNaoLidoTelaTests() => Services.AddScoped<IServicoDoOrcamentoNoPortal>(_ => new AndamentoQueFalha());
+
+    [Fact]
+    public async Task Sem_ler_o_portal_a_celula_diz_nao_lido_e_um_aviso_so_fica_acima_da_tabela()
+    {
+        var paciente = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("a"))[0];
+        var itens = new List<ItemInformado> { new(null, "Consulta fictícia", 1, 210m) };
+        (await Services.GetRequiredService<IRecepcaoV8ANaTela>().CriarOrcamentoAsync(new NovoOrcamento(paciente.PacienteId, null, null, itens, 0, new DateOnly(2026, 11, 20), null))).Ok.Should().BeTrue();
+
+        var t = RenderComponent<Orcamentos>();
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count >= 1);
+        t.FindAll("[data-portal-nao-lido]").Should().ContainSingle().Which.TextContent.Should().Contain(Orcamentos.PortalNaoLido);
+        t.FindAll("tr[data-linha] [data-portal=nao-enviado]").Should().BeEmpty("não lido não é não enviado");
+        t.FindAll("tr[data-linha] [data-portal=nao-lido]").Should().NotBeEmpty().And.OnlyContain(c => c.TextContent == "Não lido");
+    }
+}

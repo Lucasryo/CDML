@@ -85,8 +85,9 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
         pergunta.Texto.Replace(' ', ' ').Should().Be("Gera 2 contas a pagar, R$ 12.056,68 no total, com vencimento em 25/11/2026. Depois de fechado, cada repasse só muda reabrindo o mês dele.");
         pergunta.Perigo.Should().BeTrue();
         var botao = t.Find("[data-acao=confirmar-lote]");
-        botao.GetAttribute("aria-busy").Should().Be("true", "enquanto roda, o botão fica ocupado");
         botao.GetAttribute("aria-disabled").Should().Be("true", "duplo clique não fecha o lote duas vezes");
+        botao.GetAttribute("aria-busy").Should().BeNull("UX 8: com a confirmação ainda aberta nada está sendo fechado");
+        botao.TextContent.Should().NotContain("Fechando…", "\"Fechando…\" só enquanto o serviço grava");
         camada.WaitForElement("[data-sim]").Click();
 
         Esperar(t, () => t.FindAll("[data-lote-resultado]").Count == 1);

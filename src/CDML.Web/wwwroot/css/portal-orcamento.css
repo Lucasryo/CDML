@@ -16,7 +16,7 @@
 .portal-orcamento__contas dt { color: var(--cor-texto-suave); }
 .portal-orcamento__contas dd { margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; }
 .portal-orcamento__total dt { color: var(--cor-texto); font-weight: var(--peso-forte); }
-.portal-orcamento__total dd { font-family: var(--fonte-titulo); font-size: var(--texto-32); line-height: var(--esp-40); }
+.portal-orcamento__total dd { font-family: var(--fonte-titulo); font-size: var(--texto-32); line-height: var(--linha-40); font-variant-numeric: var(--numeros); }
 
 .portal-orcamento__concordo { align-items: flex-start; min-height: var(--controle-48); font-size: var(--texto-16); }
 .portal-orcamento__concordo input { flex: none; width: var(--esp-24); height: var(--esp-24); }

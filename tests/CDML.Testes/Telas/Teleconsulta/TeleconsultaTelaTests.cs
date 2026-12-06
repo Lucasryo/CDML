@@ -33,6 +33,10 @@ public class TeleconsultaTelaTests : ContextoDasTelas
 
         public string? Recusa { get; set; }
 
+        public bool FalharLeitura { get; set; }
+
+        public bool FalharAceite { get; set; }
+
         private Resultado Gravar(string pedido)
         {
             Pedidos.Add(pedido);
@@ -51,12 +55,14 @@ public class TeleconsultaTelaTests : ContextoDasTelas
         public Task<IReadOnlyList<TeleconsultaNoPortal>> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default)
         {
             pacienteId.Should().Be(Paciente, "a tela só pede as consultas do paciente da sessão");
+            if (FalharLeitura) throw new InvalidOperationException("banco fora (teste)");
             return Task.FromResult<IReadOnlyList<TeleconsultaNoPortal>>([.. NoPortal]);
         }
 
         public Task<Resultado> AceitarAsync(Guid pacienteId, Guid agendamentoId, CancellationToken ct = default)
         {
             pacienteId.Should().Be(Paciente);
+            if (FalharAceite) throw new TimeoutException("caiu no meio (teste)");
             return Task.FromResult(Gravar($"aceitar:{agendamentoId}"));
         }
 
@@ -95,6 +101,45 @@ public class TeleconsultaTelaTests : ContextoDasTelas
         ComDuble();
         var t = Portal();
         t.Markup.Trim().Should().BeEmpty("o serviço devolve nada com o recurso desligado, e nada aparece");
+    }
+
+    [Fact]
+    public void Leitura_que_falha_mostra_o_erro_com_a_saida_e_nao_some_como_se_nao_houvesse_consulta()
+    {
+        var falsa = ComDuble();
+        falsa.NoPortal.Add(Consulta());
+        falsa.FalharLeitura = true;
+        var t = Portal();
+        t.Find("[data-teleconsultas-falhou]").TextContent.Should().Be(EntrarNaTeleconsulta.FraseNaoLeu);
+        t.Find("[data-teleconsultas-falhou]").GetAttribute("role").Should().Be("alert");
+        t.FindAll("[data-teleconsulta]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Erro_sem_consulta_marcada_aparece_no_topo_da_secao()
+    {
+        var falsa = ComDuble();
+        falsa.NoPortal.Add(Consulta());
+        var t = Portal();
+        t.Instance.Envio = new EntrarNaTeleconsulta.EnvioDoAceite { Acao = "apagar:x" };
+        t.Find("form").Submit();
+        t.Find("[data-erro-da-teleconsulta]").TextContent.Should().Be("Toque de novo no botão da consulta.");
+        t.FindAll("[data-erro-do-aceite]").Should().BeEmpty("o erro não é de nenhuma consulta: fica no topo, uma vez");
+        falsa.Pedidos.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Excecao_no_aceite_diz_nao_sei_e_manda_conferir()
+    {
+        var falsa = ComDuble();
+        var c = Consulta();
+        falsa.NoPortal.Add(c);
+        falsa.FalharAceite = true;
+        var t = Portal();
+        t.Instance.Envio = new EntrarNaTeleconsulta.EnvioDoAceite { Acao = $"aceitar:{c.AgendamentoId}", Concordo = [c.AgendamentoId.ToString()] };
+        t.Find("form").Submit();
+        t.Find("[data-erro-do-aceite]").TextContent.Should().Be(EntrarNaTeleconsulta.FraseNaoSei);
+        t.Markup.Should().NotContain("não foi gravado", "a exceção não diz se o banco gravou");
     }
 
     [Fact]
