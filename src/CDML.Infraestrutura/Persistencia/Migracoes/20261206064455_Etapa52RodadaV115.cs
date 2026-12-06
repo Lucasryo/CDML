@@ -61,7 +61,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 });
 
             migrationBuilder.CreateTable(
-                name: "recepcao_decisoes_sobre_sugestoes",
+                name: "DecisoesSobreSugestoes",
                 schema: "cdml",
                 columns: table => new
                 {
@@ -76,7 +76,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_recepcao_decisoes_sobre_sugestoes", x => x.Id);
+                    table.PrimaryKey("PK_DecisoesSobreSugestoes", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -136,9 +136,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 filter: "\"RevogadoEm\" IS NULL");
 
             migrationBuilder.CreateIndex(
-                name: "IX_recepcao_decisoes_sobre_sugestoes_Chave_Em",
+                name: "IX_DecisoesSobreSugestoes_Chave_Em",
                 schema: "cdml",
-                table: "recepcao_decisoes_sobre_sugestoes",
+                table: "DecisoesSobreSugestoes",
                 columns: new[] { "Chave", "Em" });
 
             migrationBuilder.CreateIndex(
@@ -157,7 +157,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 schema: "cdml");
 
             migrationBuilder.DropTable(
-                name: "recepcao_decisoes_sobre_sugestoes",
+                name: "DecisoesSobreSugestoes",
                 schema: "cdml");
 
             migrationBuilder.DropTable(

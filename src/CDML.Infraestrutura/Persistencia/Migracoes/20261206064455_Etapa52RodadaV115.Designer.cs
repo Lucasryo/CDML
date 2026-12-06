@@ -6971,7 +6971,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.HasIndex("Chave", "Em");
 
-                    b.ToTable("recepcao_decisoes_sobre_sugestoes", "cdml");
+                    b.ToTable("DecisoesSobreSugestoes", "cdml");
                 });
 
             modelBuilder.Entity("CDML.Dominio.Recepcao.DeclaracaoEmitida", b =>
