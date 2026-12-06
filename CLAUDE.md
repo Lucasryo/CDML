@@ -168,8 +168,8 @@ valores. Antes de cada commit, procure no diff os números vistos em imagens e c
 
 ## Tecnologia
 
-C# 12 / .NET 8 (ASP.NET Core, Blazor no servidor), PostgreSQL com EF Core. Uma instalação e um
-banco por clínica. O sistema é construído do zero; o `Clinica` é só referência de regra de negócio.
+C# / .NET 10 (SDK fixado no `global.json`; ASP.NET Core, Blazor no servidor), PostgreSQL com EF Core. Uma instalação
+e um banco por clínica. O sistema é construído do zero; o `Clinica` é só referência de regra de negócio.
 
 | Projeto | Papel |
 |---|---|
