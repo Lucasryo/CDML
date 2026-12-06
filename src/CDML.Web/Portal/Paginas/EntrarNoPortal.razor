@@ -70,7 +70,7 @@
         }
 
         await SessaoNoPortal.EntrarAsync(Http, s);
-        Navegacao.NavigateTo(s.TrocarSenha ? "/portal/nova-senha" : EnderecoDoPortal.VoltaSegura(Volta) ?? "/portal");
+        Navegacao.NavigateTo(s.TrocarSenha ? EnderecoDoPortal.NovaSenha(Volta) : EnderecoDoPortal.VoltaSegura(Volta) ?? "/portal");
     }
 
     public sealed class DadosDaEntradaNoPortal

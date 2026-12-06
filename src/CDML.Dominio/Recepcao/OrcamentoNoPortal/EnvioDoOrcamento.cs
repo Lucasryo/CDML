@@ -130,14 +130,25 @@ public sealed class EnvioDoOrcamento
     /// Envia o orçamento ao portal: congela itens, valores, validade, condições e o texto. Só o orçamento em aberto, dentro da validade
     /// e de um paciente do cadastro.
     /// </summary>
+    /// <summary>
+    /// O orçamento pode ir ao portal? Aberto, dentro da validade e de paciente do cadastro; senão, a frase que diz o que fazer. O serviço
+    /// confere antes de olhar os links que já existem: o vencido diz que venceu, não que "já há link" (v115, revisão).
+    /// </summary>
+    public static void ConferirSeEnvia(OrcamentoDoParticular orcamento, DateOnly hoje)
+    {
+        ArgumentNullException.ThrowIfNull(orcamento);
+        if (orcamento.Situacao != SituacaoDoOrcamento.Aberto) throw new RegraVioladaException("Este orçamento já foi convertido ou recusado: não dá para enviar.", "orcamento");
+        if (orcamento.Vencido(hoje)) throw new RegraVioladaException($"O orçamento venceu em {orcamento.ValidoAte:dd/MM/yyyy}: faça um novo com os preços de hoje.", "orcamento");
+        if (orcamento.PacienteId is null) throw new RegraVioladaException("Para enviar pelo portal, o orçamento precisa ser de um paciente do cadastro.", "paciente");
+    }
+
     public static EnvioDoOrcamento Enviar(OrcamentoDoParticular orcamento, string hashDoToken, DateOnly hoje, Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(orcamento);
         ArgumentNullException.ThrowIfNull(autor);
         if (string.IsNullOrWhiteSpace(hashDoToken) || hashDoToken.Length != 64) throw new ArgumentException("O hash do token é obrigatório.", nameof(hashDoToken));
-        if (orcamento.Situacao != SituacaoDoOrcamento.Aberto) throw new RegraVioladaException("Este orçamento já foi convertido ou recusado: não dá para enviar.", "orcamento");
-        if (orcamento.Vencido(hoje)) throw new RegraVioladaException($"O orçamento venceu em {orcamento.ValidoAte:dd/MM/yyyy}: faça um novo com os preços de hoje.", "orcamento");
-        if (orcamento.PacienteId is not { } paciente) throw new RegraVioladaException("Para enviar pelo portal, o orçamento precisa ser de um paciente do cadastro.", "paciente");
+        ConferirSeEnvia(orcamento, hoje);
+        var paciente = orcamento.PacienteId!.Value;
 
         // O item não guarda a posição: a ordem congelada é a da descrição, para o mesmo orçamento dar sempre o mesmo texto.
         var itens = orcamento.Itens.OrderBy(i => i.Descricao, StringComparer.Create(PtBr, ignoreCase: true)).ThenBy(i => i.ValorUnitario)

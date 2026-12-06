@@ -32,6 +32,9 @@
     /// <summary>O freio por endereço segurou o envio (LimitesDaBorda): a frase volta aqui.</summary>
     [SupplyParameterFromQuery(Name = LimitesDaBorda.ParametroDaFrase)] public string? Muitas { get; set; }
 
+    /// <summary>O link do orçamento que pediu a entrada no primeiro acesso: criada a senha, volta para ele (EnderecoDoPortal.VoltaSegura).</summary>
+    [SupplyParameterFromQuery(Name = "volta")] public string? Volta { get; set; }
+
     protected override bool AbreComTrocaPendente => true;
 
     private RenderFragment Campo(string chave, string rotulo, string id, string nome, string autocompletar) => @<div class="campo@(_erros.ContainsKey(chave) ? " campo--erro" : "")">
@@ -53,7 +56,7 @@
 
         // O carimbo mudou com a senha: a sessão é gravada de novo, já sem a troca pendente.
         await SessaoNoPortal.EntrarAsync(Http, r.Valor);
-        IrPara("/portal?senha=1");
+        IrPara(EnderecoDoPortal.VoltaSegura(Volta) ?? "/portal?senha=1");
     }
 
     public sealed class DadosDaNovaSenha

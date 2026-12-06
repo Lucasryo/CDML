@@ -231,6 +231,7 @@
     private string? PorQueNaoEnvia(OrcamentoNaTela o) =>
         o.PacienteId is not { } p ? "Só orçamento de paciente do cadastro vai ao portal."
         : _portalFalhou ? "O andamento no portal não foi lido. Feche e abra a tela de novo."
+        : _portal is { Desligado: true } ? "Orçamentos ou o portal do paciente estão desligados: o Master liga em Configuração › Recursos."
         : _portal is { } x && !x.PacientesComPortal.Contains(p) ? "O paciente não tem acesso ao portal: gere o acesso na ficha dele."
         : null;
 

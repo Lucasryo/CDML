@@ -28,6 +28,20 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         Services.AddSingleton<AntiforgeryStateProvider>(new SemToken());
     }
 
+    /// <summary>
+    /// Orçamentos nasce desligado: liga como Master (só ele liga recursos) e volta a ver como antes. A prévia liga o portal do paciente.
+    /// </summary>
+    private async Task LigarOrcamentosAsync()
+    {
+        VerComoMaster();
+        var recursos = Services.GetRequiredService<CDML.Web.Previa.RecepcaoDaPrevia>().Recursos(Services);
+        foreach (var chave in new[] { CDML.Dominio.Recursos.CatalogoDeRecursos.Orcamentos, CDML.Dominio.Recursos.CatalogoDeRecursos.PortalDoPaciente })
+        {
+            var r = await recursos.MudarAsync(new CDML.Aplicacao.Recursos.MudancaPedida(chave, CDML.Dominio.Recursos.EscopoDoRecurso.Ambiente, "Production", true, "Teste fictício"));
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+        }
+    }
+
     private static readonly DateTimeOffset Aceito = new(2026, 11, 12, 11, 30, 0, TimeSpan.FromHours(-3));
 
     private static OrcamentoNoPortal Orcamento(SituacaoDoOrcamentoNoPortal situacao, CDML.Aplicacao.Portas.PixGerado? pix = null, string? frase = null, bool pago = false) =>
@@ -116,6 +130,11 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         var vencido = Cartao(Orcamento(SituacaoDoOrcamentoNoPortal.Vencido, frase: "Este orçamento venceu em 22/11/2026. Peça um novo à recepção."));
         vencido.Find("[data-nao-decide]").TextContent.Should().Be("Este orçamento venceu em 22/11/2026. Peça um novo à recepção.");
         vencido.FindAll("form, [data-acao=aceitar-orcamento]").Should().BeEmpty();
+        // v115, revisão: mesmo que o serviço mandasse itens, o cartão vencido ou cancelado não desenha itens nem valores.
+        vencido.FindAll("[data-item-do-orcamento], [data-total], [data-condicoes], [data-texto-do-aceite]").Should().BeEmpty();
+        var cancelado = Cartao(Orcamento(SituacaoDoOrcamentoNoPortal.Cancelado, frase: "Este link foi cancelado pela clínica. Peça um novo à recepção."));
+        cancelado.FindAll("[data-item-do-orcamento], [data-total], [data-condicoes], [data-texto-do-aceite]").Should().BeEmpty();
+        cancelado.Markup.Should().NotContain("280,50");
 
         var noEnvio = Cartao(Orcamento(SituacaoDoOrcamentoNoPortal.Vencido, frase: "x"), erro: "Este orçamento venceu em 22/11/2026. Peça um novo à recepção.", emEnvio: true);
         noEnvio.Find("[data-erro-do-orcamento]").TextContent.Should().Contain("venceu");
@@ -134,6 +153,15 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         var itens = new List<ItemInformado> { new(null, "Consulta fictícia do portal", 1, 210m) };
         (await v8.CriarOrcamentoAsync(new NovoOrcamento(comPortal.PacienteId, null, null, itens, 0, new DateOnly(2026, 11, 20), null))).Ok.Should().BeTrue();
         (await v8.CriarOrcamentoAsync(new NovoOrcamento(semPortal.PacienteId, null, null, itens, 0, new DateOnly(2026, 11, 20), null))).Ok.Should().BeTrue();
+
+        // Desligado (o padrão): o rodapé não oferece um envio que o servidor recusaria; o porquê está escrito (v115, revisão).
+        var desligado = RenderComponent<Orcamentos>();
+        Esperar(desligado, () => desligado.FindAll("tr[data-linha]").Count >= 2);
+        NaFila(desligado, () => desligado.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(comPortal.Nome, StringComparison.Ordinal)).Click());
+        Esperar(desligado, () => desligado.FindAll("[data-por-que-nao-envia]").Count == 1);
+        desligado.Find("[data-por-que-nao-envia]").TextContent.Should().Contain("desligados").And.Contain("Configuração › Recursos");
+        desligado.FindAll(".flutua__pe [data-acao=enviar-ao-portal]").Should().BeEmpty();
+        await LigarOrcamentosAsync();
 
         var t = RenderComponent<Orcamentos>();
         Esperar(t, () => t.FindAll("tr[data-linha]").Count >= 2);
@@ -188,6 +216,7 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         var itens = new List<ItemInformado> { new(null, "Consulta fictícia do aceite", 1, 150m) };
         (await Services.GetRequiredService<IRecepcaoV8ANaTela>().CriarOrcamentoAsync(new NovoOrcamento(paciente.PacienteId, null, null, itens, 0, new DateOnly(2026, 11, 20), null))).Ok.Should().BeTrue();
 
+        await LigarOrcamentosAsync();
         var t = RenderComponent<Orcamentos>();
         Esperar(t, () => t.FindAll("tr[data-linha]").Any(l => l.TextContent.Contains(paciente.Nome, StringComparison.Ordinal)));
         NaFila(t, () => t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(paciente.Nome, StringComparison.Ordinal)).Click());

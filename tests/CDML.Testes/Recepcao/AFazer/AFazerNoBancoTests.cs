@@ -145,7 +145,7 @@ public class AFazerNoBancoTests
             (TipoDeSugestao.Cobrar, "Devedor Exemplo Fictício", 350m, 35),
             (TipoDeSugestao.Cobrar, "Outro Devedor Fictício", 90m, 40));
         var s = fila.Itens[0];
-        (s.Chave, s.DevedorId, s.Acao).Should().Be((RegrasDoAFazer.ChaveDoCobrar(devedor, T.Hoje.AddDays(-42), 1), devedor, "Cobrar"));
+        (s.Chave, s.DevedorId, s.Acao).Should().Be((RegrasDoAFazer.ChaveDoCobrar(devedor, T.Hoje.AddDays(-42)), devedor, "Cobrar"));
         s.PorQue.Should().StartWith("1 parcela vencida há 42 dias e a régua não tem próximo passo");
         fila.ACobrar.Should().Be(440m);
     }

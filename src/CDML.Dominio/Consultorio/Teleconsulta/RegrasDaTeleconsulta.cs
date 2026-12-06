@@ -28,16 +28,40 @@ public static class RegrasDaTeleconsulta
     /// <summary>Depois do fim do horário, quanto tempo o paciente ainda entra (atraso do médico, queda da ligação).</summary>
     public const int MinutosDepoisDoFim = 60;
 
+    /// <summary>A versão do texto que vale hoje: é a que o paciente aceita e a única que deixa entrar.</summary>
     public const string VersaoDoAceite = "v1";
 
-    /// <summary>O texto que o paciente aceita no portal (versão <see cref="VersaoDoAceite"/>). Mudou o texto, mude a versão.</summary>
-    public static readonly IReadOnlyList<string> TextoDoAceite =
-    [
-        "A consulta é por vídeo, pela internet, com o profissional da clínica.",
-        "A consulta não é gravada: nem a imagem, nem o som.",
-        "Fique num lugar reservado, com boa conexão. Se a ligação cair, entre de novo pelo mesmo botão.",
-        "O profissional pode pedir que você venha à clínica se o exame por vídeo não bastar.",
-    ];
+    /// <summary>
+    /// Cada texto do aceite pela versão (v115, revisão: o texto estava solto da versão). Mudar o texto é acrescentar uma versão nova
+    /// aqui e trocar <see cref="VersaoDoAceite"/>; a antiga fica, para se saber o que o paciente aceitou. O aceite de versão antiga
+    /// não deixa entrar: o paciente aceita o texto novo. Um teste fixa o texto de cada versão.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> TextosDoAceite = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+    {
+        ["v1"] =
+        [
+            "A consulta é por vídeo, pela internet, com o profissional da clínica.",
+            "A consulta não é gravada: nem a imagem, nem o som.",
+            "Fique num lugar reservado, com boa conexão. Se a ligação cair, entre de novo pelo mesmo botão.",
+            "O profissional pode pedir que você venha à clínica se o exame por vídeo não bastar.",
+        ],
+    };
+
+    /// <summary>O texto que o paciente aceita no portal: o da versão que vale (<see cref="VersaoDoAceite"/>).</summary>
+    public static IReadOnlyList<string> TextoDoAceite => TextosDoAceite[VersaoDoAceite];
+
+    /// <summary>
+    /// Por quantos minutos o link do PACIENTE vale depois de gerado (v115, revisão: valia até o fim do horário mais 60 minutos, e o
+    /// link encaminhado abria a sala por todo esse tempo). Cada clique em "Entrar" gera outro; o do médico segue até o fim + tolerância.
+    /// </summary>
+    public const int MinutosDoLinkDoPaciente = 15;
+
+    /// <summary>
+    /// O fim do horário com a tolerância, que pode cair no dia seguinte (23:00 às 23:30 vale até 00:30). Se o fim vier antes do início
+    /// (horário que vira o dia), o fim é do dia seguinte.
+    /// </summary>
+    public static DateTime Termino(DateOnly data, TimeOnly inicio, TimeOnly fim) =>
+        (fim < inicio ? data.AddDays(1) : data).ToDateTime(fim).AddMinutes(MinutosDepoisDoFim);
 
     /// <summary>Os minutos de antecedência valendo: o configurado, entre 0 e <see cref="MinutosAntesMaximo"/>.</summary>
     public static int MinutosAntes(int? configurado) => Math.Clamp(configurado ?? MinutosAntesPadrao, 0, MinutosAntesMaximo);
@@ -46,7 +70,7 @@ public static class RegrasDaTeleconsulta
 
     public static JanelaDaTeleconsulta Janela(DateOnly data, TimeOnly inicio, TimeOnly fim, DateTime agoraNaClinica, int minutosAntes)
     {
-        var termino = data.ToDateTime(fim < inicio ? inicio : fim).AddMinutes(MinutosDepoisDoFim);
+        var termino = Termino(data, inicio, fim);
         return agoraNaClinica < AbreAs(data, inicio, minutosAntes) ? JanelaDaTeleconsulta.Cedo
             : agoraNaClinica > termino ? JanelaDaTeleconsulta.Encerrada
             : JanelaDaTeleconsulta.Aberta;

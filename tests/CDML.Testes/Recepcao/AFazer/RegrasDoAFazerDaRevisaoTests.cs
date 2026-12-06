@@ -6,37 +6,15 @@ using FluentAssertions;
 namespace CDML.Testes.Recepcao.AFazer;
 
 /// <summary>
-/// v115, achados da revisão do PR #24 no "A fazer agora" (regras puras, dados fictícios): a dispensa da cobrança volta quando a
-/// dívida cresce; a mesma pessoa não aparece duas vezes (falta e retorno); a falta adiada fora da janela volta pela decisão.
-/// Prova negativa (feita): com a chave do cobrar sem a contagem, ou sem o <c>UmaVezPorPessoa</c>, estes testes caem.
+/// v115, achados da revisão do PR #24 no "A fazer agora" (regras puras, dados fictícios): a mesma pessoa não aparece duas vezes
+/// (falta e retorno); a falta adiada fora da janela volta pela decisão. A cobrança saiu do "A fazer" (dono, 06/12: financeiro/v115).
+/// Prova negativa (feita): sem o <c>UmaVezPorPessoa</c> ou sem o <c>FaltasQueVoltam</c>, estes testes caem.
 /// </summary>
 public class RegrasDoAFazerDaRevisaoTests
 {
     private static readonly DateOnly Hoje = new(2026, 11, 12);
     private static readonly DateTimeOffset Agora = new(2026, 11, 12, 10, 0, 0, TimeSpan.FromHours(-3));
     private static readonly Autor Joana = new(Guid.NewGuid(), "Joana Exemplo");
-    private static readonly Guid Devedor = new("00000000-0000-4000-8000-00000000c0b1");
-
-    private static SugestaoNaTela Cobrar(int parcelas) =>
-        new(RegrasDoAFazer.ChaveDoCobrar(Devedor, Hoje.AddDays(-40), parcelas), TipoDeSugestao.Cobrar, "Devedor Fictício", "-", "Cobrar", 40, Hoje.AddDays(-40), Valor: 100m * parcelas);
-
-    [Fact]
-    public void A_dispensa_da_cobranca_volta_quando_vence_mais_uma_parcela_e_continua_se_a_divida_diminui()
-    {
-        var dispensa = DecisaoSobreSugestao.Dispensar(Cobrar(2).Chave, "Combinou pagar no balcão", Joana, Agora);
-
-        RegrasDoAFazer.Separar([Cobrar(2)], [dispensa], Hoje).NaFila.Should().BeEmpty("a mesma dívida: a dispensa vale");
-        RegrasDoAFazer.Separar([Cobrar(1)], [dispensa], Hoje).NaFila.Should().BeEmpty("pagou uma das parcelas: a dívida diminuiu, a dispensa continua");
-        var (naFila, deixadas) = RegrasDoAFazer.Separar([Cobrar(3)], [dispensa], Hoje);
-        naFila.Should().ContainSingle("venceu mais uma parcela: a dívida cresceu e a cobrança volta à fila");
-        deixadas.Should().BeEmpty();
-
-        // A decisão de outro devedor ou de outra parcela mais antiga nunca vale.
-        RegrasDoAFazer.DecisaoVale(RegrasDoAFazer.ChaveDoCobrar(Guid.NewGuid(), Hoje.AddDays(-40), 5), Cobrar(1).Chave).Should().BeFalse();
-        RegrasDoAFazer.DecisaoVale(RegrasDoAFazer.ChaveDoCobrar(Devedor, Hoje.AddDays(-41), 5), Cobrar(1).Chave).Should().BeFalse();
-        RegrasDoAFazer.DecisaoVale("falta:a", "falta:a").Should().BeTrue();
-        RegrasDoAFazer.DecisaoVale("falta:a", "falta:b").Should().BeFalse();
-    }
 
     [Fact]
     public void Quem_faltou_e_tem_retorno_devido_aparece_uma_vez_so_na_falta_com_o_aviso_do_retorno()

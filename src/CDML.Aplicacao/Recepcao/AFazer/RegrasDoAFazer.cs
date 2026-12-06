@@ -65,38 +65,8 @@ public static class RegrasDoAFazer
 
     public static string ChaveDoConfirmar(DateOnly dia) => $"confirmar:{dia:yyyyMMdd}";
 
-    /// <summary>
-    /// Pelo devedor, pela parcela mais antiga e por quantas parcelas vencidas: pagou a antiga e sobrou outra vencida, a sugestão é
-    /// outra (volta à fila); venceu mais uma parcela (a dívida cresceu), também volta (v115, revisão: a dispensa de 1 parcela não
-    /// vale para 2). Ver <see cref="DecisaoVale"/>.
-    /// </summary>
-    public static string ChaveDoCobrar(Guid devedorId, DateOnly vencimentoMaisAntigo, int parcelas) =>
-        $"{BaseDoCobrar(devedorId, vencimentoMaisAntigo)}:{parcelas.ToString(CultureInfo.InvariantCulture)}";
-
-    /// <summary>O começo da chave do cobrar (devedor e parcela mais antiga), sem a contagem.</summary>
-    public static string BaseDoCobrar(Guid devedorId, DateOnly vencimentoMaisAntigo) => $"cobrar:{devedorId:N}:{vencimentoMaisAntigo:yyyyMMdd}";
-
-    /// <summary>O tamanho da <see cref="BaseDoCobrar"/> ("cobrar:" + 32 + ":" + 8): a leitura das decisões compara por ele.</summary>
-    public const int TamanhoDaBaseDoCobrar = 48;
-
-    /// <summary>
-    /// A decisão gravada com a chave <paramref name="decidida"/> vale para a sugestão de chave <paramref name="atual"/>? A mesma chave,
-    /// sempre. No cobrar, também a decisão do mesmo devedor e da mesma parcela mais antiga tomada quando havia AO MENOS tantas parcelas
-    /// quanto agora (pagou uma das novas: a dispensa continua); com menos parcelas na decisão, a dívida cresceu e a sugestão volta.
-    /// </summary>
-    public static bool DecisaoVale(string decidida, string atual)
-    {
-        ArgumentNullException.ThrowIfNull(decidida);
-        ArgumentNullException.ThrowIfNull(atual);
-        if (string.Equals(decidida, atual, StringComparison.Ordinal)) return true;
-        if (!atual.StartsWith("cobrar:", StringComparison.Ordinal) || atual.Length <= TamanhoDaBaseDoCobrar || decidida.Length <= TamanhoDaBaseDoCobrar) return false;
-        if (!string.Equals(decidida[..TamanhoDaBaseDoCobrar], atual[..TamanhoDaBaseDoCobrar], StringComparison.Ordinal)) return false;
-        return ParcelasDa(decidida) is { } antes && ParcelasDa(atual) is { } agora && antes >= agora;
-    }
-
-    private static int? ParcelasDa(string chave) =>
-        chave.Length > TamanhoDaBaseDoCobrar + 1 && chave[TamanhoDaBaseDoCobrar] == ':'
-        && int.TryParse(chave.AsSpan(TamanhoDaBaseDoCobrar + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+    /// <summary>Pelo devedor e pela parcela mais antiga: pagou a antiga e sobrou outra vencida, a sugestão é outra (volta à fila).</summary>
+    public static string ChaveDoCobrar(Guid devedorId, DateOnly vencimentoMaisAntigo) => $"cobrar:{devedorId:N}:{vencimentoMaisAntigo:yyyyMMdd}";
 
     public static string ChaveDoRetorno(Guid retornoId) => $"retorno:{retornoId:N}";
 
@@ -137,8 +107,8 @@ public static class RegrasDoAFazer
             .ToList();
 
     /// <summary>
-    /// Separa o que fica na fila do que foi deixado: vale a decisão MAIS RECENTE que vale para a sugestão (<see cref="DecisaoVale"/>);
-    /// dispensada sai, adiada sai até o dia (no dia, volta), reaberta fica. Decisão de chave que não é mais sugestão (já resolvida)
+    /// Separa o que fica na fila do que foi deixado: vale a decisão MAIS RECENTE de cada chave; dispensada sai, adiada sai até o
+    /// dia (no dia, volta), reaberta fica. Decisão de chave que não é mais sugestão (já resolvida)
     /// não aparece em lugar nenhum. A mesma pessoa não aparece duas vezes por falta e retorno: o "Oferecer novo horário" da falta
     /// já resolve o retorno (v115, revisão), e o "por quê" da falta avisa do retorno.
     /// </summary>
@@ -147,13 +117,12 @@ public static class RegrasDoAFazer
     {
         ArgumentNullException.ThrowIfNull(sugestoes);
         ArgumentNullException.ThrowIfNull(decisoes);
-        var todas = decisoes.ToList();
+        var ultima = decisoes.GroupBy(d => d.Chave, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.MaxBy(d => d.Em)!, StringComparer.Ordinal);
         var naFila = new List<SugestaoNaTela>();
         var deixadas = new List<SugestaoDeixada>();
         foreach (var s in sugestoes)
         {
-            var d = todas.Where(x => DecisaoVale(x.Chave, s.Chave)).MaxBy(x => x.Em);
-            if (d is not null && d.TiraDaFila(hoje))
+            if (ultima.TryGetValue(s.Chave, out var d) && d.TiraDaFila(hoje))
             {
                 deixadas.Add(new SugestaoDeixada(s, d.Decisao, d.Ate, d.Motivo, d.PorNome, d.Em));
             }

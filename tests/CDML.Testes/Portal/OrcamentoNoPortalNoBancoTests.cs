@@ -141,7 +141,10 @@ public partial class OrcamentoNoPortalNoBancoTests
         (semVer.Sucesso, semVer.Mensagem).Should().Be((false, ServicoDoOrcamentoNoPortal.FraseJaHaLinkAtivo), "duas abas: sem o envio que a pessoa viu, nada é revogado");
         var segundo = (await servico.EnviarAsync(orcamento, primeiro.EnvioId)).Valor!;
         segundo.Token.Should().NotBe(primeiro.Token);
-        (await servico.AbrirAsync(c.Ana, primeiro.Token))!.Situacao.Should().Be(SituacaoDoOrcamentoNoPortal.Cancelado);
+        var cancelado = (await servico.AbrirAsync(c.Ana, primeiro.Token))!;
+        cancelado.Situacao.Should().Be(SituacaoDoOrcamentoNoPortal.Cancelado);
+        (cancelado.Itens.Count, cancelado.Total, cancelado.Subtotal, cancelado.Condicoes, cancelado.Texto).Should()
+            .Be((0, 0m, 0m, (string?)null, string.Empty), "o link cancelado (o antigo ou o encaminhado) não mostra itens nem valores (v115, revisão)");
         var velho = await servico.AceitarAsync(c.Ana, primeiro.Token, null);
         (velho.Sucesso, velho.Mensagem).Should().Be((false, "Este link foi cancelado pela clínica. Peça um novo à recepção."));
 
@@ -186,6 +189,7 @@ public partial class OrcamentoNoPortalNoBancoTests
         a.Relogio.Hoje = Hoje.AddDays(2);
         var aberto = await servico.AbrirAsync(c.Ana, link.Token);
         (aberto!.Situacao, aberto.Frase).Should().Be((SituacaoDoOrcamentoNoPortal.Vencido, "Este orçamento venceu em 13/11/2026. Peça um novo à recepção."));
+        (aberto.Itens.Count, aberto.Total, aberto.Desconto, aberto.Texto).Should().Be((0, 0m, 0m, string.Empty), "vencido mostra só a frase (v115, revisão)");
         var r = await servico.AceitarAsync(c.Ana, link.Token, null);
         (r.Sucesso, r.Mensagem).Should().Be((false, "Este orçamento venceu em 13/11/2026. Peça um novo à recepção."));
         (await a.Banco().Set<EnvioDoOrcamento>().AsNoTracking().SingleAsync()).AceitoEm.Should().BeNull();
@@ -280,7 +284,8 @@ public partial class OrcamentoNoPortalNoBancoTests
         var c = await CenarioAsync();
         await using var a = c.A;
         var orcamento = await OrcamentoAsync(c, c.Ana);
-        (await a.Servico<IServicoDoOrcamentoNoPortal>().EnviarAsync(orcamento)).Sucesso.Should().BeTrue();
+        var primeiro = await a.Servico<IServicoDoOrcamentoNoPortal>().EnviarAsync(orcamento);
+        primeiro.Sucesso.Should().BeTrue();
 
         // O banco segura um segundo link ativo gravado por fora do serviço (o que dois envios simultâneos fariam).
         var banco = a.Banco();
@@ -289,9 +294,10 @@ public partial class OrcamentoNoPortalNoBancoTests
         var gravar = () => banco.SaveChangesAsync();
         (await gravar.Should().ThrowAsync<DbUpdateException>()).Which.InnerException!.Message.Should().Contain("IX_portal_orcamentos_enviados_UmLinkAtivo");
 
-        // Três envios juntos (uma "tela" por envio): no fim, um link só valendo; quem perdeu ouve uma frase que diz o que fazer.
+        // Três "Gerar link novo" juntos sobre o link que as três telas viam (uma "tela" por envio): no fim, um link só valendo; quem
+        // perdeu ouve uma frase que diz o que fazer. Sem o link visto, as três seriam recusadas pela regra das duas abas.
         var servicos = Enumerable.Range(0, 3).Select(_ => a.Servico<IServicoDoOrcamentoNoPortal>()).ToList();
-        var respostas = await Task.WhenAll(servicos.Select(s => Task.Run(() => s.EnviarAsync(orcamento))));
+        var respostas = await Task.WhenAll(servicos.Select(s => Task.Run(() => s.EnviarAsync(orcamento, primeiro.Valor!.EnvioId))));
         respostas.Should().Contain(r => r.Sucesso);
         respostas.Where(r => !r.Sucesso).Select(r => r.Mensagem).Should().OnlyContain(m => m == ServicoDoOrcamentoNoPortal.FraseJaHaLinkAtivo);
         (await a.Banco().Set<EnvioDoOrcamento>().CountAsync(e => e.OrcamentoId == orcamento && e.RevogadoEm == null)).Should().Be(1);

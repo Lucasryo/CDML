@@ -74,7 +74,7 @@ public sealed class ServicoDaTeleconsulta(IDadosDoFinanceiro dados, IUsuarioAtua
         var t = await Dados.PrimeiroAsync(Dados.Ler<TeleconsultaDoAgendamento>().Where(x => x.AgendamentoId == agendamentoId), ct).ConfigureAwait(false);
         var pode = Usuario.Pode(PermissoesDaRecepcao.Agendar) && a.Situacao is SituacaoDoAgendamento.Agendado or SituacaoDoAgendamento.Confirmado;
         var ativa = t is { Ativa: true };
-        return new TeleconsultaNoHorario(a.Id, ativa, pode, sala.PedeLinkExterno, pode && ativa ? t!.LinkExterno : null, ativa ? t!.AceiteEm : null,
+        return new TeleconsultaNoHorario(a.Id, ativa, pode, sala.PedeLinkExterno, pode && ativa ? t!.LinkExterno : null, ativa ? t!.AceiteValendoEm : null,
             sala.Configurada ? null : sala.Pendencia);
     }
 
@@ -132,11 +132,16 @@ public sealed class ServicoDaTeleconsulta(IDadosDoFinanceiro dados, IUsuarioAtua
     {
         if (!await LigadaNoPortalAsync(ct).ConfigureAwait(false)) return [];
         var hoje = Hoje;
-        var lidas = await Dados.ListarAsync(
-            from a in Dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && !a.SemHorario && a.Data >= hoje && QueEntram.Contains(a.Situacao))
+        // Desde ontem: o horário que passa da meia-noite (ou termina perto dela) ainda vale na tolerância (v115, revisão: sumia à meia-noite).
+        var ontem = hoje.AddDays(-1);
+        var versao = RegrasDaTeleconsulta.VersaoDoAceite;
+        var lidas = (await Dados.ListarAsync(
+            from a in Dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && !a.SemHorario && a.Data >= ontem && QueEntram.Contains(a.Situacao))
             join t in Dados.Ler<TeleconsultaDoAgendamento>().Where(t => t.Ativa) on a.Id equals t.AgendamentoId
             orderby a.Data, a.Inicio
-            select new { a.Id, a.Data, a.Inicio, a.DuracaoEmMinutos, a.ProfissionalId, t.AceiteEm, t.LinkExterno }, ct).ConfigureAwait(false);
+            select new { a.Id, a.Data, a.Inicio, a.DuracaoEmMinutos, a.ProfissionalId, t.AceiteEm, t.VersaoDoAceite, t.LinkExterno }, ct).ConfigureAwait(false))
+            .Select(x => new { x.Id, x.Data, x.Inicio, x.DuracaoEmMinutos, x.ProfissionalId, AceiteEm = x.VersaoDoAceite == versao ? x.AceiteEm : null, x.LinkExterno })
+            .ToList();
         var agora = AgoraNaClinica;
         var minutos = configuracao.MinutosAntesValendo;
         var abertas = lidas.Where(x => RegrasDaTeleconsulta.Janela(x.Data, x.Inicio, x.Inicio.AddMinutes(x.DuracaoEmMinutos), agora, minutos) != JanelaDaTeleconsulta.Encerrada)
@@ -181,7 +186,7 @@ public sealed class ServicoDaTeleconsulta(IDadosDoFinanceiro dados, IUsuarioAtua
             }
 
             var nome = await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false);
-            var aberta = await AbrirSalaAsync(a, t, nome, ct).ConfigureAwait(false);
+            var aberta = await AbrirSalaAsync(a, t, nome, ct, paraOPaciente: true).ConfigureAwait(false);
             Dados.Adicionar(RegistroDeAuditoria.Novo("portal.teleconsulta.entrou", nameof(TeleconsultaDoAgendamento), t.Id,
                 $"Paciente entrou pelo portal na teleconsulta de {Formatar(a.Data, a.Inicio)}", null, DoPortal, Agora));
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -207,7 +212,7 @@ public sealed class ServicoDaTeleconsulta(IDadosDoFinanceiro dados, IUsuarioAtua
             : !sala.Configurada ? sala.Pendencia ?? SemSalaDeVideo.Frase
             : sala.PedeLinkExterno && t.LinkExterno is null ? FraseSemLink
             : null;
-        return new SalaNoAtendimento(a.Id, porQue is null, porQue, t.SalaAberta, t.AceiteEm);
+        return new SalaNoAtendimento(a.Id, porQue is null, porQue, t.SalaAberta, t.AceiteValendoEm);
     }
 
     public Task<Resultado<Uri>> AbrirComoMedicoAsync(Guid agendamentoId, CancellationToken ct = default) =>
@@ -294,12 +299,15 @@ public sealed class ServicoDaTeleconsulta(IDadosDoFinanceiro dados, IUsuarioAtua
     /// A sala pelo adaptador: a que está aberta (o outro lado já entrou) ou uma nova. Guarda só o nome da sala. "Recusada" volta
     /// com a frase do adaptador; "não sei" volta como "tente de novo" (nunca como recusada).
     /// </summary>
-    private async Task<SalaDeVideo> AbrirSalaAsync(Agendamento a, TeleconsultaDoAgendamento t, string profissional, CancellationToken ct)
+    private async Task<SalaDeVideo> AbrirSalaAsync(Agendamento a, TeleconsultaDoAgendamento t, string profissional, CancellationToken ct, bool paraOPaciente = false)
     {
         if (!sala.Configurada) throw new RegraVioladaException(sala.Pendencia ?? SemSalaDeVideo.Frase, "sala");
         if (sala.PedeLinkExterno && t.LinkExterno is null) throw new RegraVioladaException(FraseSalaNaoPronta, "sala");
-        var validaAte = new DateTimeOffset(a.Data.ToDateTime(a.Fim < a.Inicio ? a.Inicio : a.Fim).AddMinutes(RegrasDaTeleconsulta.MinutosDepoisDoFim), Agora.Offset);
-        var r = await sala.AbrirAsync(new PedidoDaSala(a.Id, t.SalaAberta ? t.Sala : null, t.LinkExterno, profissional, validaAte), ct).ConfigureAwait(false);
+        var validaAte = new DateTimeOffset(RegrasDaTeleconsulta.Termino(a.Data, a.Inicio, a.Fim), Agora.Offset);
+        // O link do paciente vale poucos minutos (cada "Entrar" gera outro): o encaminhado não abre a sala pelo resto do horário.
+        var doPaciente = Agora.AddMinutes(RegrasDaTeleconsulta.MinutosDoLinkDoPaciente);
+        var pacienteAte = paraOPaciente && doPaciente < validaAte ? doPaciente : validaAte;
+        var r = await sala.AbrirAsync(new PedidoDaSala(a.Id, t.SalaAberta ? t.Sala : null, t.LinkExterno, profissional, validaAte, pacienteAte), ct).ConfigureAwait(false);
         return r switch
         {
             { Resposta: RespostaDaSalaDeVideo.Pronta, Sala: { } pronta } => Guardar(t, pronta),

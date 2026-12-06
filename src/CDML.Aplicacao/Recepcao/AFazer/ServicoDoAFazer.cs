@@ -49,12 +49,7 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
         if (tipos.Contains(TipoDeSugestao.Retorno)) todas.AddRange(await RetornosAsync(hoje, ct).ConfigureAwait(false));
 
         var chaves = todas.Select(s => s.Chave).Distinct().ToList();
-        // No cobrar, a decisão tomada com outra contagem de parcelas também é lida (RegrasDoAFazer.DecisaoVale decide se vale).
-        var bases = todas.Where(s => s.Tipo == TipoDeSugestao.Cobrar && s.Chave.Length > RegrasDoAFazer.TamanhoDaBaseDoCobrar)
-            .Select(s => s.Chave[..RegrasDoAFazer.TamanhoDaBaseDoCobrar]).Distinct().ToList();
-        var decisoes = chaves.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<DecisaoSobreSugestao>()
-            .Where(d => chaves.Contains(d.Chave) || (bases.Count > 0 && d.Chave.StartsWith("cobrar:") && bases.Contains(d.Chave.Substring(0, RegrasDoAFazer.TamanhoDaBaseDoCobrar)))), ct)
-            .ConfigureAwait(false);
+        var decisoes = chaves.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<DecisaoSobreSugestao>().Where(d => chaves.Contains(d.Chave)), ct).ConfigureAwait(false);
         var (naFila, deixadas) = RegrasDoAFazer.Separar(todas, decisoes, hoje);
         return new FilaDoAFazer(naFila, deixadas, tipos);
     }
@@ -224,7 +219,7 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
         var ids = semAndamento.Select(d => d.DevedorId).ToList();
         var telefones = (await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => ids.Contains(c.Id)).Select(c => new { c.Id, c.Telefone }), ct).ConfigureAwait(false))
             .ToDictionary(c => c.Id, c => c.Telefone);
-        return semAndamento.Select(d => new SugestaoNaTela(RegrasDoAFazer.ChaveDoCobrar(d.DevedorId, d.VencimentoMaisAntigo, d.Parcelas), TipoDeSugestao.Cobrar, d.Nome,
+        return semAndamento.Select(d => new SugestaoNaTela(RegrasDoAFazer.ChaveDoCobrar(d.DevedorId, d.VencimentoMaisAntigo), TipoDeSugestao.Cobrar, d.Nome,
                 RegrasDoAFazer.PorQueDoCobrar(d.Parcelas, d.MaiorAtrasoEmDias, d.PediuParaNaoReceber, d.ProximaEtapa.Motivo), RegrasDoAFazer.AcaoDoCobrar,
                 RegrasDoAFazer.Urgencia(TipoDeSugestao.Cobrar, hoje, diasDeAtraso: d.MaiorAtrasoEmDias), d.VencimentoMaisAntigo, Valor: d.Valor, PacienteId: d.DevedorId,
                 Telefone: telefones.GetValueOrDefault(d.DevedorId), DevedorId: d.DevedorId))

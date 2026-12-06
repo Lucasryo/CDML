@@ -62,7 +62,7 @@ public sealed class SalaNoJitsi(OpcoesDaTeleconsulta opcoes, IRelogio relogio) :
         if (Base() is not { } b) return Task.FromResult(ResultadoDaSala.Recusada(SemSalaDeVideo.Frase));
         var sala = pedido.SalaAberta is { Length: > 0 } aberta && NomeValido(aberta) ? aberta : NovoNome();
         var medico = Link(b, sala, pedido.NomeDoProfissional, moderador: true, pedido.ValidaAte);
-        var paciente = Link(b, sala, ServicoDaTeleconsulta.NomeDoPaciente, moderador: false, pedido.ValidaAte);
+        var paciente = Link(b, sala, ServicoDaTeleconsulta.NomeDoPaciente, moderador: false, pedido.PacienteValidoAte ?? pedido.ValidaAte);
         return Task.FromResult(ResultadoDaSala.Pronta(new SalaDeVideo(sala, medico, paciente)));
     }
 
