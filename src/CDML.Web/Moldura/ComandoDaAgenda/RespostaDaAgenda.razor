@@ -25,7 +25,7 @@
     [Parameter] public RenderFragment? Itens { get; set; }
 
     /// <summary>O que o leitor de tela ouve quando o cartão chega (lido pela região de status permanente do Comando).</summary>
-    public static string FraseFalada(ComandoResolvido R) => R.Opcoes.Count == 0
-        ? $"{string.Join(", ", R.Entendido)}. {string.Join(" ", R.Problemas)}"
-        : $"{string.Join(", ", R.Entendido)}: {Formato.Quantos(R.Opcoes.Count, "escolha", "escolhas")}. Enter abre o pop-out preenchido para conferir.";
+    public static string FraseFalada(ComandoResolvido resolvido) => resolvido.Opcoes.Count == 0
+        ? $"{string.Join(", ", resolvido.Entendido)}. {string.Join(" ", resolvido.Problemas)}"
+        : $"{string.Join(", ", resolvido.Entendido)}: {Formato.Quantos(resolvido.Opcoes.Count, "escolha", "escolhas")}. Enter abre o pop-out preenchido para conferir.";
 }

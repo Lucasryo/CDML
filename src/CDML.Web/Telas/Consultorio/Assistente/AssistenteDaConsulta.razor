@@ -108,7 +108,8 @@
     {
         { Ok: true } => "Proposta pronta: confira e use, edite ou descarte",
         { Desfecho: DesfechoExterno.NaoSeSabe } f => f.Mensagem ?? ConducaoDoAssistente.FraseSemResposta,
-        { Ok: false } f => f.Mensagem ?? "Nenhum ponto a conferir encontrado.",
+        { Ok: false, Desfecho: not DesfechoExterno.Sucesso } recusa => recusa.Mensagem ?? string.Empty,
+        { Ok: false } nada => $"Nada a apontar. {nada.Mensagem ?? "Nenhum ponto a conferir encontrado."}",
         _ => string.Empty,
     };
 

@@ -176,7 +176,7 @@ public class EvolucoesTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=proxima-lacuna]").Click());
         JSInterop.Invocations["cdmlEscrita.proximaLacuna"][^1].Arguments.Should().Equal("at-texto", false, false);
         NaFila(t, () => t.Find("[data-acao=lacuna-anterior]").Click());
-        JSInterop.Invocations["cdmlEscrita.proximaLacuna"][^1].Arguments.Should().Equal("at-texto", false, true, "o mesmo JS do Shift F2, para trás");
+        JSInterop.Invocations["cdmlEscrita.proximaLacuna"][^1].Arguments.Should().Equal("at-texto", false, true); // o mesmo JS do Shift F2, para trás
     }
 
     [Fact]

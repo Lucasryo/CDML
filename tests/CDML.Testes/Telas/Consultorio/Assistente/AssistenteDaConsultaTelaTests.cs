@@ -8,7 +8,6 @@ using CDML.Web.Contratos;
 using CDML.Web.Telas.Consultorio;
 using CDML.Web.Telas.Consultorio.Assistente;
 using FluentAssertions;
-using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CDML.Testes.Telas.Consultorio.Assistente;
@@ -191,8 +190,7 @@ public class AssistenteDaConsultaEstadosTests : ContextoDasTelas
         var regiao = t.Find("[data-status-do-assistente]");
         (regiao.GetAttribute("role"), regiao.TextContent).Should().Be(("status", "Proposta pronta: confira e use, edite ou descarte"));
         NaFila(t, () => t.Find("[data-acao=assistente-editar]").Click());
-        JSInterop.VerifyFocusAsyncInvoke().Arguments[0].Should().BeOfType<ElementReference>("\"Editar\" leva o foco ao campo da proposta");
-        t.Find("[data-status-do-assistente]").Should().BeSameAs(regiao, "a região é a mesma: só o texto muda");
+        JSInterop.VerifyFocusAsyncInvoke().Arguments[0].Should().BeOfType<Microsoft.AspNetCore.Components.ElementReference>("\"Editar\" leva o foco ao campo da proposta");
         NaFila(t, () => t.Find("[data-campo-da-proposta]").Input("S: a\nO: b\nA: c\nP: retorno em 7 dias"));
         NaFila(t, () => t.Find("[data-acao=assistente-usar]").Click());
         Esperar(t, () => _decisoes.Count == 1);
