@@ -17,11 +17,12 @@ public sealed record LinkDoOrcamento(Guid EnvioId, string Token, string Caminho,
 /// <summary>
 /// Onde está o orçamento enviado ao portal, para a barra de passos da recepção (enviado › visto › aceito/recusado › pago).
 /// <paramref name="Pago"/> vem do fluxo de sempre (o recebimento no balcão do horário convertido ou a conta do pacote quitada); o
-/// PIX gerado no portal não marca pago.
+/// PIX gerado no portal não marca pago. O endereço de rede (IP) do aceite não vem aqui de propósito (LGPD): fica só no envio, como
+/// prova da concordância, e não aparece na tela do dia a dia (ver docs/decisoes/orcamento-aceito-no-portal.md).
 /// </summary>
 public sealed record AndamentoDoOrcamentoNoPortal(Guid OrcamentoId, Guid EnvioId, PassoDoOrcamentoNoPortal Passo, bool Pago, bool Revogado, bool LinkVale,
     DateTimeOffset EnviadoEm, string EnviadoPor, DateTimeOffset? VistoEm, DateTimeOffset? AceitoEm, DateTimeOffset? RecusadoEm, string? MotivoDaRecusa,
-    DateTimeOffset? RevogadoEm, string? EnderecoDaDecisao)
+    DateTimeOffset? RevogadoEm)
 {
     /// <summary>Quantos dos 4 passos já foram: enviado (1), visto (2), decidido (3), pago (4).</summary>
     public int Feitos => Pago ? 4 : Passo switch
@@ -159,7 +160,7 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
 
     private static AndamentoDoOrcamentoNoPortal Andamento(EnvioDoOrcamento e, bool pago) =>
         new(e.OrcamentoId, e.Id, e.Passo, pago, e.Revogado, !e.Revogado && !e.Decidido, e.EnviadoEm, e.EnviadoPorNome, e.VistoEm, e.AceitoEm, e.RecusadoEm,
-            e.MotivoDaRecusa, e.RevogadoEm, e.EnderecoDaDecisao);
+            e.MotivoDaRecusa, e.RevogadoEm);
 
     /// <summary>
     /// Pago pelo fluxo de sempre: o horário em que o orçamento virou tem recebimento no balcão (não estornado), ou o pacote vendido a
