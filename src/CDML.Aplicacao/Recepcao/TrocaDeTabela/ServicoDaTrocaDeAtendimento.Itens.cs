@@ -41,10 +41,11 @@ public sealed partial class ServicoDaTrocaDeAtendimento
             .ConfigureAwait(false);
         if (itens.Count == 0) return new ItensDaTroca([], [], 0m, 0m, extra);
 
-        // O que o médico marcou e a finalização cobrou no extra: o que o extra tem além do que a recepção pôs, dos mais novos para trás.
-        var sobra = (extra?.ValorTotal ?? 0m) - itens.Where(p => p.AcrescentadoNaRecepcao).Sum(p => p.Valor);
+        // Onde cada item foi cobrado está gravado nele (NoExtra). Só o que é anterior a isso (nulo) se deduz: o que o extra tem além
+        // dos itens já ligados a ele, dos mais novos para trás.
+        var sobra = (extra?.ValorTotal ?? 0m) - itens.Where(p => p.NoExtra == true || p.AcrescentadoNaRecepcao).Sum(p => p.Valor);
         var doExtra = new HashSet<Guid>();
-        foreach (var p in itens.Where(p => !p.AcrescentadoNaRecepcao).OrderByDescending(p => p.MarcadoEm))
+        foreach (var p in itens.Where(p => p.NoExtra == null && !p.AcrescentadoNaRecepcao).OrderByDescending(p => p.MarcadoEm))
         {
             if (p.Valor > sobra) break;
             doExtra.Add(p.Id);
@@ -58,7 +59,7 @@ public sealed partial class ServicoDaTrocaDeAtendimento
         decimal naConsulta = 0m, noExtra = 0m;
         foreach (var p in itens)
         {
-            var noExtraDoItem = p.AcrescentadoNaRecepcao || doExtra.Contains(p.Id);
+            var noExtraDoItem = p.NoExtra ?? (p.AcrescentadoNaRecepcao || doExtra.Contains(p.Id));
             if (!noExtraDoItem && !osDaConsulta) continue;
             var nome = p.Quantidade > 1 ? $"{p.Descricao} × {p.Quantidade}" : p.Descricao;
             if (p.MotivoDoValor is not null)

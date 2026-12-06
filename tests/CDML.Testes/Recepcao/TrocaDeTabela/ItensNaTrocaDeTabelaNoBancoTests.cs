@@ -147,6 +147,49 @@ public class ItensNaTrocaDeTabelaNoBancoTests
         (await ExtraAsync(c, id)).ValorTotal.Should().Be(80m);
     }
 
+    /// <summary>
+    /// 2d, médico: o item cobrado no extra fica ligado a ele. Com o extra abatido à mão (menor que o item), deduzir pelo valor
+    /// deixaria o item fora; pelo vínculo, ele segue a tabela nova.
+    /// </summary>
+    [FatoComBanco]
+    public async Task Procedimento_do_medico_no_extra_segue_a_tabela_pelo_vinculo_e_nao_pelo_valor()
+    {
+        var c = await CenarioAsync();
+        var id = await ComExtraAsync(c, pagar: false);
+        var procedimentos = c.A.Servico<IServicoDosProcedimentosNoBalcao>();
+        var banco = c.A.Banco();
+        // Fica só o curativo, como marcado pelo médico e cobrado no extra pela finalização.
+        foreach (var p in await banco.Set<ProcedimentoNoAtendimento>().AsNoTracking().Where(p => p.AgendamentoId == id).ToListAsync())
+        {
+            (await procedimentos.TirarAsync(id, p.Id, "Trocado (fictício)")).Sucesso.Should().BeTrue();
+        }
+
+        await ReceberAsync(c, id, new ParteInformada(FormaNoBalcao.Pix, 280m));
+        c.A.Relogio.Hora = c.A.Relogio.Hora.AddMinutes(20);
+        var autor = new Autor(null, "Dra. Exemplo Fictícia");
+        banco = c.A.Banco();
+        var atendimento = AtendimentoClinico.Abrir(await banco.Set<Agendamento>().SingleAsync(x => x.Id == id), Hoje, autor, c.A.Relogio.Agora);
+        var preco = await banco.Set<PrecoDoParticular>().SingleAsync(p => p.Descricao == "Curativo");
+        banco.Add(atendimento);
+        var doMedico = ProcedimentoNoAtendimento.Marcar(atendimento, preco, 1, autor, c.A.Relogio.Agora);
+        banco.Add(doMedico);
+        await banco.SaveChangesAsync();
+        (await ExtraDoAtendimentoNoBancoTests.FinalizarAsync(c.A, id)).Should().Be(80m);
+        banco = c.A.Banco();
+        var chave = ServicoDoBalcao.ChaveDoExtra(id);
+        var extra = await banco.Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null);
+        banco.Add(extra.AbaterDoValor(10m, Hoje, extra.Competencia, "Ajuste (fictício)", null, "Abatimento fictício", autor, c.A.Relogio.Agora));
+        await banco.SaveChangesAsync();
+        ComoGestora(c.A);
+
+        var r = await c.A.Servico<IServicoDoAtendimento>().TrocarFormaAsync(id, c.Assistencia, Motivo);
+
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        var depois = await c.A.Banco().Set<Titulo>().AsNoTracking().Include(t => t.Parcelas).SingleAsync(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null);
+        depois.ValorTotal.Should().Be(40m, "80 do curativo menos 10 de abatimento, com o curativo a 50");
+        (await c.A.Banco().Set<ProcedimentoNoAtendimento>().AsNoTracking().SingleAsync(p => p.Id == doMedico.Id)).NoExtra.Should().BeTrue();
+    }
+
     [FatoComBanco]
     public async Task Extra_em_aberto_muda_de_valor_e_a_volta_ao_particular_sobe_de_novo()
     {

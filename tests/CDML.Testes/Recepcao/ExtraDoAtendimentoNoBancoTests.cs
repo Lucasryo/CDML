@@ -106,6 +106,7 @@ public class ExtraDoAtendimentoNoBancoTests
         (await FinalizarAsync(a, c.Agendamento)).Should().BeNull("finalizar de novo não cobra outra vez");
         var extra = (await ExtrasAsync(a, c.Agendamento)).Should().ContainSingle().Subject;
         (extra.ValorTotal, extra.Descricao).Should().Be((60m, "Extra do atendimento de 12/11/2026: Curativo simples"));
+        (await a.Banco().Set<ProcedimentoNoAtendimento>().AsNoTracking().SingleAsync(x => x.AgendamentoId == c.Agendamento)).NoExtra.Should().BeTrue("v114: o vínculo fica no item");
         (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!.EmAberto.Should().Be(60m);
     }
 
@@ -123,6 +124,7 @@ public class ExtraDoAtendimentoNoBancoTests
         await ProcedimentoAsync(a, c.Agendamento, "Curativo simples", 60m);
         (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!.EmAberto.Should().Be(310m, "o balcão mostra o procedimento ainda não cobrado");
         (await FinalizarAsync(a, c.Agendamento)).Should().Be(310m, "uma conta só: 250 combinados mais o curativo");
+        (await a.Banco().Set<ProcedimentoNoAtendimento>().AsNoTracking().SingleAsync(x => x.AgendamentoId == c.Agendamento)).NoExtra.Should().BeFalse("v114: foi para a conta da consulta");
         (await FinalizarAsync(a, c.Agendamento)).Should().BeNull();
         (await PrincipalAsync(a, c.Agendamento)).Should().Be(310m);
         (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!.EmAberto.Should().Be(310m, "o curativo já cobrado não soma de novo no balcão");

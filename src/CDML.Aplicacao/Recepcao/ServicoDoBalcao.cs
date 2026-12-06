@@ -95,6 +95,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
             var preco = await PrecoAsync(a, ct).ConfigureAwait(false);
             valor = await ValorDaTabelaAsync(a, preco, ct).ConfigureAwait(false) ?? 0m;
             if (valor <= 0) return null;
+            await ProcedimentosACobrar.MarcarOndeAsync(Dados, a.Id, null, noExtra: false, ct).ConfigureAwait(false);
             (chave, referente) = (ChaveDoAtendimento(a.Id), Referente(a, preco, await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false)));
         }
         else
@@ -106,7 +107,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
             {
                 // Rodada v79: a conta prevista ainda sem pagamento cresce com os procedimentos e é UMA cobrança no balcão; o que fica a
                 // receber na saída é o saldo dela inteiro (a consulta mais o extra), não só o acréscimo.
-                SomarProcedimentos(principal, falta, a.Id, "na finalização");
+                await SomarProcedimentosAsync(principal, falta, a.Id, "na finalização", ct).ConfigureAwait(false);
                 return principal.Parcelas.Sum(p => p.Saldo);
             }
 
@@ -115,10 +116,11 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
             {
                 // O extra ainda sem pagamento cresce; o já pago fica como está (o novo procedimento se cobra pelo financeiro).
                 if (extra.Parcelas.Count != 1 || extra.Parcelas[0].ValorBaixado != 0) return null;
-                SomarProcedimentos(extra, falta, a.Id, "na finalização");
+                await SomarProcedimentosAsync(extra, falta, a.Id, "na finalização", ct).ConfigureAwait(false);
                 return extra.Parcelas.Sum(p => p.Saldo);
             }
 
+            await ProcedimentosACobrar.MarcarOndeAsync(Dados, a.Id, falta.Ids, noExtra: true, ct).ConfigureAwait(false);
             (valor, chave, referente) = (falta.Valor, chaveDoExtra, $"Extra do atendimento de {a.Data:dd/MM/yyyy}: {falta.Frase}");
         }
 
@@ -131,8 +133,9 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
     }
 
     /// <summary>Soma os procedimentos ainda não cobrados à conta, com o ajuste gravado (é ele que diz, depois, o que já foi cobrado).</summary>
-    private void SomarProcedimentos(Titulo titulo, ProcedimentosACobrar.Falta falta, Guid agendamentoId, string onde)
+    private async Task SomarProcedimentosAsync(Titulo titulo, ProcedimentosACobrar.Falta falta, Guid agendamentoId, string onde, CancellationToken ct)
     {
+        await ProcedimentosACobrar.MarcarOndeAsync(Dados, agendamentoId, falta.Ids, titulo.ChaveDeOrigem == ChaveDoExtra(agendamentoId), ct).ConfigureAwait(false);
         Dados.Adicionar(titulo.DevolverAoValor(falta.Valor, Hoje, titulo.Competencia, ProcedimentosACobrar.Origem, agendamentoId, falta.Frase, Autor, Agora));
         Auditar("titulo.valor", nameof(Titulo), titulo.Id, $"Procedimentos do atendimento cobrados {onde}: +{Moeda(falta.Valor)} ({falta.Frase})");
     }
@@ -335,7 +338,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
         {
             // Rodada v79: o extra que não passou pela finalização (procedimento marcado depois) soma na mesma conta prevista antes de
             // receber: uma cobrança só, sem duplicar e sem esquecer o extra.
-            SomarProcedimentos(titulo, falta, a.Id, "no balcão");
+            await SomarProcedimentosAsync(titulo, falta, a.Id, "no balcão", ct).ConfigureAwait(false);
         }
 
         if (titulo is not null)
@@ -399,6 +402,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
             titulo = Titulo.Criar(NaturezaDoTitulo.Receber, a.PacienteId, referente, null, categoria, a.Data, [new ParcelaPlanejada(valor, Hoje, Hoje)], null, null,
                 OrigemDoTitulo.Atendimento, Autor, Agora, chave);
             Dados.Adicionar(titulo);
+            await ProcedimentosACobrar.MarcarOndeAsync(Dados, a.Id, null, noExtra: false, ct).ConfigureAwait(false);
             Auditar("titulo.lancado", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento lançada no balcão: {referente}, {Moeda(valor)}");
         }
 

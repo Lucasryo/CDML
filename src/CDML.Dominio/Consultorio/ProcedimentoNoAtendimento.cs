@@ -154,7 +154,7 @@ public sealed class ProcedimentoNoAtendimento
         {
             Id = Guid.NewGuid(), AtendimentoId = null, AgendamentoId = agendamento.Id, PrecoDoParticularId = preco.Id, Codigo = string.IsNullOrWhiteSpace(codigo) ? null : codigo.Trim(),
             Descricao = descricao.Trim(), Quantidade = quantidade, ValorUnitario = unitario, Valor = RegrasDosProcedimentos.Valor(unitario, quantidade), Ativo = true,
-            MarcadoEm = agora, MarcadoPorNome = autor.Nome, AcrescentadoNaRecepcao = true, MotivoDoValor = unitario == preco.Valor ? null : motivo,
+            MarcadoEm = agora, MarcadoPorNome = autor.Nome, AcrescentadoNaRecepcao = true, NoExtra = true, MotivoDoValor = unitario == preco.Valor ? null : motivo,
         };
     }
 
