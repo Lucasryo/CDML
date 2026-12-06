@@ -188,6 +188,14 @@ public class FilasDoFaturamentoNoBancoTests
             PrazoVencendo: 1, PrazoVencido: 1, SemPrazo: 1,
             PerdasNoAno: 60m, GuiasPerdidasNoAno: 1, Perdas: 1));
 
+        // v115: "Precisa de você" do Início ganha uma linha das glosas com prazo, com o mesmo número do contador do menu.
+        var daGestao = a.Servico<CDML.Aplicacao.Analise.Resumo.IPendenciasDaGestao>();
+        var glosaNaFila = (await daGestao.ListarAsync()).Single(p => p.Tipo == TiposDePendencia.GlosasComPrazo);
+        (glosaNaFila.Quantidade, glosaNaFila.Data, glosaNaFila.Valor).Should().Be((fila.Resumo.PedemAcao, new DateOnly(2026, 10, 31),
+            fila.Itens.Where(l => l.ParaAgir && l.PedeAcao).Sum(l => l.GlosaEmAberto)));
+        var painel = await new PainelSobreOMotor(a.Servico<IConsultasDoFinanceiro>(), null, daGestao).LerAsync(Hoje.Year, Hoje.Month);
+        painel.Pendencias.Should().ContainSingle(p => p.Href == "faturamento/glosas").Which.Quantidade.Should().Be(2);
+
         // As ligações das duas telas e as contagens do menu.
         (await new GlosasSobreOMotor(a.Servico<IServicoDeGuias>(), a.Servico<IConsultasDoFaturamento>()).ListarAsync()).Resumo.PedemAcao.Should().Be(2);
         var perdaSemMotivo = await new GlosasSobreOMotor(a.Servico<IServicoDeGuias>(), a.Servico<IConsultasDoFaturamento>()).DarComoPerdaAsync(longe, " ");

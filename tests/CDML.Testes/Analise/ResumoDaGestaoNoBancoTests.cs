@@ -1,7 +1,6 @@
 using CDML.Aplicacao.Analise.Radar;
 using CDML.Aplicacao.Analise.Relatorios;
 using CDML.Aplicacao.Analise.Resumo;
-using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Recepcao;
 using CDML.Testes.Financeiro.Apoio;
@@ -14,7 +13,7 @@ namespace CDML.Testes.Analise;
 /// <summary>
 /// v115, o resumo do dia da gestão no banco de verdade (dia fictício: quinta, 12/11/2026; consulta da profissional a R$ 350). Cada número
 /// é conferido com a tela que já o mostra: a receita prevista com o relatório Receita prevista, o recebido e o faturado com o Radar (o
-/// RDO), o vencido e o a pagar com o painel do Início. O custo das faltas segue a regra escrita em RegrasDoResumo.CustoDaFalta.
+/// RDO). O custo das faltas segue a regra escrita em RegrasDoResumo.CustoDaFalta.
 /// </summary>
 public class ResumoDaGestaoNoBancoTests
 {
@@ -63,7 +62,7 @@ public class ResumoDaGestaoNoBancoTests
         (await a.Servico<IServicoDoBalcao>().ReceberAsync(Pagamento(agendamento, new ParteInformada(FormaNoBalcao.Pix, 350m)))).Sucesso.Should().BeTrue();
 
     [FatoComBanco]
-    public async Task O_resumo_do_dia_bate_com_o_relatorio_o_Radar_e_o_painel_e_o_custo_das_faltas_segue_a_regra()
+    public async Task O_resumo_do_dia_bate_com_o_relatorio_e_o_Radar_e_o_custo_das_faltas_segue_a_regra()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
@@ -101,17 +100,12 @@ public class ResumoDaGestaoNoBancoTests
         r.UltimoDia.Should().Be(new ComparecimentoDoDia(terca, new Comparecimento(1, 1)));
         r.FaltasDoMes.Should().Be(new CustoDasFaltas(Faltas: 3, Valor: 700m, SemPreco: 0, SemCusto: 1), "Davi e Hugo, R$ 350 cada; o Caio já tinha pago");
 
-        // Uma fonte por número: a prevista é a do relatório, o recebido e o faturado são os do Radar (RDO), as contas são as do painel.
+        // Uma fonte por número: a prevista é a do relatório, o recebido e o faturado são os do Radar (RDO).
         var prevista = await a.Servico<ICentralDeRelatorios>().GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.ReceitaPrevista, Hoje, Hoje));
         r.Receita.Prevista.Should().Be(Convert.ToDecimal(prevista.Numeros.Single(n => n.Rotulo == "Receita prevista").Valor, System.Globalization.CultureInfo.InvariantCulture)).And.Be(1050m);
         r.Receita.SemPreco.Should().Be(0);
         var radar = await a.Servico<IRadarDoDia>().DoDiaAsync(Hoje);
         r.Receita.Recebida.Should().Be(radar.DoDia.Recebido).And.Be(700m);
-        var painel = await a.Servico<IConsultasDoFinanceiro>().ObterPainelAsync();
-        r.Contas.Should().Be(new ContasDoDia(painel.AReceberHoje.Valor, painel.AReceberHoje.Quantidade, painel.AReceberVencido.Valor, painel.AReceberVencido.Quantidade,
-            painel.AReceberVencido.MaisAntigo, painel.APagarHoje.Valor, painel.APagarHoje.Quantidade));
-        r.Glosas.Should().Be(new GlosasComPrazo(0, 0m, 0, null));
-        r.Repasses.Should().Match<RepassesAFechar>(x => x.Ano == 2026 && x.Mes == 10, "a competência que já pode ser fechada é a do mês que acabou");
 
         var p = r.Profissionais.Should().ContainSingle().Subject;
         (p.Id, p.Nome, p.MarcadasHoje, p.AtendidasHoje).Should().Be((c.Profissional, "Dra. Exemplo Balcão", 5, 2));
@@ -119,13 +113,6 @@ public class ResumoDaGestaoNoBancoTests
         p.ReceitaDoMes.Should().Be(radar.DoMes.Faturado).And.Be(1050m, "atendidos no mês: o do cenário, a Bia e o Gil");
         p.FaltasDoMes.Should().Be(r.FaltasDoMes);
 
-        // Pede atenção: o que o Radar de hoje e o da terça apontam, uma linha por regra, na ordem do Radar.
-        r.Atencao.Select(x => (x.Chave, x.Quantidade, x.Apoio)).Should().Equal(
-            ("radar-2-2026-11-12", 1, "Caio Faltou Exemplo · hoje"),
-            ("radar-7-2026-11-12", 1, "Bia Deve Exemplo · hoje"),
-            ("radar-7-2026-11-10", 1, "Gil Terça Exemplo · terça, 10/11"));
-        r.Atencao[1].Endereco.Should().Be($"recepcao?dia=2026-11-12&ag={bia}");
-        r.AtencaoDeFora.Should().Be(0);
         r.SemMovimento.Should().BeFalse();
     }
 
@@ -137,7 +124,7 @@ public class ResumoDaGestaoNoBancoTests
         var r = await a.Servico<IResumoDaGestao>().DeHojeAsync();
         r.SemMovimento.Should().BeTrue();
         r.Ultimos30Dias.Percentual.Should().BeNull();
-        (r.UltimoDia, r.FaltasDoMes, r.Atencao.Count).Should().Be((null, CustoDasFaltas.Nenhum, 0));
+        (r.UltimoDia, r.FaltasDoMes, r.Profissionais.Count).Should().Be((null, CustoDasFaltas.Nenhum, 0));
     }
 
     [FatoComBanco]

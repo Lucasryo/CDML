@@ -1,6 +1,7 @@
-using CDML.Aplicacao.Analise.Radar;
 using CDML.Aplicacao.Analise.Resumo;
 using CDML.Aplicacao.Faturamento;
+using CDML.Aplicacao.Faturamento.Servicos;
+using CDML.Aplicacao.Financeiro;
 using CDML.Dominio.Faturamento;
 using CDML.Dominio.Recepcao;
 using FluentAssertions;
@@ -8,8 +9,8 @@ using FluentAssertions;
 namespace CDML.Testes.Analise;
 
 /// <summary>
-/// v115, resumo do dia da gestão: as regras sem banco (comparecimento, custo da falta, consultas de hoje e o que pede atenção, com o
-/// limite de cinco e o link de cada linha). O cenário no banco, com os números batendo com o RDO, o Radar e o painel, está em
+/// v115, resumo do dia da gestão: as regras sem banco (comparecimento, custo da falta, consultas de hoje) e as duas linhas que entram em
+/// "Precisa de você" do Início (glosa com prazo de recurso e repasses a fechar). O cenário no banco, com os números batendo com o RDO, o Radar e o painel, está em
 /// ResumoDaGestaoNoBancoTests. Dados fictícios.
 /// </summary>
 public class ResumoDaGestaoTests
@@ -61,66 +62,49 @@ public class ResumoDaGestaoTests
         RegrasDoResumo.Quando(Hoje.AddDays(-2), Hoje).Should().Be("terça, 10/11");
     }
 
-    private static AchadoDoRadar Achado(RegraDoRadar regra, string quem, decimal? valor = null) =>
-        new(regra, quem, "por quê", valor, "Abrir o atendimento", $"recepcao?ag={quem}");
-
-    private static RadarDoDia Radar(DateOnly dia, params AchadoDoRadar[] achados) =>
-        new(dia, dia < Hoje, new NumerosDoRadar(0, 0m, 0m), new NumerosDoRadar(0, 0m, 0m), null, [], achados, new ProvaDoRadar(0, 0, 0m, 0m, 0m, 0m));
-
     private static LinhaDeGlosa Glosa(int diasParaOPrazo, decimal glosado = 100m, bool enviado = false) =>
         new(Guid.NewGuid(), 1, SituacaoDaGuia.EmRecurso, Guid.NewGuid(), "Convênio Alfa", "Paciente Exemplo", Hoje.AddDays(-40), 300m, 200m, glosado, "motivo",
             Hoje.AddDays(-20), enviado ? null : Hoje.AddDays(diasParaOPrazo), enviado ? null : diasParaOPrazo, !enviado && diasParaOPrazo <= 5, null, null, null,
             enviado ? new RecursoNaLinha(EtapaDoRecurso.Enviado, "j", glosado, "Ana", DateTimeOffset.UnixEpoch, Hoje, null, null, null, null, null, null) : null);
 
-    private static FilaDeGlosasERecursos Fila(params LinhaDeGlosa[] linhas) => new(linhas, new ResumoDasGlosas(0m, 0, 0m, 0, 0, 0, 0, 0, 0m, 0, 0));
-
     [Fact]
-    public void Pede_atencao_poe_a_glosa_com_prazo_perto_primeiro_e_depois_o_Radar_de_hoje_e_do_ultimo_dia_uma_linha_por_regra()
+    public void Precisa_de_voce_ganha_uma_linha_das_glosas_com_prazo_vencendo_ou_vencido_a_mesma_conta_do_menu()
     {
-        var ontem = Hoje.AddDays(-1);
-        var (itens, deFora) = RegrasDoResumo.Atencao(Hoje, Fila(Glosa(3, 120m), Glosa(-2, 80m), Glosa(20), Glosa(1, enviado: true)),
-            [Radar(Hoje, Achado(RegraDoRadar.RecebidoSemAtendimento, "Caio", 350m), Achado(RegraDoRadar.SaiuSemPagar, "Bia", 200m), Achado(RegraDoRadar.SaiuSemPagar, "Eva", 150m)),
-             Radar(ontem, Achado(RegraDoRadar.FaltasAcimaDoNormal, "O dia inteiro"))], radarLigado: true);
+        var linhas = new[] { Glosa(3, 120m), Glosa(-2, 80m), Glosa(20), Glosa(1, enviado: true) };
+        var p = RegrasDasPendenciasDaGestao.DeGlosas(linhas)!;
 
-        itens.Select(i => (i.Chave, i.Quantidade, i.Valor)).Should().Equal(
-            ("glosas", 2, 200m),                          // a de 20 dias e a já enviada (prazo cumprido) não pedem ação
-            ("radar-2-2026-11-12", 1, 350m),
-            ("radar-7-2026-11-12", 2, 350m),
-            ("radar-9-2026-11-11", 1, (decimal?)null));
-        deFora.Should().Be(0);
-        itens[0].Apoio.Should().Be("o prazo mais perto é 15/11; 1 já venceu");
-        itens[0].Endereco.Should().Be("faturamento/glosas");
-        itens[1].Should().Match<ItemDeAtencao>(i => i.Apoio == "Caio · hoje" && i.Endereco == "recepcao?ag=Caio" && i.Acao == "Abrir o atendimento",
-            "uma pessoa: a linha leva à tela do achado");
-        itens[2].Should().Match<ItemDeAtencao>(i => i.Apoio == "2 casos · hoje" && i.Endereco == "radar-do-dia?dia=2026-11-12" && i.Acao == "Ver no Radar",
-            "várias: a linha leva ao Radar daquele dia");
-        itens[3].Apoio.Should().Be("O dia inteiro · ontem");
+        p.Tipo.Should().Be(TiposDePendencia.GlosasComPrazo);
+        (p.Quantidade, p.Valor, p.Data, p.Acao).Should().Be((2, 200m, Hoje.AddDays(-2), "Recorrer"), "a de 20 dias e a já enviada (prazo cumprido) não pedem ação");
+        p.Quantidade.Should().Be(FilaDeGlosas.Montar(linhas, Hoje).Resumo.PedemAcao, "o mesmo número do contador de Glosas no menu");
+        (p.Titulo, p.Apoio).Should().Be(("Glosas com prazo de recurso", "O prazo mais perto vence em 15/11; 1 já venceu"));
     }
 
     [Fact]
-    public void Pede_atencao_mostra_no_maximo_cinco_e_conta_o_resto_e_sem_Radar_leva_a_tela_do_primeiro_achado()
+    public void Glosa_so_com_prazo_vencido_diz_que_venceu_e_sem_glosa_perto_nao_ha_linha()
     {
-        var regras = new[] { RegraDoRadar.RecebidoSemAtendimento, RegraDoRadar.RecebimentoEmDobro, RegraDoRadar.EstornoSemMotivoClaro, RegraDoRadar.AtendidoSemConta,
-            RegraDoRadar.ContaDeQuemNaoVeio, RegraDoRadar.ExtraNaoRecebido, RegraDoRadar.SaiuSemPagar };
-        var achados = regras.SelectMany(r => new[] { Achado(r, "A"), Achado(r, "B") }).ToArray();
-        var (itens, deFora) = RegrasDoResumo.Atencao(Hoje, null, [Radar(Hoje, achados)], radarLigado: false);
+        RegrasDasPendenciasDaGestao.DeGlosas([Glosa(-1)])!.Apoio.Should().Be("O prazo de recurso já venceu");
+        RegrasDasPendenciasDaGestao.DeGlosas([Glosa(20), Glosa(2, enviado: true)]).Should().BeNull();
+        RegrasDasPendenciasDaGestao.DeGlosas([]).Should().BeNull();
+    }
 
-        itens.Should().HaveCount(RegrasDoResumo.MaximoDeItensDeAtencao);
-        deFora.Should().Be(2);
-        itens.Should().OnlyContain(i => i.Endereco == "recepcao?ag=A" && i.Acao == "Abrir o atendimento", "com o Radar desligado, nenhum link para ele");
+    private static ResumoDosRepasses Repasses(decimal aFechar, int profissionais) =>
+        new(2026, 10, aFechar + 500m, aFechar, profissionais, 0m, null, 0m, 0, 0, 0, []);
+
+    [Fact]
+    public void Precisa_de_voce_ganha_os_repasses_do_mes_que_acabou_com_valor_a_fechar()
+    {
+        var p = RegrasDasPendenciasDaGestao.DeRepasses(Repasses(1234.5m, 2))!;
+        p.Tipo.Should().Be(TiposDePendencia.RepassesAFechar);
+        (p.Quantidade, p.Valor, p.Data, p.Acao, p.Titulo, p.Apoio).Should()
+            .Be((2, 1234.5m, new DateOnly(2026, 10, 31), "Fechar", "Repasses de outubro a fechar", "2 profissionais sem fechamento"));
+        RegrasDasPendenciasDaGestao.DeRepasses(Repasses(0m, 0)).Should().BeNull("nada a fechar, nada pede ação");
     }
 
     [Fact]
-    public void Nada_no_Radar_nem_nas_glosas_e_nada_pede_atencao()
+    public void As_duas_linhas_novas_tem_tipo_conhecido_e_tela_que_resolve()
     {
-        var (itens, deFora) = RegrasDoResumo.Atencao(Hoje, Fila(Glosa(20)), [Radar(Hoje)], radarLigado: true);
-        (itens.Count, deFora).Should().Be((0, 0));
-    }
-
-    [Fact]
-    public void Glosas_com_prazo_contam_so_as_da_vez_da_clinica_com_prazo_de_hoje_em_diante()
-    {
-        RegrasDoResumo.GlosasComPrazo([Glosa(0, 50m), Glosa(5, 70m), Glosa(6, 30m), Glosa(-1, 999m), Glosa(2, 10m, enviado: true)])
-            .Should().Be(new GlosasComPrazo(Guias: 3, Valor: 150m, Vencendo: 2, ProximoPrazo: Hoje));
+        TiposDePendencia.Todos.Should().Contain([TiposDePendencia.GlosasComPrazo, TiposDePendencia.RepassesAFechar]);
+        CDML.Web.Ligacoes.PainelSobreOMotor.Destino(TiposDePendencia.GlosasComPrazo).Endereco.Should().Be("faturamento/glosas");
+        CDML.Web.Ligacoes.PainelSobreOMotor.Destino(TiposDePendencia.RepassesAFechar).Endereco.Should().Be("repasses");
     }
 }

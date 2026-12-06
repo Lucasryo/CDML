@@ -39,40 +39,19 @@ public sealed record CustoDasFaltas(int Faltas, decimal Valor, int SemPreco, int
 /// <param name="Recebida">O que entrou hoje, menos o estornado e o devolvido (o "Recebido" do RDO e do Radar).</param>
 public sealed record ReceitaDoDia(decimal Prevista, int SemPreco, decimal Recebida);
 
-/// <summary>As contas com data de hoje: as mesmas do painel do Início (IConsultasDoFinanceiro.ObterPainelAsync).</summary>
-public sealed record ContasDoDia(decimal AReceberHoje, int TitulosHoje, decimal AReceberVencido, int TitulosVencidos, DateOnly? VencidoMaisAntigo,
-    decimal APagarHoje, int ContasAPagarHoje);
-
-/// <summary>
-/// As glosas com o prazo de recurso correndo: na vez da clínica (sem recurso ou em preparo) e com o prazo de hoje em diante. As que
-/// vencem em até <see cref="Faturamento.Servicos.FilaDeGlosas.DiasDePrazoVencendo"/> dias são as que a fila de Glosas marca como "pede ação".
-/// </summary>
-public sealed record GlosasComPrazo(int Guias, decimal Valor, int Vencendo, DateOnly? ProximoPrazo);
-
-/// <summary>O repasse da competência que já pode ser fechada (o mês que acabou), como a tela Repasses mostra.</summary>
-public sealed record RepassesAFechar(int Ano, int Mes, decimal Valor, int Profissionais);
-
 /// <summary>Uma linha da tabela por profissional.</summary>
 /// <param name="ReceitaDoMes">O faturado do mês (do dia 1º até hoje): o valor dos atendimentos feitos, o mesmo "Faturado" do RDO.</param>
 /// <param name="FaltasDoMes">As faltas do mês e o custo delas.</param>
 public sealed record ProfissionalNoResumo(Guid Id, string Nome, int MarcadasHoje, int AtendidasHoje, Comparecimento Ultimos30Dias, decimal ReceitaDoMes,
     CustoDasFaltas FaltasDoMes);
 
-/// <summary>Uma coisa que pede atenção, com a tela que resolve.</summary>
-/// <param name="Chave">Estável por regra e dia, para a tela e os robôs ("radar-7-2026-12-04", "glosas").</param>
-/// <param name="Apoio">De quem ou de quando ("Bia Exemplo · hoje", "3 pacientes · sexta, 04/12").</param>
-/// <param name="Acao">O rótulo do botão.</param>
-/// <param name="Endereco">A tela onde se resolve (relativa, sem a barra inicial).</param>
-public sealed record ItemDeAtencao(string Chave, string Titulo, string Apoio, int Quantidade, decimal? Valor, string Acao, string Endereco);
-
 /// <summary>
-/// O resumo do dia da gestão (v115): como a clínica está hoje e o que pede atenção, numa leitura. Todo número vem de uma leitura que
-/// já existe (o RDO, o Radar, o painel do Início, a fila de Glosas, os Repasses), para bater com as outras telas.
+/// O resumo do dia da gestão (v115): como a clínica está hoje, numa leitura. Só o que o Início não mostrava (a agenda, o comparecimento,
+/// o custo das faltas, a receita prevista contra a recebida e a tabela por profissional); o dinheiro com data (vencido, a pagar) e o que
+/// pede ação ficam no painel e em "Precisa de você", uma porta por pergunta. Todo número vem de uma leitura que já existe (o relatório
+/// Receita prevista, o RDO e o Radar), para bater com as outras telas.
 /// </summary>
 /// <param name="UltimoDia">O último dia antes de hoje com atendimento ou falta, nos últimos 30 dias; nulo sem nenhum.</param>
-/// <param name="Glosas">Nulo para quem não vê o faturamento.</param>
-/// <param name="Repasses">Nulo quando o repasse não pôde ser lido aqui (sem o serviço).</param>
-/// <param name="AtencaoDeFora">Quantas coisas pedem atenção além das <see cref="RegrasDoResumo.MaximoDeItensDeAtencao"/> mostradas.</param>
 public sealed record ResumoDaGestao(
     DateOnly Dia,
     ConsultasDeHoje Consultas,
@@ -80,19 +59,13 @@ public sealed record ResumoDaGestao(
     ComparecimentoDoDia? UltimoDia,
     CustoDasFaltas FaltasDoMes,
     ReceitaDoDia Receita,
-    ContasDoDia Contas,
-    GlosasComPrazo? Glosas,
-    RepassesAFechar? Repasses,
-    IReadOnlyList<ProfissionalNoResumo> Profissionais,
-    IReadOnlyList<ItemDeAtencao> Atencao,
-    int AtencaoDeFora)
+    IReadOnlyList<ProfissionalNoResumo> Profissionais)
 {
-    /// <summary>A clínica sem horário no mês nem nos últimos 30 dias e sem conta com data: o resumo mostra o primeiro passo.</summary>
-    public bool SemMovimento => Consultas.Marcadas == 0 && Ultimos30Dias.Atendidos + Ultimos30Dias.Faltas == 0 && Profissionais.Count == 0
-        && Contas is { TitulosHoje: 0, TitulosVencidos: 0, ContasAPagarHoje: 0 };
+    /// <summary>A clínica sem horário hoje, no mês nem nos últimos 30 dias: o resumo diz isso numa frase, sem zeros.</summary>
+    public bool SemMovimento => Consultas.Marcadas == 0 && Ultimos30Dias.Atendidos + Ultimos30Dias.Faltas == 0 && Profissionais.Count == 0;
 }
 
-/// <summary>Leitura do resumo do dia da gestão. Só leitura; pede Financeiro.Ver (as glosas, Faturamento.Ver).</summary>
+/// <summary>Leitura do resumo do dia da gestão. Só leitura; pede Financeiro.Ver.</summary>
 public interface IResumoDaGestao
 {
     Task<ResumoDaGestao> DeHojeAsync(CancellationToken ct = default);
