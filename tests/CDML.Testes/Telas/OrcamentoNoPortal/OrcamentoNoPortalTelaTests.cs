@@ -72,7 +72,7 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
 
         var caixa = t.Find("[data-concordo]");
         caixa.GetAttribute("aria-invalid").Should().Be("true");
-        caixa.GetAttribute("aria-describedby").Should().Be("po-aceite po-concordo-erro");
+        caixa.GetAttribute("aria-describedby").Should().Be("po-concordo-erro", "o texto do rótulo já é o nome da caixa; repetir não ajuda");
         var erro = t.Find("#po-concordo-erro");
         erro.TextContent.Should().Be(frase);
         erro.GetAttribute("role").Should().Be("alert");
@@ -81,7 +81,7 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
 
         var semErro = Cartao(Orcamento(SituacaoDoOrcamentoNoPortal.PodeDecidir));
         semErro.Find("[data-concordo]").HasAttribute("aria-invalid").Should().BeFalse();
-        semErro.Find("[data-concordo]").GetAttribute("aria-describedby").Should().Be("po-aceite");
+        semErro.Find("[data-concordo]").HasAttribute("aria-describedby").Should().BeFalse();
     }
 
     [Fact]

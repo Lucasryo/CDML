@@ -145,6 +145,7 @@ public class AssistenteDaConsultaEstadosTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=assistente-soap]").Click());
         Esperar(t, () => t.FindAll("[data-estado=erro]").Count == 1);
         t.Find("[data-estado=erro]").TextContent.Should().Contain("Seu texto está intacto");
+        t.Find("[data-status-do-assistente]").TextContent.Should().Be(ConducaoDoAssistente.FraseSemResposta);
         t.FindAll("[data-acao=assistente-usar]").Should().BeEmpty("sem proposta, só Fechar");
 
         NaFila(t, () => t.Find("[data-estado=erro] button").Click());
@@ -160,6 +161,7 @@ public class AssistenteDaConsultaEstadosTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=assistente-soap]").Click());
         Esperar(t, () => t.FindAll("[data-estado=recusado]").Count == 1);
         t.Find("[data-estado=recusado]").TextContent.Should().Contain("Não enviei");
+        t.Find("[data-status-do-assistente]").TextContent.Should().Be("Não enviei: sobrou um dado que identifica o paciente.");
         t.FindAll("[data-estado=erro]").Should().BeEmpty();
     }
 
@@ -185,7 +187,10 @@ public class AssistenteDaConsultaEstadosTests : ContextoDasTelas
         var t = Tela("Rascunho fictício.", usados);
         NaFila(t, () => t.Find("[data-acao=assistente-soap]").Click());
         Esperar(t, () => t.FindAll("[data-acao=assistente-editar]").Count == 1);
+        var regiao = t.Find("[data-status-do-assistente]");
+        (regiao.GetAttribute("role"), regiao.TextContent).Should().Be(("status", "Proposta pronta: confira e use, edite ou descarte"));
         NaFila(t, () => t.Find("[data-acao=assistente-editar]").Click());
+        JSInterop.VerifyFocusAsyncInvoke().Arguments[0].Should().BeOfType<Microsoft.AspNetCore.Components.ElementReference>("\"Editar\" leva o foco ao campo da proposta");
         NaFila(t, () => t.Find("[data-campo-da-proposta]").Input("S: a\nO: b\nA: c\nP: retorno em 7 dias"));
         NaFila(t, () => t.Find("[data-acao=assistente-usar]").Click());
         Esperar(t, () => _decisoes.Count == 1);

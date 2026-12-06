@@ -19,6 +19,7 @@
         {
             <Selo Texto="@faltam" Tipo="atencao" data-lacunas-a-completar="@_lacunas.Count" />
             <Botao Tipo="texto" Compacto="true" Icone="direita" OnClick="ProximaAsync" Dica="Ou F2 no campo da evolução (Shift F2 volta)" data-acao="proxima-lacuna">Ir à próxima lacuna</Botao>
+            <Botao Tipo="texto" Compacto="true" Icone="esquerda" OnClick="AnteriorAsync" Dica="Ou Shift F2 no campo da evolução" data-acao="lacuna-anterior">Lacuna anterior</Botao>
         }
         @if (PodeSalvar && !string.IsNullOrWhiteSpace(Texto))
         {
@@ -99,9 +100,12 @@
 
     private Task ProximaAsync() => LacunaAsync(false);
 
-    private async Task LacunaAsync(bool doComeco)
+    /// <summary>O mesmo JS do F2, no sentido inverso (Shift F2): quem não usa o atalho também volta.</summary>
+    private Task AnteriorAsync() => LacunaAsync(false, paraTras: true);
+
+    private async Task LacunaAsync(bool doComeco, bool paraTras = false)
     {
-        try { await JS.InvokeVoidAsync("cdmlEscrita.proximaLacuna", Alvo, doComeco, false); }
+        try { await JS.InvokeVoidAsync("cdmlEscrita.proximaLacuna", Alvo, doComeco, paraTras); }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
     }
 

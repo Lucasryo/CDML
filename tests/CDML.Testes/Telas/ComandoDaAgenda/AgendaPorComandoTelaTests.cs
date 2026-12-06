@@ -65,7 +65,12 @@ public class AgendaPorComandoTelaTests : ContextoDasTelas
         (item.NodeName, item.GetAttribute("href"), item.GetAttribute("aria-selected")).Should().Be(("A", href, "true"), "a escolha é a primeira da lista: Enter abre");
         c.FindAll("[data-resposta-do-comando]").Should().BeEmpty("uma porta por frase: o Pergunte não responde a de marcar");
         c.FindAll("[data-comando-vazio]").Should().BeEmpty();
-        c.Find("[data-comando-da-agenda] [role=status]").TextContent.Should().Contain("1 escolha").And.Contain("Enter abre o pop-out preenchido");
+        c.Find("[data-status-da-agenda]").TextContent.Should().Contain("1 escolha").And.Contain("Enter abre o pop-out preenchido");
+        c.Find("[data-status-da-agenda]").GetAttribute("role").Should().Be("status");
+        c.Find("[data-status-da-agenda]").Closest("[role=listbox]").Should().BeNull("a região de status fica fora do @if e da lista");
+        var cartao = c.Find("[data-comando-da-agenda]");
+        (cartao.GetAttribute("role"), cartao.GetAttribute("aria-label")).Should().Be(("group", "Agenda"), "dentro do listbox, a seção é um grupo");
+        cartao.QuerySelectorAll("[role=status]").Should().BeEmpty("uma região só, a permanente do Comando");
 
         NaFila(c, () => c.Find(".comando").KeyDown(new KeyboardEventArgs { Key = "Enter" }));
         Services.GetRequiredService<FakeNavigationManager>().Uri.Should().EndWith(href);
