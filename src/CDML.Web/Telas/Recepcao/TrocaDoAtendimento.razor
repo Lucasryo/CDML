@@ -249,8 +249,11 @@
         Notificacoes.Sucesso(r.Mensagem);
     }
 
-    /// <summary>Entradas e saídas com a saída já preenchida: o valor e o motivo (a recepção confere a forma e grava).</summary>
-    private string LinkDaDevolucao(PreviaDaTroca p) =>
-        $"recepcao/caixa?acao=saida&atendimento={AgendamentoId}&valor={p.ADevolver.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}"
-        + $"&motivo={Uri.EscapeDataString($"Devolução a {_tela?.Paciente}: {(SoValor ? "ajuste de valor" : $"troca para {p.Para}")}")}";
+    /// <summary>
+    /// Entradas e saídas com a saída já preenchida: o valor e o motivo (a recepção confere a forma e grava). O motivo traz o nome do
+    /// paciente: vai no fragmento, que não chega ao servidor (v114, LGPD).
+    /// </summary>
+    internal string LinkDaDevolucao(PreviaDaTroca p) => BuscaNoEndereco.NoFragmento(
+        $"recepcao/caixa?acao=saida&atendimento={AgendamentoId}&valor={p.ADevolver.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}",
+        "motivo", $"Devolução a {_tela?.Paciente}: {(SoValor ? "ajuste de valor" : $"troca para {p.Para}")}");
 }

@@ -232,7 +232,8 @@
     /// <summary>v100: a devolução da troca de atendimento chega com o valor e o motivo preenchidos (a pessoa confere a forma e grava).</summary>
     [SupplyParameterFromQuery(Name = "valor")] public string? ValorNaUrl { get; set; }
 
-    [SupplyParameterFromQuery(Name = "motivo")] public string? MotivoNaUrl { get; set; }
+    /// <summary>O motivo pré-preenchido (a devolução da troca) vem no fragmento (#motivo=), nunca na consulta (v114, LGPD).</summary>
+    private string? MotivoNaUrl => BuscaNoEndereco.DoFragmento(Nav.Uri, "motivo");
 
     [SupplyParameterFromQuery(Name = "atendimento")] public Guid? AtendimentoNaUrl { get; set; }
 

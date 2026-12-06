@@ -1,7 +1,7 @@
 @* A barra de filtros (padrão em docs/design-system/filtros.md): entre as abas e a lista, numa linha só — a busca, os filtros
    principais em pílula (MenuDeChip com Filtro, de uma ou várias opções), "Mais filtros" (os outros, num pop-out) e a contagem
    que o filtro deixou ("12 de 33 horários"). Com filtro ligado, aparece embaixo a fila de chips, um por valor, cada um com o
-   seu ×, e "Limpar filtros". O estado mora no endereço (?profissional=a,b&busca=ana, com replace: o Voltar sai da tela e o
+   seu ×, e "Limpar filtros". O estado mora no endereço (?profissional=a,b; a busca digitada fica na tela, fora do endereço, v114; com replace: o Voltar sai da tela e o
    link copiado abre igual); a tela lê com EstadoDosFiltros.DoEndereco e traduz para o filtro tipado da consulta. A barra não
    filtra nada: quem filtra é a consulta.
    Teclado e leitor de tela: a barra é uma região de busca com nome; cada pílula diz o rótulo e o que está escolhido; cada

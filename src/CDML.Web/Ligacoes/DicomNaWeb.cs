@@ -213,8 +213,12 @@ public static partial class DicomNaWeb
             }
             catch (Exception erro) when (erro is not OperationCanceledException)
             {
-                FalhouOEnvio(LogDoEnvio(http), erro.GetType().Name);
-                return Results.Json(new { mensagem = FraseDaFalhaDoEnvio, campo = (string?)null }, statusCode: StatusCodes.Status500InternalServerError);
+                // v114 (Qualidade, nota a): o código liga a frase que a pessoa vê à linha do registro, com o tipo e a pilha. A
+                // mensagem da exceção fica de fora (poderia trazer dado de pessoa); a pilha só tem nomes de método.
+                var codigo = CodigoDaFalha();
+                FalhouOEnvio(LogDoEnvio(http), codigo, http.TraceIdentifier, erro.GetType().Name, erro.StackTrace ?? "-");
+                return Results.Json(new { mensagem = $"{FraseDaFalhaDoEnvio} Código: {codigo}.", campo = (string?)null, codigo },
+                    statusCode: StatusCodes.Status500InternalServerError);
             }
             finally
             {
@@ -229,8 +233,11 @@ public static partial class DicomNaWeb
     [LoggerMessage(Level = LogLevel.Warning, Message = "Envio de exame DICOM recusado: {Status}, campo {Campo}.")]
     private static partial void RecusouOEnvio(ILogger log, int status, string campo);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Envio de exame DICOM falhou no servidor ({Tipo}).")]
-    private static partial void FalhouOEnvio(ILogger log, string tipo);
+    /// <summary>O código da falha: curto, para a pessoa ditar ao suporte; o registro leva também o rastreio do pedido.</summary>
+    public static string CodigoDaFalha() => Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Envio de exame DICOM falhou no servidor. Código {Codigo}, pedido {Pedido} ({Tipo}). Pilha: {Pilha}")]
+    private static partial void FalhouOEnvio(ILogger log, string codigo, string pedido, string tipo, string pilha);
 
     /// <summary>O PDF do exame no portal: a sessão do portal diz o paciente; o exame tem de ser dele e estar no portal.</summary>
     public static async Task<IResult> PdfDoPortalAsync(Guid exameId, HttpContext http, IDadosDoFinanceiro dados, IArmazenamentoDeArquivos arquivos, CancellationToken ct)

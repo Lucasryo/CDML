@@ -5,6 +5,7 @@
 @inject IConsultasDaAuditoria Auditoria
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 @inject ILogger<AuditoriaImpressa> Log
 @* A auditoria em folha A4 (dono, 25/11/2026): o mesmo filtro da tela, na folha de documento (timbre, pé da clínica, "Página X de
    Y", impressao-a4.css); o PDF sai pela impressão. Até ConsultasDaAuditoria.MaximoNaExportacao linhas; a exportação fica na
@@ -58,7 +59,8 @@ else
     [SupplyParameterFromQuery(Name = "pessoa")] public Guid? Pessoa { get; set; }
     [SupplyParameterFromQuery(Name = "area")] public int? AreaNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "paciente")] public Guid? Paciente { get; set; }
-    [SupplyParameterFromQuery(Name = "busca")] public string? Busca { get; set; }
+    /// <summary>A busca vem no fragmento (#busca=), que não vai ao servidor (v114, LGPD); a folha interativa lê.</summary>
+    private string? Busca => BuscaNoEndereco.Ler(Nav.Uri);
 
     private IReadOnlyList<LinhaDaAuditoria>? _linhas;
     private bool _carregando = true, _falhou;

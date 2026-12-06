@@ -72,7 +72,7 @@ else
         @if (_financeiro is { EmAberto: > 0 } && (Usuario.Pode(P.ReceberNoBalcao) || Usuario.Pode(Fin.Receber)))
         {
             @if (Usuario.Pode(P.Agendar)) {<Botao Icone="calendario" Href="@($"recepcao/agenda?acao=agendar&paciente={f.PacienteId}")" data-acao="agendar">Agendar</Botao>}
-            <Botao Tipo="principal" Icone="dinheiro" Href="@(Usuario.Pode(P.ReceberNoBalcao) ? "recepcao/caixa" : $"receber?busca={Uri.EscapeDataString(d.Nome)}")" data-acao="receber">Receber</Botao>
+            <Botao Tipo="principal" Icone="dinheiro" Href="@(Usuario.Pode(P.ReceberNoBalcao) ? "recepcao/caixa" : BuscaNoEndereco.Com("receber", d.Nome))" data-acao="receber">Receber</Botao>
         }
         else if (Usuario.Pode(P.Agendar))
         {

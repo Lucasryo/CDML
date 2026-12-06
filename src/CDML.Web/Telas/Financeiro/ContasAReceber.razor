@@ -124,7 +124,6 @@ else
     [SupplyParameterFromQuery(Name = "visao")] public string? VisaoNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
     [SupplyParameterFromQuery(Name = "origem")] public string? OrigemNaUrl { get; set; }
-    [SupplyParameterFromQuery(Name = "busca")] public string? BuscaNaUrl { get; set; }
 
     private static readonly IReadOnlyList<TermoDaAjuda> Termos =
     [
@@ -154,7 +153,7 @@ else
     {
         if (Nav.Uri == _enderecoAplicado) return;
         _enderecoAplicado = Nav.Uri;
-        var convenio = VisaoNaUrl == "convenio" || (Enderecos.OrigemEm(OrigemNaUrl) == CDML.Web.Contratos.OrigemDoTitulo.Convenio && string.IsNullOrWhiteSpace(BuscaNaUrl));
+        var convenio = VisaoNaUrl == "convenio" || (Enderecos.OrigemEm(OrigemNaUrl) == CDML.Web.Contratos.OrigemDoTitulo.Convenio && string.IsNullOrWhiteSpace(BuscaNoEndereco.Ler(Nav.Uri)));
         _visao = convenio ? "convenio" : "titulos";
         if (convenio) await CarregarConveniosAsync();
         if (Acao is "nova" or "lancar" && Usuario.Pode(P.Lancar)) _nova = true;
@@ -168,9 +167,9 @@ else
     }
 
     /// <summary>Escreve o endereço com replace e o marca como aplicado (a tela não reage ao que ela mesma escreveu).</summary>
-    private void IrPara(Dictionary<string, object?> parametros)
+    private void IrPara(Dictionary<string, object?> parametros, string? busca = null)
     {
-        var uri = Nav.GetUriWithQueryParameters(parametros);
+        var uri = BuscaNoEndereco.NoEndereco(Nav, parametros, busca);
         _enderecoAplicado = uri;
         if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
     }
@@ -194,7 +193,7 @@ else
     /// <summary>Do saldo do convênio para os títulos dele: a lista de sempre, já buscando pelo nome do convênio.</summary>
     private Task VerTitulosAsync(SaldoDoConvenio c)
     {
-        IrPara(new Dictionary<string, object?> { ["visao"] = null, ["origem"] = null, ["acao"] = null, ["situacao"] = null, ["busca"] = c.Convenio });
+        IrPara(new Dictionary<string, object?> { ["visao"] = null, ["origem"] = null, ["acao"] = null, ["situacao"] = null }, c.Convenio);
         _visao = "titulos";
         return Task.CompletedTask;
     }
