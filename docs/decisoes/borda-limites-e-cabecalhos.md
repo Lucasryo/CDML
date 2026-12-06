@@ -44,7 +44,8 @@ definido, ainda vale (os robôs usam 600). `Acesso__LimiteDeTentativas=false` de
 antes.
 
 **Nunca freados:** `/_blazor` (o circuito), os estáticos (`/_framework`, `/css`, `/js`…), `/saude` e `/sessao/viva`. Não há
-freio global: só os endereços acima pedem uma política. Há teste que gasta o freio de um endereço e confere que esses
+freio global: só os endereços acima pedem uma das políticas da borda. À parte, as imagens do exame DICOM têm a fila por pessoa
+que já existia (`LimiteDasImagens`, em `DicomNaWeb`): ao passar dela, 429 com `Retry-After` de 5 s. Há teste que gasta o freio de um endereço e confere que esses
 continuam respondendo.
 
 **Quem foi freado vê o quê:**

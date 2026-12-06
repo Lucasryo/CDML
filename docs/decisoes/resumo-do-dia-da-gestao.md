@@ -17,7 +17,7 @@ com o dinheiro de hoje, o vencido e o a pagar, "Agora" e "Precisa de você").
 |---|---|---|---|
 | 🧑‍💻 UX | É a primeira coisa que a gestora vê ao entrar, sem clique. O painel do financeiro continua embaixo, como era | Dois cliques toda manhã; vira "aba escondida" | Primeira vista, mas o painel do financeiro some do dia dela (Registrar recebimento, saldo, convênios) |
 | 🛠️ DX | Um componente que lê sozinho (`ResumoDoDia`), um serviço de aplicação, nenhuma rota nova | Mais uma visão na porta, mais uma rota | Mexe em `InicioDaPessoa`, nos robôs e nos testes do Início |
-| 🤝 CX | Ninguém perde nada; o Master desliga por perfil ou por pessoa em "O que a clínica usa" | Ninguém perde nada, mas quase ninguém acha | Tira capacidade do dia de quem já usava o Início (CX 2) |
+| 🤝 CX | Ninguém perde nada; o Master desliga por perfil ou por pessoa em Configuração › Recursos | Ninguém perde nada, mas quase ninguém acha | Tira capacidade do dia de quem já usava o Início (CX 2) |
 | 🎨 UI | Uma faixa de indicadores e uma tabela, com os componentes que o Início já usa | Igual, numa tela à parte | Igual, mas o painel precisaria de outra casa |
 
 **Recomendação e o que ficou: A.** O Início de quem vê o financeiro (Master, Gerente e Financeiro, pela regra de `InicioDaPessoa`)
@@ -119,7 +119,7 @@ horário novo é outro agendamento: se o paciente voltar e pagar, a receita entr
 ## Para o dono decidir
 
 1. O resumo deve aparecer também para o perfil **Financeiro**, ou só para Gerente e Master? Hoje aparece para quem vê o financeiro; o
-   Master desliga para o perfil em "O que a clínica usa".
+   Master desliga para o perfil em Configuração › Recursos.
 2. ~~"Receita de hoje" x "Recebido hoje"~~ **Resolvido na integração (06/12):** dois números de escopos diferentes com nomes
    parecidos é o defeito B4. O resumo mostra só a **Receita prevista hoje**; o recebido fica no "Recebido hoje" do painel
    (CLAUDE.md, UX 13: resumo junta, não repete).

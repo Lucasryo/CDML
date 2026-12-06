@@ -19,7 +19,7 @@ modelo é texto simples.**
 | Usar | "Usar modelo" põe o texto no campo, leva o cursor à primeira lacuna e avisa: "N lacunas a completar. F2 vai à próxima." Se o atendimento estiver finalizado ou o modelo tiver sido arquivado, a tela recusa com a saída |
 | Sinais de hoje (UX 3) | Ao usar o modelo, a lacuna logo depois de um rótulo de sinal vital recebe o valor **registrado hoje neste atendimento**, no formato do sistema (130/84; 36,5; 73,1). Rótulos reconhecidos: PA / pressão / pressão arterial, FC / pulso / frequência cardíaca, temp / temperatura, sat / SpO2 / saturação, peso, altura, IMC (calculado do peso e da altura) e glicemia / glicemia capilar; com ou sem dois-pontos e sem diferença de acento e maiúscula. A unidade que vem depois fica. Sem registro de hoje, a lacuna continua `___`, e **o valor de outro dia nunca entra** (seria palpite; o painel "Sinais de hoje" mostra o último medido com a data, mas o modelo não o usa). FR e dor o atendimento não registra: ficam lacuna. O aviso diz: "2 preenchidas com os sinais de hoje · 4 lacunas a completar". A regra é uma só: `ModelosDaEvolucao.ComOsSinaisDeHoje`, usada pelo motor e pela prévia |
 | Auditoria | `consultorio.modelo-da-evolucao`, no mesmo salvamento: "criado a partir de um atendimento" ou "atualizado a partir de um atendimento" |
-| Banco | **Nenhuma tabela nem coluna nova.** O modelo é o `TextoDoMedico` do tipo `ModeloDaEvolucao`, que já existia |
+| Banco | **Nenhuma tabela nem coluna nova.** O modelo é um `ModeloDeTexto` do tipo `TipoDeModeloDeTexto.ModeloDaEvolucao`, que já existia |
 
 ## Variáveis: opções comparadas
 

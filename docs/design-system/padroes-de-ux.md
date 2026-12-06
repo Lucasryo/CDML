@@ -88,7 +88,9 @@ O `CampoSelecao` (o `<select>` nativo) fica só para lista fixa de 5 opções, s
 
 **Pergunte ao CDML (v111, dono, 04/12/2026).** No mesmo Ctrl K a pessoa digita como fala: "quanto recebi ontem", "quanto entrou
 em pix essa semana", "quem faltou hoje", "horários livres da dra ana amanhã", "próximo horário de …", "pacientes do dr joão
-hoje", "quanto falta receber este mês", "marcar … com … sexta", "abrir ficha de …", "atestado para …", "desligar ditado por voz".
+hoje", "quanto falta receber este mês", "abrir ficha de …", "atestado para …", "desligar ditado por voz". Frase que começa por marcar, encaixar, remarcar ou
+desmarcar é da agenda por comando escrito ([agenda-por-comando.md](../decisoes/agenda-por-comando.md)), com cartão próprio
+(`RespostaDaAgenda`), v115.
 - A resposta é um cartão no alto da lista (`RespostaDoComando`): como foi entendido ("Recebido no balcão · ontem, 03/12 · PIX"),
   o número grande ou a frase curta, a lista de até 6 linhas e o botão da tela já filtrada, que é o primeiro item (Enter abre).
 - "Não era isso?" troca o período ou o profissional no lugar. Nome que casa com mais de um: o cartão pergunta qual.
