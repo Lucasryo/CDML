@@ -452,8 +452,11 @@
     public static string? SemCodigo(string? categoria) =>
         categoria is null || categoria == "—" ? null : System.Text.RegularExpressions.Regex.Replace(categoria, @"^\d+(\.\d+)*\s+", "");
 
-    /// <summary>O prazo escrito (estado nunca só por cor): "vence hoje", "em 3 dias", "atrasada há 4 dias".</summary>
-    private static string PrazoDe(ContaNaLista c) => c.DiasParaVencer switch
+    /// <summary>
+    /// O prazo escrito (estado nunca só por cor): "vence hoje", "em 3 dias", "atrasada há 4 dias". A conta de paciente nunca está
+    /// "atrasada" (o paciente paga no ato; v115): o que ficou em aberto diz "em aberto desde dd/MM".
+    /// </summary>
+    public static string PrazoDe(ContaNaLista c) => c.DePaciente && c.DiasParaVencer < 0 ? $"em aberto desde {c.Vencimento:dd/MM}" : c.DiasParaVencer switch
     {
         0 => "vence hoje",
         1 => "vence amanhã",
