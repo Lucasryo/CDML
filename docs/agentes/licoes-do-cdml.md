@@ -231,3 +231,6 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 - [ ] Só dados fictícios; `python3 tools/conferir-segredos.py` e `python3 tools/conferir-grade.py` passam; os arquivos estão sem
       BOM.
 - [ ] Testes locais com `--filter` da mudança (a suíte completa é o CI).
+- [ ] Rodou também os testes de regra das telas (`--filter "FullyQualifiedName~CDML.Testes.Telas"`): contrato com verbo de
+      gravação sem `[Grava]` (o aviso de "gravou" não dispara), parâmetro novo na consulta do endereço e serviço injetado
+      fora do guarda só aparecem ali. Na v115, quatro frentes passaram nos próprios testes e caíram nesses na integração.

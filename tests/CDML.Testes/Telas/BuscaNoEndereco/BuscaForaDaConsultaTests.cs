@@ -30,6 +30,8 @@ public class BuscaForaDaConsultaTests
         "teleconsulta", // v115: só o sinal "aceita" depois do aceite da teleconsulta (portal)
         "valor",        // número
         "voltar",       // o caminho da tela (o pathname + a consulta, que já não leva texto livre)
+        "novodia",      // v115: a data (aaaa-mm-dd) que o comando da agenda propõe para remarcar
+        "novahora",     // v115: a hora (hh:mm) que o comando da agenda propõe para remarcar
         "volta",        // v115: o link do orçamento no portal (prefixo fixo + token de 43 letras, conferido em VoltaSegura)
     };
 

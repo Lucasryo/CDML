@@ -36,6 +36,7 @@ public interface IRepasses
     /// Fecha em lote os confirmados. A recusa do lote inteiro (nada gravado) volta em <see cref="RespostaDoLote.Acao"/>, por campo
     /// (Vencimento, Mes, Profissionais); com o lote feito, <see cref="RespostaDoLote.Lote"/> diz o desfecho de cada profissional.
     /// </summary>
+    [Ligacoes.Grava]   // fecha cada repasse (linhas, conta a pagar e trilha) e devolve o resultado por linha
     Task<RespostaDoLote> FecharEmLoteAsync(PedidoDeFechamentoEmLote pedido, CancellationToken ct = default);
 
     /// <summary>
