@@ -22,7 +22,7 @@ public class NotasFiscaisTelaTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("[data-situacao=AEmitir] [data-acao=emitir]").Click());
         Esperar(t, () => t.FindAll("#nf-numero").Count == 1);
-        t.Find("[data-discriminacao]").TextContent.Should().StartWith("Serviço médico:");
+        t.Find("[data-discriminacao]").TextContent.Should().StartWith("Serviço médico · ");
         NaFila(t, () => t.Find("[data-acao=registrar-emissao]").Click());
         Esperar(t, () => t.FindAll("#nf-numero-erro").Count == 1);
 

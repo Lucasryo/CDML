@@ -126,8 +126,7 @@
             <CampoTexto Rotulo="Código municipal" Id="cf-codigo" @bind-Valor="_cfCodigo" Opcional="true" Maximo="20" />
             <CampoTexto Rotulo="Alíquota do ISS (%)" Id="cf-aliquota" @bind-Valor="_cfAliquota" Numerico="true" Erro="@Erro("aliquota")" Dica="De 2 a 5, como a prefeitura cobra." />
         </div>
-        @* padrao-justificado: {atendimento} é o modelo que a clínica escreve de propósito; a nota troca pelo que foi atendido. *@
-        <CampoTexto Rotulo="Descrição do serviço" Id="cf-descricao" @bind-Valor="_cfDescricao" Maximo="500" Erro="@Erro("descricao")" Exemplo="Serviço médico: {atendimento}" Dica="{atendimento} vira o que foi atendido (consulta, pacote…)." />
+        <CampoTexto Rotulo="Descrição do serviço" Id="cf-descricao" @bind-Valor="_cfDescricao" Maximo="500" Erro="@Erro("descricao")" Exemplo="Serviço médico" Dica="A nota acrescenta sozinha o que foi atendido (consulta, pacote…)." />
     </ChildContent>
     <Rodape><Botao OnClick="() => _configurando = false">Cancelar</Botao><Botao Tipo="principal" OnClick="ConfigurarAsync" RotuloAoGravar="Salvando…" data-acao="salvar-configuracao">Salvar</Botao></Rodape>
 </Flutuante>
@@ -204,7 +203,7 @@
         }
 
         _cfItem = _config.ItemDaListaDeServicos; _cfCodigo = _config.CodigoDeTributacaoMunicipal;
-        _cfAliquota = _config.AliquotaDoIss?.ToString("0.##", Formato.PtBr); _cfDescricao = _config.Descricao; _r = null;
+        _cfAliquota = _config.AliquotaDoIss?.ToString("0.##", Formato.PtBr); _cfDescricao = ConfiguracaoDaNfse.ParaATela(_config.Descricao); _r = null;
         _configurando = true;
     }
 
