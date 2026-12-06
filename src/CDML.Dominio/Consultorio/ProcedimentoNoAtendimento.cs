@@ -34,6 +34,14 @@ public sealed class ProcedimentoNoAtendimento
     /// <summary>v109: acrescentado no balcão (não pelo médico). Já cobrado no ato, na conta do extra; só a recepção tira, antes de receber.</summary>
     public bool AcrescentadoNaRecepcao { get; private set; }
 
+    /// <summary>
+    /// v114: o item está na conta do EXTRA (verdadeiro) ou na do atendimento (falso), gravado por quem o cobrou. Nulo: ainda não
+    /// cobrado, ou anterior à v114 (só neste caso quem lê ainda deduz).
+    /// </summary>
+    public bool? NoExtra { get; private set; }
+
+    public void CobradoNoExtra(bool noExtra) => NoExtra = noExtra;
+
     /// <summary>v109: o motivo do valor fora da tabela (só com a permissão de cobrar fora da tabela); nulo: o da tabela.</summary>
     public string? MotivoDoValor { get; private set; }
 
