@@ -175,6 +175,11 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         t.FindAll(".flutua__pe .botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("converter");
         NaFila(t, () => t.Find(".flutua__pe [data-menu-da-linha=orcamento]").Click());
         t.FindAll("[data-item-do-menu=cancelar-link]").Should().ContainSingle("cancelar o link é raro: fica em Mais, separado, e pede confirmação");
+        // Revisão de design v115: no celular o "Mais ações" do rodapé já abre a lista; as ações do "Mais" entram nela soltas (um nível
+        // só). O celular.css mostra os soltos só abaixo de 768 px, com o "Mais ações" aberto; aqui se prova que existem e são as mesmas.
+        var soltos = t.FindAll(".flutua__pe .menu-linha > [data-item-do-menu-solto]");
+        soltos.Select(b => b.GetAttribute("data-item-do-menu-solto")).Should().BeEquivalentTo(t.FindAll("[data-item-do-menu]").Select(i => i.GetAttribute("data-item-do-menu")));
+        soltos.Single(b => b.GetAttribute("data-item-do-menu-solto") == "cancelar-link").ClassList.Should().Contain("menu-linha__solto--perigo", "o sem volta segue em vermelho");
         var naLinha = t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(comPortal.Nome, StringComparison.Ordinal));
         naLinha.QuerySelector("[data-portal=Enviado] [data-passos]")!.GetAttribute("data-passos").Should().Be("1");
         naLinha.QuerySelector("[data-etapa-texto]")!.TextContent.Should().Be("Link gerado");
