@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Net.Http.Headers;
+using CDML.Web.Entrada;
 
 namespace CDML.Web.Ligacoes;
 
@@ -74,6 +75,12 @@ public static partial class DicomNaWeb
             http.User.Identity?.Name ?? http.Connection.RemoteIpAddress?.ToString() ?? "?",
             _ => new ConcurrencyLimiterOptions { PermitLimit = ImagensAoMesmoTempo, QueueLimit = ImagensNaFila, QueueProcessingOrder = QueueProcessingOrder.OldestFirst })));
 
+    /// <summary>
+    /// Abrir o anexo, a miniatura do anexo e o PDF do exame de imagem grava a leitura na trilha ("Quem leu o prontuário"): GET com
+    /// efeito, só pelo próprio sistema (DX 12). A imagem do exame, a miniatura da importação e o PDF do portal só leem: sem filtro.
+    /// </summary>
+    public const string FraseDoAnexoDeOutroSite = "Este arquivo só abre pela ficha do paciente. Feche esta aba e abra o arquivo pelo sistema.";
+
     public static WebApplication MapDicom(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -85,13 +92,16 @@ public static partial class DicomNaWeb
             Arquivo(http, await s.ImagemAsync(exameId, ordem, ct), "image/png")).RequireAuthorization().RequireRateLimiting(LimiteDasImagens)
             .SeORecursoEstiverLigado(CDML.Dominio.Recursos.CatalogoDeRecursos.ExamesDeImagem);
         app.MapGet("/consultorio/dicom/exame/{exameId:guid}.pdf", async (Guid exameId, IServicoDeExamesDicom s, HttpContext http, CancellationToken ct) =>
-            Arquivo(http, await s.PdfAsync(exameId, ct), "application/pdf", $"exame-de-imagem-{exameId:N}.pdf")).RequireAuthorization().SeORecursoEstiverLigado(CDML.Dominio.Recursos.CatalogoDeRecursos.ExamesDeImagem);
+            Arquivo(http, await s.PdfAsync(exameId, ct), "application/pdf", $"exame-de-imagem-{exameId:N}.pdf")).RequireAuthorization()
+            .SoDoProprioSistema(FraseDoAnexoDeOutroSite).SeORecursoEstiverLigado(CDML.Dominio.Recursos.CatalogoDeRecursos.ExamesDeImagem);
         // v100: o exame trazido abre numa aba (a recepção, de dentro do detalhe) e a miniatura do atendimento. Abrir registra a leitura
         // ("Quem leu o prontuário"); os dois só para quem abre os arquivos da ficha.
         app.MapGet(EnderecoDoAnexo + "{anexoId:guid}", async (Guid anexoId, CDML.Aplicacao.Consultorio.IConsultasDoConsultorio s, HttpContext http, CancellationToken ct) =>
-            await s.AbrirAnexoAsync(anexoId, ct) is { } a ? Arquivo(http, a.Conteudo, a.TipoDeConteudo) : Results.NotFound()).RequireAuthorization();
+            await s.AbrirAnexoAsync(anexoId, ct) is { } a ? Arquivo(http, a.Conteudo, a.TipoDeConteudo) : Results.NotFound()).RequireAuthorization()
+            .SoDoProprioSistema(FraseDoAnexoDeOutroSite);
         app.MapGet(EnderecoDoAnexo + "{anexoId:guid}/miniatura", async (Guid anexoId, CDML.Aplicacao.Consultorio.IServicoDosExamesTrazidos s, HttpContext http, CancellationToken ct) =>
-            await s.MiniaturaAsync(anexoId, ct) is { } a ? Arquivo(http, a.Conteudo, a.TipoDeConteudo) : Results.NotFound()).RequireAuthorization();
+            await s.MiniaturaAsync(anexoId, ct) is { } a ? Arquivo(http, a.Conteudo, a.TipoDeConteudo) : Results.NotFound()).RequireAuthorization()
+            .SoDoProprioSistema(FraseDoAnexoDeOutroSite);
         // O portal tem a sua sessão (SessaoNoPortal), não a da equipe: o endereço é aberto e confere a sessão do portal (sem ela, 404).
         app.MapGet("/portal/documentos/imagens/{exameId:guid}.pdf", PdfDoPortalAsync).AllowAnonymous().RequireRateLimiting(CDML.Web.Entrada.LimitesDaBorda.ArquivosDoPortal).SeORecursoEstiverLigado(CDML.Dominio.Recursos.CatalogoDeRecursos.ExamesDeImagem);
         return app;

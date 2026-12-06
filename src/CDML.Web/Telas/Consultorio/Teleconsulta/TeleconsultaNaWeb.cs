@@ -34,19 +34,10 @@ public static class TeleconsultaNaWeb
 
     public const string FraseOutroSite = "Esta sala só abre pelo próprio sistema. Feche esta aba e use o botão da teleconsulta.";
 
-    /// <summary>
-    /// GET com efeito (abre a sala e grava na trilha): um site de fora não pode disparar pelo navegador de quem está logado (CSRF).
-    /// Vale o pedido do próprio sistema (<c>Sec-Fetch-Site: same-origin</c>) ou digitado/favorito (<c>none</c>); sem o cabeçalho
-    /// (navegador antigo), aceita, porque a sessão e a permissão continuam conferidas.
-    /// </summary>
-    public static bool OrigemConfiavel(HttpRequest pedido)
-    {
-        ArgumentNullException.ThrowIfNull(pedido);
-        var site = pedido.Headers["Sec-Fetch-Site"].ToString();
-        return site.Length == 0 || site.Equals("same-origin", StringComparison.OrdinalIgnoreCase) || site.Equals("none", StringComparison.OrdinalIgnoreCase);
-    }
+    /// <summary>GET com efeito (abre a sala e grava na trilha): a regra é a de <see cref="CDML.Web.Entrada.OrigemDoPedido"/>.</summary>
+    public static bool OrigemConfiavel(HttpRequest pedido) => CDML.Web.Entrada.OrigemDoPedido.Confiavel(pedido);
 
-    private static IResult OutroSite() => Results.Text(FraseOutroSite, "text/plain; charset=utf-8", statusCode: StatusCodes.Status403Forbidden);
+    private static IResult OutroSite() => CDML.Web.Entrada.OrigemDoPedido.Recusa(FraseOutroSite);
 
     public static async Task<IResult> SalaDoMedicoAsync(Guid agendamentoId, IServicoDaTeleconsulta servico, HttpContext http, CancellationToken ct)
     {
