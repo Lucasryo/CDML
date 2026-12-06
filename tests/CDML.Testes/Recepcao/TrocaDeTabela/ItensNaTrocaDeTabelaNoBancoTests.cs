@@ -113,6 +113,40 @@ public class ItensNaTrocaDeTabelaNoBancoTests
         (await ExtraAsync(c, id)).ADevolver.Should().Be(30m);
     }
 
+    /// <summary>2d, operadora: o extra é sempre particular; indo da assistência para o convênio com guia, volta à tabela do particular.</summary>
+    [FatoComBanco]
+    public async Task Indo_para_a_operadora_o_extra_volta_a_tabela_do_particular()
+    {
+        var c = await CenarioAsync();
+        var id = await ComExtraAsync(c, pagar: false);
+        var atendimento = c.A.Servico<IServicoDoAtendimento>();
+        (await atendimento.TrocarFormaAsync(id, c.Assistencia, Motivo)).Sucesso.Should().BeTrue();
+        (await ExtraAsync(c, id)).ValorTotal.Should().Be(80m);
+
+        var r = await atendimento.TrocarFormaAsync(id, c.Operadora, Motivo);
+
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (await ExtraAsync(c, id)).ValorTotal.Should().Be(110m);
+    }
+
+    /// <summary>2d, pacote: a consulta é do pacote (sem conta), e o extra segue a tabela nova do mesmo jeito.</summary>
+    [FatoComBanco]
+    public async Task Coberto_pelo_pacote_o_extra_segue_a_tabela_nova()
+    {
+        var c = await CenarioAsync();
+        ComoGestora(c.A);
+        var pacotes = c.A.Servico<IServicoDePacotes>();
+        var noCatalogo = await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas · 5", TipoDeAgendamento.Consulta, null, 5, 900m, 90));
+        (await pacotes.VenderAsync(new VendaDePacote(c.Paciente, noCatalogo.Valor))).Sucesso.Should().BeTrue();
+        var id = await ComExtraAsync(c, pagar: false);
+        (await ContasAsync(c.A, id)).Should().BeEmpty("a consulta é do pacote: não há conta dela");
+
+        var r = await c.A.Servico<IServicoDoAtendimento>().TrocarFormaAsync(id, c.Assistencia, Motivo);
+
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (await ExtraAsync(c, id)).ValorTotal.Should().Be(80m);
+    }
+
     [FatoComBanco]
     public async Task Extra_em_aberto_muda_de_valor_e_a_volta_ao_particular_sobe_de_novo()
     {
