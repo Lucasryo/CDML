@@ -10,7 +10,13 @@ using CDML.Dominio.Recepcao;
 namespace CDML.Aplicacao.Recepcao;
 
 /// <summary>O que falta devolver a um paciente depois de uma troca ou de um ajuste que deixou a conta paga mais barata.</summary>
-public sealed record DevolucaoPendente(Guid TituloId, string Paciente, string Referente, decimal Valor);
+public sealed record DevolucaoPendente(Guid TituloId, string Paciente, string Referente, decimal Valor)
+{
+    /// <summary>O comprovante do balcão em que a devolução se registra; nulo quando a conta não foi recebida no balcão.</summary>
+    public Guid? RecebimentoId { get; init; }
+
+    public DateOnly? DiaDoRecebimento { get; init; }
+}
 
 public interface IDevolucoesPendentes
 {
@@ -39,7 +45,10 @@ public sealed class ServicoDasDevolucoesPendentes(IDadosDoFinanceiro dados, IUsu
             if (valor <= 0) continue;
             var contraparte = t.ContraparteId;
             var paciente = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == contraparte).Select(c => c.Nome), ct).ConfigureAwait(false) ?? "Paciente";
-            lista.Add(new DevolucaoPendente(t.Id, paciente, t.Descricao, valor));
+            var tituloId = t.Id;
+            var recibo = await Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.TituloId == tituloId && r.EstornadoEm == null)
+                .OrderByDescending(r => r.RecebidoEm).Select(r => new { r.Id, r.Data }), ct).ConfigureAwait(false);
+            lista.Add(new DevolucaoPendente(t.Id, paciente, t.Descricao, valor) { RecebimentoId = recibo?.Id, DiaDoRecebimento = recibo?.Data });
         }
 
         return lista;
@@ -64,24 +73,40 @@ public sealed class ServicoDasDevolucoesPendentes(IDadosDoFinanceiro dados, IUsu
         ArgumentNullException.ThrowIfNull(dados);
         ArgumentNullException.ThrowIfNull(titulo);
         var aMais = titulo.Parcelas.Sum(p => p.ValorBaixado) - valorCerto;
-        if (aMais > 0) aMais -= await DevolvidoPorSaidaAsync(dados, agendamentoId, ct).ConfigureAwait(false);
+        if (aMais > 0) aMais -= await DevolvidoPorSaidaAsync(dados, titulo, agendamentoId, ct).ConfigureAwait(false);
         titulo.MarcarADevolver(Math.Max(0m, aMais));
     }
 
-    /// <summary>O que já voltou ao paciente por "Lançar saída" ligada ao atendimento (a devolução pelo recibo já desce a conta).</summary>
-    private static async Task<decimal> DevolvidoPorSaidaAsync(IDadosDoFinanceiro dados, Guid agendamentoId, CancellationToken ct)
+    /// <summary>
+    /// O que já voltou DESTA conta por "Lançar saída" ligada ao atendimento (a devolução pelo recibo já desce a conta): o que a saída
+    /// baixou da pendência dela. A parte de uma saída que não baixou pendência nenhuma (lançada antes da troca) vale só para a conta
+    /// da consulta, para não ser descontada duas vezes.
+    /// </summary>
+    private static async Task<decimal> DevolvidoPorSaidaAsync(IDadosDoFinanceiro dados, Titulo titulo, Guid agendamentoId, CancellationToken ct)
     {
         var ids = (await dados.ListarAsync(dados.Ler<RegistroDeAuditoria>().Where(r => r.Acao == RepasseDaTroca.AcaoDaDevolucaoLigada && r.EntidadeId == agendamentoId)
                 .Select(r => r.Motivo), ct).ConfigureAwait(false))
             .Select(m => m?.Split('|') is [var id, _] && Guid.TryParseExact(id, "N", out var saida) ? saida : Guid.Empty).Where(id => id != Guid.Empty).ToList();
         if (ids.Count == 0) return 0m;
         var saidas = await dados.ListarAsync(dados.Ler<Movimento>().Where(m => ids.Contains(m.Id) && m.Tipo == TipoDeMovimento.SaidaDoBalcao && m.EstornadoPorId == null)
-            .Select(m => m.Valor), ct).ConfigureAwait(false);
-        return saidas.Sum(Math.Abs);
+            .Select(m => new { m.Id, m.Valor }), ct).ConfigureAwait(false);
+        var vivas = saidas.Select(s => s.Id).ToList();
+        var marcas = (await dados.ListarAsync(dados.Ler<RegistroDeAuditoria>().Where(r => r.Acao == AcaoDaBaixaPelaSaida && r.EntidadeId != null && vivas.Contains(r.EntidadeId.Value))
+                .Select(r => r.Motivo), ct).ConfigureAwait(false))
+            .Select(Marca).Where(m => m is not null).Select(m => m!.Value).ToList();
+        var desta = marcas.Where(m => m.Titulo == titulo.Id).Sum(m => m.Valor);
+        var semDono = titulo.ChaveDeOrigem == ServicoDoBalcao.ChaveDoAtendimento(agendamentoId)
+            ? Math.Max(0m, saidas.Sum(s => Math.Abs(s.Valor)) - marcas.Sum(m => m.Valor)) : 0m;
+        return desta + semDono;
     }
 
+    private static (Guid Titulo, decimal Valor)? Marca(string? texto) =>
+        texto?.Split('|') is [var id, var v] && Guid.TryParseExact(id, "N", out var titulo)
+        && decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out var valor) ? (titulo, valor) : null;
+
     /// <summary>Estornado o comprovante, a parcela reaberta desce ao valor certo: o que havia a mais deixa de ser devido e de ser "a devolver".</summary>
-    public static void BaixarPeloEstornoSemSalvar(IDadosDoFinanceiro dados, Titulo titulo, RecebimentoNoBalcao r, DateOnly hoje, Autor autor, DateTimeOffset agora)
+    public static async Task BaixarPeloEstornoSemSalvarAsync(IDadosDoFinanceiro dados, Titulo titulo, RecebimentoNoBalcao r, DateOnly hoje, Autor autor, DateTimeOffset agora,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(dados);
         ArgumentNullException.ThrowIfNull(titulo);
@@ -89,7 +114,10 @@ public sealed class ServicoDasDevolucoesPendentes(IDadosDoFinanceiro dados, IUsu
         if (titulo.ADevolver is not { } pendente) return;
         var corte = Math.Min(Math.Min(pendente, r.Total), titulo.AbativelDoValor);
         if (corte <= 0) return;
-        foreach (var ajuste in titulo.ReduzirParaOValor(titulo.Parcelas.Sum(p => p.Valor) - corte, hoje, titulo.Competencia, ServicoDoBalcao.OrigemDaDevolucaoParcial,
+        // Mês fechado não se reescreve: o ajuste entra no mês de hoje (a mesma regra da devolução de parte).
+        var mes = titulo.Competencia;
+        var fechado = await dados.ExisteAsync(dados.Ler<FechamentoDeMes>().Where(x => x.Ano == mes.Year && x.Mes == mes.Month && x.ReabertoEm == null), ct).ConfigureAwait(false);
+        foreach (var ajuste in titulo.ReduzirParaOValor(titulo.Parcelas.Sum(p => p.Valor) - corte, hoje, fechado ? Titulo.PrimeiroDia(hoje) : mes, ServicoDoBalcao.OrigemDaDevolucaoParcial,
                      r.AgendamentoId, r.MotivoDoEstorno!, autor, agora))
         {
             dados.Adicionar(ajuste);

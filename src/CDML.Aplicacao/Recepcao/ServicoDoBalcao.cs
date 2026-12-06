@@ -603,7 +603,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
                 Dados.Adicionar(titulo.EstornarBaixa(m, r.MotivoDoEstorno!, Hoje, sessaoDoEstorno, Autor, Agora));
             }
 
-            ServicoDasDevolucoesPendentes.BaixarPeloEstornoSemSalvar(Dados, titulo, r, Hoje, Autor, Agora);
+            await ServicoDasDevolucoesPendentes.BaixarPeloEstornoSemSalvarAsync(Dados, titulo, r, Hoje, Autor, Agora, ct).ConfigureAwait(false);
 
             // Horário já cancelado (ou falta): devolvido o dinheiro, a conta do atendimento sai junto (ContaDoAgendamento), com a trilha.
             if (await Dados.PrimeiroAsync(Dados.Consultar<Agendamento>().Where(x => x.Id == r.AgendamentoId), ct).ConfigureAwait(false) is { } agendamento)

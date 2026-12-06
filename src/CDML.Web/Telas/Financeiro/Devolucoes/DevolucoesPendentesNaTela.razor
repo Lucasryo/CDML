@@ -1,5 +1,8 @@
+@namespace CDML.Web.Telas.Financeiro
 @using CDML.Aplicacao.Recepcao
 @inject IDevolucoesPendentes Servico
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject NavigationManager Nav
 @inject ILogger<DevolucoesPendentesNaTela> Log
 @* v114: o que falta devolver a pacientes depois de uma troca ou de um ajuste. Uma faixa; a lista no pop-out. Nada se devolve daqui:
    a devolução se registra no recibo, em Entradas e saídas. *@
@@ -17,13 +20,14 @@ else if (_lista.Count > 0)
 }
 
 <Flutuante Aberto="_aberto && _lista.Count > 0" OnFechar="() => _aberto = false" Id="a-devolver" Tipo="modal modal--acao modal--detalhe" Titulo="A devolver"
-           Subtitulo="Registre a devolução no recibo, em Entradas e saídas.">
+           Subtitulo="Devolva no balcão e registre a saída.">
     <ChildContent>
         <TabelaExtrato TItem="DevolucaoPendente" Itens="_lista" Chave="d => d.TituloId.ToString()" Legenda="O que falta devolver a pacientes">
-            <Cabecalho><th scope="col">Paciente</th><th scope="col" class="num">Devolver</th></Cabecalho>
+            <Cabecalho><th scope="col">Paciente</th><th scope="col" class="num">Devolver</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></Cabecalho>
             <Linha Context="d">
                 <td data-conta-a-devolver="@d.TituloId"><Celula Sub="@d.Referente">@d.Paciente</Celula></td>
                 <td class="num"><Valor Quantia="d.Valor" /></td>
+                <td class="col-acao">@if (d.RecebimentoId is not null && Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.DevolverAoPaciente)) {<Botao Tipo="texto" OnClick="() => Registrar(d)" data-acao="registrar-devolucao">Registrar a devolução</Botao>}</td>
             </Linha>
         </TabelaExtrato>
     </ChildContent>
@@ -32,6 +36,12 @@ else if (_lista.Count > 0)
 @code {
     private IReadOnlyList<DevolucaoPendente> _lista = [];
     private bool _falhou, _aberto;
+
+    private void Registrar(DevolucaoPendente d)
+    {
+        _aberto = false;
+        Nav.NavigateTo($"recepcao/caixa?dia={d.DiaDoRecebimento:yyyy-MM-dd}&recibo={d.RecebimentoId}");
+    }
 
     protected override async Task OnInitializedAsync()
     {

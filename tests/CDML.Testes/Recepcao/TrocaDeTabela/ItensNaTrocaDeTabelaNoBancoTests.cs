@@ -20,7 +20,7 @@ public class ItensNaTrocaDeTabelaNoBancoTests
     private const string Motivo = "Marcado na forma errada no balcão";
 
     /// <summary>Acrescenta o curativo (particular R$ 80) e o gelo (R$ 30, sem preço na assistência), que a assistência cobra a R$ 50.</summary>
-    private static async Task<Guid> ComExtraAsync(Cenario c, bool pagar)
+    internal static async Task<Guid> ComExtraAsync(Cenario c, bool pagar)
     {
         ComoGestora(c.A);
         var tabela = c.A.Servico<IServicoDaTabelaDoParticular>();

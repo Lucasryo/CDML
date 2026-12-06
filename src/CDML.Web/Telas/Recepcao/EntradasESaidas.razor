@@ -236,6 +236,24 @@
 
     [SupplyParameterFromQuery(Name = "atendimento")] public Guid? AtendimentoNaUrl { get; set; }
 
+    /// <summary>v114: o comprovante a abrir (o "Registrar a devolução" da faixa), no dia de <see cref="DiaNaUrl"/>.</summary>
+    [SupplyParameterFromQuery(Name = "recibo")] public Guid? ReciboNaUrl { get; set; }
+
+    private Guid? _reciboAberto;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReciboNaUrl is not { } recibo || recibo == _reciboAberto) return;
+        _reciboAberto = recibo;
+        if (DateOnly.TryParseExact(DiaNaUrl, "yyyy-MM-dd", out var dia) && dia <= Relogio.Hoje && dia != _dia)
+        {
+            _dia = dia;
+            await CarregarAsync();
+        }
+
+        _escolhido = _leitura.Dado?.Lancamentos.FirstOrDefault(l => l.RecebimentoId == recibo) is { } l ? ChaveDa(l) : null;
+    }
+
     private static readonly FormaNoBalcao[] Ordem = [FormaNoBalcao.Dinheiro, FormaNoBalcao.Pix, FormaNoBalcao.CartaoDeDebito, FormaNoBalcao.CartaoDeCredito];
     private static readonly IReadOnlyList<Opcao> OpcoesDeForma = Ordem.Select(f => new Opcao(f.ToString(), Rotulo(f))).ToList();
     private const string FiltroQuem = "quem", FiltroForma = "forma";

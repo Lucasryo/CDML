@@ -1,6 +1,7 @@
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Recepcao;
+using CDML.Dominio;
 using CDML.Dominio.Financeiro;
 using CDML.Testes.Financeiro.Apoio;
 using FluentAssertions;
@@ -78,6 +79,51 @@ public class ADevolverNoBancoTests
         estorno.Sucesso.Should().BeTrue(estorno.Mensagem);
         await PendenteAsync(c, id, null);
         (await ContaUnicaAsync(c.A, id)).Should().Be((173m, 0m));
+    }
+
+    /// <summary>Revisão da Qualidade: a saída que baixou a pendência da consulta não é descontada de novo na do extra.</summary>
+    [FatoComBanco]
+    public async Task Com_consulta_e_extra_a_saida_so_conta_na_conta_que_ela_baixou()
+    {
+        var c = await CenarioAsync();
+        var id = await ItensNaTrocaDeTabelaNoBancoTests.ComExtraAsync(c, pagar: true);
+        var atendimento = c.A.Servico<IServicoDoAtendimento>();
+        (await atendimento.TrocarFormaAsync(id, c.Assistencia, Motivo)).Sucesso.Should().BeTrue();
+        await PendenteDaLinhaAsync(c, id, 137m);   // consulta 107 + extra 30
+
+        c.A.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDoFinanceiro.DevolverAoPaciente]);
+        var balcao = c.A.Servico<IServicoDasEntradasESaidas>();
+        var categoria = (await balcao.CategoriasDeSaidaAsync())[0].Id;
+        var saida = await balcao.LancarSaidaAsync(new SaidaInformada(107m, FormaNoBalcao.Dinheiro, "Devolução fictícia", categoria, Guid.NewGuid(), ConfirmouNegativo: true, AgendamentoId: id));
+        saida.Sucesso.Should().BeTrue(saida.Mensagem);
+        await PendenteDaLinhaAsync(c, id, 30m);
+
+        (await atendimento.TrocarFormaAsync(id, null, Motivo)).Sucesso.Should().BeTrue();
+        (await atendimento.TrocarFormaAsync(id, c.Assistencia, Motivo)).Sucesso.Should().BeTrue();
+        await PendenteDaLinhaAsync(c, id, 30m);
+    }
+
+    private static async Task PendenteDaLinhaAsync(Cenario c, Guid id, decimal? valor)
+    {
+        ComoRecepcao(c.A);
+        (await c.A.Servico<IConsultasDaRecepcao>().AgendamentoAsync(id))!.ADevolver.Should().Be(valor);
+    }
+
+    [FatoComBanco]
+    public async Task O_estorno_com_o_mes_da_conta_fechado_ajusta_no_mes_de_hoje()
+    {
+        var (c, id) = await PagoETrocadoAsync();
+        var banco = c.A.Banco();
+        banco.Add(FechamentoDeMes.Fechar(2026, 11, new DateOnly(2026, 12, 1), new Autor(Guid.NewGuid(), "Gestora Exemplo"), c.A.Relogio.Agora));
+        await banco.SaveChangesAsync();
+        c.A.Relogio.Hoje = new DateOnly(2026, 12, 2);
+        ComoGestora(c.A);
+        var recibo = await c.A.Banco().Set<RecebimentoNoBalcao>().AsNoTracking().SingleAsync(r => r.AgendamentoId == id);
+        var estorno = await c.A.Servico<IServicoDoBalcao>().EstornarAsync(recibo.Id, "Receber de novo (fictício)");
+        estorno.Sucesso.Should().BeTrue(estorno.Mensagem);
+        var titulo = (await ContasAsync(c.A, id)).Single();
+        var ajustes = await c.A.Banco().Set<AjusteDeValorDoTitulo>().AsNoTracking().Where(x => x.TituloId == titulo.Id && x.Origem == ServicoDoBalcao.OrigemDaDevolucaoParcial).ToListAsync();
+        ajustes.Should().ContainSingle().Which.Competencia.Should().Be(new DateOnly(2026, 12, 1));
     }
 
     [FatoComBanco]
