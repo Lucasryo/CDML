@@ -1,4 +1,5 @@
-// A escrita no consultório (v111): os atalhos de texto do médico e o "Ir ao trecho" da conferência antes de assinar.
+// A escrita no consultório (v111): os atalhos de texto do médico, o "Ir ao trecho" da conferência antes de assinar e (06/12/2026)
+// o F2, que leva à próxima lacuna ("___") do modelo da evolução.
 // Atalhos: ouve o "input" dos campos ligados (AtalhosNoCampo.razor) e pergunta ao .NET se o que está antes do cursor expande.
 // A regra é uma só e mora no domínio (ExpansaoDeAtalho, com teste de tabela); aqui só há o filtro barato (um ";" perto do
 // cursor) para não ir ao servidor a cada letra. O ditado por voz e as calculadoras escrevem com um "input" sintético
@@ -54,9 +55,48 @@
     if (typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "center" });
   }
 
+  // As lacunas do modelo da evolução ("___"): as posições vêm do servidor (a regra é uma só, a da conferência antes de assinar),
+  // num elemento escondido ao lado do campo (ModeloDaEvolucaoNoCampo.razor). Aqui só se escolhe a próxima e se põe o cursor nela.
+  function lacunasDe(alvo) {
+    var fonte = document.querySelector('[data-lacunas-de="' + alvo + '"]');
+    var bruto = fonte ? fonte.getAttribute("data-lacunas") || "" : "";
+    return bruto.split(";").filter(function (x) { return x.indexOf(":") > 0; }).map(function (x) {
+      var p = x.split(":");
+      return { i: parseInt(p[0], 10), t: parseInt(p[1], 10) };
+    });
+  }
+
+  // A próxima lacuna depois do cursor (do começo, se pedido; volta ao começo depois da última). Para trás com o Shift.
+  function proximaLacuna(alvo, doComeco, paraTras) {
+    var el = document.getElementById(alvo);
+    var lista = lacunasDe(alvo);
+    if (!el || lista.length === 0) return false;
+    var escolhida;
+    if (doComeco) {
+      escolhida = lista[0];
+    } else if (paraTras) {
+      var antes = typeof el.selectionStart === "number" ? el.selectionStart : 0;
+      escolhida = lista.filter(function (l) { return l.i + l.t <= antes; }).pop() || lista[lista.length - 1];
+    } else {
+      var depois = typeof el.selectionEnd === "number" ? el.selectionEnd : 0;
+      escolhida = lista.filter(function (l) { return l.i >= depois; })[0] || lista[0];
+    }
+    irAoTrecho(alvo, escolhida.i, escolhida.t, 0);
+    return true;
+  }
+
+  // F2 no campo que tem lacunas: vai à próxima (Shift F2: à anterior). O F2 não tem outro uso no sistema (Ctrl K, G + letra, N, ?).
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== "F2" || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    var el = ev.target;
+    if (!el || !el.id || !document.querySelector('[data-lacunas-de="' + el.id + '"]')) return;
+    if (proximaLacuna(el.id, false, ev.shiftKey)) ev.preventDefault();
+  });
+
   window.cdmlEscrita = {
     ligarAtalhos: function (chave, dotnet, ids) { ligados[chave] = { dotnet: dotnet, ids: ids || [] }; },
     desligarAtalhos: function (chave) { delete ligados[chave]; },
-    irAoTrecho: function (alvo, inicio, tamanho) { irAoTrecho(alvo, inicio, tamanho, 0); }
+    irAoTrecho: function (alvo, inicio, tamanho) { irAoTrecho(alvo, inicio, tamanho, 0); },
+    proximaLacuna: function (alvo, doComeco, paraTras) { return proximaLacuna(alvo, !!doComeco, !!paraTras); }
   };
 })();

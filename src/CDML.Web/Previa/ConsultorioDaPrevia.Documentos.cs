@@ -343,6 +343,13 @@ public sealed partial class ConsultorioDaPrevia
 
         public Task<ResultadoDaAcao> SalvarTextoAsync(Guid? modeloId, ModeloDeTextoInformado modelo, CancellationToken ct = default) => modelo.DaClinica ? SalvarDaClinica(modeloId, modelo) : Fazer(() =>
         {
+            // A regra do motor (ModelosDaEvolucao): um nome, um modelo da evolução por médico.
+            if (modelo.Tipo == TipoDeModeloDeTexto.ModeloDaEvolucao && banco.Textos.Values.Any(t => t.Ativo && t.Tipo == TipoDeModeloDeTexto.ModeloDaEvolucao
+                && t.ProfissionalId == ProfissionalDaPrevia && t.Id != (modeloId ?? Guid.Empty) && CDML.Aplicacao.Consultorio.Modelos.ModelosDaEvolucao.MesmoNome(t.Nome, modelo.Nome)))
+            {
+                throw new RegraVioladaException(CDML.Aplicacao.Consultorio.Modelos.ModelosDaEvolucao.FraseNomeRepetido, "nome");
+            }
+
             if (modeloId is { } id && banco.Textos.TryGetValue(id, out var m))
             {
                 m.Alterar(modelo.Nome, MarcadoresDoDocumento.SemChaves(modelo.Texto), relogio.Agora); // modelo é texto puro (dono, 27/11)

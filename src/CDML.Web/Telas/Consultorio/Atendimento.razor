@@ -256,6 +256,7 @@ else
                                   aria-invalid="@(ErroDaEvolucao is not null ? "true" : null)" @ref="_campoDaEvolucao" data-campo-evolucao></textarea>
                     </Campo>
                     <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-texto" />
+                    <ModeloDaEvolucaoNoCampo @ref="_modeloNoCampo" AtendimentoId="a.Id" Texto="@_ev.Texto" Alvo="at-texto" PodeSalvar="_modelosLigado" OnSalvo="RelerModelosDaEvolucaoAsync" />
                     <CDML.Web.Telas.Consultorio.Copiloto.AcoesDoQueEscreveu Atendimento="a" Texto="@_ev.Texto" Extras="_extras" AoFazer="async () => { _revisaoDoRetorno++; await CarregarAsync(); }" />
                     @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
                     {
@@ -601,8 +602,7 @@ else
         if (_modelosDaEvolucao.FirstOrDefault(m => m.Id == id) is not { } modelo) return;
         if (!string.IsNullOrWhiteSpace(_ev.Texto)
             && !await Dialogos.ConfirmarAsync($"Usar o modelo \"{modelo.Nome}\"?", "O texto que você já escreveu hoje dá lugar ao do modelo. Tudo continua editável.", "Usar o modelo")) return;
-        Mudou(() => _ev.Texto = modelo.Texto); _veioDeModelo = true;
-        Notificacoes.Sucesso($"Modelo \"{modelo.Nome}\" no texto: complete os campos.");
+        await UsarModeloDaEvolucaoAsync(modelo); // Atendimento.ModeloDaEvolucao.cs
     }
 
     /// <summary>

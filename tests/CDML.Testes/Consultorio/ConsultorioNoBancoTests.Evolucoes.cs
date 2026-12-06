@@ -124,4 +124,73 @@ public partial class ConsultorioNoBancoTests
         (await docs.SalvarTextoAsync(meu.Valor, new ModeloDeTextoInformado(TipoDeModeloDeTexto.ModeloDaEvolucao, "Outro nome", "x"))).Sucesso.Should().BeFalse("só quem criou edita");
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "consultorio.modelo-da-evolucao")).Should().Be(2);
     }
+    [FatoComBanco]
+    public async Task Salvar_como_modelo_tira_o_nome_do_paciente_recusa_nome_repetido_e_atualiza_o_existente()
+    {
+        // Dono, 06/12/2026: "crie também a opção de criar modelo de evolução, para assim os médicos conseguirem replicar as evoluções".
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await ChegouAsync(c, 15);
+        Dra(c);
+        var aberto = (await Atos(a).IniciarAsync(ag)).Valor;
+
+        var salvo = await Evolucoes(a).SalvarComoModeloAsync(aberto, new ModeloDaEvolucaoInformado("Retorno de lombalgia",
+            "Paciente Lívia Exemplo Prado refere melhora da dor.\nPA: ___ mmHg\nConduta: manter fisioterapia.", Compartilhar: true));
+        salvo.Sucesso.Should().BeTrue(salvo.Mensagem);
+        var idDoModelo = salvo.Valor!.Id;
+        salvo.Valor.Should().Match<ModeloDaEvolucaoSalvo>(s => !s.Atualizado && s.NomesDoPacienteTirados == 1 && s.Lacunas == 2);
+        var gravado = await a.Banco().Set<ModeloDeTexto>().SingleAsync(m => m.Id == idDoModelo);
+        (gravado.Tipo, gravado.ProfissionalId, gravado.Compartilhado).Should().Be((TipoDeModeloDeTexto.ModeloDaEvolucao, c.Profissional, true));
+        gravado.Texto.Should().Be("Paciente ___ refere melhora da dor.\nPA: ___ mmHg\nConduta: manter fisioterapia.", "o nome do paciente não vai para o modelo (LGPD)");
+
+        var repetido = await Evolucoes(a).SalvarComoModeloAsync(aberto, new ModeloDaEvolucaoInformado("RETORNO DE LOMBALGIA", "Outro texto: ___"));
+        (repetido.Sucesso, repetido.Campo, repetido.Mensagem).Should().Be((false, "nome", CDML.Aplicacao.Consultorio.Modelos.ModelosDaEvolucao.FraseNomeRepetido));
+        var semNome = await Evolucoes(a).SalvarComoModeloAsync(aberto, new ModeloDaEvolucaoInformado(" ", "Texto: ___"));
+        semNome.Campo.Should().Be("nome", "o nome é obrigatório no modelo da evolução");
+
+        var atualizado = await Evolucoes(a).SalvarComoModeloAsync(aberto, new ModeloDaEvolucaoInformado("Retorno de lombalgia", "Outro texto: ___", AtualizarOExistente: true));
+        atualizado.Sucesso.Should().BeTrue(atualizado.Mensagem);
+        (atualizado.Valor!.Id, atualizado.Valor.Atualizado).Should().Be((idDoModelo, true));
+        (await a.Banco().Set<ModeloDeTexto>().CountAsync(m => m.ProfissionalId == c.Profissional && m.Tipo == TipoDeModeloDeTexto.ModeloDaEvolucao)).Should().Be(1, "atualizar não cria outro");
+        (await a.Banco().Set<ModeloDeTexto>().AsNoTracking().SingleAsync(m => m.Id == idDoModelo)).Should().Match<ModeloDeTexto>(m => m.Texto == "Outro texto: ___" && !m.Compartilhado);
+
+        // Em Meus modelos vale a mesma regra do nome; o colega pode ter um modelo com o mesmo nome.
+        (await a.Servico<IServicoDosDocumentos>().SalvarTextoAsync(null, new ModeloDeTextoInformado(TipoDeModeloDeTexto.ModeloDaEvolucao, "Retorno de lombalgia", "x"))).Campo
+            .Should().Be("nome");
+        (await Evolucoes(a).ModelosAsync()).Should().ContainSingle(m => m.Nome == "Retorno de lombalgia" && m.Meu, "o modelo salvo já aparece no Usar modelo");
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "consultorio.modelo-da-evolucao" && r.EntidadeId == idDoModelo)).Should().Be(2);
+
+        OutroDr(c);
+        (await Evolucoes(a).SalvarComoModeloAsync(aberto, new ModeloDaEvolucaoInformado("Retorno de lombalgia", "Texto: ___"))).Sucesso
+            .Should().BeFalse("só quem atende salva o modelo a partir do próprio atendimento");
+    }
+
+    [FatoComBanco]
+    public async Task Usar_modelo_escreve_o_que_o_sistema_sabe_marca_o_que_nao_sabe_e_respeita_de_quem_e()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await ChegouAsync(c, 15);
+        Dra(c);
+        var aberto = (await Atos(a).IniciarAsync(ag)).Valor;
+        // Um modelo antigo, gravado antes da regra "nenhuma chave em tela" (27/11): a chave conhecida vira o dado, ou lacuna.
+        var antigo = ModeloDeTexto.Criar(c.Profissional, TipoDeModeloDeTexto.ModeloDaEvolucao, "Antigo com chaves", "{paciente}, {idade}. Conduta: ___. {cid} {meu campo}", DateTimeOffset.UtcNow);
+        var doColega = ModeloDeTexto.Criar(c.OutroProfissional, TipoDeModeloDeTexto.ModeloDaEvolucao, "Só do colega", "Texto: ___", DateTimeOffset.UtcNow);
+        var banco = a.Banco();
+        banco.AddRange(antigo, doColega);
+        await banco.SaveChangesAsync();
+
+        var pronto = await Evolucoes(a).UsarModeloAsync(aberto, antigo.Id);
+        pronto.Sucesso.Should().BeTrue(pronto.Mensagem);
+        pronto.Valor!.Texto.Should().Be("Lívia Exemplo Prado, 36 anos. Conduta: ___. ___ {meu campo}", "nenhuma chave conhecida crua chega à evolução");
+        pronto.Valor.Lacunas.Should().Be(2);
+
+        (await Evolucoes(a).UsarModeloAsync(aberto, doColega.Id)).Sucesso.Should().BeFalse("o modelo do colega só vale se ele compartilhar");
+        doColega.Compartilhar(true, DateTimeOffset.UtcNow);
+        await banco.SaveChangesAsync();
+        (await Evolucoes(a).UsarModeloAsync(aberto, doColega.Id)).Valor!.Texto.Should().Be("Texto: ___");
+
+        (await Atos(a).FinalizarAsync(aberto, Evolucao("Evolução escrita."))).Sucesso.Should().BeTrue();
+        (await Evolucoes(a).UsarModeloAsync(aberto, antigo.Id)).Mensagem.Should().Contain("já foi finalizado");
+    }
 }

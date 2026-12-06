@@ -49,6 +49,9 @@ public static class MapaDeAtalhos
     private static readonly AtalhoDaFolha Paginas = new(["PageDown", "PageUp"], "Página seguinte e anterior");
     private static readonly AtalhoDaFolha Ditado = new(["Alt", "V"], "Ditar na evolução ou no adendo (com o cursor no campo); de novo, para", "data-atalho-ditado");
 
+    /// <summary>06/12/2026: a próxima lacuna ("___") do modelo, com o cursor no campo da evolução (cdml-escrita.js).</summary>
+    private static readonly AtalhoDaFolha Lacuna = new(["F2"], "Ir à próxima lacuna (___) do modelo na evolução; Shift F2 volta", "data-atalho-lacuna");
+
     /// <summary>As letras que o menu da pessoa já usa (G e a letra das funções que ela vê).</summary>
     public static IReadOnlyList<ItemDoMenu> DoMenu(IReadOnlyList<GrupoDoMenu> grupos)
     {
@@ -78,7 +81,7 @@ public static class MapaDeAtalhos
         if (tela.StartsWith(Atendimento + "/", StringComparison.Ordinal))
         {
             // A folha A4 do atendimento não tem campo para ditar.
-            if (!tela.Contains("/folha", StringComparison.Ordinal)) lista.Add(Ditado with { Atributo = "data-atalho-ditado-aqui" });
+            if (!tela.Contains("/folha", StringComparison.Ordinal)) lista.AddRange([Ditado with { Atributo = "data-atalho-ditado-aqui" }, Lacuna]);
             return lista;
         }
 
@@ -105,7 +108,7 @@ public static class MapaDeAtalhos
             new(["Esc"], "Fechar o que está aberto"),
         ]));
         secoes.Add(new SecaoDeAtalhos("lista", "Nas listas", [Buscar, Linhas, Abrir, Paginas]));
-        secoes.Add(new SecaoDeAtalhos("atendimento", "No atendimento", [Ditado]));
+        secoes.Add(new SecaoDeAtalhos("atendimento", "No atendimento", [Ditado, Lacuna]));
         return secoes;
     }
 }
