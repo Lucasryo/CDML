@@ -11,8 +11,8 @@ public class PseudonimizadorTests
 {
     private static readonly IdentificadoresDoPaciente Ficha = new(
         ["Maria Aparecida Souza Teste", "Cida"],
-        ["123.456.789-09"],
-        ["(11) 98765-4321"],
+        ["111.222.333-00"],
+        ["(11) 90000-0090"],
         ["maria.teste@exemplo.com"],
         ["Rua das Acácias Fictícias, 100, Bairro Inventado"],
         new DateOnly(1980, 3, 15));
@@ -27,13 +27,13 @@ public class PseudonimizadorTests
     [InlineData("Sra. Souza relata insônia.", "Souza")]
     [InlineData("Cida (nome social) relata cansaço.", "Cida")]
     [InlineData("Paciente atendida pela Dra. Ana Exemplo.", "Exemplo")]
-    [InlineData("CPF 123.456.789-09 conferido.", "123.456.789-09")]
-    [InlineData("CPF 12345678909 conferido.", "12345678909")]
-    [InlineData("Documento 123 456 789 09.", "123 456 789")]
-    [InlineData("Ligar para (11) 98765-4321 se piorar.", "98765-4321")]
-    [InlineData("Contato 11987654321.", "11987654321")]
-    [InlineData("Contato +55 11 98765 4321.", "98765 4321")]
-    [InlineData("Outro telefone (21) 3333-4444.", "3333-4444")]
+    [InlineData("CPF 111.222.333-00 conferido.", "111.222.333-00")]
+    [InlineData("CPF 11122233300 conferido.", "11122233300")]
+    [InlineData("Documento 111 222 333 00.", "111 222 333")]
+    [InlineData("Ligar para (11) 90000-0090 se piorar.", "90000-0090")]
+    [InlineData("Contato 11900000090.", "11900000090")]
+    [InlineData("Contato +55 11 90000 0090.", "90000 0090")]
+    [InlineData("Outro telefone (21) 3000-0092.", "3000-0092")]
     [InlineData("E-mail maria.teste@exemplo.com para o resultado.", "maria.teste@exemplo.com")]
     [InlineData("E-mail MARIA.TESTE@EXEMPLO.COM.", "EXEMPLO.COM")]
     [InlineData("Outro e-mail: fulano_ficticio@dominio.org.", "fulano_ficticio@dominio.org")]
@@ -49,7 +49,7 @@ public class PseudonimizadorTests
     [InlineData("RG 12.345.678-9 apresentado.", "12.345.678-9")]
     [InlineData("RG 1.234.567-X apresentado.", "1.234.567-X")]
     [InlineData("RG 12.345.6789.", "12.345.678")]
-    [InlineData("CPF do pai 987 654 321 00.", "987 654 321")]
+    [InlineData("CPF do pai 444 555 666 00.", "444 555 666")]
     [InlineData("CEP 12.345-678.", "12.345-678")]
     [InlineData("Nascida em 15 de março de 1980.", "15 de março de 1980")]
     [InlineData("DN 15 de marco de 1980.", "marco de 1980")]
@@ -83,7 +83,7 @@ public class PseudonimizadorTests
     public void O_mesmo_valor_recebe_o_mesmo_marcador_e_valores_diferentes_marcadores_diferentes()
     {
         var p = Novo();
-        var saida = p.Pseudonimizar("Maria liga do 11987654321. Depois Maria ligou do (21) 3333-4444.");
+        var saida = p.Pseudonimizar("Maria liga do 11900000090. Depois Maria ligou do (21) 3000-0092.");
         saida.Should().Be("[NOME_1] liga do [TELEFONE_1]. Depois [NOME_1] ligou do [TELEFONE_2].");
         p.Marcadores.Should().Be(3);
     }
@@ -131,7 +131,7 @@ public class PseudonimizadorTests
     public void Sem_cadastro_os_padroes_gerais_ainda_mascaram()
     {
         var p = new Pseudonimizador(IdentificadoresDoPaciente.Nenhum);
-        var saida = p.Pseudonimizar("CPF 98765432100, fone 11912345678, e-mail x.y@exemplo.com.");
+        var saida = p.Pseudonimizar("CPF 44455566600, fone 11900000091, e-mail x.y@exemplo.com.");
         saida.Should().Be("CPF [CPF_1], fone [TELEFONE_1], e-mail [EMAIL_1].");
     }
 

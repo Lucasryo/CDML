@@ -22,11 +22,11 @@ public class ConducaoDoAssistenteTests
     private static readonly Guid PacienteId = Guid.NewGuid();
     private static readonly Guid AtendimentoId = Guid.NewGuid();
 
-    private static readonly IdentificadoresDoPaciente Ficha = new([Nome], ["123.456.789-09"], ["(11) 98765-4321"], ["maria.teste@exemplo.com"],
+    private static readonly IdentificadoresDoPaciente Ficha = new([Nome], ["111.222.333-00"], ["(11) 90000-0090"], ["maria.teste@exemplo.com"],
         ["Rua das Acácias Fictícias, 100"], new DateOnly(1980, 3, 15));
 
     private const string Rascunho =
-        "Maria Aparecida Souza Teste, CPF 123.456.789-09, nascida em 15/03/1980, fone (11) 98765-4321, e-mail maria.teste@exemplo.com, " +
+        "Maria Aparecida Souza Teste, CPF 111.222.333-00, nascida em 15/03/1980, fone (11) 90000-0090, e-mail maria.teste@exemplo.com, " +
         "mora na Rua das Acácias Fictícias, 100. Carteira 0012345678901. Dor de garganta há 2 dias. PA 120x80 mmHg. Orofaringe hiperemiada. " +
         "Conduta: prescrevo dipirona 500 mg. Retorno em 7 dias.";
 
@@ -64,7 +64,7 @@ public class ConducaoDoAssistenteTests
         var r = await ConducaoDoAssistente.ProporAsync(Fontes(), _falso, new PedidoDoAssistenteNaTela(AtendimentoId, CasoDoAssistente.OrganizarEmSoap, Rascunho), default);
 
         var saiu = string.Join("\n", TudoQueSaiu(_falso.UltimoPedido!));
-        foreach (var identificador in new[] { "Maria", "Souza", "Teste", "123.456.789-09", "98765-4321", "maria.teste@exemplo.com", "Acácias", "15/03/1980",
+        foreach (var identificador in new[] { "Maria", "Souza", "Teste", "111.222.333-00", "90000-0090", "maria.teste@exemplo.com", "Acácias", "15/03/1980",
                      "0012345678901", PacienteId.ToString(), AtendimentoId.ToString(), "Ana Exemplo" })
         {
             saiu.Should().NotContain(identificador, "nada que identifique o paciente sai do servidor");
@@ -86,7 +86,7 @@ public class ConducaoDoAssistenteTests
         pedido.Alergias.Should().Equal("Dipirona");
         pedido.Problemas.Should().Equal("Hipertensão arterial");
         pedido.Medicamentos.Should().Equal("Dipirona 500 mg, 1 comprimido de 6/6 h");
-        string.Join("\n", TudoQueSaiu(pedido)).Should().NotContain("Maria").And.NotContain("123.456.789-09");
+        string.Join("\n", TudoQueSaiu(pedido)).Should().NotContain("Maria").And.NotContain("111.222.333-00");
         r.Ok.Should().BeTrue();
         r.Pontos.Should().Contain(p => p.Tipo == "alergia" && p.Texto.Contains("Dipirona"));
         r.Texto.Should().StartWith("Pontos de atenção:\n- ");

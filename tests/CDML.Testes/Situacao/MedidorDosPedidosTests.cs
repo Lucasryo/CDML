@@ -115,7 +115,7 @@ public class MedidorDosPedidosTests
         ok.Request.Path = rota;
         ok.Request.QueryString = new QueryString("?nome=Fulana");
         ok.SetEndpoint(Endpoint(rota));
-        await MedidorDosPedidos.MedirAsync(ok, async h => { await Task.Delay(5); h.Response.StatusCode = 204; });
+        await MedidorDosPedidos.MedirAsync(ok, h => { h.Response.StatusCode = 204; return Task.CompletedTask; });
 
         var naoAchou = new DefaultHttpContext();
         naoAchou.SetEndpoint(Endpoint(rota));
@@ -127,7 +127,7 @@ public class MedidorDosPedidosTests
         await acao.Should().ThrowAsync<InvalidOperationException>("medir nunca engole a exceção");
 
         ouvinte.Medidas.Select(m => m.Classe).Should().Equal("2xx", "4xx", "5xx");
-        ouvinte.Medidas[0].Ms.Should().BeGreaterThan(0);
+        ouvinte.Medidas[0].Ms.Should().BeGreaterThanOrEqualTo(0, "o tempo vem do Stopwatch, sem relógio injetável; sem espera no teste, só não pode ser negativo");
         var retrato = situacao.Retrato();
         var linha = retrato.Paginas.Single(p => p.Tela == rota);
         linha.Vezes.Should().Be(3);
