@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Consultorio;
+using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Consultorio;
 using CDML.Dominio.Financeiro;
@@ -67,7 +68,9 @@ public partial class ConsultorioNoBancoTests
     {
         var c = await CenarioAsync();
         await using var a = c.A;
-        await AtendidoAsync(c, 11, "Evolução que a recepção vai imprimir.");
+        var atendido = await AtendidoAsync(c, 11, "Evolução que a recepção vai imprimir.");
+        var modeloDaDra = await a.Banco().Set<ModeloDeTexto>().AsNoTracking().Select(m => (Guid?)m.Id).FirstOrDefaultAsync();
+        var modelosAntes = await a.Banco().Set<ModeloDeTexto>().CountAsync();
 
         Recepcao(c);
         (await Evolucoes(a).DoPacienteAsync(c.Paciente)).Sucesso.Should().BeFalse("sem a permissão, a recepção só vê que houve atendimento");
@@ -84,6 +87,16 @@ public partial class ConsultorioNoBancoTests
             .Should().Be(2, "abrir e imprimir ficam em Quem leu o prontuário, com quem");
         (await Evolucoes(a).CopiarUltimaAsync(Guid.NewGuid())).Sucesso.Should().BeFalse("a recepção não escreve nada clínico");
         (await Evolucoes(a).ModelosAsync()).Should().BeEmpty();
+
+        // Modelo da evolução é ato do médico: a recepção, mesmo com "Ver e imprimir evoluções", não salva nem usa (nada é gravado).
+        var salvar = await Evolucoes(a).SalvarComoModeloAsync(atendido, new ModeloDaEvolucaoInformado("Modelo da recepção", "Queixa: ___", Compartilhar: true));
+        salvar.Sucesso.Should().BeFalse();
+        salvar.Motivo.Should().Be(MotivoDaFalha.SemPermissao);
+        var usar = await Evolucoes(a).UsarModeloAsync(atendido, modeloDaDra ?? Guid.NewGuid());
+        usar.Sucesso.Should().BeFalse();
+        usar.Motivo.Should().Be(MotivoDaFalha.SemPermissao);
+        (await a.Banco().Set<ModeloDeTexto>().CountAsync()).Should().Be(modelosAntes, "nenhum modelo novo");
+        (await a.Banco().Set<RegistroDeAuditoria>().AnyAsync(r => r.Acao == "consultorio.modelo-da-evolucao")).Should().BeFalse();
     }
 
     [FatoComBanco]

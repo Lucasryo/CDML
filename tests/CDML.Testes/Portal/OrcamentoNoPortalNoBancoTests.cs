@@ -288,4 +288,35 @@ public class OrcamentoNoPortalNoBancoTests
         respostas.Where(r => !r.Sucesso).Select(r => r.Motivo).Should().OnlyContain(m => m == MotivoDaFalha.Conflito);
         (await a.Banco().Set<EnvioDoOrcamento>().CountAsync(e => e.OrcamentoId == orcamento && e.RevogadoEm == null)).Should().Be(1);
     }
+
+    [FatoComBanco]
+    public async Task Sem_permissao_de_agendar_nao_envia_nem_revoga_e_o_token_de_outro_paciente_nao_decide()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var servico = a.Servico<IServicoDoOrcamentoNoPortal>();
+        var orcamento = await OrcamentoAsync(c, c.Ana);
+        var link = (await servico.EnviarAsync(orcamento)).Valor!;
+        var trilhaAntes = await a.Banco().Set<RegistroDeAuditoria>().CountAsync();
+
+        // Quem só vê a recepção não envia nem cancela o link: segunda barreira, a tela já escondia a ação.
+        a.Usuario.Entrar("Paula Só Vê", [PermissoesDaRecepcao.Ver]);
+        var envio = await servico.EnviarAsync(orcamento);
+        envio.Sucesso.Should().BeFalse();
+        envio.Motivo.Should().Be(MotivoDaFalha.SemPermissao);
+        var revoga = await servico.RevogarAsync(orcamento);
+        revoga.Sucesso.Should().BeFalse();
+        revoga.Motivo.Should().Be(MotivoDaFalha.SemPermissao);
+        var gravado = await a.Banco().Set<EnvioDoOrcamento>().AsNoTracking().SingleAsync();
+        (gravado.HashDoToken, gravado.RevogadoEm).Should().Be((EnvioDoOrcamento.Hash(link.Token), (DateTimeOffset?)null), "nada foi reenviado nem cancelado");
+
+        // O token da Ana na sessão da Bruna não aceita nem recusa: responde como se não existisse e não grava.
+        var aceite = await servico.AceitarAsync(c.Bruna, link.Token, "192.168.0.9");
+        (aceite.Sucesso, aceite.Mensagem).Should().Be((false, ServicoDoOrcamentoNoPortal.FraseNaoEncontrado));
+        var recusa = await servico.RecusarAsync(c.Bruna, link.Token, "não fui eu", "192.168.0.9");
+        (recusa.Sucesso, recusa.Mensagem).Should().Be((false, ServicoDoOrcamentoNoPortal.FraseNaoEncontrado));
+        var depois = await a.Banco().Set<EnvioDoOrcamento>().AsNoTracking().SingleAsync();
+        (depois.AceitoEm, depois.RecusadoEm, depois.MotivoDaRecusa).Should().Be(((DateTimeOffset?)null, (DateTimeOffset?)null, (string?)null));
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync()).Should().Be(trilhaAntes, "nenhum ato recusado deixa trilha");
+    }
 }

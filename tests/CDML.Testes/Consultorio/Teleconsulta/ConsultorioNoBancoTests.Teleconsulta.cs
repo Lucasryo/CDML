@@ -1,5 +1,7 @@
 using CDML.Aplicacao.Consultorio.Teleconsulta;
+using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Recepcao;
 using CDML.Aplicacao.Recursos;
 using CDML.Dominio.Consultorio.Teleconsulta;
 using CDML.Dominio.Financeiro;
@@ -170,5 +172,50 @@ public partial class ConsultorioNoBancoTests
         Dra(c);
         (await externo.AbrirComoMedicoAsync(ag)).Valor!.AbsoluteUri.Should().Be("https://video.ferramenta.exemplo/sala-abc");
         (await a.Banco().Set<RegistroDeAuditoria>().AsNoTracking().AnyAsync(r => r.Resumo.Contains("ferramenta.exemplo"))).Should().BeFalse();
+    }
+
+    [FatoComBanco]
+    public async Task Teleconsulta_ligada_recusa_quem_nao_tem_a_permissao_e_outro_medico_nao_encerra_a_sala()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        await LigarTeleconsultaAsync(a);
+        var ag = await MarcadoEmAsync(c, Hoje, 14);
+        var tele = Tele(a);
+
+        // Quem só vê a recepção (sem Agendar) não marca nem cola link: segunda barreira, e nada é gravado.
+        a.Usuario.Entrar("Paula Só Vê", [PermissoesDaRecepcao.Ver], Guid.NewGuid());
+        var marcar = await tele.MarcarAsync(ag, true);
+        marcar.Sucesso.Should().BeFalse();
+        marcar.Motivo.Should().Be(MotivoDaFalha.SemPermissao);
+        var link = await tele.InformarLinkAsync(ag, "https://video.ferramenta.exemplo/sala-abc");
+        link.Sucesso.Should().BeFalse();
+        link.Motivo.Should().Be(MotivoDaFalha.SemPermissao);
+        (await a.Banco().Set<TeleconsultaDoAgendamento>().CountAsync()).Should().Be(0);
+
+        // A recepção marca; o paciente aceita; a Dra. abre a sala na janela.
+        Recepcao(c);
+        (await tele.MarcarAsync(ag, true)).Sucesso.Should().BeTrue();
+        (await tele.AceitarAsync(c.Paciente, ag)).Sucesso.Should().BeTrue();
+        a.Relogio.Hora = new TimeOnly(13, 52);
+
+        // A recepção não abre nem encerra a sala do médico.
+        var abrir = await tele.AbrirComoMedicoAsync(ag);
+        abrir.Sucesso.Should().BeFalse();
+        abrir.Motivo.Should().Be(MotivoDaFalha.SemPermissao);
+        var encerrarRecepcao = await tele.EncerrarAsync(ag);
+        encerrarRecepcao.Sucesso.Should().BeFalse();
+        encerrarRecepcao.Motivo.Should().Be(MotivoDaFalha.SemPermissao);
+        (await a.Banco().Set<TeleconsultaDoAgendamento>().AsNoTracking().SingleAsync()).Sala.Should().BeNull("a recepção não abriu sala");
+
+        Dra(c);
+        (await tele.AbrirComoMedicoAsync(ag)).Sucesso.Should().BeTrue();
+
+        // Outro médico não encerra a sala de um horário que não é dele: a sala continua aberta e nada vai para a trilha.
+        OutroDr(c);
+        (await tele.EncerrarAsync(ag)).Sucesso.Should().BeFalse();
+        var gravada = await a.Banco().Set<TeleconsultaDoAgendamento>().AsNoTracking().SingleAsync();
+        (gravada.Sala is null, gravada.SalaEncerradaEm).Should().Be((false, (DateTimeOffset?)null));
+        (await a.Banco().Set<RegistroDeAuditoria>().AsNoTracking().AnyAsync(r => r.Acao == "consultorio.teleconsulta.encerrada")).Should().BeFalse();
     }
 }
