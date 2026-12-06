@@ -528,3 +528,13 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - `FontesDoRepositorio.SemComentarios` lia `//` como comentário também no markup do Razor, onde é texto (`https://...`, "a // b"): o resto da linha sumia, e um `Task.WhenAll` ou nome de operadora ali não era visto.
 - Regra: a heurística desce em genéricos, vetores e referências; no Razor, `//` só é comentário no começo da linha ou depois de `; { } ) ,` (`SemComentariosDe(caminho)` escolhe o modo pela extensão). Toda regra de arquitetura tem um teste de "prova do contrário" com o caso embrulhado, não só o direto.
 - Como provar: `DinheiroEmDecimalTests.A_heuristica_pega_o_que_e_dinheiro_e_deixa_o_resto` (com `List<double>`, `IReadOnlyDictionary<Guid, float>`, `Task<IReadOnlyList<double?>>`) e `FontesDoRepositorioTests`; sem a descida nos genéricos ou sem o modo Razor, caem.
+
+## 86. Robô que espera "qualquer item" passa por sorte; regra nova do componente pede o robô nas larguras dele
+- O que aconteceu (v115, CI da rodada 47c458dc): dois robôs caíram depois dos ajustes de design.
+  - `PergunteAoCdmlTests` digitava "receita" no Ctrl K da recepção e esperava `[data-comando-item]` à vista. A recepção não abre Documentos: "receita" nunca achou nada para ela, nem na v114. O robô passava porque a resposta do passo anterior ainda estava na tela quando ele olhou; com a busca de pacientes esperando a digitação parar (150 ms), a lista some antes e o "Nada encontrado" aparece.
+  - O robô da vitrine passou a exigir 8 px de folga do pop-out, mas abaixo de 600 o pop-out é uma folha de borda a borda (outra regra do CSS). Só o robô de 390 caiu, e ele não roda na máquina.
+- Regra:
+  - O robô espera o item CERTO (atributo e texto: `[data-comando-item='Ir para'][href=recepcao]` com "chegada"), nunca "o primeiro item", que pode ser o do passo anterior.
+  - Exemplo na tela ("Tente: receita…") só com o que aquele perfil acha.
+  - Mudou a regra de um componente (folga, tamanho, lugar): ache cada `@media` desse componente e rode o robô dele nas larguras do roteiro (com o Chefe autorizando) antes de mandar o SHA.
+- Como provar: `ComandoComServidorLentoTests.Na_recepcao_o_nada_encontrado_so_sugere_o_que_ela_acha`; os robôs `PergunteAoCdmlTests` e `VitrineDeComponentesTests` com `CDML_ROBOS=roteiro` (com a folha de borda a borda, o de 390 cai; com o passo antigo, o Ctrl K cai a 1366).
