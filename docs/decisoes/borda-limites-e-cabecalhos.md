@@ -89,6 +89,28 @@ Um `data:` dentro de `<object>` abre em origem opaca: não alcança a sessão ne
 - `Cross-Origin-Resource-Policy`: as imagens dos e-mails (`/email/*.png`) são carregadas por outros sites (o webmail).
 - Os cabeçalhos nos estáticos: o `UseEstaticosNoNavegador` vem antes do `UseAcesso`, então CSS e JS saem sem `nosniff`. Os
   tipos já estão certos; mexer na ordem é da frente dos estáticos.
+- **Trocar o `object-src data:` (análise de 06/12/2026, sem mudança de código: não houve prova no navegador a tempo, e a
+  regra DX 12 pede essa prova).**
+  - *Quem usa:* só o `VisorDeArquivo` (`src/CDML.Web/Telas/Consultorio/VisorDeArquivo.razor`), que monta
+    `data:{tipo};base64,...` em `AbrirAsync` e o põe no `<object type="application/pdf">` (a imagem vai num `<img>`, fora do
+    `object-src`). Ele é aberto pela Ficha completa, pelo Atendimento, pelos Exames trazidos, pela Linha do tempo e pelo
+    Comparar fotos. Nenhum `<embed>` nem `<iframe>` no `src/`; nenhum outro `data:application/pdf`.
+  - *O risco de hoje é pequeno:* `object-src data:` deixa qualquer `data:` num `<object>`/`<embed>`, mas um `data:` abre em
+    origem opaca (não lê cookie nem página) e o atacante precisaria antes injetar HTML, o que o Blazor escapa. O custo real é
+    outro: o PDF inteiro, em base64 (+33%), passa pelo circuito do Blazor a cada abertura e fica no DOM.
+  - *Alternativa 1, `object-src 'self'` com a rota que já existe:* `GET /consultorio/anexos/{id}` (`DicomNaWeb.cs`) já serve o
+    arquivo da ficha, com autorização, `no-store`, `nosniff` e registro de leitura. O visor passaria
+    `EnderecoDoAnexo + id` no `data` do `<object>`: nada pelo circuito, o PDF vem em fluxo. **Armadilha:** a resposta dessa
+    rota leva os cabeçalhos do `UseAcesso` (`X-Frame-Options: DENY` e `frame-ancestors 'none'`), e o `frame-ancestors` vale
+    também para `<object>`: o PDF seria barrado dentro da própria página. A troca pede, só nessa rota, `X-Frame-Options:
+    SAMEORIGIN` e `frame-ancestors 'self'`, e conferir que abrir pelo visor não registra a leitura duas vezes (o `AbrirAsync`
+    hoje já lê pelo núcleo). É a recomendada.
+  - *Alternativa 2, `object-src blob:`:* o visor criaria o Blob no navegador (JS) a partir dos bytes. Tira o `data:`, mas os
+    bytes continuam passando pelo circuito, pede JS novo e `URL.revokeObjectURL` ao fechar; e se o `blob:` herda a CSP do
+    criador no `<object>` varia por navegador. Menos ganho, mais peças.
+  - *Prova antes de entrar:* na prévia, abrir um PDF da ficha pelo menu no Chromium (Playwright), com a CSP nova, e conferir que
+    o `<object>` mostra o PDF, que o console não tem violação de `object-src` nem de `frame-ancestors`, e que "Baixar" ainda
+    baixa; teste do cabeçalho no `LimitesDaBordaTests` (hoje confere `object-src data:`).
 
 ### 4. `/saude` e `/saude/vivo`: não entra
 Hoje `/saude` confere o processo e o banco (e diz se o banco é a reserva). Quem a lê é o vigia (`deploy/scripts/vigiar.sh`,
