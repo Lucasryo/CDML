@@ -318,95 +318,117 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
     }
 
     public Task<Resultado<Guid>> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoFinanceiro.FecharRepasses, async () =>
+        ExecutarAsync(PermissoesDoFinanceiro.FecharRepasses, async () => (await FecharUmAsync(pedido, null, ct).ConfigureAwait(false)).FechamentoId, ct);
+
+    /// <summary>
+    /// O fechamento de UM profissional, a regra num lugar só: o fechamento individual e o lote (ServicoDeRepasses.Lote.cs) passam
+    /// por aqui. Grava as linhas, a conta a pagar e a trilha no mesmo salvamento; com <paramref name="lote"/>, a trilha leva também a
+    /// linha que liga este fechamento ao lote (a chave de idempotência), no mesmo salvamento.
+    /// </summary>
+    private async Task<(Guid FechamentoId, decimal Total)> FecharUmAsync(PedidoDeFechamentoDeRepasse pedido, LoteEmCurso? lote, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        var fim = FechamentoDeRepasse.FimDaCompetencia(pedido.Ano, pedido.Mes);
+        var nomeDoMes = GuardiaoDoPeriodo.NomeDoMes(pedido.Ano, pedido.Mes).ToLower(PtBr);
+        var profissional = await ObterAsync(Dados.Consultar<ProfissionalDaClinica>().Where(p => p.Id == pedido.ProfissionalId), "Profissional não encontrado: recarregue a tela.", "profissional", ct).ConfigureAwait(false);
+        await RecusarSeJaFechadoAsync(profissional.Id, profissional.Nome, pedido.Ano, pedido.Mes, ct).ConfigureAwait(false);
+
+        if (FechamentoDeRepasse.ImpedimentoDeData(pedido.Ano, pedido.Mes, Hoje) is { } cedo)
         {
-            ArgumentNullException.ThrowIfNull(pedido);
-            var fim = FechamentoDeRepasse.FimDaCompetencia(pedido.Ano, pedido.Mes);
-            var nomeDoMes = GuardiaoDoPeriodo.NomeDoMes(pedido.Ano, pedido.Mes).ToLower(PtBr);
-            var profissional = await ObterAsync(Dados.Consultar<ProfissionalDaClinica>().Where(p => p.Id == pedido.ProfissionalId), "Profissional não encontrado: recarregue a tela.", "profissional", ct).ConfigureAwait(false);
+            throw new RegraVioladaException(cedo, "mes");
+        }
+
+        var vencimento = ConferirVencimento(pedido.Vencimento);
+
+        var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == profissional.Id), ct).ConfigureAwait(false);
+        var (calculo, _) = await CalcularTudoAsync(profissional, pedido.Ano, pedido.Mes, regras, await GuiasPendentesAsync(fim, profissional, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+
+        if (calculo.Total <= 0)
+        {
+            // Entre a conferência acima e a leitura das guias, outro envio pode ter fechado: a frase certa é "já foi fechado".
             await RecusarSeJaFechadoAsync(profissional.Id, profissional.Nome, pedido.Ano, pedido.Mes, ct).ConfigureAwait(false);
+            throw new RegraVioladaException("Não há valor de repasse a fechar neste mês.", "mes");
+        }
 
-            if (FechamentoDeRepasse.ImpedimentoDeData(pedido.Ano, pedido.Mes, Hoje) is { } cedo)
+        var contraparteId = profissional.ContraparteId ?? pedido.ContraparteId
+            ?? throw new RegraVioladaException($"Escolha quem recebe: {profissional.Nome} ainda não está ligado a um cadastro para pagamento.", "contraparte");
+        var categoriaId = pedido.CategoriaId ?? await CategoriaDeRepassesAsync(ct).ConfigureAwait(false)
+            ?? throw new RegraVioladaException("Escolha a categoria do plano de contas para o repasse.", "categoria");
+        await ValidacaoDeCadastros.ConferirAsync(Dados, NaturezaDoTitulo.Pagar, contraparteId, categoriaId, null, ct).ConfigureAwait(false);
+        if (profissional.ContraparteId is null)
+        {
+            var quem = await ObterAsync(Dados.Ler<Contraparte>().Where(c => c.Id == contraparteId), "Escolha quem recebe (o cadastro não foi encontrado).", "contraparte", ct).ConfigureAwait(false);
+            if (quem.Tipo != TipoDeContraparte.Profissional)
             {
-                throw new RegraVioladaException(cedo, "mes");
+                throw new RegraVioladaException($"{quem.Nome} não está cadastrado como profissional: escolha um cadastro do tipo profissional.", "contraparte");
             }
 
-            if (pedido.Vencimento is not { } vencimento)
-            {
-                throw new RegraVioladaException("Informe o vencimento da conta a pagar.", "vencimento");
-            }
+            profissional.Alterar(profissional.Nome, profissional.Conselho, profissional.NumeroNoConselho, profissional.UfDoConselho, profissional.Cbo, null, contraparteId);
+            Auditar("profissional.ligado", nameof(ProfissionalDaClinica), profissional.Id, $"{profissional.Nome} ligado ao cadastro {quem.Nome} para receber repasses");
+        }
 
-            if (vencimento < Hoje)
-            {
-                throw new RegraVioladaException("O vencimento da conta a pagar não pode ser antes de hoje.", "vencimento");
-            }
+        // Competência fechada no financeiro: a conta entra no mês de hoje (ajuste no mês aberto), como no recebível do convênio.
+        var competencia = new DateOnly(pedido.Ano, pedido.Mes, 1);
+        try
+        {
+            await ConferirPeriodoAsync(competencia, "mes", ct).ConfigureAwait(false);
+        }
+        catch (PeriodoFechadoException)
+        {
+            competencia = new DateOnly(Hoje.Year, Hoje.Month, 1);
+            await ConferirPeriodoAsync(competencia, "mes", ct).ConfigureAwait(false);
+        }
 
-            var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == profissional.Id), ct).ConfigureAwait(false);
-            var (calculo, _) = await CalcularTudoAsync(profissional, pedido.Ano, pedido.Mes, regras, await GuiasPendentesAsync(fim, profissional, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+        var fechamento = FechamentoDeRepasse.Fechar(profissional.Id, pedido.Ano, pedido.Mes, calculo, contraparteId, Hoje, Autor, Agora);
+        var titulo = Titulo.Criar(NaturezaDoTitulo.Pagar, contraparteId, $"Repasse de {nomeDoMes} · {profissional.Nome}", null, categoriaId, competencia,
+            [new ParcelaPlanejada(fechamento.Total, vencimento, calendario.ProximoDiaUtil(vencimento))], null, null, OrigemDoTitulo.Repasse, Autor, Agora,
+            ChaveDoTitulo(profissional.Id, pedido.Ano, pedido.Mes));
+        fechamento.LigarAoTitulo(titulo.Id);
+        Dados.Adicionar(titulo);
+        Dados.Adicionar(fechamento);
+        var guias = fechamento.Itens.Select(i => i.GuiaId).Distinct().Count();
+        var atendimentos = fechamento.Producao.Count(i => i.Origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote);
+        Auditar("repasse.fechado", nameof(FechamentoDeRepasse), fechamento.Id,
+            $"Repasse de {nomeDoMes} de {profissional.Nome} fechado: {Moeda(fechamento.Total)} sobre {OrigensEmFrase(guias, atendimentos)}");
+        Auditar("titulo.lancado", nameof(Titulo), titulo.Id,
+            $"Conta a pagar lançada pelo fechamento do repasse: {titulo.Descricao}, {Moeda(titulo.ValorTotal)}, vencimento em {titulo.Parcelas[0].Vencimento:dd/MM/yyyy}");
+        if (lote is not null)
+        {
+            Auditar(AcaoDoFechamentoEmLote, nameof(FechamentoDeRepasse), fechamento.Id,
+                $"Repasse de {nomeDoMes} de {profissional.Nome} fechado no lote ({Plural.Contagem(lote.Confirmados, "profissional confirmado", "profissionais confirmados")})",
+                lote.Marca);
+        }
 
-            if (calculo.Total <= 0)
-            {
-                // Entre a conferência acima e a leitura das guias, outro envio pode ter fechado: a frase certa é "já foi fechado".
-                await RecusarSeJaFechadoAsync(profissional.Id, profissional.Nome, pedido.Ano, pedido.Mes, ct).ConfigureAwait(false);
-                throw new RegraVioladaException("Não há valor de repasse a fechar neste mês.", "mes");
-            }
+        try
+        {
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is RegistroRepetidoException or GravacaoConcorrenteException)
+        {
+            // Outro envio da mesma competência gravou primeiro (duplo clique, duas pessoas): nada deste entrou.
+            Dados.Descartar();
+            await RecusarSeJaFechadoAsync(pedido.ProfissionalId, profissional.Nome, pedido.Ano, pedido.Mes, ct).ConfigureAwait(false);
+            throw;
+        }
 
-            var contraparteId = profissional.ContraparteId ?? pedido.ContraparteId
-                ?? throw new RegraVioladaException($"Escolha quem recebe: {profissional.Nome} ainda não está ligado a um cadastro para pagamento.", "contraparte");
-            var categoriaId = pedido.CategoriaId ?? await CategoriaDeRepassesAsync(ct).ConfigureAwait(false)
-                ?? throw new RegraVioladaException("Escolha a categoria do plano de contas para o repasse.", "categoria");
-            await ValidacaoDeCadastros.ConferirAsync(Dados, NaturezaDoTitulo.Pagar, contraparteId, categoriaId, null, ct).ConfigureAwait(false);
-            if (profissional.ContraparteId is null)
-            {
-                var quem = await ObterAsync(Dados.Ler<Contraparte>().Where(c => c.Id == contraparteId), "Escolha quem recebe (o cadastro não foi encontrado).", "contraparte", ct).ConfigureAwait(false);
-                if (quem.Tipo != TipoDeContraparte.Profissional)
-                {
-                    throw new RegraVioladaException($"{quem.Nome} não está cadastrado como profissional: escolha um cadastro do tipo profissional.", "contraparte");
-                }
+        return (fechamento.Id, fechamento.Total);
+    }
 
-                profissional.Alterar(profissional.Nome, profissional.Conselho, profissional.NumeroNoConselho, profissional.UfDoConselho, profissional.Cbo, null, contraparteId);
-                Auditar("profissional.ligado", nameof(ProfissionalDaClinica), profissional.Id, $"{profissional.Nome} ligado ao cadastro {quem.Nome} para receber repasses");
-            }
+    /// <summary>O vencimento da conta a pagar do repasse: obrigatório e não antes de hoje (o individual e o lote, a mesma frase).</summary>
+    private DateOnly ConferirVencimento(DateOnly? informado)
+    {
+        if (informado is not { } vencimento)
+        {
+            throw new RegraVioladaException("Informe o vencimento da conta a pagar.", "vencimento");
+        }
 
-            // Competência fechada no financeiro: a conta entra no mês de hoje (ajuste no mês aberto), como no recebível do convênio.
-            var competencia = new DateOnly(pedido.Ano, pedido.Mes, 1);
-            try
-            {
-                await ConferirPeriodoAsync(competencia, "mes", ct).ConfigureAwait(false);
-            }
-            catch (PeriodoFechadoException)
-            {
-                competencia = new DateOnly(Hoje.Year, Hoje.Month, 1);
-                await ConferirPeriodoAsync(competencia, "mes", ct).ConfigureAwait(false);
-            }
+        if (vencimento < Hoje)
+        {
+            throw new RegraVioladaException("O vencimento da conta a pagar não pode ser antes de hoje.", "vencimento");
+        }
 
-            var fechamento = FechamentoDeRepasse.Fechar(profissional.Id, pedido.Ano, pedido.Mes, calculo, contraparteId, Hoje, Autor, Agora);
-            var titulo = Titulo.Criar(NaturezaDoTitulo.Pagar, contraparteId, $"Repasse de {nomeDoMes} · {profissional.Nome}", null, categoriaId, competencia,
-                [new ParcelaPlanejada(fechamento.Total, vencimento, calendario.ProximoDiaUtil(vencimento))], null, null, OrigemDoTitulo.Repasse, Autor, Agora,
-                ChaveDoTitulo(profissional.Id, pedido.Ano, pedido.Mes));
-            fechamento.LigarAoTitulo(titulo.Id);
-            Dados.Adicionar(titulo);
-            Dados.Adicionar(fechamento);
-            var guias = fechamento.Itens.Select(i => i.GuiaId).Distinct().Count();
-            var atendimentos = fechamento.Producao.Count(i => i.Origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote);
-            Auditar("repasse.fechado", nameof(FechamentoDeRepasse), fechamento.Id,
-                $"Repasse de {nomeDoMes} de {profissional.Nome} fechado: {Moeda(fechamento.Total)} sobre {OrigensEmFrase(guias, atendimentos)}");
-            Auditar("titulo.lancado", nameof(Titulo), titulo.Id,
-                $"Conta a pagar lançada pelo fechamento do repasse: {titulo.Descricao}, {Moeda(titulo.ValorTotal)}, vencimento em {titulo.Parcelas[0].Vencimento:dd/MM/yyyy}");
-            try
-            {
-                await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            }
-            catch (Exception e) when (e is RegistroRepetidoException or GravacaoConcorrenteException)
-            {
-                // Outro envio da mesma competência gravou primeiro (duplo clique, duas pessoas): nada deste entrou.
-                Dados.Descartar();
-                await RecusarSeJaFechadoAsync(pedido.ProfissionalId, profissional.Nome, pedido.Ano, pedido.Mes, ct).ConfigureAwait(false);
-                throw;
-            }
-
-            return fechamento.Id;
-        }, ct);
+        return vencimento;
+    }
 
     public Task<Resultado> EstornarFechamentoAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoFinanceiro.FecharRepasses, async () =>

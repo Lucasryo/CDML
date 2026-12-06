@@ -126,6 +126,13 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 - **Regra:** abra o log antes de mexer no código. Se a falha for de rede, rode de novo. Nunca conclua "falha conhecida" sem
   comparar com o log da main.
 
+### Segundo clique no teste enquanto o botão ainda está ocupado (repasses em lote, 06/12)
+- **Sintoma:** o teste do "tentar de novo" esperava a frase da recusa aparecer e clicava de novo; o clique sumia e o teste
+  passava do prazo.
+- **Causa:** o `Botao` fica ocupado até o `OnClick` terminar, e o manipulador ainda relia a lista depois de mostrar a frase. O
+  segundo clique chegou com o botão ocupado e foi barrado (é a proteção contra duplo clique funcionando).
+- **Regra:** antes de clicar de novo no mesmo botão, espere `aria-busy` sair dele, além da frase.
+
 ### Integração e merge
 - O `merge_pull_request` só aceita o **SHA completo de 40 caracteres** (`git rev-parse`).
 - **Ninguém gera migração.** O PR lista as tabelas e colunas novas (só aditivo); o Chefe gera **uma migração por

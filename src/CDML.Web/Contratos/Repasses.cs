@@ -11,6 +11,9 @@ namespace CDML.Web.Contratos;
 public sealed record RegraDeRepasseInformada(Guid? ProfissionalId, Guid? ConvenioId, string? CodigoDoProcedimento, TipoDeRepasse Tipo, decimal? Valor, BaseDoRepasse? Base, DateOnly? VigenteDe,
     OrigemDaRegra Origem = OrigemDaRegra.Todas, CDML.Dominio.Recepcao.TipoDeAgendamento? TipoDoAtendimento = null, CalculoDoParticular CalculoDoParticular = CalculoDoParticular.Liquido);
 
+/// <summary>A resposta do lote: a recusa por campo (nada gravado) ou o resultado de cada profissional.</summary>
+public sealed record RespostaDoLote(ResultadoDaAcao Acao, ResultadoDoLoteDeRepasse? Lote);
+
 /// <summary>
 /// A tela Repasses: a competência (indicadores e profissionais), o detalhe de um profissional com de onde veio cada
 /// valor, o fechamento (que gera a conta a pagar) e as regras. O cálculo e as recusas são do serviço de aplicação;
@@ -25,6 +28,15 @@ public interface IRepasses
 
     /// <summary>Grava o fechamento e a conta a pagar juntos, ou nada. Os erros voltam por campo: Vencimento, Contraparte, Categoria, Mes.</summary>
     Task<ResultadoDaAcao> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default);
+
+    /// <summary>A prévia do lote do mês: quem está pronto para fechar e quem fica de fora, com o motivo (docs/decisoes/repasses-em-lote.md).</summary>
+    Task<PreviaDoLoteDeRepasse> PreverLoteAsync(int ano, int mes, CancellationToken ct = default);
+
+    /// <summary>
+    /// Fecha em lote os confirmados. A recusa do lote inteiro (nada gravado) volta em <see cref="RespostaDoLote.Acao"/>, por campo
+    /// (Vencimento, Mes, Profissionais); com o lote feito, <see cref="RespostaDoLote.Lote"/> diz o desfecho de cada profissional.
+    /// </summary>
+    Task<RespostaDoLote> FecharEmLoteAsync(PedidoDeFechamentoEmLote pedido, CancellationToken ct = default);
 
     /// <summary>
     /// Estorna o fechamento, com motivo: a conta a pagar é cancelada junto e as guias voltam a poder ser fechadas.

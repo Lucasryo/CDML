@@ -21,6 +21,7 @@ public sealed class RepassesDaPrevia : IRepasses
     private readonly List<RegraDeRepasseNaLista> _regras;
     private readonly Dictionary<Guid, RepasseFechado> _fechados = [];
     private readonly Dictionary<Guid, List<RepasseEstornado>> _estornados = [];
+    private readonly Dictionary<Guid, ResultadoDoLoteDeRepasse> _lotes = [];
     private readonly OpcoesDeRegraDeRepasse _opcoes;
 
     public RepassesDaPrevia(IRelogio relogio, CadastrosDoFaturamentoDaPrevia cadastros)
@@ -160,6 +161,60 @@ public sealed class RepassesDaPrevia : IRepasses
             if (_fechados.ContainsKey(pessoa.Id)) return ResultadoDaAcao.Recusado($"O repasse de {pessoa.Nome} já foi fechado. A conta a pagar está em Contas a pagar.");
             _fechados[pessoa.Id] = new RepasseFechado(Guid.NewGuid(), _agora, BancoDaPrevia.Usuaria, Guid.NewGuid(), pedido.Vencimento);
             return ResultadoDaAcao.Feito(FormularioDeRepasse.Fechado);
+        }
+    }
+
+    public async Task<PreviaDoLoteDeRepasse> PreverLoteAsync(int ano, int mes, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        if (FechamentoDeRepasse.ImpedimentoDeData(ano, mes, _hoje) is { } cedo) return new PreviaDoLoteDeRepasse(ano, mes, cedo, [], []);
+        if ((ano, mes) != _competencia) return new PreviaDoLoteDeRepasse(ano, mes, null, [], []);
+        lock (_trava)
+        {
+            var prontos = _pessoas.Where(p => !_fechados.ContainsKey(p.Id)).Select(p => new RepasseProntoNoLote(p.Id, p.Nome, p.Total,
+                p.Producao.Where(l => l.Origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote).Sum(l => l.Valor), p.Origens.Sum(o => o.Valor),
+                p.Producao.Count(l => l.Origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote) + p.Origens.Sum(o => o.Guias))).ToList();
+            var fora = _pessoas.Where(p => _fechados.ContainsKey(p.Id)).Select(p => new RepasseForaDoLote(p.Id, p.Nome, p.Total, MotivoDeFicarForaDoLote.JaFechado,
+                $"Já fechado por {_fechados[p.Id].FechadoPor} em {_fechados[p.Id].FechadoEm:dd/MM/yyyy}. A conta a pagar está em Contas a pagar.")).ToList();
+            return new PreviaDoLoteDeRepasse(ano, mes, null, prontos, fora);
+        }
+    }
+
+    public async Task<RespostaDoLote> FecharEmLoteAsync(PedidoDeFechamentoEmLote pedido, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        await Espera.Curta(ct);
+        if (FormularioDeRepasse.FaltandoNoLote(pedido) is { } faltando) return new RespostaDoLote(faltando, null);
+        if (pedido.Vencimento < _hoje) return new RespostaDoLote(CadastrosDoFaturamentoDaPrevia.Erro("Vencimento", "O vencimento da conta a pagar não pode ser antes de hoje."), null);
+        lock (_trava)
+        {
+            if (pedido.ChaveDeIdempotencia is { } chave && _lotes.TryGetValue(chave, out var repetido))
+                return new RespostaDoLote(ResultadoDaAcao.Feito(FormularioDeRepasse.FraseDoLote(repetido)), repetido);
+            var itens = new List<RepasseNoLote>();
+            foreach (var id in pedido.Profissionais.Distinct())
+            {
+                if ((pedido.Ano, pedido.Mes) != _competencia || _pessoas.FirstOrDefault(p => p.Id == id) is not { } pessoa)
+                {
+                    itens.Add(new RepasseNoLote(id, "Profissional", DesfechoNoLote.Recusado, 0m, null, "Não há valor de repasse a fechar neste mês."));
+                    continue;
+                }
+
+                if (_fechados.TryGetValue(pessoa.Id, out var ja))
+                {
+                    itens.Add(new RepasseNoLote(pessoa.Id, pessoa.Nome, DesfechoNoLote.JaFechado, pessoa.Total, ja.FechamentoId,
+                        $"Já estava fechado por {ja.FechadoPor} em {ja.FechadoEm:dd/MM/yyyy}: este lote não mexeu nele."));
+                    continue;
+                }
+
+                var fechado = new RepasseFechado(Guid.NewGuid(), _agora, BancoDaPrevia.Usuaria, Guid.NewGuid(), pedido.Vencimento);
+                _fechados[pessoa.Id] = fechado;
+                itens.Add(new RepasseNoLote(pessoa.Id, pessoa.Nome, DesfechoNoLote.Fechado, pessoa.Total, fechado.FechamentoId,
+                    $"Fechado: conta a pagar de {CDML.Web.Design.Formato.Dinheiro(pessoa.Total)} gerada."));
+            }
+
+            var lote = new ResultadoDoLoteDeRepasse(pedido.Ano, pedido.Mes, itens);
+            if (pedido.ChaveDeIdempotencia is { } nova) _lotes[nova] = lote;
+            return new RespostaDoLote(ResultadoDaAcao.Feito(FormularioDeRepasse.FraseDoLote(lote)), lote);
         }
     }
 

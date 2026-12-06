@@ -54,7 +54,9 @@ public class RepassesTelaTests : ContextoDasTelas
             "HPDra. Helena Prado 67 R$630,00 R$4.515,00 R$5.145,00 A fechar",
             "BTBruna Teixeira 38 R$450,00 R$2.240,00 R$2.690,00 Fechado");
         t.FindAll("[data-flutuante=repasse-do-profissional]").Should().BeEmpty("o detalhe abre só no clique");
-        t.FindAll(".botao--principal").Should().BeEmpty("na lista não há ação principal: ela está no pé do pop-out do profissional");
+        // Repasses em lote (docs/decisoes/repasses-em-lote.md): a única ação principal da lista abre a prévia do lote; a do
+        // profissional continua no pé do pop-out dele.
+        t.FindAll(".botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("abrir-lote");
     }
 
     /// <summary>
@@ -409,6 +411,8 @@ public class RepassesTelaTests : ContextoDasTelas
         public Task<OpcoesDeRegraDeRepasse> OpcoesDeRegraAsync(CancellationToken ct = default) => Task.FromResult(new OpcoesDeRegraDeRepasse([], [], []));
         public Task<ResultadoDaAcao> IncluirRegraAsync(RegraDeRepasseInformada regra, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
         public Task<ResultadoDaAcao> EncerrarRegraAsync(Guid regraId, DateOnly? ultimoDia, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
+        public Task<PreviaDoLoteDeRepasse> PreverLoteAsync(int ano, int mes, CancellationToken ct = default) => Task.FromResult(new PreviaDoLoteDeRepasse(ano, mes, null, [], []));
+        public Task<RespostaDoLote> FecharEmLoteAsync(PedidoDeFechamentoEmLote pedido, CancellationToken ct = default) => Task.FromResult(new RespostaDoLote(ResultadoDaAcao.Recusado("não usado"), null));
     }
 
     /// <summary>Um profissional sem cadastro para pagamento, num plano de contas sem a categoria de repasses; guarda os pedidos que a tela manda.</summary>
@@ -446,6 +450,8 @@ public class RepassesTelaTests : ContextoDasTelas
         public Task<OpcoesDeRegraDeRepasse> OpcoesDeRegraAsync(CancellationToken ct = default) => Task.FromResult(new OpcoesDeRegraDeRepasse([], [], []));
         public Task<ResultadoDaAcao> IncluirRegraAsync(RegraDeRepasseInformada regra, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
         public Task<ResultadoDaAcao> EncerrarRegraAsync(Guid regraId, DateOnly? ultimoDia, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
+        public Task<PreviaDoLoteDeRepasse> PreverLoteAsync(int ano, int mes, CancellationToken ct = default) => Task.FromResult(new PreviaDoLoteDeRepasse(ano, mes, null, [], []));
+        public Task<RespostaDoLote> FecharEmLoteAsync(PedidoDeFechamentoEmLote pedido, CancellationToken ct = default) => Task.FromResult(new RespostaDoLote(ResultadoDaAcao.Recusado("não usado"), null));
     }
 
     /// <summary>Um repasse fechado cuja conta já tem pagamento: o estorno volta recusado no campo Titulo; guarda o que a tela mandou.</summary>
@@ -481,5 +487,7 @@ public class RepassesTelaTests : ContextoDasTelas
         public Task<OpcoesDeRegraDeRepasse> OpcoesDeRegraAsync(CancellationToken ct = default) => Task.FromResult(new OpcoesDeRegraDeRepasse([], [], []));
         public Task<ResultadoDaAcao> IncluirRegraAsync(RegraDeRepasseInformada regra, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
         public Task<ResultadoDaAcao> EncerrarRegraAsync(Guid regraId, DateOnly? ultimoDia, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
+        public Task<PreviaDoLoteDeRepasse> PreverLoteAsync(int ano, int mes, CancellationToken ct = default) => Task.FromResult(new PreviaDoLoteDeRepasse(ano, mes, null, [], []));
+        public Task<RespostaDoLote> FecharEmLoteAsync(PedidoDeFechamentoEmLote pedido, CancellationToken ct = default) => Task.FromResult(new RespostaDoLote(ResultadoDaAcao.Recusado("não usado"), null));
     }
 }
