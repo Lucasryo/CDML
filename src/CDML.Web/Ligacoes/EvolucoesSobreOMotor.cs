@@ -25,4 +25,16 @@ public sealed class EvolucoesSobreOMotor(IServicoDasEvolucoes servico) : IEvoluc
     }
 
     public Task<IReadOnlyList<ModeloDaEvolucaoNaTela>> ModelosAsync(CancellationToken ct = default) => servico.ModelosAsync(ct);
+
+    public async Task<ModeloSalvoNaTela> SalvarComoModeloAsync(Guid atendimentoId, ModeloDaEvolucaoInformado modelo, CancellationToken ct = default)
+    {
+        var r = await servico.SalvarComoModeloAsync(atendimentoId, modelo, ct);
+        return new ModeloSalvoNaTela(Traducao.Acao(r, r.Sucesso && r.Valor!.Atualizado ? "Modelo atualizado" : "Modelo salvo"), r.Sucesso ? r.Valor : null);
+    }
+
+    public async Task<ModeloProntoNaTela> UsarModeloAsync(Guid atendimentoId, Guid modeloId, CancellationToken ct = default)
+    {
+        var r = await servico.UsarModeloAsync(atendimentoId, modeloId, ct);
+        return new ModeloProntoNaTela(Traducao.Acao(r, "Modelo no texto"), r.Sucesso ? r.Valor : null);
+    }
 }

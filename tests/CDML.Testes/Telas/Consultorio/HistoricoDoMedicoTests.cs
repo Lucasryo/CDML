@@ -116,5 +116,10 @@ public class HistoricoDoMedicoTests : ContextoDasTelas
         public Task<UltimaNaTela> CopiarUltimaAsync(Guid atendimentoId, CancellationToken ct = default) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<ModeloDaEvolucaoNaTela>> ModelosAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ModeloDaEvolucaoNaTela>>([]);
+
+        public Task<ModeloSalvoNaTela> SalvarComoModeloAsync(Guid atendimentoId, ModeloDaEvolucaoInformado modelo, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<ModeloProntoNaTela> UsarModeloAsync(Guid atendimentoId, Guid modeloId, CancellationToken ct = default) => throw new NotSupportedException();
     }
 }

@@ -42,6 +42,18 @@ public sealed record UltimaEvolucao(EvolucaoAnterior Evolucao, bool DoMesmoProfi
 public sealed record ModeloDaEvolucaoNaTela(Guid Id, string Nome, string Texto, bool Meu, string Autor);
 
 /// <summary>
+/// "Salvar como modelo" na evolução do atendimento (dono, 06/12/2026). <paramref name="Texto"/>: a evolução como está na tela.
+/// <paramref name="AtualizarOExistente"/>: o médico já tem um modelo com esse nome e escolheu trocar o texto dele.
+/// </summary>
+public sealed record ModeloDaEvolucaoInformado(string? Nome, string? Texto, bool Compartilhar = false, bool AtualizarOExistente = false);
+
+/// <summary>O modelo gravado: se atualizou um existente, quantas vezes o nome do paciente virou lacuna e quantas lacunas ficaram.</summary>
+public sealed record ModeloDaEvolucaoSalvo(Guid Id, string Nome, bool Atualizado, int NomesDoPacienteTirados, int Lacunas);
+
+/// <summary>O modelo pronto para a evolução de hoje: o texto com o que o sistema sabe e as lacunas que o médico completa.</summary>
+public sealed record ModeloDaEvolucaoPronto(Guid Id, string Nome, string Texto, int Lacunas);
+
+/// <summary>
 /// As evoluções anteriores (dono, 22/11/2026): ver e comparar no atendimento, imprimir em A4 (uma, várias ou todas), copiar a
 /// última para o atendimento de hoje e os modelos da evolução do médico. Lê quem lê o prontuário (profissional ligado) e quem
 /// tem "Ver e imprimir evoluções" (a recepção). TODA abertura, impressão e cópia vai para "Quem leu o prontuário".
@@ -60,6 +72,16 @@ public interface IServicoDasEvolucoes
     Task<Resultado<UltimaEvolucao>> CopiarUltimaAsync(Guid atendimentoId, CancellationToken ct = default);
 
     Task<IReadOnlyList<ModeloDaEvolucaoNaTela>> ModelosAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Grava o texto da evolução como modelo da evolução do profissional logado (o dono do atendimento). Nome repetido entre os
+    /// modelos dele: recusa com <see cref="Modelos.ModelosDaEvolucao.FraseNomeRepetido"/>, ou troca o texto do existente com
+    /// <see cref="ModeloDaEvolucaoInformado.AtualizarOExistente"/>. O nome do paciente sai do texto (vira lacuna).
+    /// </summary>
+    Task<Resultado<ModeloDaEvolucaoSalvo>> SalvarComoModeloAsync(Guid atendimentoId, ModeloDaEvolucaoInformado modelo, CancellationToken ct = default);
+
+    /// <summary>O modelo (do médico ou compartilhado) pronto para a evolução deste atendimento. Nada é gravado.</summary>
+    Task<Resultado<ModeloDaEvolucaoPronto>> UsarModeloAsync(Guid atendimentoId, Guid modeloId, CancellationToken ct = default);
 }
 
 public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
@@ -159,6 +181,60 @@ public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual 
         return linhas.Select(l => new ModeloDaEvolucaoNaTela(l.Id, l.Nome, l.Texto, l.ProfissionalId == eu.Id, l.Autor))
             .OrderByDescending(m => m.Meu).ThenBy(m => m.Nome, StringComparer.Create(PtBr, true)).ToList();
     }
+
+    public Task<Resultado<ModeloDaEvolucaoSalvo>> SalvarComoModeloAsync(Guid atendimentoId, ModeloDaEvolucaoInformado modelo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            ArgumentNullException.ThrowIfNull(modelo);
+            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+            var nomeCivil = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == at.PacienteId).Select(c => c.Nome), ct).ConfigureAwait(false);
+            var nomeSocial = await Dados.PrimeiroAsync(Dados.Ler<CDML.Dominio.Recepcao.Paciente>().Where(p => p.Id == at.PacienteId).Select(p => p.NomeSocial), ct)
+                .ConfigureAwait(false);
+            var (texto, tirados) = Modelos.ModelosDaEvolucao.SemOPaciente(modelo.Texto, [nomeCivil, nomeSocial]);
+
+            // Uma regra, um lugar: o nome repetido é entre os modelos da evolução ATIVOS do próprio médico.
+            var meus = await Dados.ListarAsync(Dados.Consultar<ModeloDeTexto>()
+                .Where(m => m.ProfissionalId == eu.Id && m.Ativo && m.Tipo == TipoDeModeloDeTexto.ModeloDaEvolucao), ct).ConfigureAwait(false);
+            var existente = meus.FirstOrDefault(m => Modelos.ModelosDaEvolucao.MesmoNome(m.Nome, modelo.Nome));
+            if (existente is not null && !modelo.AtualizarOExistente)
+            {
+                throw new RegraVioladaException(Modelos.ModelosDaEvolucao.FraseNomeRepetido, "nome");
+            }
+
+            var alvo = existente ?? ModeloDeTexto.Criar(eu.Id, TipoDeModeloDeTexto.ModeloDaEvolucao, modelo.Nome, texto, Agora);
+            if (existente is not null) existente.Alterar(existente.Nome, texto, Agora);
+            alvo.Compartilhar(modelo.Compartilhar, Agora);
+            if (existente is null) Dados.Adicionar(alvo);
+            Auditar("consultorio.modelo-da-evolucao", nameof(ModeloDeTexto), alvo.Id,
+                $"Modelo da evolução \"{alvo.Nome}\" {(existente is null ? "criado" : "atualizado")} a partir de um atendimento{(alvo.Compartilhado ? "; compartilhado com a clínica" : string.Empty)}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            return new ModeloDaEvolucaoSalvo(alvo.Id, alvo.Nome, existente is not null, tirados, Modelos.ModelosDaEvolucao.QuantasLacunas(alvo.Texto));
+        }, ct);
+
+    public Task<Resultado<ModeloDaEvolucaoPronto>> UsarModeloAsync(Guid atendimentoId, Guid modeloId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
+        {
+            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
+            if (at.Finalizado) throw new RegraVioladaException("Este atendimento já foi finalizado: a correção entra como adendo.", "texto");
+            var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+            var m = await Dados.PrimeiroAsync(Dados.Ler<ModeloDeTexto>().Where(x => x.Id == modeloId && x.Ativo && x.Tipo == TipoDeModeloDeTexto.ModeloDaEvolucao
+                && (x.ProfissionalId == eu.Id || x.Compartilhado)), ct).ConfigureAwait(false)
+                ?? throw new NaoEncontradoException("Modelo não encontrado: ele pode ter sido arquivado. Recarregue a tela.");
+            var texto = m.Texto;
+            // Só o modelo antigo tem chave: aí lê a ficha (o mesmo cabeçalho dos documentos) e escreve o que o sistema sabe.
+            if (texto.Contains('{', StringComparison.Ordinal))
+            {
+                var data = await Dados.PrimeiroAsync(Dados.Ler<CDML.Dominio.Recepcao.Agendamento>().Where(x => x.Id == at.AgendamentoId).Select(x => (DateOnly?)x.Data), ct)
+                    .ConfigureAwait(false) ?? Hoje;
+                var ficha = await FichaDoDocumento.LerAsync(Dados, at.PacienteId, at.Id, Hoje, ct).ConfigureAwait(false);
+                var valores = ficha?.Valores(AutorClinico.Nome, data)
+                    ?? new Dictionary<string, string?>(StringComparer.Ordinal) { [MarcadoresDoDocumento.Profissional] = AutorClinico.Nome };
+                texto = Modelos.ModelosDaEvolucao.ParaUsar(texto, valores);
+            }
+
+            return new ModeloDaEvolucaoPronto(m.Id, m.Nome, texto, Modelos.ModelosDaEvolucao.QuantasLacunas(texto));
+        }, ct);
 
     // ─────────────────────────── Por dentro ───────────────────────────
 

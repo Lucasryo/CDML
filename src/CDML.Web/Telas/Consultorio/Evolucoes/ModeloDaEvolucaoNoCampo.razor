@@ -1,0 +1,143 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Aplicacao.Consultorio.Escrita
+@using CDML.Aplicacao.Consultorio.Modelos
+@inject IEvolucoesNaTela Evolucoes
+@inject Notificacoes Notificacoes
+@inject IJSRuntime JS
+@* Embaixo do campo da evolução (dono, 06/12/2026: "crie também a opção de criar modelo de evolução"; docs/decisoes/modelos-de-evolucao.md):
+   - as LACUNAS ("___") que faltam completar, com "Ir à próxima lacuna" (o mesmo que F2 no campo; Shift F2 volta). As posições
+     vêm do motor (ConferenciaAntesDeAssinar.Lacunas, a regra do aviso ao assinar) num atributo escondido; o JS só põe o cursor;
+   - "Salvar como modelo": um pop-out pequeno com o nome e "Compartilhar com a clínica". Nome repetido: o erro fica junto do
+     campo, com a saída "Atualizar o existente". A regra mora em ServicoDasEvolucoes.SalvarComoModeloAsync (e a prévia usa a mesma).
+   Arquivo à parte: a Atendimento.razor não cresce. *@
+
+<span hidden data-lacunas-de="@Alvo" data-lacunas="@Posicoes"></span>
+@if (_lacunas.Count > 0 || (PodeSalvar && !string.IsNullOrWhiteSpace(Texto)))
+{
+    <div class="linha linha--quebra g-8" data-modelo-no-campo>
+        @if (ModelosDaEvolucao.FraseDasLacunas(_lacunas.Count) is { } faltam)
+        {
+            <Selo Texto="@faltam" Tipo="atencao" data-lacunas-a-completar="@_lacunas.Count" />
+            <Botao Tipo="texto" Compacto="true" Icone="direita" OnClick="ProximaAsync" Dica="Ou F2 no campo da evolução (Shift F2 volta)" data-acao="proxima-lacuna">Ir à próxima lacuna</Botao>
+        }
+        @if (PodeSalvar && !string.IsNullOrWhiteSpace(Texto))
+        {
+            <span class="ancora"><Botao Tipo="texto" Compacto="true" Icone="arquivo" OnClick="Abrir" data-acao="salvar-modelo-da-evolucao">Salvar como modelo</Botao>
+                <PopOut Aberto="_form is not null" OnFechar="Fechar" Rotulo="Salvar como modelo da evolução" data-popout-modelo-da-evolucao>
+                    @if (_form is { } f)
+                    {
+                        <form class="pilha g-16" @onsubmit="() => SalvarAsync(false)" @onsubmit:preventDefault data-form-modelo-da-evolucao>
+                            <CampoTexto Rotulo="Nome do modelo" Id="@($"{Alvo}-modelo-nome")" Valor="@f.Nome" ValorChanged="NomeMudou" Exemplo="Retorno de lombalgia" Erro="@_r?.Erro("Nome")"
+                                        Dica="O texto de hoje vira o modelo; o nome do paciente vira lacuna (___)." />
+                            @if (NomeRepetido)
+                            {
+                                <div><Botao Tipo="secundario" Compacto="true" OnClick="() => SalvarAsync(true)" RotuloAoGravar="Atualizando…" data-acao="atualizar-modelo-existente">Atualizar o existente</Botao></div>
+                            }
+                            <div class="linha g-16 compartilhar">
+                                <span class="pilha g-4 cresce"><span class="forte">Compartilhar com a clínica</span><span class="t-12 suave">Os colegas o veem em "Usar modelo". Só você edita.</span></span>
+                                <Interruptor Rotulo="Compartilhar com a clínica" Valor="f.Compartilhar" ValorChanged="v => f.Compartilhar = v" data-compartilhar-modelo />
+                            </div>
+                            @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<p class="erro-msg" role="alert" data-erro-campo><Icone Nome="erro" /><span>@recusa.Mensagem</span></p>}
+                            <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Salvando…" data-acao="confirmar-modelo-da-evolucao">Salvar modelo</Botao>
+                        </form>
+                    }
+                </PopOut></span>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>O atendimento (o motor confere que é do profissional logado).</summary>
+    [Parameter, EditorRequired] public Guid AtendimentoId { get; set; }
+
+    /// <summary>O texto da evolução como está na tela agora.</summary>
+    [Parameter] public string? Texto { get; set; }
+
+    /// <summary>O id do campo da evolução (o F2 e o "Ir à próxima lacuna" põem o cursor nele).</summary>
+    [Parameter] public string Alvo { get; set; } = "at-texto";
+
+    /// <summary>O recurso "Modelos da evolução do médico" ligado: sem ele, só as lacunas aparecem.</summary>
+    [Parameter] public bool PodeSalvar { get; set; } = true;
+
+    /// <summary>Gravou: a tela relê a lista do "Usar modelo".</summary>
+    [Parameter] public EventCallback OnSalvo { get; set; }
+
+    private sealed class Formulario
+    {
+        public string? Nome { get; set; }
+        public bool Compartilhar { get; set; }
+    }
+
+    private IReadOnlyList<(int Inicio, int Tamanho)> _lacunas = [];
+    private Formulario? _form;
+    private ResultadoDaAcao? _r;
+    private bool _irAoComeco;
+
+    /// <summary>O textarea entrega o texto com "\n": as posições são contadas no mesmo texto que o navegador vê.</summary>
+    protected override void OnParametersSet() => _lacunas = ConferenciaAntesDeAssinar.Lacunas(Texto?.ReplaceLineEndings("\n"));
+
+    private string Posicoes => string.Join(';', _lacunas.Select(l => $"{l.Inicio}:{l.Tamanho}"));
+
+    private bool NomeRepetido => _r?.Erro("Nome") == ModelosDaEvolucao.FraseNomeRepetido;
+
+    /// <summary>
+    /// Depois de "Usar modelo": o cursor vai à primeira lacuna quando a tela redesenhar com o texto novo (o parâmetro Texto muda e
+    /// este componente redesenha junto). Sem StateHasChanged aqui: redesenhar antes do texto novo poria o cursor no texto velho.
+    /// </summary>
+    public void IrAPrimeiraLacuna() => _irAoComeco = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_irAoComeco) return;
+        _irAoComeco = false;
+        await LacunaAsync(true);
+    }
+
+    private Task ProximaAsync() => LacunaAsync(false);
+
+    private async Task LacunaAsync(bool doComeco)
+    {
+        try { await JS.InvokeVoidAsync("cdmlEscrita.proximaLacuna", Alvo, doComeco, false); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
+    }
+
+    private void Abrir()
+    {
+        _r = null;
+        _form = new Formulario();
+    }
+
+    private void Fechar()
+    {
+        _form = null;
+        _r = null;
+    }
+
+    /// <summary>O erro do nome some quando a pessoa troca o nome (um erro por campo, e só enquanto vale).</summary>
+    private void NomeMudou(string? v)
+    {
+        if (_form is null) return;
+        _form.Nome = v;
+        if (_r?.Erro("Nome") is not null) _r = null;
+    }
+
+    private async Task SalvarAsync(bool atualizar)
+    {
+        if (_form is not { } f) return;
+        var r = await Evolucoes.SalvarComoModeloAsync(AtendimentoId, new ModeloDaEvolucaoInformado(f.Nome, Texto, f.Compartilhar, atualizar));
+        if (!r.Resultado.Ok || r.Salvo is not { } salvo)
+        {
+            _r = r.Resultado;
+            return;
+        }
+
+        Fechar();
+        var detalhes = new[]
+        {
+            salvo.NomesDoPacienteTirados > 0 ? "o nome do paciente virou lacuna" : null,
+            ModelosDaEvolucao.FraseDasLacunas(salvo.Lacunas),
+        }.OfType<string>().ToList();
+        Notificacoes.Sucesso($"Modelo \"{salvo.Nome}\" {(salvo.Atualizado ? "atualizado" : "salvo")}{(detalhes.Count > 0 ? $": {string.Join("; ", detalhes)}" : string.Empty)}. Ele aparece em \"Usar modelo\".");
+        await OnSalvo.InvokeAsync();
+    }
+}

@@ -18,7 +18,7 @@
 
 <PageTitle>Meus modelos · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Meus modelos" Serve="Os modelos que aparecem ao emitir e no atendimento: documentos, textos prontos, fichas e CIDs favoritos."
-                   Voltar="consultorio" RotuloDoVoltar="Voltar ao Meu dia" />
+                   Voltar="consultorio" RotuloDoVoltar="Voltar ao Meu dia" Termos="Termos" />
 
 @if (_carregando && _m is null)
 {
@@ -80,6 +80,14 @@ else
         public string Tipo { get; set; } = nameof(TipoDeCampo.Texto);
         public string? Unidade { get; set; }
     }
+
+    /// <summary>O "?" da tela (06/12/2026): a lacuna do modelo da evolução e por que o modelo não leva dado do paciente.</summary>
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Lacuna (___)", "Três sublinhados no modelo da evolução: o que muda a cada paciente. No atendimento, F2 leva à próxima; ao finalizar, a conferência avisa a que ficou."),
+        new("Dados do paciente", "Não vão no modelo: nome, idade e convênio já estão no atendimento e no cabeçalho da folha. Ao salvar da evolução, o nome do paciente vira lacuna."),
+        new("Compartilhado", "O modelo da evolução que os colegas veem em \"Usar modelo\". Só quem criou edita."),
+    ];
 
     private static readonly string[] Ids = ["textos", "fichas", "cids", "kits", "atalhos"];
 

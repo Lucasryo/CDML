@@ -112,6 +112,72 @@ public class EvolucoesTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public async Task Salvar_como_modelo_pede_o_nome_mostra_o_repetido_junto_do_campo_e_o_novo_vai_para_o_usar_modelo()
+    {
+        // Dono, 06/12/2026: "crie também a opção de criar modelo de evolução, para assim os médicos conseguirem replicar as evoluções".
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
+        Esperar(t, () => t.FindAll("[data-campo-evolucao]").Count == 1);
+        NaFila(t, () => t.Find("[data-campo-evolucao]").Input(""));
+        t.FindAll("[data-acao=salvar-modelo-da-evolucao]").Should().BeEmpty("sem texto não há o que salvar: o botão só aparece com a evolução escrita");
+
+        NaFila(t, () => t.Find("[data-campo-evolucao]").Input("Queixa: dor lombar\nPA: ___ mmHg"));
+        t.Find("[data-lacunas-a-completar]").TextContent.Should().Be("1 lacuna a completar");
+        t.Find("[data-lacunas-de=at-texto]").GetAttribute("data-lacunas").Should().Be("23:3", "a posição da lacuna para o F2 vem do motor");
+        NaFila(t, () => t.Find("[data-acao=salvar-modelo-da-evolucao]").Click());
+        Esperar(t, () => t.FindAll("[data-form-modelo-da-evolucao]").Count == 1);
+        t.FindAll("[data-form-modelo-da-evolucao] [data-compartilhar-modelo]").Should().ContainSingle("o modelo da evolução se compartilha com a clínica");
+
+        NaFila(t, () => t.Find("#at-texto-modelo-nome").Input("consulta de ROTINA"));
+        NaFila(t, () => t.Find("[data-form-modelo-da-evolucao]").Submit());
+        Esperar(t, () => t.FindAll("[data-acao=atualizar-modelo-existente]").Count == 1);
+        t.Find("[data-form-modelo-da-evolucao]").TextContent.Should().Contain(CDML.Aplicacao.Consultorio.Modelos.ModelosDaEvolucao.FraseNomeRepetido);
+        NaFila(t, () => t.Find("#at-texto-modelo-nome").Input("Lombalgia de retorno"));
+        t.FindAll("[data-acao=atualizar-modelo-existente]").Should().BeEmpty("o erro some quando a pessoa troca o nome");
+
+        NaFila(t, () => t.Find("[data-form-modelo-da-evolucao]").Submit());
+        Esperar(t, () => t.FindAll("[data-form-modelo-da-evolucao]").Count == 0);
+        Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto.Contains("Lombalgia de retorno", StringComparison.Ordinal));
+        NaFila(t, () => t.Find("#at-modelo-evolucao").Click());
+        Esperar(t, () => t.FindAll("[data-opcao^='texto:']").Any(o => o.TextContent.Contains("Lombalgia de retorno", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Atualizar_o_existente_troca_o_texto_do_modelo_do_mesmo_nome()
+    {
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
+        Esperar(t, () => t.FindAll("[data-campo-evolucao]").Count == 1);
+        NaFila(t, () => t.Find("[data-campo-evolucao]").Input("Queixa: ___\nConduta: repouso relativo."));
+        NaFila(t, () => t.Find("[data-acao=salvar-modelo-da-evolucao]").Click());
+        NaFila(t, () => t.Find("#at-texto-modelo-nome").Input("Consulta de rotina"));
+        NaFila(t, () => t.Find("[data-form-modelo-da-evolucao]").Submit());
+        Esperar(t, () => t.FindAll("[data-acao=atualizar-modelo-existente]").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=atualizar-modelo-existente]").Click());
+        Esperar(t, () => t.FindAll("[data-form-modelo-da-evolucao]").Count == 0);
+        var modelos = await Services.GetRequiredService<IEvolucoesNaTela>().ModelosAsync();
+        modelos.Where(m => m.Meu && m.Nome == "Consulta de rotina").Should().ContainSingle().Which.Texto.Should().Be("Queixa: ___\nConduta: repouso relativo.");
+    }
+
+    [Fact]
+    public async Task Usar_modelo_traz_o_texto_com_as_lacunas_marcadas_e_leva_o_cursor_a_primeira()
+    {
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
+        Esperar(t, () => t.FindAll("[data-usar-modelo]").Count == 1);
+        NaFila(t, () => t.Find("[data-campo-evolucao]").Input(""));
+        NaFila(t, () => t.Find("#at-modelo-evolucao").Click());
+        Esperar(t, () => t.FindAll("[data-opcao^='texto:']").Any(o => o.TextContent.Contains("Consulta de rotina", StringComparison.Ordinal)));
+        NaFila(t, () => t.FindAll("[data-opcao^='texto:']").First(o => o.TextContent.Contains("Consulta de rotina", StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll("[data-lacunas-a-completar]").Count == 1);
+        t.Find("[data-campo-evolucao]").GetAttribute("value").Should().StartWith("Queixa: ___");
+        t.Find("[data-lacunas-a-completar]").TextContent.Should().Be("6 lacunas a completar");
+        JSInterop.VerifyInvoke("cdmlEscrita.proximaLacuna").Arguments.Should().Equal("at-texto", true, false);
+        NaFila(t, () => t.Find("[data-acao=proxima-lacuna]").Click());
+        JSInterop.Invocations["cdmlEscrita.proximaLacuna"][^1].Arguments.Should().Equal("at-texto", false, false);
+    }
+
+    [Fact]
     public async Task Aplicar_kit_mostra_a_previa_deixa_tirar_parte_e_so_preenche_rascunhos()
     {
         var (id, _) = await AtendimentoAbertoAsync();
@@ -197,5 +263,10 @@ public class CopiarAUltimaSemAnteriorTests : ContextoDasTelas
             Task.FromResult(new UltimaNaTela(CDML.Web.Contratos.ResultadoDaAcao.Recusado(Atendimento.SemEvolucaoAnterior), null));
 
         public Task<IReadOnlyList<CDML.Aplicacao.Consultorio.ModeloDaEvolucaoNaTela>> ModelosAsync(CancellationToken ct = default) => real.ModelosAsync(ct);
+
+        public Task<ModeloSalvoNaTela> SalvarComoModeloAsync(Guid atendimentoId, CDML.Aplicacao.Consultorio.ModeloDaEvolucaoInformado modelo, CancellationToken ct = default) =>
+            real.SalvarComoModeloAsync(atendimentoId, modelo, ct);
+
+        public Task<ModeloProntoNaTela> UsarModeloAsync(Guid atendimentoId, Guid modeloId, CancellationToken ct = default) => real.UsarModeloAsync(atendimentoId, modeloId, ct);
     }
 }

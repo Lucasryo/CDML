@@ -185,6 +185,17 @@ public sealed partial class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsua
             // Modelo é texto puro (dono, 27/11/2026): a chave de um modelo antigo não volta a ser gravada.
             modelo = modelo with { Texto = modelo.Texto is null ? null : MarcadoresDoDocumento.SemChaves(modelo.Texto) };
             var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
+            if (modelo.Tipo == TipoDeModeloDeTexto.ModeloDaEvolucao)
+            {
+                // A mesma regra do "Salvar como modelo" do atendimento (ModelosDaEvolucao): um nome, um modelo da evolução por médico.
+                var meus = await Dados.ListarAsync(Dados.Ler<ModeloDeTexto>().Where(x => x.ProfissionalId == eu.Id && x.Ativo && x.Tipo == TipoDeModeloDeTexto.ModeloDaEvolucao
+                    && x.Id != (modeloId ?? Guid.Empty)).Select(x => x.Nome), ct).ConfigureAwait(false);
+                if (meus.Any(n => ModelosDaEvolucao.MesmoNome(n, modelo.Nome)))
+                {
+                    throw new RegraVioladaException(ModelosDaEvolucao.FraseNomeRepetido, "nome");
+                }
+            }
+
             if (modeloId is { } id)
             {
                 var m = await MeuAsync(Dados.Consultar<ModeloDeTexto>().Where(x => x.Id == id), x => x.ProfissionalId, eu.Id, ct).ConfigureAwait(false);
