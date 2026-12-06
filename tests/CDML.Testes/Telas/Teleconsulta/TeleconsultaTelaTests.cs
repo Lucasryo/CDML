@@ -186,7 +186,7 @@ public class TeleconsultaTelaTests : ContextoDasTelas
     public void Quando_a_sala_nao_abre_o_portal_diz_o_que_fazer()
     {
         var falsa = ComDuble();
-        falsa.NoPortal.Add(Consulta(DateTimeOffset.Now, true));
+        falsa.NoPortal.Add(Consulta(new DateTimeOffset(2026, 11, 12, 9, 0, 0, TimeSpan.FromHours(-3)), true));
         Services.GetRequiredService<Bunit.TestDoubles.FakeNavigationManager>().NavigateTo("/portal/consultas?sala=falhou");
         var t = Portal();
         t.Find("[data-sala-falhou]").TextContent.Should().Contain("ligue para a recepção");
@@ -207,7 +207,7 @@ public class TeleconsultaTelaTests : ContextoDasTelas
         t.Find("[data-acao=encerrar-sala]").Click();
         t.WaitForAssertion(() => falsa.Pedidos.Should().Equal("encerrar"));
 
-        falsa.Sala = new SalaNoAtendimento(ag, false, ServicoDaTeleconsulta.FraseSoOProfissional, false, DateTimeOffset.Now);
+        falsa.Sala = new SalaNoAtendimento(ag, false, ServicoDaTeleconsulta.FraseSoOProfissional, false, new DateTimeOffset(2026, 11, 12, 9, 0, 0, TimeSpan.FromHours(-3)));
         var t2 = RenderComponent<SalaDaTeleconsulta>(p => p.Add(x => x.AgendamentoId, ag));
         t2.Find("[data-acao=abrir-sala]").GetAttribute("href").Should().BeNull("sem poder abrir, não há link");
         t2.Markup.Should().Contain(ServicoDaTeleconsulta.FraseSoOProfissional);

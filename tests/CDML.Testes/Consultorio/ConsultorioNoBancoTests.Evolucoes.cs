@@ -174,8 +174,8 @@ public partial class ConsultorioNoBancoTests
         Dra(c);
         var aberto = (await Atos(a).IniciarAsync(ag)).Valor;
         // Um modelo antigo, gravado antes da regra "nenhuma chave em tela" (27/11): a chave conhecida vira o dado, ou lacuna.
-        var antigo = ModeloDeTexto.Criar(c.Profissional, TipoDeModeloDeTexto.ModeloDaEvolucao, "Antigo com chaves", "{paciente}, {idade}. Conduta: ___. {cid} {meu campo}", DateTimeOffset.UtcNow);
-        var doColega = ModeloDeTexto.Criar(c.OutroProfissional, TipoDeModeloDeTexto.ModeloDaEvolucao, "Só do colega", "Texto: ___", DateTimeOffset.UtcNow);
+        var antigo = ModeloDeTexto.Criar(c.Profissional, TipoDeModeloDeTexto.ModeloDaEvolucao, "Antigo com chaves", "{paciente}, {idade}. Conduta: ___. {cid} {meu campo}", a.Relogio.Agora);
+        var doColega = ModeloDeTexto.Criar(c.OutroProfissional, TipoDeModeloDeTexto.ModeloDaEvolucao, "Só do colega", "Texto: ___", a.Relogio.Agora);
         var banco = a.Banco();
         banco.AddRange(antigo, doColega);
         await banco.SaveChangesAsync();
@@ -186,7 +186,7 @@ public partial class ConsultorioNoBancoTests
         pronto.Valor.Lacunas.Should().Be(2);
 
         (await Evolucoes(a).UsarModeloAsync(aberto, doColega.Id)).Sucesso.Should().BeFalse("o modelo do colega só vale se ele compartilhar");
-        doColega.Compartilhar(true, DateTimeOffset.UtcNow);
+        doColega.Compartilhar(true, a.Relogio.Agora);
         await banco.SaveChangesAsync();
         (await Evolucoes(a).UsarModeloAsync(aberto, doColega.Id)).Valor!.Texto.Should().Be("Texto: ___");
 
@@ -203,7 +203,7 @@ public partial class ConsultorioNoBancoTests
         Dra(c);
         var aberto = (await Atos(a).IniciarAsync(ag)).Valor;
         var modelo = ModeloDeTexto.Criar(c.Profissional, TipoDeModeloDeTexto.ModeloDaEvolucao, "Retorno com sinais",
-            "PA: ___ mmHg · FC: ___ bpm\nTemperatura: ___ °C\nGlicemia: ___ mg/dL\nFR: ___ irpm\nConduta: ___", DateTimeOffset.UtcNow);
+            "PA: ___ mmHg · FC: ___ bpm\nTemperatura: ___ °C\nGlicemia: ___ mg/dL\nFR: ___ irpm\nConduta: ___", a.Relogio.Agora);
         var banco = a.Banco();
         banco.Add(modelo);
         await banco.SaveChangesAsync();
