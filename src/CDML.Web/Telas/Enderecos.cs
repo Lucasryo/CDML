@@ -91,8 +91,8 @@ public static class Enderecos
         var partes = new List<string>(3);
         if (situacao is not null) partes.Add("situacao=" + situacao);
         if (origem is not null) partes.Add("origem=" + origem);
-        if (!string.IsNullOrWhiteSpace(busca)) partes.Add("busca=" + Uri.EscapeDataString(busca.Trim()));
-        return partes.Count == 0 ? tela : tela + "?" + string.Join('&', partes);
+        // A busca (nome de quem paga, de convênio) vai no fragmento, nunca na consulta (v114, LGPD: BuscaNoEndereco).
+        return CDML.Web.Design.BuscaNoEndereco.Com(partes.Count == 0 ? tela : tela + "?" + string.Join('&', partes), busca);
     }
 
     /// <summary>Indicadores com o formulário da meta já aberto, no período certo ("indicadores?definir=mensal").</summary>

@@ -64,7 +64,7 @@ public class EnderecosTests
         Enderecos.Receber(SituacaoDoTitulo.Vencido).Should().Be("receber?situacao=vencido");
         Enderecos.Receber(SituacaoDoTitulo.VenceHoje).Should().Be("receber?situacao=hoje");
         Enderecos.Receber(null).Should().Be("receber?situacao=todas");
-        Enderecos.Receber(SituacaoDoTitulo.EmAberto, OrigemDoTitulo.Convenio, "Convênio Fictício A").Should().Be("receber?origem=Convenio&busca=Conv%C3%AAnio%20Fict%C3%ADcio%20A");
+        Enderecos.Receber(SituacaoDoTitulo.EmAberto, OrigemDoTitulo.Convenio, "Convênio Fictício A").Should().Be("receber?origem=Convenio#busca=Conv%C3%AAnio%20Fict%C3%ADcio%20A");
         Enderecos.Pagar().Should().Be("pagar");
         Enderecos.Pagar(SituacaoDaConta.VenceHoje).Should().Be("pagar?situacao=hoje");
         Enderecos.Pagar(SituacaoDaConta.Vencida).Should().Be("pagar?situacao=vencida");
@@ -143,7 +143,7 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
     public void Busca_no_endereco_preenche_a_busca_e_filtra()
     {
         var pedidos = Espiar();
-        var t = Abrir("?busca=Fict%C3%ADcio%20A");
+        var t = Abrir("#busca=Fict%C3%ADcio%20A");
         t.Find("#cs-busca").GetAttribute("value").Should().Be("Fictício A");
         pedidos[^1].Busca.Should().Be("Fictício A");
     }
@@ -152,7 +152,7 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
     public void Situacao_e_busca_combinam()
     {
         var pedidos = Espiar();
-        var t = Abrir("?situacao=vencido&busca=Carlos");
+        var t = Abrir("?situacao=vencido#busca=Carlos");
         AbaAtiva(t).Should().Be("aba-Vencidas");
         t.Find("#cs-busca").GetAttribute("value").Should().Be("Carlos");
         pedidos[^1].Should().Match<CDML.Aplicacao.Financeiro.Contas.FiltroDasContas>(f => f.Aba == CDML.Aplicacao.Financeiro.Contas.AbaDasContas.Vencidas && f.Busca == "Carlos");
@@ -171,7 +171,7 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
     [Fact]
     public void Origem_convenio_com_busca_abre_a_lista_buscando_o_convenio()
     {
-        var t = Abrir("?origem=Convenio&busca=Conv%C3%AAnio%20Fict%C3%ADcio%20A");
+        var t = Abrir("?origem=Convenio#busca=Conv%C3%AAnio%20Fict%C3%ADcio%20A");
         t.Find("#aba-titulos").GetAttribute("aria-selected").Should().Be("true");
         t.Find("#cs-busca").GetAttribute("value").Should().Be("Convênio Fictício A");
     }
@@ -230,7 +230,7 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
         var t = Abrir("?situacao=vencido");
         AbaAtiva(t).Should().Be("aba-Vencidas");
 
-        NaFila(t, () => Nav.NavigateTo("receber?busca=Operadora"));   // o voltar do navegador, ou outra porta
+        NaFila(t, () => Nav.NavigateTo("receber#busca=Operadora"));   // o voltar do navegador, ou outra porta
         Esperar(t, () => AbaAtiva(t) == "aba-AVencer" && t.Find("#cs-busca").GetAttribute("value") == "Operadora");
 
         NaFila(t, () => Nav.NavigateTo("receber"));   // o item do menu
@@ -356,7 +356,7 @@ public class ContasAPagarEnderecoTests : ContextoDasTelas
     public void Busca_no_endereco_preenche_o_campo_e_combina_com_a_situacao()
     {
         var pedidos = Espiar();
-        var t = Abrir("?situacao=paga&busca=Papelaria");
+        var t = Abrir("?situacao=paga#busca=Papelaria");
         AbaAtiva(t).Should().Be("aba-Pagas");
         t.Find("#cs-busca").GetAttribute("value").Should().Be("Papelaria");
         pedidos[^1].Should().Match<CDML.Aplicacao.Financeiro.Contas.FiltroDasContas>(f => f.Aba == CDML.Aplicacao.Financeiro.Contas.AbaDasContas.Pagas && f.Busca == "Papelaria");

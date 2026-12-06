@@ -340,7 +340,6 @@
     private string? _erroDaEdicao;
 
     [SupplyParameterFromQuery(Name = "grupo")] public string? GrupoNaUrlParam { get; set; }
-    [SupplyParameterFromQuery(Name = "busca")] public string? BuscaNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "convenio")] public Guid? ConvenioNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "abrir")] public string? AbrirNaUrl { get; set; }
 
@@ -360,7 +359,7 @@
     protected override async Task OnInitializedAsync()
     {
         _grupo = GrupoDe(GrupoNaUrlParam);
-        _busca = BuscaNaUrl ?? string.Empty;
+        _busca = BuscaNoEndereco.Ler(Nav.Uri) ?? string.Empty;
         _convenioDestaque = ConvenioNaUrl;
         await CarregarAsync();
         await CarregarApoioAsync();

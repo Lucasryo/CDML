@@ -99,7 +99,7 @@ public class BarraDeFiltrosTests : ContextoDasTelas
     [Fact]
     public void Chips_um_por_valor_com_o_x_e_limpar_tira_tudo()
     {
-        Nav.NavigateTo("recepcao/agenda?profissional=p1,p2&encaixe=sim&busca=ana");
+        Nav.NavigateTo("recepcao/agenda?profissional=p1,p2&encaixe=sim#busca=ana");
         var mudancas = new Mudancas();
         var estado = EstadoDosFiltros.DoEndereco(Nav.Uri, Definicoes);
         var t = Barra(estado, mudancas);
@@ -189,7 +189,7 @@ public class BarraDeFiltrosTests : ContextoDasTelas
     [Fact]
     public void Lista_de_espera_sem_ninguem_no_filtro_mostra_o_vazio_do_filtro()
     {
-        Nav.NavigateTo("recepcao/agenda?visao=espera&prioridade=Urgente&busca=ninguem-com-este-nome");
+        Nav.NavigateTo("recepcao/agenda?visao=espera&prioridade=Urgente#busca=ninguem-com-este-nome");
         var t = RenderComponent<Agenda>();
         Esperar(t, () => t.FindAll("[data-vazio-do-filtro]").Count == 1);
         t.Find("[data-vazio-do-filtro]").TextContent.Should().Contain("nenhum com estes filtros");

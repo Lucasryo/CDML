@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace CDML.Testes.Consultorio.Dicom;
 
@@ -26,7 +27,7 @@ namespace CDML.Testes.Consultorio.Dicom;
 /// </list>
 /// Prova negativa (feita): sem <c>ComRespostaParaATela</c> e com o vínculo do id pelo endereço, o id torto e o recurso desligado
 /// voltam 400 com 0 bytes e o primeiro teste cai; sem o desvio das etapas em <c>UseEntradaVencida</c>, a nova senha sem a etapa
-/// volta 400 e o segundo cai; sem <c>RequireRateLimiting</c>, 40 imagens rodam juntas e o último cai.
+/// volta 400 e o segundo cai; sem a fila, as imagens rodam juntas e cai o teste de FilaDasImagensDoExameTests.
 /// </summary>
 public class EnvioDoExamePeloNavegadorTests
 {
@@ -140,6 +141,9 @@ public class EnvioDoExamePeloNavegadorTests
     {
         var construtor = WebApplication.CreateBuilder();
         construtor.WebHost.UseTestServer();
+        var registro = new Registro();
+        construtor.Logging.ClearProviders();
+        construtor.Logging.AddProvider(registro);
         await using var app = construtor.Build();
         app.UseStatusCodePagesWithReExecute("/nao-encontrada");
         app.MapPost("/desligado", () => Results.NotFound()).ComRespostaParaATela();
@@ -152,7 +156,13 @@ public class EnvioDoExamePeloNavegadorTests
         Frase(await r404.Content.ReadAsStringAsync()).Should().StartWith("A importação de exames de imagem está desligada");
         using var r500 = await cliente.PostAsync(new Uri("/estoura", UriKind.Relative), new ByteArrayContent([1]));
         r500.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
-        Frase(await r500.Content.ReadAsStringAsync()).Should().Be(DicomNaWeb.FraseDaFalhaDoEnvio).And.NotContain("disco");
+        var corpo500 = await r500.Content.ReadAsStringAsync();
+        var codigo = JsonDocument.Parse(corpo500).RootElement.GetProperty("codigo").GetString()!;
+        codigo.Should().MatchRegex("^[0-9A-F]{10}$");
+        Frase(corpo500).Should().Be($"{DicomNaWeb.FraseDaFalhaDoEnvio} Código: {codigo}.").And.NotContain("disco");
+        // Qualidade (nota a): o código liga a frase à linha do registro, que tem o tipo e a pilha, mas não a mensagem.
+        registro.Linhas.Should().ContainSingle(l => l.Contains($"Código {codigo}", StringComparison.Ordinal))
+            .Which.Should().Contain("IOException").And.Contain("Pilha:").And.NotContain("disco fictício");
 
         var ouvidas = new Ouvidas();
         using var _ = RecusasDoSistema.OuvirNesteFluxo(ouvidas);
@@ -166,45 +176,21 @@ public class EnvioDoExamePeloNavegadorTests
             o.Operacao == "DicomNaWeb.ImportarAsync" && o.Campo == "paciente" && o.Perfil == "Profissional" && o.Motivo == "Regra");
     }
 
-    [Fact]
-    public async Task As_imagens_do_exame_esperam_a_vez_e_nenhuma_e_recusada()
+    private sealed class Registro : Microsoft.Extensions.Logging.ILoggerProvider, Microsoft.Extensions.Logging.ILogger
     {
-        var construtor = WebApplication.CreateBuilder();
-        construtor.WebHost.UseTestServer();
-        construtor.Services.AdicionarLimiteDasImagens();
-        await using var app = construtor.Build();
-        app.UseRateLimiter();
-        int agora = 0, maximo = 0, semLimite = 0, maximoSemLimite = 0;
-        app.MapGet("/imagem/{n:int}", async (int n) =>
-        {
-            var v = Interlocked.Increment(ref agora);
-            InterlockedMax(ref maximo, v);
-            await Task.Delay(40);
-            Interlocked.Decrement(ref agora);
-            return Results.Ok(n);
-        }).RequireRateLimiting(DicomNaWeb.LimiteDasImagens);
-        app.MapGet("/sem-limite/{n:int}", async (int n) =>
-        {
-            var v = Interlocked.Increment(ref semLimite);
-            InterlockedMax(ref maximoSemLimite, v);
-            await Task.Delay(40);
-            Interlocked.Decrement(ref semLimite);
-            return Results.Ok(n);
-        });
-        await app.StartAsync();
-        using var cliente = app.GetTestClient();
+        public System.Collections.Concurrent.ConcurrentQueue<string> Linhas { get; } = new();
 
-        var respostas = await Task.WhenAll(Enumerable.Range(1, 40).Select(i => cliente.GetAsync(new Uri($"/imagem/{i}", UriKind.Relative))));
-        respostas.Select(r => r.StatusCode).Should().AllBeEquivalentTo(HttpStatusCode.OK, "esperam a vez, nenhuma é recusada");
-        maximo.Should().BeLessThanOrEqualTo(DicomNaWeb.ImagensAoMesmoTempo);
-        await Task.WhenAll(Enumerable.Range(1, 40).Select(i => cliente.GetAsync(new Uri($"/sem-limite/{i}", UriKind.Relative))));
-        maximoSemLimite.Should().BeGreaterThan(DicomNaWeb.ImagensAoMesmoTempo, "sem a fila, todas rodam juntas (o pico do uso real)");
-    }
+        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => this;
 
-    private static void InterlockedMax(ref int alvo, int valor)
-    {
-        int atual;
-        while ((atual = Volatile.Read(ref alvo)) < valor && Interlocked.CompareExchange(ref alvo, valor, atual) != atual)
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Linhas.Enqueue(formatter(state, exception));
+
+        public void Dispose()
         {
         }
     }
@@ -215,4 +201,58 @@ public class EnvioDoExamePeloNavegadorTests
 
         public void Ouvir(RecusaOuvida recusa) => Itens.Add(recusa);
     }
+}
+
+/// <summary>
+/// v114 (uso real, 28/11): a fila das imagens do exame, 4 por pessoa, sem recusar. Mede concorrência: roda sozinha
+/// (<see cref="CDML.Testes.Telas.Apoio.SemParalelo"/>), porque com os testes de tela em paralelo o pool de threads fica sem folga.
+/// Prova negativa (feita): com o limite em 1000, o máximo junto passa de 4 e o teste cai.
+/// </summary>
+[Collection(CDML.Testes.Telas.Apoio.SemParalelo.Nome)]
+public class FilaDasImagensDoExameTests
+{
+    [Fact]
+    public async Task As_imagens_do_exame_esperam_a_vez_e_nenhuma_e_recusada()
+    {
+        var construtor = WebApplication.CreateBuilder();
+        construtor.WebHost.UseTestServer();
+        construtor.Services.AdicionarLimiteDasImagens();
+        await using var app = construtor.Build();
+        app.UseRateLimiter();
+        int agora = 0, maximo = 0, semLimite = 0;
+        var cincoJuntas = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.MapGet("/imagem/{n:int}", async (int n) =>
+        {
+            var v = Interlocked.Increment(ref agora);
+            InterlockedMax(ref maximo, v);
+            await Task.Delay(40);
+            Interlocked.Decrement(ref agora);
+            return Results.Ok(n);
+        }).RequireRateLimiting(DicomNaWeb.LimiteDasImagens);
+        // O contraste, sem a fila: cinco pedidos chegam a rodar juntos (o pico do uso real). Cada um espera os cinco, com teto.
+        app.MapGet("/sem-limite/{n:int}", async (int n) =>
+        {
+            if (Interlocked.Increment(ref semLimite) >= DicomNaWeb.ImagensAoMesmoTempo + 1) cincoJuntas.TrySetResult();
+            await Task.WhenAny(cincoJuntas.Task, Task.Delay(TimeSpan.FromSeconds(20)));
+            return Results.Ok(n);
+        });
+        await app.StartAsync();
+        using var cliente = app.GetTestClient();
+        cliente.Timeout = TimeSpan.FromSeconds(60);
+
+        var respostas = await Task.WhenAll(Enumerable.Range(1, 20).Select(i => cliente.GetAsync(new Uri($"/imagem/{i}", UriKind.Relative))));
+        respostas.Select(r => r.StatusCode).Should().AllBeEquivalentTo(HttpStatusCode.OK, "esperam a vez, nenhuma é recusada");
+        maximo.Should().BeInRange(1, DicomNaWeb.ImagensAoMesmoTempo);
+        await Task.WhenAll(Enumerable.Range(1, DicomNaWeb.ImagensAoMesmoTempo + 1).Select(i => cliente.GetAsync(new Uri($"/sem-limite/{i}", UriKind.Relative))));
+        cincoJuntas.Task.IsCompleted.Should().BeTrue("sem a fila, mais de quatro rodam juntas");
+    }
+
+    private static void InterlockedMax(ref int alvo, int valor)
+    {
+        int atual;
+        while ((atual = Volatile.Read(ref alvo)) < valor && Interlocked.CompareExchange(ref alvo, valor, atual) != atual)
+        {
+        }
+    }
+
 }

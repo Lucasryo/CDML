@@ -1,4 +1,5 @@
 @using CDML.Dominio.Financeiro
+@implements IDisposable
 @using CDML.Aplicacao.Financeiro.Contas
 @using CDML.Aplicacao.Financeiro.Notas
 @using PreviaDaImportacao = CDML.Aplicacao.Financeiro.Notas.PreviaDaImportacao
@@ -253,8 +254,17 @@
         _ => Pagar ? "Nenhuma conta a pagar" : "Nenhuma conta a receber",
     };
 
+    /// <summary>
+    /// v114 (LGPD): a busca vai no fragmento; a troca só dele (o menu desta mesma tela, uma porta com outra busca) não passa pelos
+    /// parâmetros, então é reaplicada aqui. O que a própria tela escreveu não é reaplicado.
+    /// </summary>
+    private IDisposable? _fragmento;
+
+    public void Dispose() => _fragmento?.Dispose();
+
     protected override async Task OnInitializedAsync()
     {
+        _fragmento = BuscaNoEndereco.AoMudarSoOFragmento(Nav, () => _enderecoAplicado, () => _ = InvokeAsync(async () => { await OnParametersSetAsync(); StateHasChanged(); }));
         try
         {
             var tipo = Pagar ? TipoDeCategoria.Despesa : TipoDeCategoria.Receita;
@@ -304,13 +314,12 @@
     {
         var p = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var d in Definicoes) p[d.Chave] = _filtros.De(d.Chave) is { Count: > 0 } v ? string.Join(',', v) : null;
-        p[EstadoDosFiltros.ChaveDaBusca] = _filtros.Busca.Length > 0 ? _filtros.Busca : null;
         p[EstadoDosFiltros.ChaveDaPagina] = null;
         p["situacao"] = PalavraDaAba;
         p["aba"] = null;
         p["acao"] = null;
         p["origem"] = null;
-        var uri = Nav.GetUriWithQueryParameters(p);
+        var uri = BuscaNoEndereco.NoEndereco(Nav, p, _filtros.Busca);
         _enderecoAplicado = uri;
         _pedirEscolha = false;
         if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
