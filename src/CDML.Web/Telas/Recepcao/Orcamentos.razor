@@ -218,7 +218,7 @@
             PassoDoOrcamentoNoPortal.Aceito => "Aceito",
             PassoDoOrcamentoNoPortal.Recusado => "Recusado",
             PassoDoOrcamentoNoPortal.Visto => "Visto",
-            _ => "Enviado",
+            _ => "Link gerado",
         };
 
     /// <summary>Por que o orçamento não vai ao portal agora (o botão fica desabilitado e diz isto). Nulo: pode enviar.</summary>
@@ -231,7 +231,21 @@
     private async Task EnviarAsync(OrcamentoNaTela o)
     {
         _rPortal = null;
-        var r = await NoPortal.EnviarAsync(o.Id);
+        // O envio que a pessoa viu: só com "Gerar link novo" na tela; o servidor recusa se outra aba gerou outro link nesse meio-tempo.
+        var visto = Andamento(o) is { LinkVale: true } an ? an.EnvioId : (Guid?)null;
+        CDML.Aplicacao.Financeiro.Resultado<CDML.Aplicacao.Portal.LinkDoOrcamento> r;
+        try
+        {
+            r = await NoPortal.EnviarAsync(o.Id, visto);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Orçamento: resposta do envio ao portal perdida");
+            _rPortal = ResultadoDaAcao.Recusado(FraseRespostaPerdida);
+            await CarregarAsync();
+            return;
+        }
+
         if (!r.Sucesso || r.Valor is not { } link)
         {
             _rPortal = ResultadoDaAcao.Recusado(r.Mensagem ?? "O link não foi gerado. Tente de novo.");
@@ -239,14 +253,29 @@
         }
 
         _link = (o.Id, CDML.Web.Portal.EnderecoDoPortal.Completo(Publico, Nav.BaseUri, link.Caminho), link.ValidoAte);
-        Notificacoes.Sucesso("Link gerado: copie e mande ao paciente");
+        Notificacoes.Sucesso(visto is null ? "Link gerado: copie e mande ao paciente" : FraseLinkNovo);
         await CarregarAsync();
     }
+
+    internal const string FraseLinkNovo = "Link novo gerado; o anterior não abre mais. Copie e mande ao paciente.";
+    internal const string FraseRespostaPerdida = "Não sei se o link foi gerado: a resposta não chegou. Recarregue; se aparecer link ativo, use Gerar link novo.";
 
     private async Task RevogarAsync(OrcamentoNaTela o)
     {
         if (!await Dialogos.ConfirmarAsync($"Cancelar o link do orçamento {o.Numero}?", "O paciente não consegue mais abrir nem aceitar por este link. Dá para gerar outro depois.", "Cancelar link", perigo: true)) return;
-        var r = await NoPortal.RevogarAsync(o.Id);
+        CDML.Aplicacao.Financeiro.Resultado r;
+        try
+        {
+            r = await NoPortal.RevogarAsync(o.Id);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Orçamento: resposta do cancelamento do link perdida");
+            Notificacoes.Erro("Não sei se o link foi cancelado: a resposta não chegou. Recarregue e confira o andamento.");
+            await CarregarAsync();
+            return;
+        }
+
         if (r.Sucesso)
         {
             Notificacoes.Sucesso("Link cancelado");
@@ -291,18 +320,18 @@
                    rodapé em duas linhas). *@
                 @if (o.Situacao == SituacaoDoOrcamento.Aberto && !o.Vencido && PorQueNaoEnvia(o) is { } motivo)
                 {
-                    <p class="t-12 suave" data-portal-nao-enviado data-por-que-nao-envia>Ainda não enviado. @motivo</p>
+                    <p class="t-12 suave" data-portal-nao-enviado data-por-que-nao-envia>Sem link ainda. @motivo</p>
                 }
                 else
                 {
-                    <p class="t-12 suave" data-portal-nao-enviado>Ainda não enviado. Com o link, o paciente vê o orçamento no portal e aceita ou recusa.</p>
+                    <p class="t-12 suave" data-portal-nao-enviado>Sem link ainda. Com o link, o paciente vê o orçamento no portal e aceita ou recusa.</p>
                 }
             }
             else
             {
                 <div class="etapa-na-linha"><Passos Feitos="a.Feitos" Total="4" /><span class="t-12 suave">@Etapa(a)</span></div>
                 <ol class="lista-simples lista-simples--quebra" data-passos-do-portal>
-                    <li data-passo="enviado"><Celula Sub="@($"{Formato.DataHora(a.EnviadoEm)} · {a.EnviadoPor}")">Enviado</Celula></li>
+                    <li data-passo="enviado"><Celula Sub="@($"{Formato.DataHora(a.EnviadoEm)} · {a.EnviadoPor}")">Link gerado</Celula></li>
                     <li data-passo="visto"><Celula Sub="@(a.VistoEm is { } v ? Formato.DataHora(v) : "Ainda não abriu o link")">@(a.VistoEm is null ? "Não visto" : "Visto")</Celula></li>
                     @if (a.RecusadoEm is { } rec)
                     {
@@ -311,7 +340,7 @@
                     else
                     {
                         <li data-passo="aceito"><Celula Sub="@(a.AceitoEm is { } ac ? $"{Formato.DataHora(ac)}{(a.EnderecoDaDecisao is { } ip ? $" · de {ip}" : string.Empty)}" : "Esperando a resposta")">@(a.AceitoEm is null ? "Não aceito ainda" : "Aceito pelo paciente")</Celula></li>
-                        <li data-passo="pago"><Celula Sub="@(a.Pago ? "Recebido pelo fluxo de sempre" : "O PIX do portal conta depois da conciliação ou do recebimento no balcão")">@(a.Pago ? "Pago" : "Não pago")</Celula></li>
+                        <li data-passo="pago"><Celula Sub="@(a.Pago ? "Recebido no balcão ou na conta do pacote" : "Fica pago com o recebimento do horário no balcão ou a conta do pacote quitada; o PIX do portal sozinho não marca.")">@(a.Pago ? "Pago" : "Não pago")</Celula></li>
                     }
                 </ol>
                 @if (a.RevogadoEm is { } rev && a.AceitoEm is null && a.RecusadoEm is null) {<p class="t-12 suave" data-link-cancelado>Link cancelado em @Formato.DataHora(rev).</p>}
@@ -425,8 +454,6 @@
                 <CampoSelecao Rotulo="Parcelas" Id="op-parcelas" Opcoes="ParcelasDoPacote" @bind-Valor="_opParcelas" Erro="@_rPacote?.Erro("parcelas")" />
                 <p class="t-12 suave">Vende por @Formato.Dinheiro(o.Total), o total deste orçamento. A conta a receber nasce junto.</p>
                 @if (_rPacote is { Ok: false, Erros.Count: 0 } rp) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@rp.Mensagem</span></p>}
-                <div class="linha g-8"><Botao Tipo="principal" Compacto="true" OnClick="() => ConverterEmPacoteAsync(o)" RotuloAoGravar="Convertendo…" data-acao="confirmar-pacote">Converter em pacote</Botao>
-                    <Botao Tipo="texto" Compacto="true" OnClick="() => _emPacote = null">Cancelar</Botao></div>
             </section>
         }
         </div>
@@ -435,7 +462,7 @@
 
     /// <summary>
     /// Rodapé numa altura só, a 1024 também (revisão de UX, 06/12: eram sete ações em duas linhas). Uma principal por vista, a do
-    /// momento: antes do aceite, "Enviar para o paciente aceitar" (se o paciente pode receber); depois do aceite, ou com o link já
+    /// momento: antes do aceite, "Gerar link para o paciente" (se o paciente pode receber); depois do aceite, ou com o link já
     /// enviado, "Converter em horário". O que é raro ("Marcar como recusado", "Cancelar link", o pacote antes do aceite) fica em "Mais".
     /// </summary>
     private RenderFragment RodapeDoOrcamento(OrcamentoNaTela o) => __builder =>
@@ -445,8 +472,14 @@
         @if (MaisDoOrcamento(o, acoes) is { Count: > 0 } mais) {<MenuDaLinha Rotulo="@($"Mais ações do orçamento {o.Numero}")" Texto="Mais" Chave="orcamento" Acoes="mais" />}
         @if (acoes.Enviar is { } enviar)
         {
-            <Botao Tipo="@(enviar.Principal ? "principal" : "texto")" Compacto="@(!enviar.Principal)" Icone="enviar" OnClick="() => EnviarAsync(o)" RotuloAoGravar="Gerando o link…"
-                   data-acao="enviar-ao-portal">@(enviar.LinkNovo ? "Gerar link novo" : "Enviar para o paciente aceitar")</Botao>
+            <Botao Tipo="@(enviar.Principal ? "principal" : "texto")" Compacto="@(!enviar.Principal)" Icone="enviar" OnClick="() => EnviarAsync(o)" RotuloAoGravar="Gerando o link…" Dica="@(enviar.LinkNovo ? "O link anterior deixa de abrir." : null)"
+                   data-acao="enviar-ao-portal">@(enviar.LinkNovo ? "Gerar link novo" : "Gerar link para o paciente")</Botao>
+        }
+        @if (_emPacote == o.Id)
+        {
+            @* Com o pacote aberto, a confirmação é a principal do rodapé (uma cheia por vista); no corpo ficam só os campos. *@
+            <Botao Tipo="texto" Compacto="true" OnClick="() => _emPacote = null" data-acao="cancelar-pacote">Cancelar</Botao>
+            <Botao Tipo="principal" Icone="lote" OnClick="() => ConverterEmPacoteAsync(o)" RotuloAoGravar="Convertendo…" data-acao="confirmar-pacote">Converter em pacote</Botao>
         }
         @if (acoes.PacoteVisivel) {<Botao Tipo="secundario" Icone="lote" OnClick="() => AbrirPacoteAsync(o)" data-acao="converter-em-pacote">Converter em pacote</Botao>}
         @if (acoes.Converter is { } converter && o.PacienteId is { } pid)
@@ -469,7 +502,8 @@
         var linkVale = an is { LinkVale: true };
         var podeEnviar = valendo && !aceito && PorQueNaoEnvia(o) is null;   // sem poder, o porquê fica na seção "No portal do paciente"
         // Antes do aceite e sem link valendo, a principal é enviar, se o paciente pode receber; senão, converter (no balcão).
-        var enviarEhPrincipal = podeEnviar && !linkVale;
+        // Com "Converter em horário" ou "Converter em pacote" aberto, a principal é a da seção aberta: o Enviar não fica cheio também.
+        var enviarEhPrincipal = podeEnviar && !linkVale && _convertendo != o.Id && _emPacote != o.Id;
         var podeConverter = valendo && o.PacienteId is not null && _emPacote != o.Id;   // com o pacote aberto, a principal fica na seção dele
         var podePacote = valendo && o.PacienteId is not null && Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ReceberNoBalcao) && _emPacote != o.Id;
         return new AcoesDoOrcamento(

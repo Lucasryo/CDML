@@ -64,8 +64,11 @@ public sealed record OrcamentoNoPortal(Guid EnvioId, int Numero, IReadOnlyList<I
 /// </summary>
 public interface IServicoDoOrcamentoNoPortal
 {
-    /// <summary>Gera o link do portal para o paciente aceitar. Enviar de novo revoga o link anterior.</summary>
-    Task<Resultado<LinkDoOrcamento>> EnviarAsync(Guid orcamentoId, CancellationToken ct = default);
+    /// <summary>
+    /// Gera o link do portal para o paciente aceitar. Enviar de novo revoga o link anterior, mas só o que a pessoa viu na tela
+    /// (<paramref name="envioQueSubstitui"/>): com outro link ativo (outra aba acabou de gerar), recusa sem revogar nada.
+    /// </summary>
+    Task<Resultado<LinkDoOrcamento>> EnviarAsync(Guid orcamentoId, Guid? envioQueSubstitui = null, CancellationToken ct = default);
 
     /// <summary>Cancela o link ativo do orçamento (o paciente vê "link cancelado pela clínica").</summary>
     Task<Resultado> RevogarAsync(Guid orcamentoId, CancellationToken ct = default);
@@ -94,16 +97,18 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
     public const string FraseNaoEncontrado = "Orçamento não encontrado. Confira o link ou peça um novo à recepção.";
     public const string FraseResolvido = "Este orçamento já foi resolvido na recepção.";
     public const string FraseConvertido = "O atendimento já foi marcado: o pagamento é feito na recepção, pela conta do atendimento.";
-    public const string FraseSemPortal = "O paciente ainda não tem acesso ao portal: gere o acesso na ficha dele e envie de novo.";
+    public const string FraseSemPortal = "O paciente ainda não tem acesso ao portal: gere o acesso na ficha dele e gere o link de novo.";
+    public const string FraseDesligado = "Orçamentos ou o portal do paciente estão desligados nesta clínica: o Master liga em Configuração › Recursos.";
 
     /// <summary>Quem assina a trilha quando o ato é do paciente, pelo portal.</summary>
     public static readonly Autor PeloPaciente = new(null, "Paciente, pelo portal");
 
     // ═════════════ O lado da recepção ═════════════
 
-    public Task<Resultado<LinkDoOrcamento>> EnviarAsync(Guid orcamentoId, CancellationToken ct = default) =>
+    public Task<Resultado<LinkDoOrcamento>> EnviarAsync(Guid orcamentoId, Guid? envioQueSubstitui = null, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.Agendar, async () =>
         {
+            if (!await LigadoAsync(ct).ConfigureAwait(false)) throw new RegraVioladaException(FraseDesligado, "orcamento");
             var o = await ObterAsync(Dados.Consultar<OrcamentoDoParticular>().Where(x => x.Id == orcamentoId), "Orçamento não encontrado.", "orcamento", ct).ConfigureAwait(false);
             if (o.PacienteId is { } pid
                 && !await Dados.ExisteAsync(Dados.Ler<AcessoDoPaciente>().Where(a => a.PacienteId == pid && a.Ativo), ct).ConfigureAwait(false))
@@ -113,6 +118,12 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
 
             var anteriores = await Dados.ListarAsync(Dados.Consultar<EnvioDoOrcamento>().Where(e => e.OrcamentoId == orcamentoId && e.RevogadoEm == null), ct).ConfigureAwait(false);
             if (anteriores.FirstOrDefault(e => e.AceitoEm is not null) is not null) throw new RegraVioladaException("O paciente já aceitou este orçamento pelo portal.", "orcamento");
+            // Duas abas: só se revoga o link que a pessoa viu na tela; o que outra recepcionista acabou de gerar não some em silêncio.
+            if (anteriores.Count > 0 && (envioQueSubstitui is not { } visto || anteriores.All(e => e.Id != visto)))
+            {
+                throw new RegraVioladaException(FraseJaHaLinkAtivo, "orcamento");
+            }
+
             foreach (var e in anteriores) e.Revogar(Autor, Agora);
 
             var token = EnvioDoOrcamento.GerarToken();
@@ -199,6 +210,7 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
     public async Task<OrcamentoNoPortal?> AbrirAsync(Guid pacienteId, string? token, CancellationToken ct = default)
     {
         if (!EnvioDoOrcamento.FormaDeToken(token)) return null;
+        if (!await LigadoAsync(ct).ConfigureAwait(false)) return null;
         var hash = EnvioDoOrcamento.Hash(token!);
         var envio = await Dados.PrimeiroAsync(Dados.Consultar<EnvioDoOrcamento>().Where(e => e.HashDoToken == hash && e.PacienteId == pacienteId), ct).ConfigureAwait(false);
         if (envio is null) return null;
@@ -292,6 +304,8 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
     private async Task<Resultado> DecidirAsync(Guid pacienteId, string? token, bool aceite, Func<EnvioDoOrcamento, OrcamentoDoParticular, bool> ato, CancellationToken ct)
     {
         if (!EnvioDoOrcamento.FormaDeToken(token)) return Resultado.Falha(FraseNaoEncontrado, "orcamento");
+        // Com Orçamentos ou o portal desligado, o link já enviado não aceita: seria um aceite que ninguém na recepção vê.
+        if (!await LigadoAsync(ct).ConfigureAwait(false)) return Resultado.Falha(FraseNaoEncontrado, "orcamento");
         var hash = EnvioDoOrcamento.Hash(token!);
         try
         {
@@ -299,6 +313,8 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
             if (e is null) return Resultado.Falha(FraseNaoEncontrado, "orcamento");
             var o = await Dados.PrimeiroAsync(Dados.Consultar<OrcamentoDoParticular>().Where(x => x.Id == e.OrcamentoId), ct).ConfigureAwait(false);
             if (o is null) return Resultado.Falha(FraseNaoEncontrado, "orcamento");
+            if (aceite && e.RecusadoEm is not null) return Resultado.Falha(FraseJaRecusou, "orcamento");
+            if (!aceite && e.AceitoEm is not null) return Resultado.Falha(FraseJaAceitou, "orcamento");
             if (ato(e, o)) await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return Resultado.Ok();
         }
@@ -313,6 +329,9 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
             // Dois toques juntos: o primeiro gravou o mesmo ato, e o segundo responde como ele (nada gravado duas vezes).
             var agora = await Dados.PrimeiroAsync(Dados.Ler<EnvioDoOrcamento>().Where(x => x.HashDoToken == hash && x.PacienteId == pacienteId), ct).ConfigureAwait(false);
             if (agora is not null && (aceite ? agora.AceitoEm : agora.RecusadoEm) is not null) return Resultado.Ok();
+            // Aceitou numa aba e recusou na outra: a decisão contrária já está gravada; a frase diz isso, não culpa a clínica.
+            if (agora?.AceitoEm is not null) return Resultado.Falha(FraseJaAceitou, "orcamento", MotivoDaFalha.Conflito);
+            if (agora?.RecusadoEm is not null) return Resultado.Falha(FraseJaRecusou, "orcamento", MotivoDaFalha.Conflito);
             return Resultado.Falha("A clínica acabou de mexer neste orçamento. Recarregue a página e confira.", "orcamento", MotivoDaFalha.Conflito);
         }
     }
@@ -321,7 +340,30 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
     protected override string FraseDeRepetido(string? indice) =>
         indice?.Contains("UmLinkAtivo", StringComparison.Ordinal) == true ? FraseJaHaLinkAtivo : base.FraseDeRepetido(indice);
 
-    public const string FraseJaHaLinkAtivo = "Já há um link ativo para este orçamento (enviado agora há pouco): recarregue a lista e copie o link de lá.";
+    public const string FraseJaHaLinkAtivo = "Outro link deste orçamento acabou de ser gerado (talvez em outra aba). Copie de lá ou toque em “Gerar link novo”.";
+    public const string FraseJaAceitou = "Você já aceitou este orçamento. Para mudar, fale com a recepção.";
+    public const string FraseJaRecusou = "Você já recusou este orçamento. Para mudar, fale com a recepção.";
+
+    /// <summary>
+    /// O orçamento no portal só vale com os dois recursos ligados: Orçamentos (nasce desligado) e o Portal do paciente. A pergunta é da
+    /// instalação (o paciente não é usuário). Sem o serviço de recursos (teste de unidade), ligado; com a leitura falhando, DESLIGADO:
+    /// aqui o padrão seguro é não aceitar, porque um aceite gravado com Orçamentos desligado ninguém na recepção vê.
+    /// </summary>
+    private async Task<bool> LigadoAsync(CancellationToken ct)
+    {
+        if (recursos is null) return true;
+        try
+        {
+            return await recursos.EstaLigadoParaAsync(CatalogoDeRecursos.Orcamentos, null, ct).ConfigureAwait(false)
+                && await recursos.EstaLigadoParaAsync(CatalogoDeRecursos.PortalDoPaciente, null, ct).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // a leitura que falha vira desligado (o seguro aqui): o paciente vê "não encontrado" e nada é gravado
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return false;
+        }
+#pragma warning restore CA1031
+    }
 
     private async Task<bool> PixLigadoAsync(CancellationToken ct)
     {

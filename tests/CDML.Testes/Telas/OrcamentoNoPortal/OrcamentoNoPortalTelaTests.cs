@@ -145,15 +145,15 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         linhaSem.QuerySelector("[data-portal=nao-enviado]").Should().NotBeNull();
         NaFila(t, () => linhaSem.Click());
         Esperar(t, () => t.FindAll("[data-por-que-nao-envia]").Count == 1);
-        t.Find("[data-por-que-nao-envia]").TextContent.Should().Be("Ainda não enviado. O paciente não tem acesso ao portal: gere o acesso na ficha dele.");
+        t.Find("[data-por-que-nao-envia]").TextContent.Should().Be("Sem link ainda. O paciente não tem acesso ao portal: gere o acesso na ficha dele.");
         t.FindAll(".flutua__pe [data-acao=enviar-ao-portal]").Should().BeEmpty("botão que não age nem faz sentido agora some; o porquê está escrito");
         t.FindAll(".flutua__pe .botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("converter");
 
-        // Com acesso: envia, mostra o link para copiar (sem nome nem dado do paciente) e a linha diz "Enviado" com a barra de passos.
+        // Com acesso: envia, mostra o link para copiar (sem nome nem dado do paciente) e a linha diz "Link gerado" com a barra de passos.
         var linha = t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(comPortal.Nome, StringComparison.Ordinal));
         NaFila(t, () => linha.Click());
         Esperar(t, () => t.FindAll(".flutua__pe [data-acao=enviar-ao-portal]:not([disabled])").Count == 1);
-        t.Find(".flutua__pe [data-acao=enviar-ao-portal]").TextContent.Should().Contain("Enviar para o paciente aceitar");
+        t.Find(".flutua__pe [data-acao=enviar-ao-portal]").TextContent.Should().Contain("Gerar link para o paciente");
         // Revisão de UX (06/12): uma principal por vista, a do momento. Antes do aceite, enviar é a cheia; converter fica contorno; o
         // raro (pacote, recusado) vai para "Mais". O rodapé cabe numa linha a 1024: no máximo quatro controles.
         t.FindAll(".flutua__pe .botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("enviar-ao-portal");
@@ -177,6 +177,6 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         t.FindAll("[data-item-do-menu=cancelar-link]").Should().ContainSingle("cancelar o link é raro: fica em Mais, separado, e pede confirmação");
         var naLinha = t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(comPortal.Nome, StringComparison.Ordinal));
         naLinha.QuerySelector("[data-portal=Enviado] [data-passos]")!.GetAttribute("data-passos").Should().Be("1");
-        naLinha.QuerySelector("[data-etapa-texto]")!.TextContent.Should().Be("Enviado");
+        naLinha.QuerySelector("[data-etapa-texto]")!.TextContent.Should().Be("Link gerado");
     }
 }
