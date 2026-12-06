@@ -23,7 +23,7 @@ public class SituacaoDoSistemaTelaTests : ContextoDasTelas
     private static RetratoDoSistema Retrato(BancoAgora banco, IReadOnlyList<TempoDeResposta> telas) => new(
         Subiu, Subiu.AddHours(3), "1.0.0+abc1234", 7, 12, 2, 9, banco, 5, 1, 412, 0,
         telas.Count == 0 ? null : new TempoDeResposta("Todas as telas", 120, 85, 640, 2300, 3), telas,
-        [new TempoDeResposta("/", 10, 30, 60, 90, 0)], [new MedidorBruto("kestrel.active_connections", 9)]);
+        [new TempoDeResposta("/", 10, 30, 60, 90, 0)], [new MedidorBruto("kestrel.active_connections", 9)], ConsultasLentas: 3, PedidosComFalha: 2);
 
     private IRenderedComponent<PainelDaSituacao> Abrir(RetratoDoSistema retrato)
     {
@@ -41,7 +41,7 @@ public class SituacaoDoSistemaTelaTests : ContextoDasTelas
 
         t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Sessões abertas", "Resposta das telas", "Fila do banco", "Erros na última hora");
         t.Find("[data-numero=sessoes]").TextContent.Should().Contain("7").And.Contain("pico de 12");
-        t.Find("[data-numero=resposta]").TextContent.Should().Contain("640 ms").And.Contain("3 lentas");
+        t.Find("[data-numero=resposta]").TextContent.Should().Contain("640 ms").And.Contain("3 lentas").And.Contain("meta: até 1,0 s", "a meta de serviço fica ao lado do medido");
         t.Find("[data-numero=fila-do-banco]").TextContent.Should().Contain("0").And.Contain("3 conexões em uso, 5 livres");
         t.Find("[data-numero=erros]").TextContent.Should().Contain("1").And.Contain("5 desde que subiu");
         t.FindAll("[data-aviso-fila]").Should().BeEmpty("sem fila, sem aviso");
@@ -52,7 +52,8 @@ public class SituacaoDoSistemaTelaTests : ContextoDasTelas
         t.FindAll("[data-tela]").Select(l => l.GetAttribute("data-tela")).Should().Equal("/recepcao", "/pacientes/{id}");
         t.Find("[data-tela='/recepcao']").TextContent.Should().Contain("2,3 s").And.Contain("60 ms");
         t.Find("[data-lido-em]").TextContent.Should().Contain("1.0.0+abc1234").And.Contain("04/12 às 08:00", "a hora é a de Brasília");
-        t.Find("[data-linha=banco]").TextContent.Should().Contain("de até 100").And.Contain("em média 4 ms");
+        t.Find("[data-linha=banco]").TextContent.Should().Contain("de até 100").And.Contain("em média 4 ms").And.Contain("3 consultas lentas desde que subiu");
+        t.Find("[data-linha=pedidos]").TextContent.Should().Contain("Respostas com falha do servidor desde que subiu: 2");
         t.Find("[data-porta=auditoria]").Should().NotBeNull();
     }
 

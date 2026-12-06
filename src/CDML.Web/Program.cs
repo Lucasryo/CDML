@@ -17,6 +17,7 @@ using CDML.Web.Entrada;
 using CDML.Web.Estaticos;
 using CDML.Web.Ligacoes;
 using CDML.Web.Previa;
+using CDML.Web.Situacao;
 
 var builder = WebApplication.CreateBuilder(args);
 // .NET 10: o script do Blazor (_framework/blazor.web.js) passou a ser arquivo estático. Publicado, ele está no wwwroot; rodando
@@ -100,6 +101,10 @@ if (await CDML.Web.Implantacao.ComandosDaArrumacaoDosTipos.ExecutarComandoDaArru
 {
     return;
 }
+
+// Metas de serviço: o tempo de cada pedido HTTP fora do circuito, por molde da rota e classe do código. Primeiro da cadeia, para
+// o 500 do tratador de erros também contar (Situacao/MedidorDosPedidos.cs).
+app.UseMedidorDosPedidos();
 
 if (!app.Environment.IsDevelopment())
 {
