@@ -1,0 +1,135 @@
+@using CDML.Dominio.Recepcao
+@* O orçamento que a clínica enviou, como o paciente vê no portal: o que foi congelado no envio (itens, valores, validade e
+   condições). Aceitar é ato sem volta: o paciente marca "Li e concordo" e toca em "Aceitar orçamento" (a marca é a confirmação,
+   sem script). Recusar fica atrás de "Não quero este orçamento", com o motivo opcional. Depois do aceite, o PIX do valor exato,
+   quando a clínica permite; "PIX gerado" não é "pago": a clínica confirma o pagamento à parte. Página de servidor, um formulário só. *@
+<section class="portal__cartao portal-orcamento" aria-labelledby="po-titulo" data-orcamento-no-portal="@Situacao">
+    <h1 id="po-titulo" class="portal__titulo">Orçamento nº @Orcamento.Numero</h1>
+    <ul class="portal__lista portal-orcamento__itens" aria-label="Itens do orçamento">
+        @foreach (var i in Orcamento.Itens)
+        {
+            <li class="portal__item" data-item-do-orcamento>
+                <div>
+                    <p class="forte">@i.Descricao</p>
+                    <p class="t-12 suave num">@i.Quantidade × @Dinheiro(i.ValorUnitario)</p>
+                </div>
+                <span class="num">@Dinheiro(i.Total)</span>
+            </li>
+        }
+    </ul>
+    <dl class="portal-orcamento__contas">
+        @if (Orcamento.Desconto > 0)
+        {
+            <div><dt>Subtotal</dt><dd class="num">@Dinheiro(Orcamento.Subtotal)</dd></div>
+            <div><dt>Desconto</dt><dd class="num" data-desconto>− @Dinheiro(Orcamento.Desconto)</dd></div>
+        }
+        <div class="portal-orcamento__total"><dt>Total</dt><dd class="num" data-total>@Dinheiro(Orcamento.Total)</dd></div>
+        <div><dt>Válido até</dt><dd class="num" data-validade>@Orcamento.ValidoAte.ToString("dd/MM/yyyy", PtBr)</dd></div>
+        @if (Orcamento.Condicoes is { } c) {<div><dt>Condições</dt><dd data-condicoes>@c</dd></div>}
+    </dl>
+
+    @switch (Orcamento.Situacao)
+    {
+        case SituacaoDoOrcamentoNoPortal.PodeDecidir:
+            @if (Erro is { } erro) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-do-orcamento>@erro</p>}
+            <form method="post" @formname="@Formulario" @onsubmit="AoEnviar" class="portal__formulario" data-enhance="false">
+                <AntiforgeryToken />
+                <label class="marca portal-orcamento__concordo">
+                    <input type="checkbox" name="Decisao.Concordo" value="sim" checked="@Concordou" aria-describedby="po-aceite" data-concordo />
+                    <span id="po-aceite">Li o orçamento acima e concordo com os itens e os valores. O aceite não é o pagamento.</span>
+                </label>
+                <div class="portal-depois__acoes">
+                    <button type="submit" class="botao botao--principal botao--toque" name="Decisao.Acao" value="@Aceitar" data-acao="aceitar-orcamento">Aceitar orçamento</button>
+                </div>
+                <details class="portal-orcamento__recusa" open="@RecusaAberta">
+                    <summary class="botao botao--texto botao--toque">Não quero este orçamento</summary>
+                    <div class="portal__formulario">
+                        <div class="campo">
+                            <label class="rotulo" for="po-motivo">Quer contar o motivo? (opcional)</label>
+                            <textarea class="entrada portal__entrada-texto" id="po-motivo" name="Decisao.Motivo" rows="3" maxlength="@EnvioDoOrcamento.MotivoMaximo"
+                                      aria-describedby="po-motivo-dica">@Motivo</textarea>
+                            <p class="t-12 suave" id="po-motivo-dica">Até @EnvioDoOrcamento.MotivoMaximo letras. Só a recepção lê.</p>
+                        </div>
+                        <div class="portal-depois__acoes">
+                            <button type="submit" class="botao botao--secundario botao--toque" name="Decisao.Acao" value="@Recusar" data-acao="recusar-orcamento">Recusar orçamento</button>
+                        </div>
+                    </div>
+                </details>
+            </form>
+            break;
+        case SituacaoDoOrcamentoNoPortal.Aceito:
+            <p class="portal__aviso portal__aviso--ok" role="status" data-aceito>Você aceitou este orçamento em @Quando(Orcamento.AceitoEm). A recepção entra em contato para marcar.</p>
+            @if (Orcamento.Pago)
+            {
+                <p class="portal__aviso portal__aviso--ok" data-pago>Pagamento confirmado pela clínica.</p>
+            }
+            else if (Orcamento.Pix is { } px && PixLigado)
+            {
+                <h2 class="portal__subtitulo">Pagar por PIX</h2>
+                <p class="t-12 suave">Se preferir, pague agora o valor exato do orçamento. Também dá para pagar na recepção.</p>
+                <PixDoPortal Pix="px" Id="po-pix" />
+                <p class="t-12 suave" data-pix-nao-e-pago>O PIX pago aparece para a clínica pelo extrato do banco, em até um dia útil. Até lá, ele não aparece como pago aqui.</p>
+            }
+            else if (Orcamento.SemPix is { } sem && PixLigado)
+            {
+                <p class="t-12 suave" data-sem-pix>@sem</p>
+            }
+            else
+            {
+                <p class="t-12 suave" data-pagar-na-recepcao>O pagamento é combinado com a recepção.</p>
+            }
+            break;
+        case SituacaoDoOrcamentoNoPortal.Recusado:
+            <p class="portal__aviso" role="status" data-recusado>Você recusou este orçamento em @Quando(Orcamento.RecusadoEm). Para um novo, fale com a recepção.</p>
+            break;
+        default:
+            @if (EmEnvio && Erro is { } recusa) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-do-orcamento>@recusa</p>}
+            else {<p class="portal__aviso" role="status" data-nao-decide>@Orcamento.Frase</p>}
+            @* No envio, o formulário fica montado (escondido): o toque duplo e o F5 recebem a resposta da página, não um erro em branco. *@
+            @if (EmEnvio) {<form method="post" @formname="@Formulario" @onsubmit="AoEnviar" hidden data-enhance="false"><AntiforgeryToken /></form>}
+            break;
+    }
+    @if (Orcamento.Situacao is SituacaoDoOrcamentoNoPortal.Aceito or SituacaoDoOrcamentoNoPortal.Recusado && EmEnvio)
+    {
+        <form method="post" @formname="@Formulario" @onsubmit="AoEnviar" hidden data-enhance="false"><AntiforgeryToken /></form>
+    }
+    <details class="portal-orcamento__texto">
+        <summary class="t-12">Ver o texto completo do aceite</summary>
+        <p class="pre-linha t-12" data-texto-do-aceite>@Orcamento.Texto</p>
+    </details>
+</section>
+
+@code {
+    public const string Formulario = "portal-orcamento";
+    public const string Aceitar = "aceitar";
+    public const string Recusar = "recusar";
+
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+    private static readonly TimeZoneInfo Fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
+    [Parameter, EditorRequired] public OrcamentoNoPortal Orcamento { get; set; } = default!;
+
+    /// <summary>A clínica deixa pagar por PIX no portal (Configuração › Recursos › PIX no portal).</summary>
+    [Parameter] public bool PixLigado { get; set; } = true;
+
+    [Parameter] public string? Erro { get; set; }
+
+    /// <summary>A página está atendendo um envio (POST): o formulário fica montado mesmo sem a decisão aberta.</summary>
+    [Parameter] public bool EmEnvio { get; set; }
+
+    /// <summary>O que o paciente já tinha marcado e escrito, para o erro não apagar nada.</summary>
+    [Parameter] public bool Concordou { get; set; }
+
+    [Parameter] public string? Motivo { get; set; }
+
+    [Parameter] public bool RecusaAberta { get; set; }
+
+    [Parameter] public EventCallback AoEnviar { get; set; }
+
+    private string Situacao => Orcamento.Situacao.ToString().ToLowerInvariant();
+
+    private static string Dinheiro(decimal v) => v.ToString("C", PtBr);
+
+    private static string Quando(DateTimeOffset? quando) =>
+        quando is { } q ? TimeZoneInfo.ConvertTime(q, Fuso).ToString("dd/MM/yyyy 'às' HH:mm", PtBr) : string.Empty;
+}

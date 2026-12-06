@@ -19,6 +19,26 @@ public static class EnderecoDoPortal
         return raiz.TrimEnd('/') + Caminho;
     }
 
+    /// <summary>Um endereço completo do portal (o link do orçamento), da mesma raiz pública da entrada.</summary>
+    public static string Completo(EnderecoPublicoDoSistema? publico, string enderecoDaTela, string caminho)
+    {
+        ArgumentNullException.ThrowIfNull(caminho);
+        var entrada = Entrada(publico, enderecoDaTela);
+        return entrada[..^Caminho.Length] + caminho;
+    }
+
+    /// <summary>
+    /// Para onde a entrada volta depois de entrar: só o link de um orçamento ("/portal/orcamento/{token}"). Qualquer outra coisa vira
+    /// nulo (vai ao início): a entrada nunca manda o paciente a um endereço de fora.
+    /// </summary>
+    public static string? VoltaSegura(string? volta)
+    {
+        const string prefixo = CDML.Aplicacao.Portal.ServicoDoOrcamentoNoPortal.CaminhoDoLink;
+        return volta is { } v && v.StartsWith(prefixo, StringComparison.Ordinal) && CDML.Dominio.Recepcao.EnvioDoOrcamento.FormaDeToken(v[prefixo.Length..])
+            ? v
+            : null;
+    }
+
     /// <summary>O endereço para ler e digitar: sem o "https://".</summary>
     public static string ParaLer(string endereco)
     {

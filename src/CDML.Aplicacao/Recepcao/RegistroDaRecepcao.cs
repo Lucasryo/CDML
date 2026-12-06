@@ -22,6 +22,8 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<Portal.IServicoDosPedidosDoPortal, Portal.ServicoDosPedidosDoPortal>();
         // v111: "Cheguei", "Vou me atrasar", confirmar presença e a vez na espera, pelo portal (avisos; a recepção confirma).
         servicos.AddScoped<Portal.IServicoDosAvisosDoPaciente, Portal.ServicoDosAvisosDoPaciente>();
+        // O orçamento enviado ao portal para o paciente aceitar (docs/decisoes/orcamento-aceito-no-portal.md).
+        servicos.AddScoped<Portal.IServicoDoOrcamentoNoPortal, Portal.ServicoDoOrcamentoNoPortal>();
         // v111: "Depois da consulta" e "Como foi a consulta?" no portal, e a visão Satisfação da gerência.
         servicos.AddScoped<Portal.DepoisDaConsulta.IServicoDepoisDaConsulta, Portal.DepoisDaConsulta.ServicoDepoisDaConsulta>();
         servicos.AddScoped<Analise.Satisfacao.IServicoDaSatisfacao, Analise.Satisfacao.ServicoDaSatisfacao>();
