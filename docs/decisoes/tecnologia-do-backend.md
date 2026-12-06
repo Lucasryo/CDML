@@ -5,6 +5,10 @@
 banco por clínica). A recepção entra como mais um módulo dentro dele. A pergunta volta à mesa se aparecer um problema
 que o .NET não resolva bem (ver "Quando reabrir").
 
+> **Nota (06/12/2026):** hoje o sistema está em **.NET 10** (SDK fixado em `global.json`, `net10.0` em todos os projetos,
+> C# na versão mais nova com `LangVersion latest`), desde a v113. O texto abaixo é o da decisão de 15/11/2026, quando era
+> .NET 8; a recomendação (continuar em C#/.NET, um sistema por clínica) não mudou. Estado atual: [docs/arquitetura](../arquitetura/README.md).
+
 ## O que existe hoje
 
 - **Linguagem e base:** C# 12 / .NET 8, com ASP.NET Core e as telas em Blazor no servidor. O HTML é desenhado no servidor

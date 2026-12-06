@@ -40,8 +40,10 @@ O que torna isso realista, e quando não é, está em [Metas: são realistas?](#
 Ubuntu 24.04 LTS ou Debian 12, atualizado, com acesso por chave SSH (senha desligada).
 
 ```bash
-# Pacotes: .NET 8 (runtime ASP.NET Core), PostgreSQL 16, Nginx, certbot, pgBackRest, WireGuard
-apt-get update && apt-get install -y aspnetcore-runtime-8.0 postgresql-16 nginx certbot \
+# Pacotes: .NET 10 (runtime ASP.NET Core), PostgreSQL 16, Nginx, certbot, pgBackRest, WireGuard
+# (até a v112 era o .NET 8; desde a v113 o sistema é net10.0 e o pacote publicado não roda no runtime 8.
+#  Se o apt não achar aspnetcore-runtime-10.0, acrescente antes o repositório de pacotes da Microsoft para a distribuição.)
+apt-get update && apt-get install -y aspnetcore-runtime-10.0 postgresql-16 nginx certbot \
     python3-certbot-nginx pgbackrest wireguard rsync curl
 # Usuário da aplicação, sem login
 useradd --system --home /nonexistent --shell /usr/sbin/nologin cdml
