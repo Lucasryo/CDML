@@ -213,8 +213,8 @@ else
 
             <section class="cartao pilha g-16" aria-labelledby="at-evolucao" data-evolucao>
                 <div class="linha linha--quebra g-8"><h2 id="at-evolucao" class="cartao__titulo cresce">Evolução</h2>
-                    @* Ponto de extensão (22/11/2026): as calculadoras inserem o resultado no campo da evolução, como digitação. *@
-                    @if (a.PodeEditar) {<Calculadoras Alvo="at-texto" Ligado="_calculadorasLigadas" Peso="@(_ev.Peso ?? a.Sinais.Peso?.ToString(Formato.PtBr))" AlturaCm="a.Sinais.Altura" Idade="a.Idade" Sexo="a.Sexo" Hoje="Relogio.Hoje" />}</div>
+                    @* Ponto de extensão (22/11/2026): as calculadoras inserem o resultado na evolução; v115: "Abrir a sala" da teleconsulta. *@
+                    @if (a.PodeEditar) {<Calculadoras Alvo="at-texto" Ligado="_calculadorasLigadas" Peso="@(_ev.Peso ?? a.Sinais.Peso?.ToString(Formato.PtBr))" AlturaCm="a.Sinais.Altura" Idade="a.Idade" Sexo="a.Sexo" Hoje="Relogio.Hoje" />}@if (!a.Finalizado) {<CDML.Web.Telas.Consultorio.Teleconsulta.SalaDaTeleconsulta AgendamentoId="a.AgendamentoId" />}</div>
                 @* Dono, 22/11/2026: as evoluções anteriores (ver, comparar, imprimir), copiar a última e os modelos do médico. *@
                 <div class="linha linha--quebra g-8" data-ferramentas-da-evolucao>
                     <Botao Tipo="texto" Compacto="true" Icone="arquivo" OnClick="() => _anteriores = true" data-acao="evolucoes-anteriores">Evoluções anteriores</Botao>

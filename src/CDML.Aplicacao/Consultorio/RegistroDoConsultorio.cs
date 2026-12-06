@@ -21,6 +21,10 @@ public static class RegistroDoConsultorio
         servicos.AddScoped<Copiloto.IServicoDoAntesDeEntrar, Copiloto.ServicoDoAntesDeEntrar>();
         // v111: a pré-consulta do portal (o paciente responde, o médico lê no atendimento, a recepção só vê o selo).
         servicos.AddScoped<Portal.IServicoDaPreConsulta, Portal.ServicoDaPreConsulta>();
+        // v115: a teleconsulta (desligada por padrão). Sem servidor de vídeo configurado (AddIntegracoes), a sala que não chama ninguém.
+        servicos.TryAddSingleton<Teleconsulta.ISalaDeVideo, Teleconsulta.SemSalaDeVideo>();
+        servicos.TryAddSingleton(new Teleconsulta.ConfiguracaoDaTeleconsulta());
+        servicos.AddScoped<Teleconsulta.IServicoDaTeleconsulta, Teleconsulta.ServicoDaTeleconsulta>();
         servicos.AddScoped<IServicoDoAtendimentoV8, ServicoDoAtendimentoV8>();
         servicos.AddScoped<IAgendaDoMedico, ServicoDaAgendaDoMedico>();
         servicos.AddScoped<IServicoDosDocumentos, ServicoDosDocumentos>();

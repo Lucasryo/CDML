@@ -121,6 +121,12 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 - **Regra:** o robô prepara o estado de que precisa (finaliza o que está em curso, usa "hoje" do relógio) e não supõe a
   prévia vazia.
 
+### Recurso ligado no teste que "não liga" (v115)
+- O teste gravou a `RegraDeRecurso` no banco e o serviço continuou desligado: o cenário já tinha lido os recursos, e o
+  retrato em memória (`CacheDosRecursos`, 30 s) nunca vence com o `RelogioFalso` parado.
+- **Regra:** depois de gravar a regra direto no banco, chame `CacheDosRecursos.Invalidar()` (ou ligue pela administração dos
+  recursos, que já invalida).
+
 ### Falha de infraestrutura não é falha de código
 - "Failed to install browsers" (apt sem rede no GitHub) derruba os robôs antes de qualquer teste.
 - **Regra:** abra o log antes de mexer no código. Se a falha for de rede, rode de novo. Nunca conclua "falha conhecida" sem

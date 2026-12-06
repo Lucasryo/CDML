@@ -42,6 +42,7 @@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/celular.css")" />
         <link rel="stylesheet" href="@Arquivos.Endereco("css/portal.css")" />
         <link rel="stylesheet" href="@Arquivos.Endereco("css/portal-depois.css")" />@* v111: "Depois da consulta" e a nota de 0 a 10 *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/teleconsulta.css")" />@* v115: a teleconsulta (aceite, entrar e o teste da câmera) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/impressao-a4.css")" />
     }
     else
@@ -80,6 +81,7 @@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/linhas-leves.css")" />@* v113: a lista longa leve (Design/LinhasLeves) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/treinamento.css")" />@* a aba Treinamento (vídeos por perfil) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/painel-do-paciente.css")" />@* o painel do paciente no atendimento (fase 2 da nova evolução) *@
+        <link rel="stylesheet" href="@Arquivos.Endereco("css/teleconsulta.css")" />@* v115: a teleconsulta no horário e no atendimento *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/corpo-no-tempo.css")" />@* v111: "O corpo no tempo" (mapa do corpo) e "Antes e depois" (fotos da ficha) *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/cartoes-ao-espaco.css")" />@* v113: cartões que se ajustam ao próprio espaço (container queries); antes do celular.css *@
         <link rel="stylesheet" href="@Arquivos.Endereco("css/acessos/permissoes.css")" />@* v114: a grade de permissões por setor, com a frase de cada uma *@
@@ -108,6 +110,7 @@
     <script src="@Arquivos.Endereco("js/cdml-ditado.js")"></script>@* o ditado por voz do atendimento, pelo reconhecimento do próprio navegador (window.cdmlDitado) *@
     <script src="@Arquivos.Endereco("js/cdml-antes-e-depois.js")"></script>@* v111: o divisor do "Antes e depois" (só leva o valor do controle para o corte da foto) *@
     <script src="@Arquivos.Endereco("js/cdml-escrita.js")"></script>@* v111: atalhos de texto nos campos de escrita e o "Ir ao trecho" da conferência (window.cdmlEscrita) *@
+    <script src="@Arquivos.Endereco("js/cdml-teleconsulta.js")"></script>@* v115: "Testar câmera e microfone" do portal, só no navegador (nada gravado nem enviado) *@
     <script src="@Arquivos.Endereco("js/cdml-pwa.js")"></script>@* o app no celular: service worker (só HTTPS, só estático e a página "sem internet") e o "Instalar no celular" *@
     @* A reconexão em português (dono, 24/11/2026). v106 (defeito da produção, 02/12/2026): caiu o circuito, o aviso BLOQUEIA a tela
        (cliques sem servidor não gravam e não podem parecer gravar) e a página recarrega sozinha; o cdml-reconexao.js decide quando. *@

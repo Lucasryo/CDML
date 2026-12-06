@@ -127,6 +127,7 @@ app.MapAcesso();
 app.MapWebhookDoWhatsApp();   // fora do login: só a Meta, com o token (GET) ou a assinatura do corpo (POST)
 app.MapDicom();          // o exame DICOM (v84): o zip por HTTP, as miniaturas, as imagens e o PDF (ficha e portal)
 app.MapTreinamento();      // os arquivos dos vídeos, só para quem está dentro e pode ver aquele vídeo
+CDML.Web.Telas.Consultorio.Teleconsulta.TeleconsultaNaWeb.MapTeleconsulta(app);   // v115: a sala de vídeo (desligada por padrão: 404)
 app.MapPreviaDasTelas();   // só com Telas__Previa=true: o "ver como" outro perfil; fora da prévia não mapeia nada
 
 app.Run();
