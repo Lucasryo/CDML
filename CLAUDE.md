@@ -51,6 +51,14 @@ traz a comparação das opções nas quatro lentes antes da recomendação.
 10. **Responsiva.** Funciona de 1024 px de largura para cima; nenhuma ação some em tela menor.
 11. **Teclado e leitor de tela.** Todo campo tem rótulo; a ordem do Tab segue a leitura; foco
     visível; contraste mínimo AA.
+12. **"O que fazer agora" tem uma porta:** a aba "A fazer" da Recepção do dia
+    ([`acoes-sugeridas.md`](docs/decisoes/acoes-sugeridas.md)). Sugestão nova é um tipo em `RegrasDoAFazer`,
+    calculada do dado, com a permissão do próprio ato e aprovada por um clique; nunca tela ou aviso à parte.
+13. **Resumo junta, não repete.** Painel que reúne números de outras telas lê a mesma leitura da tela de origem
+    (teste de banco compara os dois) e não mostra de novo o que a mesma vista já mostra.
+14. **Modelo de texto clínico é texto simples.** O que muda a cada paciente é a lacuna `___`; F2 / Shift F2
+    percorrem as lacunas e a que sobra vira aviso ao assinar. O sistema só preenche com o que sabe de HOJE
+    neste atendimento ([`modelos-de-evolucao.md`](docs/decisoes/modelos-de-evolucao.md)).
 
 ## UI — design system limpo e a regra de 8
 
@@ -137,6 +145,21 @@ Vídeo de anúncio ou divulgação (Reels, Stories, Feed) segue [`docs/padrao-de
    testes e a verificação do PR.
 10. **Entrega por PR**, com a verificação automática verde antes de entrar na `main`. O PR diz
     o que foi verificado, onde, e o que não foi.
+11. **Acesso a dados.** Índice novo só com a consulta que o usa e o `EXPLAIN (ANALYZE)` antes e depois, num
+    volume de anos; chave estrangeira sempre com índice. Nada de consulta dentro de laço sobre a página: leia antes,
+    de uma vez. Lista grande filtra, conta e pagina no banco, com ordem estável (data e `Id`). Nunca
+    `EnableRetryOnFailure` (repetiria um pagamento); o pool cabe no `max_connections` com as duas cores no ar
+    ([`banco-desempenho-e-indices.md`](docs/decisoes/banco-desempenho-e-indices.md)).
+12. **Borda.** Formulário de entrada ou endereço aberto pede uma política de `LimitesDaBorda` (por IP, números em
+    `Borda:Limites`, o nginx com o dobro). `/_blazor`, estáticos e `/saude` nunca são limitados. Quem é barrado vê a
+    frase na tela; o resto recebe 429 com `Retry-After`. Cabeçalho que fecha permissão (microfone, câmera,
+    `object-src`, `script-src`) só entra depois de procurar quem a usa e provar no navegador
+    ([`borda-limites-e-cabecalhos.md`](docs/decisoes/borda-limites-e-cabecalhos.md)).
+13. **Ação em lote com dinheiro:** prévia antes de gravar (quem entra, quem fica de fora e por quê); cada unidade
+    grava inteira pelo MESMO caso de uso do ato individual; resultado por linha; chave de idempotência gravada na
+    trilha, no mesmo salvamento.
+14. **Medir sem expor.** Medidor, registro e rastro nunca levam identificador, query string, corpo, texto de SQL,
+    parâmetro, IP nem mensagem de exceção: só molde de rota (`Medidores.TelaDe`) e nome de tabela.
 
 ## CX — a clínica como cliente
 
@@ -149,6 +172,43 @@ Vídeo de anúncio ou divulgação (Reels, Stories, Feed) segue [`docs/padrao-de
    decisão, antes do código.
 5. **Proteção de dados (LGPD).** Dado de saúde é sensível. Cada dado novo tem finalidade
    escrita; cada envio a terceiro tem decisão registrada da direção, antes de ser ligado.
+6. **Terceiro nasce desligado.** Telemetria (OpenTelemetry), IA da consulta e teleconsulta têm código pronto e
+   desligado: só ligam com configuração explícita e decisão registrada do dono e da direção sobre destino e custo.
+   O que sai passa por lista de permitidos (`LimpezaDosRastros`) ou pseudonimização local, com teste; o registro
+   (log) não sai da máquina. Proposta da IA nunca entra no prontuário sem o clique do médico.
+7. **Link para o paciente é token opaco + sessão do portal.** O endereço leva só um token aleatório; o banco guarda
+   o hash; o link encaminhado não abre nada sem a senha do paciente. Aceite é ato sem volta, idempotente, com o
+   texto congelado; "aceito" não é "pago".
+
+## Metas de serviço (SLO)
+
+Decisão: [`slo-e-metas-de-desempenho.md`](docs/decisoes/slo-e-metas-de-desempenho.md); os números moram em
+`src/CDML.Web/Situacao/MetasDeServico.cs`, e um teste amarra os dois.
+
+| Indicador | Meta |
+|---|---|
+| Ação na tela (servidor) | P50 ≤ 250 ms · P95 ≤ 1 s · P99 ≤ 2,5 s |
+| Primeira tela pronta (prova de carga, 15–20 pessoas) | P95 < 1,5 s, zero queda, zero erro |
+| Ação com dinheiro | P95 ≤ 1,5 s; grava inteira ou não grava; zero lançamento em dobro |
+| `/saude` | P95 ≤ 300 ms |
+| Consulta lenta no banco (> 500 ms) | no máximo 20 por dia |
+| Respostas 5xx · erros | ≤ 0,5% dos pedidos · ≤ 1 por 1.000 ações |
+| Disponibilidade | 99,5% no horário da clínica |
+| RPO / RTO (uma VPS) | erro de pessoa: 0 / 2 h · perda da máquina: ≈ 2 min / 4 h, só com o backup externo (`repo2`) |
+
+Orçamento de erro estourado no mês: congela novidade, só entra correção (segurança e exigência legal não esperam).
+Tela ou consulta nova que passe da meta no volume de anos não entra.
+
+## Arquitetura que o teste garante
+
+O desenho está em [`docs/arquitetura/README.md`](docs/arquitetura/README.md) (C4, módulos, portas, atributos de
+qualidade). `tests/CDML.Testes/Arquitetura/` reprova o PR que quebra estas regras, com a frase do que fazer:
+
+- **Camadas:** Dominio ← Aplicacao ← Infraestrutura/Integracoes ← Web. O domínio só usa a plataforma; a aplicação não
+  usa EF Core nem ASP.NET (fala com fora pelas `Portas/`). Seta nova pede decisão e muda `CamadasTests` no mesmo PR.
+- **Dinheiro é `decimal`**, **hora vem do `IRelogio`**, **tela não lê em paralelo**, **migração só acrescenta** e
+  **nenhum nome de operadora no código**.
+- Exceção só com motivo escrito na lista do próprio teste; a lista só diminui.
 
 ## O que nunca entra neste repositório
 
