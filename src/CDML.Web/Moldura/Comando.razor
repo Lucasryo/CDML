@@ -26,6 +26,8 @@
 <Flutuante Aberto="Aberto" OnFechar="FecharAsync" Livre="true" Titulo="Ir para ou fazer" Id="comando" Tipo="comando__caixa" ClasseDaCamada="comando" Movimento="paleta" OnTecla="TeclaAsync">
     <div class="comando__busca"><Icone Nome="busca" /><input type="text" aria-label="Digite o que procura" placeholder="@(BuscaPacientes ? "Paciente, tela ou ação…" : "Ir para uma tela ou fazer uma ação…")"
         value="@_termo" @oninput="e => DigitarAsync(e.Value?.ToString())" data-foco /><kbd>Esc</kbd>@* D024: no celular a busca é tela cheia, sem Esc nem fora para tocar; o "Fechar" aparece só lá. *@<button type="button" class="comando__fechar botao botao--texto" @onclick="FecharAsync" data-acao="fechar-busca">Fechar</button></div>
+    @* A região da agenda existe sempre (fora do @if): só o texto muda, e o leitor de tela lê cada troca. *@
+    <p class="so-leitor" role="status" data-status-da-agenda>@FalaDaAgenda</p>
     <div class="comando__lista" role="listbox" aria-label="Resultados">
         @if (_daAgenda is { } daAgenda)
         {
@@ -59,8 +61,8 @@
                 }
             </div>
         }
-        @if (_lendoAgenda) {<p class="comando__grupo" role="status" data-lendo-agenda>Lendo a agenda…</p>}
-        @if (_falhaAgenda) {<p class="comando__grupo" role="status" data-falha-agenda>Não consegui ler a agenda agora. Digite de novo.</p>}
+        @if (_lendoAgenda) {<p class="comando__grupo" aria-hidden="true" data-lendo-agenda>@FraseLendoAgenda</p>}
+        @if (_falhaAgenda) {<p class="comando__grupo" aria-hidden="true" data-falha-agenda>@FraseFalhaAgenda</p>}
         @if (_respondendo) {<p class="comando__grupo" role="status" data-respondendo>Calculando…</p>}
         @if (_falhaResposta) {<p class="comando__grupo" role="status" data-falha-resposta>Não consegui responder agora. Digite de novo.</p>}
         @if (_buscandoPacientes) {<p class="comando__grupo" role="status" data-buscando-pacientes>Buscando pacientes…</p>}
@@ -95,6 +97,9 @@
 
     private CDML.Web.Ligacoes.RespostaNoComando? _resposta;
     private CDML.Web.Ligacoes.ComandoDaAgendaNaTela? _daAgenda;
+    private const string FraseLendoAgenda = "Lendo a agenda…", FraseFalhaAgenda = "Não consegui ler a agenda agora. Digite de novo.";
+    private string FalaDaAgenda => _lendoAgenda ? FraseLendoAgenda : _falhaAgenda ? FraseFalhaAgenda
+        : _daAgenda is { } a ? RespostaDaAgenda.FraseFalada(a.Resolvido) : string.Empty;
     private bool _lendoAgenda, _falhaAgenda;
     private CDML.Aplicacao.Perguntas.CorrecaoDaPergunta? _correcao;
     private IReadOnlyList<string> _sugestoes = [];

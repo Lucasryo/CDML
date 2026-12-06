@@ -23,9 +23,11 @@
                Atributos="@(new Dictionary<string, object> { ["data-proposta-do-assistente"] = "" })">
         <Miniatura><Icone Nome="@(_caso == CasoDoAssistente.OrganizarEmSoap ? "roteiro" : "atencao")" /></Miniatura>
         <ChildContent>
+            @* Região permanente no topo: só o texto muda (lendo, pronta, falha ou recusa), e o leitor de tela lê cada troca. *@
+            <p class="so-leitor" role="status" data-status-do-assistente>@FalaDoEstado</p>
             @if (_pensando)
             {
-                <div class="pilha g-16" role="status" data-estado="carregando">
+                <div class="pilha g-16" data-estado="carregando">
                     <p class="t-14 suave">Lendo o rascunho…</p>
                     <Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="medio" />
                 </div>
@@ -54,7 +56,7 @@
                         @if (_editando)
                         {
                             <Campo Rotulo="Texto que vai para a evolução" Id="assistente-edicao">
-                                <textarea class="entrada" id="assistente-edicao" rows="12" value="@_texto" @oninput="e => _texto = e.Value?.ToString() ?? string.Empty" data-campo-da-proposta></textarea>
+                                <textarea class="entrada" id="assistente-edicao" rows="12" @ref="_edicao" value="@_texto" @oninput="e => _texto = e.Value?.ToString() ?? string.Empty" data-campo-da-proposta></textarea>
                             </Campo>
                         }
                         else if (p.Caso == CasoDoAssistente.PontosDeAtencao)
@@ -75,7 +77,7 @@
             @if (_proposta is { Ok: true } && !_pensando)
             {
                 <Botao Tipo="texto" OnClick="FecharAsync" data-acao="assistente-descartar">Descartar</Botao>
-                @if (!_editando) {<Botao OnClick="() => _editando = true" data-acao="assistente-editar">Editar</Botao>}
+                @if (!_editando) {<Botao OnClick="Editar" data-acao="assistente-editar">Editar</Botao>}
                 <Botao Tipo="principal" Icone="check" OnClick="UsarAsync" Desabilitado="@string.IsNullOrWhiteSpace(_texto)" Dica="@DicaDoUsar" data-acao="assistente-usar">@RotuloDoUsar</Botao>
             }
             else
@@ -98,6 +100,32 @@
     private CasoDoAssistente _caso = CasoDoAssistente.OrganizarEmSoap;
     private string _rascunho = string.Empty, _texto = string.Empty;
     private PropostaDoAssistente? _proposta;
+    private ElementReference _edicao;
+    private bool _focarEdicao;
+
+    /// <summary>O que a região de status diz: lendo, proposta pronta, ou a frase da falha ou da recusa.</summary>
+    private string FalaDoEstado => _pensando ? "Lendo o rascunho…" : _proposta switch
+    {
+        { Ok: true } => "Proposta pronta: confira e use, edite ou descarte",
+        { Desfecho: DesfechoExterno.NaoSeSabe } f => f.Mensagem ?? ConducaoDoAssistente.FraseSemResposta,
+        { Ok: false } f => f.Mensagem ?? "Nenhum ponto a conferir encontrado.",
+        _ => string.Empty,
+    };
+
+    /// <summary>"Editar" leva o foco ao campo da proposta (UX 11): quem usa teclado ou leitor de tela cai onde vai digitar.</summary>
+    private void Editar()
+    {
+        _editando = true;
+        _focarEdicao = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focarEdicao || !_editando) return;
+        _focarEdicao = false;
+        try { await _edicao.FocusAsync(); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
+    }
 
     private bool Vazio => string.IsNullOrWhiteSpace(Texto);
     private string? DicaDoBotao => Vazio ? "Escreva ou dite a evolução primeiro." : null;

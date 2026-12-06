@@ -37,7 +37,7 @@
                 <div class="portal-orcamento__concordo-campo">
                     <label class="marca portal-orcamento__concordo">
                         <input type="checkbox" name="Decisao.Concordo" value="sim" checked="@Concordou" aria-invalid="@(ErroDoConcordo is null ? null : "true")"
-                               aria-describedby="@(ErroDoConcordo is null ? "po-aceite" : "po-aceite po-concordo-erro")" data-concordo />
+                               aria-describedby="@(ErroDoConcordo is null ? null : "po-concordo-erro")" data-concordo />
                         <span id="po-aceite">Li o orçamento acima e concordo com os itens e os valores. O aceite não é o pagamento.</span>
                     </label>
                     @if (ErroDoConcordo is { } ec) {<p class="erro-msg" id="po-concordo-erro" role="alert" data-erro-do-concordo><Icone Nome="erro" /><span>@ec</span></p>}

@@ -7,8 +7,9 @@
    pop-out de sempre, já preenchido. Mesmo desenho do cartão do "Pergunte ao CDML" (comando__resposta), sem cor nova.
    Robôs: data-comando-da-agenda="{Intencao}", data-entendido e data-problema-do-comando. *@
 
-<section class="comando__resposta" aria-label="Agenda" data-comando-da-agenda="@R.Intencao">
-    <p class="so-leitor" role="status">@Falado</p>
+@* Dentro do role="listbox" do Ctrl K, a seção é um grupo (como as do RespostaDoComando). O que o leitor de tela ouve mora na
+   região role="status" permanente do Comando (FraseFalada), que só troca o texto: uma região que nasce junto do texto não é lida. *@
+<section class="comando__resposta" role="group" aria-label="Agenda" data-comando-da-agenda="@R.Intencao">
     <p class="comando__entendido" data-entendido>@string.Join(" · ", R.Entendido)</p>
     @Itens
     @foreach (var p in R.Problemas)
@@ -23,8 +24,8 @@
     /// <summary>As escolhas: itens da lista do Ctrl K (setas e Enter).</summary>
     [Parameter] public RenderFragment? Itens { get; set; }
 
-    /// <summary>O que o leitor de tela ouve quando o cartão chega.</summary>
-    private string Falado => R.Opcoes.Count == 0
+    /// <summary>O que o leitor de tela ouve quando o cartão chega (lido pela região de status permanente do Comando).</summary>
+    public static string FraseFalada(ComandoResolvido R) => R.Opcoes.Count == 0
         ? $"{string.Join(", ", R.Entendido)}. {string.Join(" ", R.Problemas)}"
         : $"{string.Join(", ", R.Entendido)}: {Formato.Quantos(R.Opcoes.Count, "escolha", "escolhas")}. Enter abre o pop-out preenchido para conferir.";
 }
