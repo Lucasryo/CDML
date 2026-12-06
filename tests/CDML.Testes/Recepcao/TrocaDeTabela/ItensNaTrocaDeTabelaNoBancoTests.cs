@@ -90,6 +90,29 @@ public class ItensNaTrocaDeTabelaNoBancoTests
         curativo.Valor.Should().Be(50m);
     }
 
+    /// <summary>Revisão da Qualidade: o que o extra pago tem além dos itens (ajuste à mão) não vira "Devolver" na troca.</summary>
+    [FatoComBanco]
+    public async Task Extra_pago_com_valor_alem_dos_itens_so_devolve_a_diferenca_dos_itens()
+    {
+        var c = await CenarioAsync();
+        var id = await ComExtraAsync(c, pagar: false);
+        var banco = c.A.Banco();
+        var chave = ServicoDoBalcao.ChaveDoExtra(id);
+        var aberto = await banco.Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.ChaveDeOrigem == chave);
+        banco.Add(aberto.SomarNaUltimaParcela(20m, Hoje, aberto.Competencia, "Ajuste (fictício)", null, "Taxa fictícia",
+            new Autor(Guid.NewGuid(), "Gestora Exemplo"), c.A.Relogio.Agora));
+        await banco.SaveChangesAsync();
+        ComoRecepcao(c.A);
+        await ReceberAsync(c, id, new ParteInformada(FormaNoBalcao.Pix, 280m));
+        await ReceberAsync(c, id, new ParteInformada(FormaNoBalcao.Pix, 130m));
+
+        var r = await c.A.Servico<IServicoDoAtendimento>().TrocarFormaAsync(id, c.Assistencia, Motivo);
+
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        r.Valor!.Feito.Should().Contain($"devolver {Dinheiro.Formatar(30m)}");
+        (await ExtraAsync(c, id)).ADevolver.Should().Be(30m);
+    }
+
     [FatoComBanco]
     public async Task Extra_em_aberto_muda_de_valor_e_a_volta_ao_particular_sobe_de_novo()
     {

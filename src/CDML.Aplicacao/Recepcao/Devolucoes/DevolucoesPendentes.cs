@@ -82,7 +82,7 @@ public sealed class ServicoDasDevolucoesPendentes(IDadosDoFinanceiro dados, IUsu
     /// baixou da pendência dela. A parte de uma saída que não baixou pendência nenhuma (lançada antes da troca) vale só para a conta
     /// da consulta, para não ser descontada duas vezes.
     /// </summary>
-    private static async Task<decimal> DevolvidoPorSaidaAsync(IDadosDoFinanceiro dados, Titulo titulo, Guid agendamentoId, CancellationToken ct)
+    internal static async Task<decimal> DevolvidoPorSaidaAsync(IDadosDoFinanceiro dados, Titulo titulo, Guid agendamentoId, CancellationToken ct)
     {
         var ids = (await dados.ListarAsync(dados.Ler<RegistroDeAuditoria>().Where(r => r.Acao == RepasseDaTroca.AcaoDaDevolucaoLigada && r.EntidadeId == agendamentoId)
                 .Select(r => r.Motivo), ct).ConfigureAwait(false))
