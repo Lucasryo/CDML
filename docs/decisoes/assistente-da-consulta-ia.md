@@ -41,6 +41,15 @@ abaixo cumprido. A pseudonimização vale nos dois casos: mesmo com contrato, n�
   CEP, data de nascimento, CNPJ e número de documento ou carteira por marcadores (`[NOME_1]`, `[CPF_1]`…). Depois, a **segunda
   trava** relê o texto mascarado: se sobrou algo que identifica, **não envia** e diz por quê. A resposta volta com os valores no
   lugar dos marcadores só dentro do servidor. Não sai o id do paciente nem o do atendimento.
+- **O que o pseudonimizador pega (06/12):** os valores do cadastro com qualquer pontuação (CPF, telefones, documento do
+  responsável e as **carteirinhas do convênio** da ficha e das guias do paciente); os padrões gerais de CPF (com ponto, espaço ou
+  nada), CNPJ, telefone, e-mail, CEP ("01234-567" e "12.345-678"), RG com pontuação ("12.345.678-9", "1.234.567-X") e número com
+  7 dígitos ou mais; a data de nascimento do cadastro em barra, hífen, ponto, ISO e **por extenso** ("15 de março de 1980",
+  "15/mar/1980"). A segunda trava confere os mesmos padrões, a data de nascimento inclusive.
+- **Limites conhecidos (o que NÃO é trocado):** nome de outra pessoa citada no texto livre (vizinho, colega, outro médico que não
+  é o do atendimento), porque não está no cadastro e um nome próprio não se distingue de uma palavra com segurança; outras datas
+  (são clínicas: início de sintoma, DUM); apelido que não está na ficha; documento curto sem pontuação (menos de 7 dígitos). Por
+  isso a tela diz, junto das ações: "Nomes de outras pessoas citadas no texto não são trocados: revise antes de enviar."
 - **As três respostas (DX 8):** deu certo; a outra parte recusou (chave inválida, pedido grande demais, recusa do modelo); não sei
   (rede, tempo esgotado, sobrecarga, resposta fora do formato), que vira "Não consegui uma resposta agora. Seu texto está intacto".
   Nada se repete sozinho: cada tentativa custa, e quem tenta de novo é o médico.

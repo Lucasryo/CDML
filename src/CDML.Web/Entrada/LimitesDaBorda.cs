@@ -164,7 +164,7 @@ public static partial class LimitesDaBorda
     }
 
     // Sem o endereço de quem pediu: o registro do Nginx já o tem, e aqui ele seria dado pessoal sem finalidade nova (LGPD).
-    [LoggerMessage(EventId = 8401, Level = LogLevel.Warning, Message = "Freio da borda: {Metodo} {Caminho} recusado; tente de novo em {Segundos} s.")]
+    [LoggerMessage(EventId = 8402, Level = LogLevel.Warning, Message = "Freio da borda: {Metodo} {Caminho} recusado; tente de novo em {Segundos} s.")]
     private static partial void Freado(ILogger log, string metodo, string caminho, int segundos);
 }
 

@@ -554,7 +554,8 @@
     private async Task FecharEmLoteAsync()
     {
         if (_previaDoLote.Dado is not { Impedimento: null } l || l.Prontos.Count == 0) return;
-        var pedido = new PedidoDeFechamentoEmLote(l.Ano, l.Mes, _vencimentoDoLote, l.Prontos.Select(p => p.ProfissionalId).ToList(), _chaveDoLote);
+        var pedido = new PedidoDeFechamentoEmLote(l.Ano, l.Mes, _vencimentoDoLote, l.Prontos.Select(p => p.ProfissionalId).ToList(), _chaveDoLote,
+            l.Prontos.ToDictionary(p => p.ProfissionalId, p => p.Valor));
         // Sem vencimento não há o que confirmar: o serviço devolve a frase junto do campo. Com ele, a pergunta diz quanto e quando.
         if (_vencimentoDoLote is { } vencimento &&
             !await Dialogos.ConfirmarAsync($"Fechar {Formato.Quantos(l.Prontos.Count, "repasse", "repasses")} de {NomeDoMes}",

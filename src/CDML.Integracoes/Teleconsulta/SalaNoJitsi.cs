@@ -17,6 +17,13 @@ public sealed class SalaNoJitsi(OpcoesDaTeleconsulta opcoes, IRelogio relogio) :
 {
     public const string Publico = "O serviço público do Jitsi só pode ser usado com a decisão da direção registrada. Use o servidor de vídeo da clínica.";
 
+    public const string SemToken = "O servidor de vídeo está sem token: sem ele, quem descobrir o nome da sala entra. Configure o identificador e a chave do token, ou registre a decisão da direção de usar sem token. Fale com quem cuida do sistema.";
+
+    public const string ChaveCurta = "A chave do token do servidor de vídeo é curta: use uma com pelo menos 32 caracteres. Fale com quem cuida do sistema.";
+
+    /// <summary>HS256 com chave curta se quebra por força bruta: 32 bytes (256 bits) é o mínimo.</summary>
+    public const int BytesMinimosDoSegredo = 32;
+
     private const string Alfabeto = "abcdefghijklmnopqrstuvwxyz234567";
 
     /// <summary>Os endereços do serviço público (e os subdomínios): envio a terceiro, só com a decisão da direção.</summary>
@@ -39,6 +46,9 @@ public sealed class SalaNoJitsi(OpcoesDaTeleconsulta opcoes, IRelogio relogio) :
             if (Base() is not { } b) return "O endereço do servidor de vídeo precisa começar com https://. Fale com quem cuida do sistema.";
             if (EhPublico(b.Host) && !j.ServicoPublicoAprovadoPelaDirecao) return Publico;
             if (string.IsNullOrWhiteSpace(j.AppId) != string.IsNullOrWhiteSpace(j.Segredo)) return "O token do servidor de vídeo está pela metade (falta o identificador ou a chave). Fale com quem cuida do sistema.";
+            if (ComToken) return Encoding.UTF8.GetByteCount(j.Segredo!.Trim()) < BytesMinimosDoSegredo ? ChaveCurta : null;
+            // O serviço público não aceita o token da clínica: quem aprovou o público já aceitou a sala sem ele.
+            if (!j.SemTokenAprovadoPelaDirecao && !(EhPublico(b.Host) && j.ServicoPublicoAprovadoPelaDirecao)) return SemToken;
             return null;
         }
     }

@@ -113,7 +113,8 @@ public class RepassesEmLoteTests
         await using var a = c.A;
         var previa = await a.Servico<IServicoDeRepasses>().PreverLoteAsync(2026, 10);
         var chave = Guid.NewGuid();
-        var pedido = new PedidoDeFechamentoEmLote(2026, 10, Vencimento, previa.Prontos.Select(p => p.ProfissionalId).ToList(), chave);
+        var pedido = new PedidoDeFechamentoEmLote(2026, 10, Vencimento, previa.Prontos.Select(p => p.ProfissionalId).ToList(), chave,
+            previa.Prontos.ToDictionary(p => p.ProfissionalId, p => p.Valor));
 
         var r = await a.Servico<IServicoDeRepasses>().FecharEmLoteAsync(pedido);
 
@@ -172,7 +173,8 @@ public class RepassesEmLoteTests
         var c = await OutubroAsync();
         await using var a = c.A;
 
-        var r = await a.Servico<IServicoDeRepasses>().FecharEmLoteAsync(new PedidoDeFechamentoEmLote(2026, 10, Vencimento, [c.Ana, c.Caio, c.Davi], Guid.NewGuid()));
+        var r = await a.Servico<IServicoDeRepasses>().FecharEmLoteAsync(new PedidoDeFechamentoEmLote(2026, 10, Vencimento, [c.Ana, c.Caio, c.Davi], Guid.NewGuid(),
+            new Dictionary<Guid, decimal> { [c.Ana] = 90m, [c.Caio] = 60m, [c.Davi] = 0m }));
 
         r.Sucesso.Should().BeTrue(r.Mensagem);
         r.Valor!.Itens.Select(i => (i.ProfissionalId, i.Desfecho)).Should().Equal(
@@ -214,7 +216,7 @@ public class RepassesEmLoteTests
     {
         var c = await OutubroAsync();
         await using var a = c.A;
-        var pedido = new PedidoDeFechamentoEmLote(2026, 10, Vencimento, [c.Ana, c.Bruno], Guid.NewGuid());
+        var pedido = new PedidoDeFechamentoEmLote(2026, 10, Vencimento, [c.Ana, c.Bruno], Guid.NewGuid(), new Dictionary<Guid, decimal> { [c.Ana] = 90m, [c.Bruno] = 75m });
 
         var servicos = Enumerable.Range(0, 3).Select(_ => a.Servico<IServicoDeRepasses>()).ToList(); // um escopo (uma "tela") por envio
         var respostas = await Task.WhenAll(servicos.Select(s => Task.Run(() => s.FecharEmLoteAsync(pedido))));
@@ -224,5 +226,29 @@ public class RepassesEmLoteTests
         (await a.Banco().Set<Titulo>().CountAsync(t => t.Origem == OrigemDoTitulo.Repasse)).Should().Be(2);
         respostas.SelectMany(r => r.Valor!.Itens).Where(i => i.Desfecho == DesfechoNoLote.Fechado).Select(i => i.FechamentoId).Distinct().Should().HaveCount(2,
             "cada repasse foi fechado por um só envio; os outros envios só o reconhecem");
+    }
+
+    [FatoComBanco]
+    public async Task Valor_que_mudou_depois_da_previa_recusa_aquele_profissional_e_fecha_os_outros()
+    {
+        var c = await OutubroAsync();
+        await using var a = c.A;
+        var previa = await a.Servico<IServicoDeRepasses>().PreverLoteAsync(2026, 10);
+        var valores = previa.Prontos.ToDictionary(p => p.ProfissionalId, p => p.Valor);
+        valores[c.Bruno] = 50m; // a prévia que a pessoa viu (antes de outra guia ser baixada, por exemplo) não bate com o recálculo de agora
+
+        var r = await a.Servico<IServicoDeRepasses>().FecharEmLoteAsync(
+            new PedidoDeFechamentoEmLote(2026, 10, Vencimento, [c.Ana, c.Bruno], Guid.NewGuid(), valores));
+
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        r.Valor!.Itens.Select(i => (i.ProfissionalId, i.Desfecho)).Should().Equal((c.Ana, DesfechoNoLote.Fechado), (c.Bruno, DesfechoNoLote.Recusado));
+        r.Valor!.Itens[1].Frase.Should().Be("O valor mudou desde a prévia: abra a prévia de novo.");
+        (await a.Banco().Set<FechamentoDeRepasse>().Select(f => f.ProfissionalId).ToListAsync()).Should().Equal(c.Ana);
+        (await a.Banco().Set<Titulo>().CountAsync(t => t.Origem == OrigemDoTitulo.Repasse)).Should().Be(1);
+
+        // Sem o valor da prévia (pedido montado sem ela): ninguém fecha.
+        var semValores = await a.Servico<IServicoDeRepasses>().FecharEmLoteAsync(new PedidoDeFechamentoEmLote(2026, 10, Vencimento, [c.Bruno], Guid.NewGuid()));
+        semValores.Valor!.Itens.Should().ContainSingle().Which.Desfecho.Should().Be(DesfechoNoLote.Recusado);
+        (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(1);
     }
 }

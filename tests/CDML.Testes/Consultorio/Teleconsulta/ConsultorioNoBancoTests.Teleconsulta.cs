@@ -23,7 +23,7 @@ public partial class ConsultorioNoBancoTests
 
     private static ServicoDaTeleconsulta Tele(AmbienteComBanco a, ISalaDeVideo? sala = null, IServicoDeRecursos? recursos = null) =>
         new(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio,
-            sala ?? new SalaNoJitsi(new OpcoesDaTeleconsulta { Adaptador = "jitsi", Jitsi = new OpcoesDoJitsi { Endereco = ServidorDeVideo } }, a.Relogio),
+            sala ?? new SalaNoJitsi(new OpcoesDaTeleconsulta { Adaptador = "jitsi", Jitsi = new OpcoesDoJitsi { Endereco = ServidorDeVideo, SemTokenAprovadoPelaDirecao = true } }, a.Relogio),
             new ConfiguracaoDaTeleconsulta(), recursos ?? a.Servico<IServicoDeRecursos>());
 
     private static async Task LigarTeleconsultaAsync(AmbienteComBanco a)
@@ -118,8 +118,12 @@ public partial class ConsultorioNoBancoTests
         // Encerrar: a próxima entrada abre outra sala.
         (await tele.EncerrarAsync(ag)).Sucesso.Should().BeTrue();
         (await tele.DoAtendimentoAsync(ag))!.SalaAberta.Should().BeFalse();
+        var reaberta = await tele.EntrarComoPacienteAsync(c.Paciente, ag);
+        (reaberta.Sucesso, reaberta.Mensagem).Should().Be((false, ServicoDaTeleconsulta.FraseEncerradaPeloProfissional), "o paciente não reabre a sala que o médico encerrou");
         var depois = await tele.AbrirComoMedicoAsync(ag);
         depois.Valor!.AbsoluteUri.Should().NotContain(sala, "sala encerrada não é reaberta");
+        (await tele.EntrarComoPacienteAsync(c.Paciente, ag)).Valor!.AbsoluteUri.Should().StartWith(depois.Valor!.GetLeftPart(UriPartial.Path),
+            "o médico abriu de novo: o paciente entra na sala nova");
 
         // A trilha: quem fez cada ato, sem link nem nome de sala.
         var trilha = await a.Banco().Set<RegistroDeAuditoria>().AsNoTracking().Where(r => r.Entidade == nameof(TeleconsultaDoAgendamento)).ToListAsync();

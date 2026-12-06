@@ -37,4 +37,10 @@ public sealed class OpcoesDoJitsi
     /// (CLAUDE.md, CX 5). Falso (o padrão): o endereço público é recusado.
     /// </summary>
     public bool ServicoPublicoAprovadoPelaDirecao { get; set; }
+
+    /// <summary>
+    /// Sem token (AppId e Segredo), qualquer pessoa que descubra o nome da sala entra nela. Por isso o servidor da clínica só é aceito
+    /// com token, salvo decisão da direção registrada (docs/decisoes/teleconsulta.md). Falso (o padrão): sem token, a sala é recusada.
+    /// </summary>
+    public bool SemTokenAprovadoPelaDirecao { get; set; }
 }

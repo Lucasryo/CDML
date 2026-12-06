@@ -14,7 +14,7 @@ vídeo e o prontuário segue o mesmo. O CDML não tinha a forma "por vídeo" no 
 | Peça | Onde | O que faz |
 |---|---|---|
 | Porta `ISalaDeVideo` | `src/CDML.Aplicacao/Consultorio/Teleconsulta/ISalaDeVideo.cs` | Abre (ou reabre) e encerra a sala de um horário e devolve o link do médico e o do paciente. Três respostas: **pronta**, **recusada** (com a frase), **não sei** (rede; vira "tente de novo", nunca "recusada"). Padrão: `SemSalaDeVideo` (não chama ninguém). |
-| Adaptador Jitsi | `src/CDML.Integracoes/Teleconsulta/SalaNoJitsi.cs` | Servidor **da clínica**, por variável. Nome de sala aleatório (128 bits, base32, 26 letras) sem nada do paciente, do médico, da data ou do Id. Com `AppId` + `Segredo`, cada link leva um JWT só daquela sala, até 1 h depois do fim; o médico é moderador, o paciente entra como "Paciente". Não chama a rede para abrir: a sala nasce quando o primeiro entra. Endereço sem https, token pela metade e serviço público sem decisão: recusado com a frase. |
+| Adaptador Jitsi | `src/CDML.Integracoes/Teleconsulta/SalaNoJitsi.cs` | Servidor **da clínica**, por variável. Nome de sala aleatório (128 bits, base32, 26 letras) sem nada do paciente, do médico, da data ou do Id. Com `AppId` + `Segredo`, cada link leva um JWT só daquela sala, até 1 h depois do fim; o médico é moderador, o paciente entra como "Paciente". Não chama a rede para abrir: a sala nasce quando o primeiro entra. Endereço sem https, token pela metade, **sem token**, chave com menos de 32 bytes e serviço público sem decisão: recusado com a frase (06/12). |
 | Adaptador link externo | `src/CDML.Integracoes/Teleconsulta/SalaPorLinkExterno.cs` | A recepção cola, no detalhe do horário, o link de uma ferramenta que a clínica já contrata (só https, até 500 letras). O mesmo link vai ao médico e ao paciente, na hora. |
 | A forma no horário | `TeleconsultaDoHorario.razor` (Agenda, Recepção do dia, fim do Agendar) | "Atendimento: Presencial · Teleconsulta". É a **forma**, não o tipo de atendimento (consulta, retorno e exame continuam como são). Mostra se o paciente já aceitou. |
 | Portal | `src/CDML.Web/Portal/Teleconsulta/EntrarNaTeleconsulta.razor` (Início e Consultas) | O texto simples do aceite, "Li e aceito" e o botão; aceito, "Entrar na teleconsulta" libera **X minutos antes** (`Teleconsulta__MinutosAntes`, padrão 10, de 0 a 60) e vale até 60 min depois do fim; antes disso o botão diz a hora. "Testar câmera e microfone" (só no navegador, nada sai do aparelho) e a frase do que fazer se falhar. |
@@ -67,6 +67,21 @@ de ponte (já funciona, sem custo), se a clínica já tem uma ferramenta contrat
 
 Por isso o adaptador **recusa** `meet.jit.si`, `jit.si` e `8x8.vc` (e subdomínios), a menos que
 `Teleconsulta__Jitsi__ServicoPublicoAprovadoPelaDirecao=true` esteja na máquina, o que só deve acontecer com a decisão escrita.
+
+### Token obrigatório no servidor da clínica (06/12)
+
+Sem token, o servidor aceita quem chegar com o nome da sala: o nome aleatório (128 bits) não vaza pelo sistema, mas pode vazar
+por histórico do navegador, encaminhamento ou captura de tela, e então a consulta fica aberta. Por isso o adaptador **exige**
+`Teleconsulta__Jitsi__AppId` e `Teleconsulta__Jitsi__Segredo` (a chave com **pelo menos 32 bytes**, o mínimo para HS256 não se
+quebrar por força bruta). Sem eles, a sala é recusada com a frase "O servidor de vídeo está sem token…", que aparece na
+pendência da teleconsulta. Só a decisão da direção registrada aqui desliga a exigência:
+`Teleconsulta__Jitsi__SemTokenAprovadoPelaDirecao=true`. Quem aprovou o serviço público já aceitou a sala sem token (o
+meet.jit.si não aceita o token da clínica).
+
+- 🧑‍💻 UX: nada muda para quem usa; quem instala vê a frase do que falta, sem a chave.
+- 🛠️ DX: a regra mora em `SalaNoJitsi.Pendencia`, com teste em `SalaDeVideoTests`.
+- 🤝 CX: consulta por vídeo só abre com sala fechada a quem tem o link assinado; custo zero (o token é do próprio prosody).
+- 🎨 UI: nenhuma tela nova.
 
 ## Iframe ou nova aba (avaliado)
 
@@ -126,7 +141,7 @@ máquina) e `__ServicoPublicoAprovadoPelaDirecao`.
 ## O que o dono aprova (antes de ligar)
 
 1. O caminho: **A** (servidor próprio), **B** (qual fornecedor, com a proposta de preço) ou **C** (qual ferramenta).
-2. Com A: a máquina do vídeo (custo mensal) e quem a mantém; o token ligado.
+2. Com A: a máquina do vídeo (custo mensal) e quem a mantém; o token ligado (obrigatório; usar sem token só com decisão escrita da direção).
 3. O texto do aceite (versão `v1`, acima).
 4. Os minutos antes do horário em que o paciente entra (padrão 10).
 5. O cabeçalho `microphone=(self)` (frente de acesso), para o teste de microfone no portal.

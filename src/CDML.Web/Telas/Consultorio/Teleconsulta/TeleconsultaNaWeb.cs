@@ -32,11 +32,28 @@ public static class TeleconsultaNaWeb
         return app;
     }
 
+    public const string FraseOutroSite = "Esta sala só abre pelo próprio sistema. Feche esta aba e use o botão da teleconsulta.";
+
+    /// <summary>
+    /// GET com efeito (abre a sala e grava na trilha): um site de fora não pode disparar pelo navegador de quem está logado (CSRF).
+    /// Vale o pedido do próprio sistema (<c>Sec-Fetch-Site: same-origin</c>) ou digitado/favorito (<c>none</c>); sem o cabeçalho
+    /// (navegador antigo), aceita, porque a sessão e a permissão continuam conferidas.
+    /// </summary>
+    public static bool OrigemConfiavel(HttpRequest pedido)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        var site = pedido.Headers["Sec-Fetch-Site"].ToString();
+        return site.Length == 0 || site.Equals("same-origin", StringComparison.OrdinalIgnoreCase) || site.Equals("none", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static IResult OutroSite() => Results.Text(FraseOutroSite, "text/plain; charset=utf-8", statusCode: StatusCodes.Status403Forbidden);
+
     public static async Task<IResult> SalaDoMedicoAsync(Guid agendamentoId, IServicoDaTeleconsulta servico, HttpContext http, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(servico);
         ArgumentNullException.ThrowIfNull(http);
         SemCache(http);
+        if (!OrigemConfiavel(http.Request)) return OutroSite();
         var r = await servico.AbrirComoMedicoAsync(agendamentoId, ct);
         return r is { Sucesso: true, Valor: { } link }
             ? Results.Redirect(link.AbsoluteUri)
@@ -51,6 +68,7 @@ public static class TeleconsultaNaWeb
         ArgumentNullException.ThrowIfNull(limite);
         ArgumentNullException.ThrowIfNull(http);
         SemCache(http);
+        if (!OrigemConfiavel(http.Request)) return OutroSite();
         if (await SessaoNoPortal.AtualAsync(http) is not { } sessao) return Results.Redirect("/portal/entrar");
         if (sessao.TrocarSenha) return Results.Redirect("/portal");
         if (!limite.Permite(sessao.PacienteId, http.Connection.RemoteIpAddress?.ToString())) return Results.Redirect(VoltaDoPaciente);

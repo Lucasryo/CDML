@@ -27,6 +27,8 @@ public sealed class ServicoDaTeleconsulta(IDadosDoFinanceiro dados, IUsuarioAtua
     public const string FraseDesligada = "A teleconsulta está desligada pela clínica.";
     public const string FraseNaoEncontrada = "Consulta não encontrada. Volte às suas consultas.";
     public const string FraseNaoETeleconsulta = "Esta consulta não é teleconsulta. Fale com a recepção.";
+    public const string FraseEncerradaPeloProfissional = "Esta teleconsulta foi encerrada pelo profissional.";
+
     public const string FraseSemAceite = "Antes de entrar, leia e aceite a teleconsulta.";
     public const string FraseEncerrada = "O horário desta teleconsulta já passou. Fale com a recepção.";
     public const string FraseSalaNaoPronta = "A sala ainda não está pronta. Fale com a recepção.";
@@ -170,6 +172,8 @@ public sealed class ServicoDaTeleconsulta(IDadosDoFinanceiro dados, IUsuarioAtua
         {
             var (a, t) = await DoPacienteNaJanelaAsync(pacienteId, agendamentoId, ct).ConfigureAwait(false);
             if (!t.Aceita) throw new RegraVioladaException(FraseSemAceite, "aceite");
+            // O médico encerrou: só ele reabre (abrir de novo limpa o encerramento). O paciente não acorda a sala sozinho.
+            if (t.SalaEncerradaEm is not null) throw new RegraVioladaException(FraseEncerradaPeloProfissional, "consulta");
             var janela = RegrasDaTeleconsulta.Janela(a.Data, a.Inicio, a.Fim, AgoraNaClinica, configuracao.MinutosAntesValendo);
             if (PorQueOPacienteNaoEntra(janela, RegrasDaTeleconsulta.AbreAs(a.Data, a.Inicio, configuracao.MinutosAntesValendo), a.Data == Hoje, t.LinkExterno) is { } recusa)
             {

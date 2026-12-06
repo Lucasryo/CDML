@@ -64,4 +64,28 @@ public partial class ConsultorioNoBancoTests
         (await Assistente(a, falso).DisponivelAsync()).Should().BeFalse();
         falso.Pedidos.Should().Be(1);
     }
+
+    [FatoComBanco]
+    public async Task A_carteirinha_do_convenio_do_paciente_sai_mascarada_com_qualquer_pontuacao()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        await a.Usuario.ComAsync(CDML.Aplicacao.Faturamento.PermissoesDoFaturamento.Lancar, async () =>
+            (await a.Servico<CDML.Aplicacao.Faturamento.IServicoDeCadastrosDoFaturamento>().IncluirCarteirinhaAsync(
+                new CDML.Aplicacao.Faturamento.DadosDaCarteirinha(c.Paciente, c.Convenio, "0776655443322", null))).Sucesso.Should().BeTrue());
+        await a.Usuario.ComAsync(PermissoesDoAcesso.ConfigurarRecursos, async () =>
+            (await a.Servico<IAdministracaoDeRecursos>().MudarAsync(new MudancaPedida(RecursosDoAssistente.AssistenteDaConsulta, EscopoDoRecurso.Ambiente, "Production", true,
+                "Teste fictício"))).Sucesso.Should().BeTrue());
+        var ag = await ChegouAsync(c, 14);
+        DraComAssistente(c);
+        var id = (await Atos(a).IniciarAsync(ag)).Valor;
+        var falso = new AssistenteFalso();
+
+        var r = await Assistente(a, falso).ProporAsync(new PedidoDoAssistenteNaTela(id, CasoDoAssistente.OrganizarEmSoap,
+            "Carteira do convênio 0776.655.443.322 conferida. Dor lombar há 3 dias."));
+
+        r.Ok.Should().BeTrue(r.Mensagem);
+        falso.UltimoPedido!.Rascunho.Should().NotContain("655.443").And.Contain("Dor lombar");
+        r.Texto.Should().Contain("0776.655.443.322", "a resposta volta reidratada, só aqui dentro");
+    }
 }

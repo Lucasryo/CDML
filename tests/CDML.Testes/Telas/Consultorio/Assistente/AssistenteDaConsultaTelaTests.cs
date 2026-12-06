@@ -62,6 +62,7 @@ public class AssistenteDaConsultaTelaTests : ContextoDasTelas
         var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
         Esperar(t, () => t.FindAll("[data-acao=assistente-soap]").Count == 1);
         t.Find("[data-acao=assistente-soap]").HasAttribute("disabled").Should().BeTrue("sem rascunho, nada a organizar");
+        t.Find("[data-aviso-de-nomes]").TextContent.Should().Be("Nomes de outras pessoas citadas no texto não são trocados: revise antes de enviar.");
 
         const string rascunho = "Dor de garganta há 2 dias. PA 120x80 mmHg. Retorno em 7 dias.";
         NaFila(t, () => t.Find("[data-campo-evolucao]").Input(rascunho));

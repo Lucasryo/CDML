@@ -325,7 +325,8 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
     /// por aqui. Grava as linhas, a conta a pagar e a trilha no mesmo salvamento; com <paramref name="lote"/>, a trilha leva também a
     /// linha que liga este fechamento ao lote (a chave de idempotência), no mesmo salvamento.
     /// </summary>
-    private async Task<(Guid FechamentoId, decimal Total)> FecharUmAsync(PedidoDeFechamentoDeRepasse pedido, LoteEmCurso? lote, CancellationToken ct)
+    /// <param name="valorDaPrevia">No lote: o total que a pessoa confirmou na prévia. Se o recálculo der outro valor, nada é gravado.</param>
+    private async Task<(Guid FechamentoId, decimal Total)> FecharUmAsync(PedidoDeFechamentoDeRepasse pedido, LoteEmCurso? lote, CancellationToken ct, decimal? valorDaPrevia = null)
     {
         ArgumentNullException.ThrowIfNull(pedido);
         var fim = FechamentoDeRepasse.FimDaCompetencia(pedido.Ano, pedido.Mes);
@@ -348,6 +349,11 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             // Entre a conferência acima e a leitura das guias, outro envio pode ter fechado: a frase certa é "já foi fechado".
             await RecusarSeJaFechadoAsync(profissional.Id, profissional.Nome, pedido.Ano, pedido.Mes, ct).ConfigureAwait(false);
             throw new RegraVioladaException("Não há valor de repasse a fechar neste mês.", "mes");
+        }
+
+        if (valorDaPrevia is { } confirmado && confirmado != calculo.Total)
+        {
+            throw new RegraVioladaException(PedidoDeFechamentoEmLote.FraseValorMudou, "profissionais");
         }
 
         var contraparteId = profissional.ContraparteId ?? pedido.ContraparteId

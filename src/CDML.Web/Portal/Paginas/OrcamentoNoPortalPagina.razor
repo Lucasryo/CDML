@@ -30,6 +30,9 @@ else if (_orcamento is { } o)
 }
 
 @code {
+    /// <summary>A exceção pode ter vindo depois de gravar (a resposta se perdeu): "não foi gravado" seria promessa sem garantia (DX 8).</summary>
+    public const string FraseNaoSei = "Não sei se foi gravado: abra de novo para conferir. Se não aparecer, tente de novo ou fale com a recepção.";
+
     [Parameter] public string Token { get; set; } = string.Empty;
 
     [SupplyParameterFromForm(FormName = OrcamentoParaOPaciente.Formulario)] public DecisaoDoPaciente Decisao { get => _formDecisao ??= new(); set => _formDecisao = value; }
@@ -87,7 +90,7 @@ else if (_orcamento is { } o)
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogWarning(ex, "Portal: decisão do orçamento não gravada");
-            _erro = "Não foi gravado. Tente de novo em instantes ou fale com a recepção.";
+            _erro = FraseNaoSei;
         }
 
         if (gravou)

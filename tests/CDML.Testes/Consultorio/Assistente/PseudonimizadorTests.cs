@@ -46,6 +46,15 @@ public class PseudonimizadorTests
     [InlineData("Cartão SUS 898001234567890.", "898001234567890")]
     [InlineData("RG 12345678.", "12345678")]
     [InlineData("CNPJ do empregador 12.345.678/0001-90.", "12.345.678/0001-90")]
+    [InlineData("RG 12.345.678-9 apresentado.", "12.345.678-9")]
+    [InlineData("RG 1.234.567-X apresentado.", "1.234.567-X")]
+    [InlineData("RG 12.345.6789.", "12.345.678")]
+    [InlineData("CPF do pai 987 654 321 00.", "987 654 321")]
+    [InlineData("CEP 12.345-678.", "12.345-678")]
+    [InlineData("Nascida em 15 de março de 1980.", "15 de março de 1980")]
+    [InlineData("DN 15 de marco de 1980.", "marco de 1980")]
+    [InlineData("DN 15/mar/1980.", "15/mar/1980")]
+    [InlineData("DN 15 Mar 80.", "15 Mar 80")]
     public void O_que_identifica_vira_marcador_e_nada_dele_sobra_no_texto_que_sai(string texto, string identificador)
     {
         var p = Novo();
@@ -110,7 +119,12 @@ public class PseudonimizadorTests
         p.RestaIdentificador("Contato: alguem@exemplo.com").Should().BeTrue("um e-mail qualquer");
         p.RestaIdentificador("Documento 1234567").Should().BeTrue("número longo");
         p.RestaIdentificador("Telefone 9 8765 4321").Should().BeTrue("o telefone do cadastro com outra pontuação");
+        p.RestaIdentificador("Nasceu em 15/03/1980.").Should().BeTrue("a data de nascimento do cadastro");
+        p.RestaIdentificador("Nasceu em 15 de março de 1980.").Should().BeTrue("a data de nascimento por extenso");
+        p.RestaIdentificador("RG 12.345.678-9").Should().BeTrue("RG com pontuação");
+        p.RestaIdentificador("CEP 12.345-678").Should().BeTrue("CEP com ponto");
         p.RestaIdentificador("[NOME_1] retorna em 7 dias com PA 130x85.").Should().BeFalse();
+        p.RestaIdentificador("Sintomas desde 15 de março de 2026.").Should().BeFalse("outra data é clínica");
     }
 
     [Fact]
@@ -119,6 +133,15 @@ public class PseudonimizadorTests
         var p = new Pseudonimizador(IdentificadoresDoPaciente.Nenhum);
         var saida = p.Pseudonimizar("CPF 98765432100, fone 11912345678, e-mail x.y@exemplo.com.");
         saida.Should().Be("CPF [CPF_1], fone [TELEFONE_1], e-mail [EMAIL_1].");
+    }
+
+    [Fact]
+    public void A_carteirinha_do_convenio_conhecida_vira_marcador_com_qualquer_pontuacao()
+    {
+        var p = new Pseudonimizador(Ficha with { Documentos = [.. Ficha.Documentos, "0123456789012"] });
+        var saida = p.Pseudonimizar("Carteira 0123.456.789.012 conferida.");
+        saida.Should().NotContain("456.789").And.Contain("[DOCUMENTO_1]");
+        p.RestaIdentificador("Carteira 0123 456 789 012").Should().BeTrue();
     }
 
     [Fact]

@@ -14,6 +14,8 @@
                data-acao="assistente-soap">Organizar em SOAP</Botao>
         <Botao Tipo="texto" Compacto="true" Icone="atencao" OnClick="() => PedirAsync(CasoDoAssistente.PontosDeAtencao)" Desabilitado="Vazio" Dica="@DicaDoBotao"
                data-acao="assistente-pontos">Pontos de atenção</Botao>
+        @* O pseudonimizador troca o que o cadastro sabe (e os padrões de documento); nome de terceiro no texto livre, não. *@
+        <span class="t-12 suave" data-aviso-de-nomes>@ConducaoDoAssistente.AvisoDeNomes</span>
     </span>
 
     <Flutuante Aberto="_aberto" OnFechar="FecharAsync" Id="assistente" Tipo="modal modal--acao modal--detalhe" Titulo="@ConducaoDoAssistente.Nome(_caso)"

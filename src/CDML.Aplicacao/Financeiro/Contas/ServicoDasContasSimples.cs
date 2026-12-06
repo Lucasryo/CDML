@@ -1,6 +1,8 @@
+using System.Text.RegularExpressions;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Financeiro.Servicos;
 using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
@@ -170,14 +172,15 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
         {
             var termo = filtro.Busca.Trim();
             var digitos = DocumentoFiscal.Limpar(termo);
-            var maiusculo = termo.ToUpperInvariant();
-#pragma warning disable CA1304, CA1311, CA1862 // Expressão traduzida para SQL (upper do PostgreSQL), como em BaseDeLeitura.
+            // Com e sem acento, em qualquer caixa, sem depender da collation do banco: "joao" acha "João" (o PostgreSQL roda ~*, e a
+            // expressão já traz as duas caixas de cada letra acentuada). % e _ do termo valem literalmente.
+            var padrao = BuscaSemAcento.Padrao(termo);
+            const RegexOptions SemCaixa = RegexOptions.IgnoreCase;
             q = digitos.Length >= 4
-                ? q.Where(l => (l.Quem != null && l.Quem.ToUpper().Contains(maiusculo)) || l.Descricao.ToUpper().Contains(maiusculo)
-                    || (l.Documento != null && l.Documento.ToUpper().Contains(maiusculo)) || (l.DocumentoDeQuem != null && l.DocumentoDeQuem.Contains(digitos)))
-                : q.Where(l => (l.Quem != null && l.Quem.ToUpper().Contains(maiusculo)) || l.Descricao.ToUpper().Contains(maiusculo)
-                    || (l.Documento != null && l.Documento.ToUpper().Contains(maiusculo)));
-#pragma warning restore CA1304, CA1311, CA1862
+                ? q.Where(l => (l.Quem != null && Regex.IsMatch(l.Quem, padrao, SemCaixa)) || Regex.IsMatch(l.Descricao, padrao, SemCaixa)
+                    || (l.Documento != null && Regex.IsMatch(l.Documento, padrao, SemCaixa)) || (l.DocumentoDeQuem != null && l.DocumentoDeQuem.Contains(digitos)))
+                : q.Where(l => (l.Quem != null && Regex.IsMatch(l.Quem, padrao, SemCaixa)) || Regex.IsMatch(l.Descricao, padrao, SemCaixa)
+                    || (l.Documento != null && Regex.IsMatch(l.Documento, padrao, SemCaixa)));
         }
 
         // O período olha a data que a aba mostra: o pagamento nas pagas (ou o vencimento, sem data de baixa), o vencimento nas outras.
@@ -282,10 +285,13 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
     {
         var ativas = await ContasEFormasAtivasAsync(ct).ConfigureAwait(false);
         var tipo = natureza == NaturezaDoTitulo.Pagar ? TipoDeMovimento.Pagamento : TipoDeMovimento.Recebimento;
+        // Só o mais recente de cada pessoa sai do banco (uma linha por pessoa), e não o histórico inteiro de pagamentos dela.
         var pagamentos = await Dados.ListarAsync(Dados.Ler<Movimento>()
             .Where(m => m.ContraparteId != null && contrapartes.Contains(m.ContraparteId!.Value) && m.Tipo == tipo && m.EstornadoPorId == null)
-            .Select(m => new UltimoPagamento(m.ContraparteId!.Value, m.ContaFinanceiraId, m.FormaDePagamentoId, m.RegistradoEm)), ct).ConfigureAwait(false);
-        var ultimos = pagamentos.GroupBy(m => m.ContraparteId).ToDictionary(g => g.Key, g => g.MaxBy(m => m.RegistradoEm));
+            .GroupBy(m => m.ContraparteId!.Value)
+            .Select(g => g.OrderByDescending(m => m.RegistradoEm).ThenByDescending(m => m.Id)
+                .Select(m => new { ContraparteId = m.ContraparteId!.Value, m.ContaFinanceiraId, m.FormaDePagamentoId, m.RegistradoEm }).First()), ct).ConfigureAwait(false);
+        var ultimos = pagamentos.ToDictionary(m => m.ContraparteId, m => (UltimoPagamento?)new UltimoPagamento(m.ContraparteId, m.ContaFinanceiraId, m.FormaDePagamentoId, m.RegistradoEm));
         return contrapartes.Distinct().ToDictionary(cp => cp, cp => Sugestao(ultimos.GetValueOrDefault(cp), ativas));
     }
 

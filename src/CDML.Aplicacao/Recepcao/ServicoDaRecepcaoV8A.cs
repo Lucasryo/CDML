@@ -137,7 +137,14 @@ public sealed class ServicoDaRecepcaoV8A(IDadosDoFinanceiro dados, IUsuarioAtual
         {
             var o = await ObterAsync(Dados.Consultar<OrcamentoDoParticular>().Where(x => x.Id == orcamentoId), "Orçamento não encontrado.", "orcamento", ct).ConfigureAwait(false);
             o.Recusar();
-            Auditar("recepcao.orcamento-recusado", nameof(OrcamentoDoParticular), o.Id, $"Orçamento nº {o.Numero} recusado");
+            // O link do portal que ainda espera o paciente é encerrado no mesmo salvamento: mexer na linha do envio faz a versão (xmin)
+            // segurar o aceite que chegue ao mesmo tempo (um dos dois volta com "a clínica acabou de mexer"). O aceite já gravado fica
+            // na trilha; o portal passa a mostrar "resolvido na recepção", sem PIX.
+            var abertos = await Dados.ListarAsync(Dados.Consultar<EnvioDoOrcamento>()
+                .Where(e => e.OrcamentoId == orcamentoId && e.RevogadoEm == null && e.AceitoEm == null && e.RecusadoEm == null), ct).ConfigureAwait(false);
+            foreach (var e in abertos) e.Revogar(Autor, Agora);
+            Auditar("recepcao.orcamento-recusado", nameof(OrcamentoDoParticular), o.Id,
+                $"Orçamento nº {o.Numero} recusado" + (abertos.Count > 0 ? "; o link do portal foi encerrado" : string.Empty));
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 

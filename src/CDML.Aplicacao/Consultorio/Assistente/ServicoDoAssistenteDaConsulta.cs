@@ -3,6 +3,7 @@ using CDML.Aplicacao.Portas;
 using CDML.Aplicacao.Recursos;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Consultorio;
+using CDML.Dominio.Faturamento;
 using CDML.Dominio.Recepcao;
 
 namespace CDML.Aplicacao.Consultorio.Assistente;
@@ -55,9 +56,14 @@ public sealed class ServicoDoAssistenteDaConsulta(IDadosDoFinanceiro dados, IUsu
             .Select(x => new { x.Nome, x.NomeFantasia, x.Documento, x.Telefone, x.Email, x.Endereco }), ct).ConfigureAwait(false);
         var f = await Dados.PrimeiroAsync(Dados.Ler<Paciente>().Where(x => x.Id == pacienteId)
             .Select(x => new { x.NomeSocial, x.DataDeNascimento, x.TelefoneSecundario, x.ResponsavelNome, x.ResponsavelTelefone, x.ResponsavelCpf }), ct).ConfigureAwait(false);
+        // As carteirinhas do convênio (a da ficha e as que foram nas guias): número de carteira identifica o paciente lá fora.
+        var carteirinhas = await Dados.ListarAsync(Dados.Ler<CarteirinhaDoPaciente>().Where(x => x.PacienteId == pacienteId).Select(x => x.Numero).Take(20), ct)
+            .ConfigureAwait(false);
+        var dasGuias = await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => g.PacienteId == pacienteId && g.Carteirinha != null).Select(g => g.Carteirinha!).Distinct().Take(20), ct)
+            .ConfigureAwait(false);
         return new IdentificadoresDoPaciente(
             Lista(c?.Nome, c?.NomeFantasia, f?.NomeSocial, f?.ResponsavelNome),
-            Lista(c?.Documento, f?.ResponsavelCpf),
+            [.. Lista(c?.Documento, f?.ResponsavelCpf), .. Lista([.. carteirinhas, .. dasGuias])],
             Lista(c?.Telefone, f?.TelefoneSecundario, f?.ResponsavelTelefone),
             Lista(c?.Email),
             Lista(c?.Endereco),
