@@ -106,74 +106,122 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
     public const int MinutosParaDesfazer = 15;
     public const string MotivoDoDesfazer = "Desfeito logo após o pagamento (1 clique).";
 
-    private sealed record Linha(Guid ParcelaId, Guid TituloId, Guid ContraparteId, Guid CategoriaId, string Descricao, string? Documento, int Numero, int Parcelas,
-        DateOnly Vencimento, decimal Valor, decimal ValorBaixado, DateOnly? UltimaBaixaEm);
+    /// <summary>
+    /// Uma parcela com o que a lista filtra e ordena. Classe com propriedades (não record com construtor): o EF traduz filtro, ordem e
+    /// agrupamento sobre ela, e a prévia em memória lê a mesma consulta.
+    /// </summary>
+    private sealed class Linha
+    {
+        public Guid ParcelaId { get; init; }
+
+        public Guid TituloId { get; init; }
+
+        public Guid ContraparteId { get; init; }
+
+        public Guid CategoriaId { get; init; }
+
+        public string Descricao { get; init; } = string.Empty;
+
+        public string? Documento { get; init; }
+
+        public string? Quem { get; init; }
+
+        public string? DocumentoDeQuem { get; init; }
+
+        public int Numero { get; init; }
+
+        public DateOnly Vencimento { get; init; }
+
+        public decimal Valor { get; init; }
+
+        public decimal ValorBaixado { get; init; }
+
+        public DateOnly? UltimaBaixaEm { get; init; }
+    }
+
+    private sealed record TotalAgrupado(int Aba, int Quantidade, decimal Soma);
 
     public async Task<ListaDasContas> ListarAsync(FiltroDasContas filtro, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);
         ExigirVer();
         var natureza = filtro.Natureza;
-        // As parcelas pelo próprio título (no banco e na prévia em memória, onde a parcela não é um conjunto à parte). Os filtros vão no
-        // título, ANTES da projeção: o EF não traduz um filtro sobre o record Linha (construtor), e a lista caía com "Falha ao carregar
-        // as contas" ao escolher uma categoria (v107, defeito da produção de 03/12/2026; prova em ContasFiltradasNoBancoTests).
+        var hoje = Hoje;
+
+        // Desempenho (docs/decisoes/banco-desempenho-e-indices.md): filtro, abas e página no banco. Antes a lista trazia todos os
+        // títulos da natureza e todos os cadastros para a memória a cada clique (650 ms com 4 anos de dados). As regras são as mesmas:
+        // a aba da parcela, o período pela data que a aba mostra, a busca única e a ordem (data, quem, e a parcela para desempatar).
+        // Os filtros vão no título e na linha (classe com propriedades), nunca num record com construtor: o EF não traduz (v107).
         var titulos = Dados.Ler<Titulo>().Where(t => t.Natureza == natureza && t.CanceladoEm == null);
         if (filtro.CategoriaId is { } categoria) titulos = titulos.Where(t => t.CategoriaId == categoria);
         var q = from t in titulos
                 from p in t.Parcelas
-                select new Linha(p.Id, t.Id, t.ContraparteId, t.CategoriaId, t.Descricao, t.Documento, p.Numero, t.Parcelas.Count, p.Vencimento, p.Valor, p.ValorBaixado, p.UltimaBaixaEm);
-        var todas = await Dados.ListarAsync(q, ct).ConfigureAwait(false);
-
-        var contrapartes = (await Dados.ListarAsync(Dados.Ler<Contraparte>().Select(c => new { c.Id, c.Nome, c.Documento }), ct).ConfigureAwait(false)).ToDictionary(c => c.Id);
-        var categorias = (await Dados.ListarAsync(Dados.Ler<Categoria>().Select(c => new { c.Id, c.Codigo, c.Nome }), ct).ConfigureAwait(false))
-            .ToDictionary(c => c.Id, c => $"{c.Codigo} {c.Nome}");
-        var hoje = Hoje;
+                join c in Dados.Ler<Contraparte>() on t.ContraparteId equals c.Id into cs
+                from c in cs.DefaultIfEmpty()
+                select new Linha
+                {
+                    ParcelaId = p.Id, TituloId = t.Id, ContraparteId = t.ContraparteId, CategoriaId = t.CategoriaId, Descricao = t.Descricao, Documento = t.Documento,
+                    Quem = c == null ? null : c.Nome, DocumentoDeQuem = c == null ? null : c.Documento, Numero = p.Numero, Vencimento = p.Vencimento, Valor = p.Valor,
+                    ValorBaixado = p.ValorBaixado, UltimaBaixaEm = p.UltimaBaixaEm,
+                };
 
         // Busca única: quem, descrição, documento (o número da nota fica no documento) ou o CNPJ/CPF.
         if (!string.IsNullOrWhiteSpace(filtro.Busca))
         {
             var termo = filtro.Busca.Trim();
             var digitos = DocumentoFiscal.Limpar(termo);
-            todas = todas.Where(l => Contem(contrapartes.GetValueOrDefault(l.ContraparteId)?.Nome, termo) || Contem(l.Descricao, termo) || Contem(l.Documento, termo)
-                || (digitos.Length >= 4 && (contrapartes.GetValueOrDefault(l.ContraparteId)?.Documento?.Contains(digitos, StringComparison.Ordinal) ?? false))).ToList();
+            var maiusculo = termo.ToUpperInvariant();
+#pragma warning disable CA1304, CA1311, CA1862 // Expressão traduzida para SQL (upper do PostgreSQL), como em BaseDeLeitura.
+            q = digitos.Length >= 4
+                ? q.Where(l => (l.Quem != null && l.Quem.ToUpper().Contains(maiusculo)) || l.Descricao.ToUpper().Contains(maiusculo)
+                    || (l.Documento != null && l.Documento.ToUpper().Contains(maiusculo)) || (l.DocumentoDeQuem != null && l.DocumentoDeQuem.Contains(digitos)))
+                : q.Where(l => (l.Quem != null && l.Quem.ToUpper().Contains(maiusculo)) || l.Descricao.ToUpper().Contains(maiusculo)
+                    || (l.Documento != null && l.Documento.ToUpper().Contains(maiusculo)));
+#pragma warning restore CA1304, CA1311, CA1862
         }
 
-        AbaDasContas AbaDe(Linha l) => l.ValorBaixado >= l.Valor ? AbaDasContas.Pagas : l.Vencimento < hoje ? AbaDasContas.Vencidas : AbaDasContas.AVencer;
-        bool NoPeriodo(Linha l)
-        {
-            var data = AbaDe(l) == AbaDasContas.Pagas ? l.UltimaBaixaEm ?? l.Vencimento : l.Vencimento;
-            return (filtro.De is null || data >= filtro.De) && (filtro.Ate is null || data <= filtro.Ate);
-        }
+        // O período olha a data que a aba mostra: o pagamento nas pagas (ou o vencimento, sem data de baixa), o vencimento nas outras.
+        if (filtro.De is { } de) q = q.Where(l => (l.ValorBaixado >= l.Valor ? l.UltimaBaixaEm ?? l.Vencimento : l.Vencimento) >= de);
+        if (filtro.Ate is { } ate) q = q.Where(l => (l.ValorBaixado >= l.Valor ? l.UltimaBaixaEm ?? l.Vencimento : l.Vencimento) <= ate);
 
-        todas = todas.Where(NoPeriodo).ToList();
+        // Os números das três abas numa consulta só (agrupada pela aba). Nas pagas soma o valor; nas outras, o que falta.
+        var agrupado = await Dados.ListarAsync(q
+            .GroupBy(l => l.ValorBaixado >= l.Valor ? (int)AbaDasContas.Pagas : l.Vencimento < hoje ? (int)AbaDasContas.Vencidas : (int)AbaDasContas.AVencer)
+            .Select(g => new TotalAgrupado(g.Key, g.Count(), g.Sum(l => l.ValorBaixado >= l.Valor ? l.Valor : l.Valor - l.ValorBaixado))), ct).ConfigureAwait(false);
         var abas = new[] { AbaDasContas.AVencer, AbaDasContas.Vencidas, AbaDasContas.Pagas }
-            .Select(a => (Aba: a, Linhas: todas.Where(l => AbaDe(l) == a).ToList()))
-            .Select(x => new TotalDaAba(x.Aba, x.Linhas.Count, x.Aba == AbaDasContas.Pagas ? x.Linhas.Sum(l => l.Valor) : x.Linhas.Sum(l => l.Valor - l.ValorBaixado)))
+            .Select(a => agrupado.FirstOrDefault(x => x.Aba == (int)a) is { } t ? new TotalDaAba(a, t.Quantidade, t.Soma) : new TotalDaAba(a, 0, 0m))
             .ToList();
 
-        var daAba = todas.Where(l => AbaDe(l) == filtro.Aba);
-        daAba = filtro.Aba == AbaDasContas.Pagas
-            ? daAba.OrderByDescending(l => l.UltimaBaixaEm).ThenBy(l => contrapartes.GetValueOrDefault(l.ContraparteId)?.Nome, StringComparer.Ordinal)
-            : daAba.OrderBy(l => l.Vencimento).ThenBy(l => contrapartes.GetValueOrDefault(l.ContraparteId)?.Nome, StringComparer.Ordinal);
-        var lista = daAba.ToList();
+        var daAba = filtro.Aba switch
+        {
+            AbaDasContas.Pagas => q.Where(l => l.ValorBaixado >= l.Valor),
+            AbaDasContas.Vencidas => q.Where(l => l.ValorBaixado < l.Valor && l.Vencimento < hoje),
+            _ => q.Where(l => l.ValorBaixado < l.Valor && l.Vencimento >= hoje),
+        };
+        // Pagas: o pagamento mais recente primeiro (sem data de baixa, no fim); as outras: o vencimento mais próximo. Depois quem e a parcela.
+        var ordenada = filtro.Aba == AbaDasContas.Pagas
+            ? PorQuem(daAba.OrderBy(l => l.UltimaBaixaEm == null).ThenByDescending(l => l.UltimaBaixaEm))
+            : PorQuem(daAba.OrderBy(l => l.Vencimento));
         var tamanho = Math.Clamp(filtro.TamanhoDaPagina, 1, 200);
-        var pagina = lista.Skip((Math.Max(1, filtro.Pagina) - 1) * tamanho).Take(tamanho).ToList();
+        var pagina = await Dados.ListarAsync(ordenada.ThenBy(l => l.ParcelaId).Skip((Math.Max(1, filtro.Pagina) - 1) * tamanho).Take(tamanho), ct).ConfigureAwait(false);
+        var totalDaAba = abas.First(a => a.Aba == filtro.Aba).Quantidade;
+        if (pagina.Count == 0) return new ListaDasContas(abas, [], totalDaAba);
 
-        // O que a linha precisa: nota anexada, o último pagamento (para o Desfazer) e as sugestões de forma e conta.
+        // O que a linha precisa, só para a página: quantas parcelas o título tem, a categoria, a nota anexada, o último pagamento (para
+        // o Desfazer) e as sugestões de forma e conta.
         var titulosDaPagina = pagina.Select(l => l.TituloId).Distinct().ToList();
+        var parcelasDoTitulo = (await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => titulosDaPagina.Contains(t.Id)).Select(t => new { t.Id, Quantas = t.Parcelas.Count }), ct)
+            .ConfigureAwait(false)).ToDictionary(t => t.Id, t => t.Quantas);
+        var categoriasDaPagina = pagina.Select(l => l.CategoriaId).Distinct().ToList();
+        var categorias = (await Dados.ListarAsync(Dados.Ler<Categoria>().Where(c => categoriasDaPagina.Contains(c.Id)).Select(c => new { c.Id, c.Codigo, c.Nome }), ct).ConfigureAwait(false))
+            .ToDictionary(c => c.Id, c => $"{c.Codigo} {c.Nome}");
         var comNota = (await Dados.ListarAsync(Dados.Ler<NotaFiscalImportada>().Where(n => titulosDaPagina.Contains(n.TituloId)).Select(n => n.TituloId), ct).ConfigureAwait(false))
             .ToHashSet();
         var parcelas = pagina.Select(l => l.ParcelaId).ToList();
         var ultimos = (await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => m.ParcelaId != null && parcelas.Contains(m.ParcelaId!.Value) && m.EstornoDeId == null && m.EstornadoPorId == null)
                 .Select(m => new { ParcelaId = m.ParcelaId!.Value, m.Id, m.RegistradoEm, m.RegistradoPorId }), ct).ConfigureAwait(false))
             .GroupBy(m => m.ParcelaId).ToDictionary(g => g.Key, g => g.OrderByDescending(m => m.RegistradoEm).First());
-        var sugestoes = new Dictionary<Guid, SugestaoDaConta>();
-        var ativas = await ContasEFormasAtivasAsync(ct).ConfigureAwait(false);
-        foreach (var cp in pagina.Select(l => l.ContraparteId).Distinct())
-        {
-            // Uma consulta por quem está na página (o último pagamento dele), pelo índice Movimentos(ContraparteId, RegistradoEm).
-            sugestoes[cp] = await FormaEContaAsync(natureza, cp, ativas, ct).ConfigureAwait(false);
-        }
+        var sugestoes = await FormasEContasAsync(natureza, pagina.Select(l => l.ContraparteId).Distinct().ToList(), ct).ConfigureAwait(false);
 
         var eu = Usuario.Id;
         var agora = Agora;
@@ -181,15 +229,21 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
         {
             var s = sugestoes[l.ContraparteId];
             var ultimo = ultimos.GetValueOrDefault(l.ParcelaId);
-            return new ContaNaLista(l.ParcelaId, l.TituloId, natureza, contrapartes.GetValueOrDefault(l.ContraparteId)?.Nome ?? "—", l.Descricao, l.Documento,
-                categorias.GetValueOrDefault(l.CategoriaId) ?? "—", l.Numero, l.Parcelas, l.Vencimento, l.Vencimento.DayNumber - hoje.DayNumber, l.Valor, l.Valor - l.ValorBaixado,
-                l.ValorBaixado >= l.Valor ? l.UltimaBaixaEm : null, ultimo?.Id, comNota.Contains(l.TituloId), s.FormaId, s.Forma, s.ContaId, s.Conta,
-                ultimo is not null && eu is not null && ultimo.RegistradoPorId == eu && agora - ultimo.RegistradoEm <= TimeSpan.FromMinutes(MinutosParaDesfazer));
+            return new ContaNaLista(l.ParcelaId, l.TituloId, natureza, l.Quem ?? "—", l.Descricao, l.Documento,
+                categorias.GetValueOrDefault(l.CategoriaId) ?? "—", l.Numero, parcelasDoTitulo.GetValueOrDefault(l.TituloId), l.Vencimento, l.Vencimento.DayNumber - hoje.DayNumber,
+                l.Valor, l.Valor - l.ValorBaixado, l.ValorBaixado >= l.Valor ? l.UltimaBaixaEm : null, ultimo?.Id, comNota.Contains(l.TituloId), s.FormaId, s.Forma, s.ContaId,
+                s.Conta, ultimo is not null && eu is not null && ultimo.RegistradoPorId == eu && agora - ultimo.RegistradoEm <= TimeSpan.FromMinutes(MinutosParaDesfazer));
         }).ToList();
-        return new ListaDasContas(abas, linhas, lista.Count);
+        return new ListaDasContas(abas, linhas, totalDaAba);
     }
 
-    private static bool Contem(string? texto, string termo) => texto is not null && texto.Contains(termo, StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Desempate pelo nome de quem, na ordem ordinal (a de sempre desta lista). No banco vale a ordem da coluna (C.UTF-8 é a ordem
+    /// ordinal; ver a decisão para outro idioma no banco); na prévia em memória, o comparador ordinal explícito (o padrão do .NET seria
+    /// o da cultura).
+    /// </summary>
+    private static IOrderedQueryable<Linha> PorQuem(IOrderedQueryable<Linha> q) =>
+        q.Provider is EnumerableQuery ? q.ThenBy(l => l.Quem, StringComparer.Ordinal) : q.ThenBy(l => l.Quem);
 
     public async Task<SugestaoDaConta> SugerirAsync(NaturezaDoTitulo natureza, Guid? quemId, CancellationToken ct = default)
     {
@@ -212,23 +266,36 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
     }
 
     /// <summary>A forma e a conta do último pagamento/recebimento de quem; senão a primeira conta bancária ativa e o PIX.</summary>
-    private async Task<SugestaoDaConta> FormaEContaAsync(NaturezaDoTitulo natureza, Guid? contraparteId, CancellationToken ct) =>
-        await FormaEContaAsync(natureza, contraparteId, await ContasEFormasAtivasAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
-
-    private async Task<SugestaoDaConta> FormaEContaAsync(NaturezaDoTitulo natureza, Guid? contraparteId, (List<ContaAtiva> Contas, List<FormaAtiva> Formas) ativas, CancellationToken ct)
+    private async Task<SugestaoDaConta> FormaEContaAsync(NaturezaDoTitulo natureza, Guid? contraparteId, CancellationToken ct)
     {
+        if (contraparteId is not { } cp) return Sugestao(null, await ContasEFormasAtivasAsync(ct).ConfigureAwait(false));
+        return (await FormasEContasAsync(natureza, [cp], ct).ConfigureAwait(false))[cp];
+    }
+
+    private sealed record UltimoPagamento(Guid ContraparteId, Guid ContaFinanceiraId, Guid? FormaDePagamentoId, DateTimeOffset RegistradoEm);
+
+    /// <summary>
+    /// A sugestão para cada pessoa de uma vez: as contas e formas ativas e os pagamentos não estornados delas, numa consulta só (pelo
+    /// índice Movimentos(ContraparteId, RegistradoEm)); o último de cada uma decide. Antes era uma consulta por pessoa da página.
+    /// </summary>
+    private async Task<Dictionary<Guid, SugestaoDaConta>> FormasEContasAsync(NaturezaDoTitulo natureza, List<Guid> contrapartes, CancellationToken ct)
+    {
+        var ativas = await ContasEFormasAtivasAsync(ct).ConfigureAwait(false);
         var tipo = natureza == NaturezaDoTitulo.Pagar ? TipoDeMovimento.Pagamento : TipoDeMovimento.Recebimento;
+        var pagamentos = await Dados.ListarAsync(Dados.Ler<Movimento>()
+            .Where(m => m.ContraparteId != null && contrapartes.Contains(m.ContraparteId!.Value) && m.Tipo == tipo && m.EstornadoPorId == null)
+            .Select(m => new UltimoPagamento(m.ContraparteId!.Value, m.ContaFinanceiraId, m.FormaDePagamentoId, m.RegistradoEm)), ct).ConfigureAwait(false);
+        var ultimos = pagamentos.GroupBy(m => m.ContraparteId).ToDictionary(g => g.Key, g => g.MaxBy(m => m.RegistradoEm));
+        return contrapartes.Distinct().ToDictionary(cp => cp, cp => Sugestao(ultimos.GetValueOrDefault(cp), ativas));
+    }
+
+    private static SugestaoDaConta Sugestao(UltimoPagamento? ultimo, (List<ContaAtiva> Contas, List<FormaAtiva> Formas) ativas)
+    {
         var (contas, formas) = ativas;
         Guid? contaId = null, formaId = null;
-        if (contraparteId is { } cp)
-        {
-            var ultimo = await Dados.PrimeiroAsync(Dados.Ler<Movimento>().Where(m => m.ContraparteId == cp && m.Tipo == tipo && m.EstornadoPorId == null)
-                .OrderByDescending(m => m.RegistradoEm).Select(m => new { m.ContaFinanceiraId, m.FormaDePagamentoId }), ct).ConfigureAwait(false);
-            // A gaveta (caixa em espécie) não entra no 1 clique: a sugestão é sempre uma conta bancária.
-            if (ultimo is not null && contas.Any(c => c.Id == ultimo.ContaFinanceiraId && c.Tipo != TipoDeContaFinanceira.CaixaFisico)) contaId = ultimo.ContaFinanceiraId;
-            if (ultimo?.FormaDePagamentoId is { } f && formas.Any(x => x.Id == f)) formaId = f;
-        }
-
+        // A gaveta (caixa em espécie) não entra no 1 clique: a sugestão é sempre uma conta bancária.
+        if (ultimo is not null && contas.Any(c => c.Id == ultimo.ContaFinanceiraId && c.Tipo != TipoDeContaFinanceira.CaixaFisico)) contaId = ultimo.ContaFinanceiraId;
+        if (ultimo?.FormaDePagamentoId is { } f && formas.Any(x => x.Id == f)) formaId = f;
         contaId ??= contas.Where(c => c.Tipo == TipoDeContaFinanceira.Banco).OrderBy(c => c.CriadaEm).Select(c => (Guid?)c.Id).FirstOrDefault();
         formaId ??= formas.Where(f => f.Tipo == TipoDeFormaDePagamento.Pix).Select(f => (Guid?)f.Id).FirstOrDefault();
         return new SugestaoDaConta(null, null, formaId, formas.FirstOrDefault(f => f.Id == formaId)?.Nome, contaId, contas.FirstOrDefault(c => c.Id == contaId)?.Nome);
