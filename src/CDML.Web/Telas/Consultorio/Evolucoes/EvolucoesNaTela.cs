@@ -33,6 +33,7 @@ public interface IEvolucoesNaTela
     Task<IReadOnlyList<ModeloDaEvolucaoNaTela>> ModelosAsync(CancellationToken ct = default);
 
     /// <summary>"Salvar como modelo" na evolução (dono, 06/12/2026): a regra é do motor (ServicoDasEvolucoes.SalvarComoModeloAsync).</summary>
+    [CDML.Web.Ligacoes.Grava]   // grava o modelo e devolve o salvo
     Task<ModeloSalvoNaTela> SalvarComoModeloAsync(Guid atendimentoId, ModeloDaEvolucaoInformado modelo, CancellationToken ct = default);
 
     /// <summary>"Usar modelo": o texto pronto para este atendimento (ServicoDasEvolucoes.UsarModeloAsync).</summary>

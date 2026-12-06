@@ -30,6 +30,7 @@ public class BuscaForaDaConsultaTests
         "teleconsulta", // v115: só o sinal "aceita" depois do aceite da teleconsulta (portal)
         "valor",        // número
         "voltar",       // o caminho da tela (o pathname + a consulta, que já não leva texto livre)
+        "volta",        // v115: o link do orçamento no portal (prefixo fixo + token de 43 letras, conferido em VoltaSegura)
     };
 
     /// <summary>Montar texto livre na consulta: busca, nome, motivo, texto, CPF, telefone, e-mail.</summary>
