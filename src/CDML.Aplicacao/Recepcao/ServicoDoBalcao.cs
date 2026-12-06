@@ -193,14 +193,13 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
         var profissional = await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false);
         var preco = await PrecoAsync(a, ct).ConfigureAwait(false);
         var titulo = await TituloParaReceberAsync(a.Id, rastrear: false, ct).ConfigureAwait(false);
-        decimal? emAberto = titulo is null ? null : titulo.Parcelas.Sum(p => p.Saldo);
+        decimal? emAberto = titulo is null ? null : ParcelaNaVez.De(titulo).Saldo;
         // Rodada v79 (sem esquecer nada): a conta prevista ainda intocada vale pelo menos a consulta mais os procedimentos marcados.
         if (titulo is not null && await FaltaNaPrevistaAsync(titulo, a, ct).ConfigureAwait(false) is { } falta) emAberto += falta.Valor;
         var recebido = await Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null)
             .OrderByDescending(r => r.RecebidoEm).Select(r => (Guid?)r.Id), ct).ConfigureAwait(false);
         string? impedimento = await ImpedimentoAsync(a, titulo, ct).ConfigureAwait(false)
-            ?? (emAberto == 0 ? (recebido is null ? "Este atendimento já foi pago (registrado pelo financeiro)." : "Este atendimento já foi recebido.") : null)
-            ?? (titulo is { Parcelas.Count: > 1 } ? "Este atendimento tem conta parcelada no financeiro: o recebimento é por lá." : null);
+            ?? (emAberto == 0 ? (recebido is null ? "Este atendimento já foi pago (registrado pelo financeiro)." : "Este atendimento já foi recebido.") : null);
         // Caixa simples (26/11/2026): receber nunca pede caixa aberto; a sessão do dia nasce no recebimento.
 
         var foraDaTabela = Usuario.Pode(PermissoesDaRecepcao.CobrarForaDaTabela);
@@ -341,12 +340,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
 
         if (titulo is not null)
         {
-            if (titulo.Parcelas.Count > 1)
-            {
-                throw new RegraVioladaException("Este atendimento tem conta parcelada no financeiro: o recebimento é por lá.", "atendimento");
-            }
-
-            sugerido = titulo.Parcelas[0].Saldo;
+            sugerido = ParcelaNaVez.De(titulo).Saldo;
             if (sugerido == 0)
             {
                 throw new RegraVioladaException("Este atendimento já foi recebido.", "atendimento");
@@ -408,7 +402,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
             Auditar("titulo.lancado", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento lançada no balcão: {referente}, {Moeda(valor)}");
         }
 
-        var parcela = titulo.Parcelas[0];
+        var parcela = ParcelaNaVez.De(titulo);
         var baixas = new List<(ParteConferida, Guid)>(partes.Count);
         foreach (var parte in partes)
         {
