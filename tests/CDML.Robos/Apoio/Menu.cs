@@ -27,6 +27,7 @@ public static class Menu
     /// </summary>
     public static readonly IReadOnlyDictionary<string, (string Setor, string Item, string Rota)> Juntadas = new Dictionary<string, (string, string, string)>(StringComparer.Ordinal)
     {
+        ["A fazer agora"] = ("Recepção", "Recepção do dia", "recepcao/a-fazer"),
         ["Mesa do dia"] = ("Recepção", "Recepção do dia", "recepcao/mesa"),
         ["Salas e painel"] = ("Recepção", "Recepção do dia", "recepcao/salas"),
         ["Pedidos do portal"] = ("Recepção", "Agenda", "recepcao/pedidos-do-portal"),

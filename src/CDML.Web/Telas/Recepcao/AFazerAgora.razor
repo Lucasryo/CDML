@@ -1,0 +1,283 @@
+@page "/recepcao/a-fazer"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(Rec.Ver)]
+@using Rec = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao
+@using CDML.Aplicacao.Financeiro
+@using CDML.Aplicacao.Recepcao
+@using CDML.Aplicacao.Recepcao.AFazer
+@using CDML.Dominio.Recepcao
+@inject IServicoDoAFazer Servico
+@inject IMarcacaoNaTela Marcacao
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<AFazerAgora> Log
+@* v115, o "A fazer agora" (docs/decisoes/acoes-sugeridas.md; referência de mercado: os "fluxos proativos" de um sistema de gestão,
+   sem copiar marca): UMA fila de ações sugeridas, da mais urgente à de mais dinheiro, só dos atos que a pessoa pode fazer. Cada
+   linha traz a ação pronta: aprovar abre o caminho que já existe (o Agendar preenchido, a agenda do dia, a régua no devedor, quem
+   combina com a vaga); adiar e dispensar (com motivo) só tiram da fila. Nada é enviado daqui. As regras são do motor
+   (RegrasDoAFazer); a tela desenha e chama. *@
+
+<PageTitle>A fazer agora · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="A fazer agora" Serve="O que pede ação hoje, do mais urgente ao de mais dinheiro: quem faltou, a vaga que abriu, quem confirmar, a conta vencida e o retorno. Cada linha abre o caminho de sempre; nada é enviado sem o seu clique." />
+<PortaComVisoes Grupo="PortasDaClinica.RecepcaoDoDia" Ativa="a-fazer" />
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando o que fazer…</p>
+        <FaixaDeIndicadores Rotulo="Números do que fazer">@foreach (var r in new[] { "A fazer", "A cobrar", "Adiadas e dispensadas" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao ler o que fazer" Texto="A fila não foi lida. Nada foi alterado nem enviado." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    default:
+        var fila = _leitura.Dado ?? FilaDoAFazer.Nada;
+        <FaixaDeIndicadores Rotulo="Números do que fazer">
+            <Indicador Rotulo="A fazer" Indice="0" Apoio="@ApoioDoTotal(fila)" data-numero="a-fazer"><span data-conta>@fila.Itens.Count</span></Indicador>
+            @if (fila.Tipos.Contains(TipoDeSugestao.Cobrar))
+            {
+                <Indicador Rotulo="A cobrar" Indice="1" Apoio="@Formato.Quantos(fila.Quantos(TipoDeSugestao.Cobrar), "conta vencida sem cobrança", "contas vencidas sem cobrança")" data-numero="a-cobrar">@Formato.Dinheiro(fila.ACobrar)</Indicador>
+            }
+            <Indicador Rotulo="Adiadas e dispensadas" Indice="2" Apoio="voltam no dia marcado" data-numero="deixadas"><span data-conta>@fila.Deixadas.Count</span></Indicador>
+        </FaixaDeIndicadores>
+        if (fila.Tipos.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhuma sugestão para o seu acesso" Texto="As sugestões aparecem para quem pode fazer o ato: agendar, cuidar da lista de espera, cobrar ou marcar retorno." data-estado="sem-tipos" />
+            break;
+        }
+        <Abas Itens="AbasDa(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Que sugestões" />
+        if (_aba == Deixadas)
+        {
+            if (fila.Deixadas.Count == 0)
+            {
+                <EstadoVazio Titulo="Nada adiado ou dispensado" Texto="O que alguém adiar ou dispensar fica aqui, com quem, quando e por quê, e pode voltar para a fila." data-estado="vazio-deixadas" />
+                break;
+            }
+            <TabelaExtrato DetalheGrande="true" TItem="SugestaoDeixada" Itens="fila.Deixadas" Chave="d => d.Sugestao.Chave" Legenda="Sugestões adiadas e dispensadas" RotuloDoDetalhe="Sugestão deixada"
+                           TituloDoDetalhe="d => d.Sugestao.Quem" AtributosDaLinha="AtributosDaDeixada"
+                           Selecionado="@(fila.Deixadas.FirstOrDefault(d => d.Sugestao.Chave == _escolhida))" SelecionadoChanged="d => Escolher(d?.Sugestao.Chave)">
+                <Cabecalho><th scope="col" class="col-folga">Sugestão</th><th scope="col">Decisão</th><th scope="col">Por</th></Cabecalho>
+                <Linha Context="d">
+                    <td class="col-folga"><Celula Sub="@d.Sugestao.PorQue"><Selo Texto="@RotulosDoAFazer.Selo(d.Sugestao.Tipo)" Tipo="contorno" /> <span class="forte">@d.Sugestao.Quem</span></Celula></td>
+                    <td><Celula Sub="@d.Motivo">@RotulosDoAFazer.Decisao(d)</Celula></td>
+                    <td><Celula Sub="@Formato.DataHora(d.Em)">@d.Por</Celula></td>
+                </Linha>
+                <Detalhe Context="d">
+                    <div class="detalhe-grande__colunas">
+                        <div class="detalhe-grande__bloco" data-coluna="sugestao">
+                            <dl class="dados">
+                                <dt>Por quê</dt><dd>@d.Sugestao.PorQue</dd>
+                                <dt>Decisão</dt><dd>@RotulosDoAFazer.Decisao(d)</dd>
+                                <dt>Motivo</dt><dd>@(d.Motivo ?? "Sem motivo escrito")</dd>
+                                <dt>Por</dt><dd>@d.Por · @Formato.DataHora(d.Em)</dd>
+                            </dl>
+                        </div>
+                    </div>
+                    @if (_r is { Sucesso: false } rr && _passo == Passo.Nenhum) {<Aviso Tipo="erro" data-recusa>@rr.Mensagem</Aviso>}
+                </Detalhe>
+                <MiniaturaDoDetalhe Context="d">@TitulosDoPopout.Iniciais(d.Sugestao.Quem)</MiniaturaDoDetalhe>
+                <ApoioDoDetalhe Context="d"><Selo Texto="@RotulosDoAFazer.Decisao(d)" Tipo="contorno" /></ApoioDoDetalhe>
+                <RodapeDoDetalhe Context="d">
+                    <Botao Tipo="principal" OnClick="() => ReabrirAsync(d.Sugestao)" RotuloAoGravar="Voltando…" data-acao="reabrir">Voltar para a fila</Botao>
+                </RodapeDoDetalhe>
+            </TabelaExtrato>
+            break;
+        }
+        var itens = ItensDa(fila);
+        if (itens.Count == 0)
+        {
+            <EstadoVazio Titulo="Nada pede ação agora" Texto="Quando alguém faltar, uma vaga abrir com gente na espera, amanhã tiver horário sem confirmar, uma conta vencer sem cobrança ou um retorno vencer, aparece aqui." data-estado="vazio" />
+            break;
+        }
+        <TabelaExtrato DetalheGrande="true" TItem="SugestaoNaTela" Itens="itens" Chave="s => s.Chave" Legenda="Ações sugeridas, da mais urgente à de mais dinheiro" RotuloDoDetalhe="Sugestão escolhida"
+                       TituloDoDetalhe="s => s.Quem" Resolvido="_resolvida" AtributosDaLinha="AtributosDa"
+                       Selecionado="@(itens.FirstOrDefault(s => s.Chave == _escolhida))" SelecionadoChanged="s => EscolherAsync(s)"
+                       NoLugar="@(_passo != Passo.Nenhum && _escolhida is not null ? PassoNoLugar() : null)">
+            <Cabecalho><th scope="col" class="col-folga">Sugestão</th><th scope="col">Quando</th><th scope="col" class="num">Valor</th><th scope="col"><span class="so-leitor">Ação</span></th></Cabecalho>
+            <Linha Context="s">
+                <td class="col-folga"><Celula Sub="@s.PorQue"><Selo Texto="@RotulosDoAFazer.Selo(s.Tipo)" Tipo="@RotulosDoAFazer.TomDoSelo(s)" /> <span class="forte">@s.Quem</span></Celula></td>
+                <td>@(RotulosDoAFazer.Quando(s, Relogio.Hoje) ?? "—")</td>
+                <td class="num">@if (s.Valor is { } v) {@Formato.Dinheiro(v)} else {<span class="suave">—</span>}</td>
+                <td class="col-acao" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+                    @if (RotulosDoAFazer.Endereco(s) is { } href) {<Botao Compacto="true" Href="@href" data-acao="aprovar">@s.Acao</Botao>}
+                    else {<Botao Compacto="true" OnClick="() => EscolherAsync(s)" data-acao="aprovar">@s.Acao</Botao>}
+                </td>
+            </Linha>
+            <Detalhe Context="s">
+                <div class="detalhe-grande__colunas">
+                    <div class="detalhe-grande__bloco" data-coluna="sugestao">
+                        <dl class="dados">
+                            <dt>Por quê</dt><dd>@s.PorQue</dd>
+                            @if (RotulosDoAFazer.Quando(s, Relogio.Hoje) is { } q) {<dt>@(s.Tipo == TipoDeSugestao.Cobrar ? "Venceu" : "Quando")</dt><dd>@q</dd>}
+                            @if (s.ComQuem is { } com) {<dt>Com quem</dt><dd>@com</dd>}
+                            @if (s.Telefone is { } tel) {<dt>Telefone</dt><dd class="num">@tel</dd>}
+                            @if (s.Valor is { } v) {<dt>Valor</dt><dd class="num">@Formato.Dinheiro(v)</dd>}
+                        </dl>
+                        <p class="t-12 suave" data-nada-enviado>Nada é enviado daqui: ligue ou fale com o paciente e registre no caminho que abrir.</p>
+                    </div>
+                    <div class="detalhe-grande__bloco" data-coluna="acao">
+                        @if (s.Tipo == TipoDeSugestao.Vaga)
+                        {
+                            @if (_quem is { } quem) {<QuemCombinaComAVaga Quem="quem" AoMudar="AoMudarAVagaAsync" />}
+                            else if (_quemFalhou) {<Aviso Tipo="erro" data-falha-vaga>Não consegui ler quem combina com a vaga. Feche e abra de novo; nada foi alterado.</Aviso>}
+                            else {<p class="t-12 suave" role="status">Lendo quem combina com a vaga…</p><Esqueleto Tamanho="longo" />}
+                        }
+                        else if (s.Lista is { Count: > 0 } lista)
+                        {
+                            <ul class="lista-curta" data-horarios>
+                                @foreach (var linha in lista) {<li class="lista-curta__linha"><span class="lista-curta__texto num">@linha</span></li>}
+                            </ul>
+                        }
+                    </div>
+                </div>
+                @if (_r is { Sucesso: false } rr && _passo == Passo.Nenhum) {<Aviso Tipo="erro" data-recusa>@rr.Mensagem</Aviso>}
+            </Detalhe>
+            <MiniaturaDoDetalhe Context="s">@TitulosDoPopout.Iniciais(s.Quem)</MiniaturaDoDetalhe>
+            <ApoioDoDetalhe Context="s"><Selo Texto="@RotulosDoAFazer.Selo(s.Tipo)" Tipo="@RotulosDoAFazer.TomDoSelo(s)" /></ApoioDoDetalhe>
+            @* Rodapé (ordem do #53): as de texto, a secundária de contorno e a principal, cheia, por último. *@
+            <RodapeDoDetalhe Context="s">
+                <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPasso(Passo.Dispensar)" data-acao="dispensar">Dispensar…</Botao>
+                <Botao OnClick="() => AbrirPasso(Passo.Adiar)" data-acao="adiar">Adiar…</Botao>
+                @if (RotulosDoAFazer.Endereco(s) is { } href) {<Botao Tipo="principal" Href="@href" data-acao="aprovar-detalhe">@s.Acao</Botao>}
+            </RodapeDoDetalhe>
+        </TabelaExtrato>
+        break;
+}
+
+@code {
+    private const string Todas = "todas", Deixadas = "deixadas";
+
+    private enum Passo { Nenhum, Adiar, Dispensar }
+
+    private readonly Leitura<FilaDoAFazer> _leitura = new();
+    private string _aba = Todas;
+    private string? _escolhida;
+    private object? _resolvida;
+    private Passo _passo;
+    private DateOnly? _ate;
+    private string? _motivo;
+    private Resultado? _r;
+    private QuemCombina? _quem;
+    private bool _quemFalhou;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() =>
+        _leitura.CarregarAsync(ct => Servico.LerAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "A fazer agora: a fila não foi lida"));
+
+    private static string ApoioDoTotal(FilaDoAFazer f) =>
+        f.Itens.Count == 0 ? "nada pendente" : f.Itens.Count(i => i.Urgencia <= RotulosDoAFazer.UrgenciaDeAtencao) is var u and > 0 ? $"{Formato.Quantos(u, "pede", "pedem")} ação hoje" : "da mais urgente à de mais dinheiro";
+
+    private static IReadOnlyList<Aba> AbasDa(FilaDoAFazer f)
+    {
+        var abas = new List<Aba> { new(Todas, "Todas", f.Itens.Count) };
+        abas.AddRange(f.Tipos.Where(t => f.Quantos(t) > 0).Select(t => new Aba(t.ToString().ToLowerInvariant(), RotulosDoAFazer.Aba(t), f.Quantos(t))));
+        abas.Add(new Aba(Deixadas, "Adiadas e dispensadas", f.Deixadas.Count));
+        return abas;
+    }
+
+    private IReadOnlyList<SugestaoNaTela> ItensDa(FilaDoAFazer f) =>
+        _aba == Todas ? f.Itens : f.Itens.Where(i => string.Equals(i.Tipo.ToString(), _aba, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private void TrocarAba(string aba)
+    {
+        _aba = aba;
+        Escolher(null);
+    }
+
+    private void Escolher(string? chave)
+    {
+        _escolhida = chave;
+        _passo = Passo.Nenhum;
+        _r = null;
+        _quem = null;
+        _quemFalhou = false;
+    }
+
+    /// <summary>Abre o detalhe; na vaga, lê quem combina (a mesma leitura do pop-out da agenda).</summary>
+    private async Task EscolherAsync(SugestaoNaTela? s)
+    {
+        Escolher(s?.Chave);
+        if (s is not { Tipo: TipoDeSugestao.Vaga, Vaga: { } vaga }) return;
+        try { _quem = await Marcacao.QuemCombinaAsync(vaga); }
+#pragma warning disable CA1031 // a falha aparece no detalhe; nada foi gravado
+        catch (Exception ex) { Log.LogError(ex, "A fazer agora: quem combina com a vaga não foi lido"); _quemFalhou = true; }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>Marcou ou registrou a recusa na vaga: relê a fila (a vaga ocupada sai sozinha).</summary>
+    private async Task AoMudarAVagaAsync(bool marcou)
+    {
+        if (marcou) { _resolvida = _escolhida; Escolher(null); }
+        await CarregarAsync();
+        if (_escolhida is not null && _leitura.Dado?.Itens.FirstOrDefault(i => i.Chave == _escolhida) is { } ainda) await EscolherAsync(ainda);
+    }
+
+    private void AbrirPasso(Passo passo)
+    {
+        _passo = passo;
+        _r = null;
+        _motivo = null;
+        _ate = passo == Passo.Adiar ? Relogio.Hoje.AddDays(1) : null;
+    }
+
+    private async Task ConfirmarPassoAsync()
+    {
+        if (_escolhida is not { } chave) return;
+        var adiar = _passo == Passo.Adiar;
+        if (adiar && _ate is null) { _r = Resultado.Falha("Escolha até quando adiar.", "ate"); return; }
+        _r = adiar ? await Servico.AdiarAsync(chave, _ate!.Value, _motivo) : await Servico.DispensarAsync(chave, _motivo);
+        if (!_r.Sucesso) return;
+        Notificacoes.Sucesso(adiar ? $"Adiada até {_ate!.Value.ToString("dd/MM", Formato.PtBr)}. Volta para a fila nesse dia." : "Dispensada. Está em “Adiadas e dispensadas”, se precisar voltar.");
+        _resolvida = chave;
+        Escolher(null);
+        await CarregarAsync();
+    }
+
+    private async Task ReabrirAsync(SugestaoNaTela s)
+    {
+        _r = await Servico.ReabrirAsync(s.Chave);
+        if (!_r.Sucesso) return;
+        Notificacoes.Sucesso($"De volta à fila: {s.Quem}.");
+        Escolher(null);
+        await CarregarAsync();
+    }
+
+    /// <summary>O erro do campo (a frase da regra) ou, sem campo, nada: o aviso geral aparece em cima.</summary>
+    private string? ErroDe(string campo) =>
+        _r is not { Sucesso: false } r ? null : r.Erros.FirstOrDefault(e => e.Campo == campo)?.Frase ?? (r.Campo == campo ? r.Mensagem : null);
+
+    private static IReadOnlyDictionary<string, object> AtributosDa(SugestaoNaTela s) =>
+        new Dictionary<string, object> { ["data-sugestao"] = s.Chave, ["data-tipo"] = s.Tipo.ToString() };
+
+    private static IReadOnlyDictionary<string, object> AtributosDaDeixada(SugestaoDeixada d) =>
+        new Dictionary<string, object> { ["data-sugestao"] = d.Sugestao.Chave, ["data-decisao"] = d.Decisao.ToString() };
+
+    // ───────────── Nunca pop-out sobre pop-out (regra do dono): adiar e dispensar abrem NO LUGAR do detalhe ─────────────
+    private RenderFragment PassoNoLugar() => __builder =>
+    {
+        var adiar = _passo == Passo.Adiar;
+        var s = _leitura.Dado?.Itens.FirstOrDefault(i => i.Chave == _escolhida);
+        <VistaNoLugar Id="passo-da-sugestao" Titulo="@(adiar ? "Adiar a sugestão" : "Dispensar a sugestão")" Subtitulo="@s?.Quem" RotuloDoVoltar="Voltar ao detalhe" OnVoltar="() => { _passo = Passo.Nenhum; _r = null; }">
+            <ChildContent>
+                @if (_r is { Sucesso: false } rp && rp.Erros.Count == 0 && rp.Campo is null) {<Aviso Tipo="erro" data-recusa>@rp.Mensagem</Aviso>}
+                @if (adiar)
+                {
+                    <CampoData Rotulo="Até quando" Id="af-ate" Valor="_ate" ValorChanged="v => _ate = v" Minimo="Relogio.Hoje.AddDays(1)" Maximo="Relogio.Hoje.AddDays(DecisaoSobreSugestao.DiasMaximosDeAdiamento)"
+                               Erro="@ErroDe("ate")" Dica="Sai da fila até esse dia; no dia, volta sozinha." />
+                    <CampoTexto Rotulo="Motivo" Id="af-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="DecisaoSobreSugestao.MotivoMaximo" Opcional="true"
+                                Erro="@ErroDe("motivo")" Exemplo="Paciente pediu para ligar na semana que vem" />
+                }
+                else
+                {
+                    <CampoTexto Rotulo="Motivo" Id="af-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="DecisaoSobreSugestao.MotivoMaximo"
+                                Erro="@ErroDe("motivo")" Exemplo="Já resolvido por telefone; paciente mudou de cidade" data-foco />
+                    <p class="t-12 suave">A sugestão sai da fila e fica em “Adiadas e dispensadas”, com o motivo. Nada se apaga.</p>
+                }
+            </ChildContent>
+            <Rodape>
+                <Botao Tipo="principal" OnClick="ConfirmarPassoAsync" RotuloAoGravar="Gravando…" data-acao="confirmar-passo">@(adiar ? "Adiar" : "Dispensar")</Botao>
+            </Rodape>
+        </VistaNoLugar>
+    };
+}

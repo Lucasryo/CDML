@@ -60,10 +60,10 @@ public sealed class ServicoDoAgora(IDadosDoFinanceiro dados, IUsuarioAtual usuar
         if (valem.Contains(RegrasDoAgora.PedidosDoPortal)) fatos = await ComPedidosDoPortalAsync(fatos, ct).ConfigureAwait(false);
         if (valem.Contains(RegrasDoAgora.AmanhaSemConfirmar))
         {
-            // A mesma conta do sino (ConsultasDaRecepcao.AvisosAsync), sem as carteirinhas que vêm junto lá.
+            // A mesma conta do sino (ConsultasDaRecepcao.AvisosAsync) e do "A fazer agora", sem as carteirinhas que vêm junto lá.
             fatos = fatos with
             {
-                AmanhaSemConfirmar = await Dados.ContarAsync(Dados.Ler<Agendamento>().Where(a => a.Data == proximo && a.Situacao == SituacaoDoAgendamento.Agendado), ct).ConfigureAwait(false),
+                AmanhaSemConfirmar = await Dados.ContarAsync(AFazer.ServicoDoAFazer.SemConfirmacao(Dados, proximo), ct).ConfigureAwait(false),
             };
         }
 

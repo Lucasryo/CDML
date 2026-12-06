@@ -17,6 +17,7 @@ public static class PortasDaClinica
     public static readonly GrupoDeVisoes RecepcaoDoDia = new("recepcao-do-dia", "Recepção do dia",
     [
         new("lista", "Lista do dia", "recepcao"),
+        new("a-fazer", "A fazer", CDML.Dominio.Recursos.RecursosDoAFazer.Rota),   // v115: a fila de ações sugeridas (docs/decisoes/acoes-sugeridas.md)
         new("mesa", "Mesa do dia", "recepcao/mesa"),
         new("salas", "Salas e painel", "recepcao/salas"),
     ]);

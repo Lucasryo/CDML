@@ -104,6 +104,8 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<Apoio.IServicoDoAgora, Apoio.ServicoDoAgora>();
         servicos.AddScoped<Apoio.IServicoDaHistoriaDoHorario, Apoio.ServicoDaHistoriaDoHorario>();
         servicos.AddScoped<Apoio.IServicoDoMelhorHorario, Apoio.ServicoDoMelhorHorario>();
+        // v115: o "A fazer agora" (docs/decisoes/acoes-sugeridas.md): sugestões calculadas; só a decisão de adiar ou dispensar é gravada.
+        servicos.AddScoped<AFazer.IServicoDoAFazer, AFazer.ServicoDoAFazer>();
         // As especialidades da clínica e o catálogo inicial (docs/decisoes/especialidades-e-exames.md).
         servicos.AddScoped<Cadastros.Especialidades.IServicoDeEspecialidades, Cadastros.Especialidades.ServicoDeEspecialidades>();
         // Recepção v8 · relacionamento: aniversariantes e comprovante de agendamento (só leitura).

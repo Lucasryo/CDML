@@ -165,6 +165,14 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
   - regra de largura de pop-out numa tela tem de deixar o celular vencer (`.sobreposto > .modal` no celular.css);
   - service worker só guarda o estático; página, `/_blazor` e dado de paciente nunca.
 
+### Decisão gravada com o relógio parado (v115, A fazer agora)
+- **Sintoma:** no teste de banco, "adiar" e logo depois "reabrir" a mesma sugestão deixava a sugestão fora da fila.
+- **Causa:** as duas decisões tinham o mesmo `Em` (o relógio do teste não anda) e "vale a mais recente" escolhia qualquer uma.
+- **Regra:** teste que grava duas decisões seguidas sobre a mesma coisa avança o relógio entre elas (`a.Relogio.Hora`).
+- **Também:** entidade nova muda o modelo, e a prévia (`tools/previa.sh`) recusa subir com "pending model changes" enquanto a
+  migração não existe. Numa frente sem migração, a tela se confere pelo bUnit com os serviços da prévia (`ContextoDasTelas`) e as
+  capturas ficam para depois da integração.
+
 ## 5. Antes de abrir o PR
 
 - [ ] A regra está no serviço, com teste; a tela só antecipa.
