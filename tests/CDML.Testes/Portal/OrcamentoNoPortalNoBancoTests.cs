@@ -189,7 +189,8 @@ public partial class OrcamentoNoPortalNoBancoTests
         var r = await servico.AceitarAsync(c.Ana, link.Token, null);
         (r.Sucesso, r.Mensagem).Should().Be((false, "Este orçamento venceu em 13/11/2026. Peça um novo à recepção."));
         (await a.Banco().Set<EnvioDoOrcamento>().AsNoTracking().SingleAsync()).AceitoEm.Should().BeNull();
-        (await servico.EnviarAsync(orcamento)).Mensagem.Should().Contain("venceu", "vencido também não se reenvia");
+        // "Gerar link novo" (com o link que a tela mostra): vencido também não se reenvia.
+        (await servico.EnviarAsync(orcamento, link.EnvioId)).Mensagem.Should().Contain("venceu", "vencido também não se reenvia");
     }
 
     private static async Task LigarPixAsync(AmbienteComBanco a) =>
@@ -280,7 +281,7 @@ public partial class OrcamentoNoPortalNoBancoTests
         var c = await CenarioAsync();
         await using var a = c.A;
         var orcamento = await OrcamentoAsync(c, c.Ana);
-        (await a.Servico<IServicoDoOrcamentoNoPortal>().EnviarAsync(orcamento)).Sucesso.Should().BeTrue();
+        var primeiro = (await a.Servico<IServicoDoOrcamentoNoPortal>().EnviarAsync(orcamento)).Valor!;
 
         // O banco segura um segundo link ativo gravado por fora do serviço (o que dois envios simultâneos fariam).
         var banco = a.Banco();
@@ -289,10 +290,11 @@ public partial class OrcamentoNoPortalNoBancoTests
         var gravar = () => banco.SaveChangesAsync();
         (await gravar.Should().ThrowAsync<DbUpdateException>()).Which.InnerException!.Message.Should().Contain("IX_portal_orcamentos_enviados_UmLinkAtivo");
 
-        // Três envios juntos (uma "tela" por envio): no fim, um link só valendo; quem perdeu ouve uma frase que diz o que fazer.
+        // Três "Gerar link novo" juntos, cada tela com o mesmo link à vista (desde as duas abas, gerar sem o link visto recusa):
+        // no fim, um link só valendo; quem perdeu ouve uma frase que diz o que fazer, não a de "lançamento".
         var servicos = Enumerable.Range(0, 3).Select(_ => a.Servico<IServicoDoOrcamentoNoPortal>()).ToList();
-        var respostas = await Task.WhenAll(servicos.Select(s => Task.Run(() => s.EnviarAsync(orcamento))));
-        respostas.Should().Contain(r => r.Sucesso);
+        var respostas = await Task.WhenAll(servicos.Select(s => Task.Run(() => s.EnviarAsync(orcamento, primeiro.EnvioId))));
+        respostas.Should().ContainSingle(r => r.Sucesso);
         respostas.Where(r => !r.Sucesso).Select(r => r.Mensagem).Should().OnlyContain(m => m == ServicoDoOrcamentoNoPortal.FraseJaHaLinkAtivo);
         (await a.Banco().Set<EnvioDoOrcamento>().CountAsync(e => e.OrcamentoId == orcamento && e.RevogadoEm == null)).Should().Be(1);
     }
