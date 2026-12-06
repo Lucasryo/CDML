@@ -102,6 +102,7 @@ Princípios:
     três colunas, ações no rodapé). Formulário com mais de 2 campos vai em pop-out grande; prévia de documento é a folha
     A4 em tamanho real. Pop-out pequeno só para confirmação simples. Painel estreito ao lado da lista não se usa mais.
     Um por vez, fecha com Esc e devolve o foco. Ação sem volta nunca fica em pop-out de ação. Cada tela tem um "?".
+    O rodapé cabe numa linha a 1024: uma ação cheia, a do momento; a rara (recusar, cancelar link) vai para "Mais".
 
 **Design system oficial: a v6** (decisão do dono, 13/11/2026), em
 [`docs/decisoes/design-system-v6.md`](docs/decisoes/design-system-v6.md), com o protótipo navegável em
@@ -155,11 +156,11 @@ Vídeo de anúncio ou divulgação (Reels, Stories, Feed) segue [`docs/padrao-de
 12. **Borda.** Formulário de entrada ou endereço aberto pede uma política de `LimitesDaBorda` (por IP, números em
     `Borda:Limites`, o nginx com o dobro). `/_blazor`, estáticos e `/saude` nunca são limitados. Quem é barrado vê a
     frase na tela; o resto recebe 429 com `Retry-After`. Cabeçalho que fecha permissão (microfone, câmera,
-    `object-src`, `script-src`) só entra depois de procurar quem a usa e provar no navegador
-    ([`borda-limites-e-cabecalhos.md`](docs/decisoes/borda-limites-e-cabecalhos.md)).
+    `object-src`, `script-src`) só entra depois de procurar quem a usa e provar no navegador. `GET` com efeito confere
+    `Sec-Fetch-Site` (`same-origin` ou `none`) ([`borda-limites-e-cabecalhos.md`](docs/decisoes/borda-limites-e-cabecalhos.md)).
 13. **Ação em lote com dinheiro:** prévia antes de gravar (quem entra, quem fica de fora e por quê); cada unidade
     grava inteira pelo MESMO caso de uso do ato individual; resultado por linha; chave de idempotência gravada na
-    trilha, no mesmo salvamento.
+    trilha, no mesmo salvamento. O pedido leva o valor que a pessoa viu: a unidade cujo recálculo difere é recusada.
 14. **Medir sem expor.** Medidor, registro e rastro nunca levam identificador, query string, corpo, texto de SQL,
     parâmetro, IP nem mensagem de exceção: só molde de rota (`Medidores.TelaDe`) e nome de tabela.
 
@@ -177,7 +178,8 @@ Vídeo de anúncio ou divulgação (Reels, Stories, Feed) segue [`docs/padrao-de
 6. **Terceiro nasce desligado.** Telemetria (OpenTelemetry), IA da consulta e teleconsulta têm código pronto e
    desligado: só ligam com configuração explícita e decisão registrada do dono e da direção sobre destino e custo.
    O que sai passa por lista de permitidos (`LimpezaDosRastros`) ou pseudonimização local, com teste; o registro
-   (log) não sai da máquina. Proposta da IA nunca entra no prontuário sem o clique do médico.
+   (log) não sai da máquina. Proposta da IA nunca entra no prontuário sem o clique do médico. Sala de vídeo só com
+   token assinado (chave de 32 bytes ou mais); sem token, só com decisão registrada da direção.
 7. **Link para o paciente é token opaco + sessão do portal.** O endereço leva só um token aleatório; o banco guarda
    o hash; o link encaminhado não abre nada sem a senha do paciente. Aceite é ato sem volta, idempotente, com o
    texto congelado; "aceito" não é "pago".
