@@ -199,6 +199,9 @@
   .recepcao-lista .tabela tbody tr[data-agora] { position: relative; border-top: var(--traco-2) solid var(--cor-acao); }
   .recepcao-lista tr[data-agora] .marca-agora { position: absolute; top: 0; left: var(--esp-16); transform: translateY(-50%);
     padding-inline: var(--esp-4); background: var(--cor-superficie); white-space: nowrap; line-height: var(--linha-16); }
+  /* Qualidade (revisão de e090ddbb): de manhã o próximo é a primeira linha; a rolagem do celular corta em cima (overflow-y: hidden)
+     e metade da marca sumia. A primeira linha desce o bastante para a marca inteira caber acima do fio. */
+  .recepcao-lista .tabela tbody tr[data-agora]:first-child { margin-top: var(--esp-16); }
   .recepcao-lista tr > td.col-folga { grid-column: 2 / 7; }
   .recepcao-lista tr > td.col-profissional { grid-column: 2 / 7; }
   .recepcao-lista tr > td.slot-recepcao { width: auto; white-space: normal; display: flex; align-items: center; justify-content: center; text-align: center; }
