@@ -53,6 +53,21 @@ public class ComandoComServidorLentoTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Pergunta_pronta_nao_fica_no_campo_depois_de_fechar_e_abrir()
+    {
+        // Nota da Qualidade (v115): o Comando fica montado no layout; fechar limpava o termo mas não o texto posto no campo.
+        var c = RenderComponent<Comando>(p => p.Add(x => x.Aberto, true));
+        Esperar(c, () => c.FindAll("[data-comando-item=Pergunte]").Count > 0);
+        NaFila(c, () => c.FindAll("[data-comando-item=Pergunte]")[0].Click());
+        Esperar(c, () => !string.IsNullOrEmpty(c.Find(".comando__busca input").GetAttribute("value")));
+        c.SetParametersAndRender(p => p.Add(x => x.Aberto, false));
+        c.SetParametersAndRender(p => p.Add(x => x.Aberto, true));
+        Esperar(c, () => c.FindAll("[data-comando-item=Pergunte]").Count > 0);
+        (c.Find(".comando__busca input").GetAttribute("value") ?? string.Empty).Should().BeEmpty("reaberto, o campo começa vazio");
+        c.FindAll("[data-comando-item=Pergunte]").Should().NotBeEmpty("e a lista volta sem filtro, com as perguntas prontas");
+    }
+
+    [Fact]
     public void As_telas_filtram_na_hora_sem_esperar_o_servidor()
     {
         BuscaLenta();

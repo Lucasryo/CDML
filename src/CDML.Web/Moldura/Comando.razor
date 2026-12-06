@@ -134,7 +134,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!Aberto) { _termo = string.Empty; _tudo = []; _visiveis = []; _pacientes = []; _sugestoes = []; (_resposta, _correcao, _respondendo, _falhaResposta) = (null, null, false, false); (_daAgenda, _lendoAgenda, _falhaAgenda) = (null, false, false); return; }
+        if (!Aberto) { _termo = _posto = string.Empty; _tudo = []; _visiveis = []; _pacientes = []; _sugestoes = []; (_resposta, _correcao, _respondendo, _falhaResposta) = (null, null, false, false); (_daAgenda, _lendoAgenda, _falhaAgenda) = (null, false, false); return; }
         if (_tudo.Count == 0)
         {
             // Configuração › Recursos: lido a cada abertura (vale na hora). Sem resposta, fica ligado: nada some sem querer.
