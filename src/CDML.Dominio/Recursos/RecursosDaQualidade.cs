@@ -8,6 +8,10 @@ public sealed class RecursosDaQualidade : IRecursosDaArea
 {
     public const string SituacaoDoSistema = "situacao-do-sistema";
     public const string CaixaDeErros = "caixa-de-erros";
+    public const string RecusasDoSistema = "recusas-do-sistema";
+
+    /// <summary>v114 (Bloco 3i): a rota das recusas visíveis, dentro da porta Auditoria.</summary>
+    public const string RotaDasRecusas = "gestao/recusas";
 
     /// <summary>A rota da visão da situação, dentro da porta Auditoria.</summary>
     public const string RotaDaSituacao = "gestao/situacao";
@@ -23,5 +27,8 @@ public sealed class RecursosDaQualidade : IRecursosDaArea
         new(CaixaDeErros, "Erros do sistema",
             "A caixa de erros: cada erro do sistema agrupado, com quantas vezes aconteceu, a primeira e a última vez, a versão e a tela. Não guarda dado de paciente nem o que alguém digitou. Marcado como resolvido, reabre sozinho se voltar.",
             "Gestão", "Gestão › Auditoria › Erros do sistema", NovoDesde: "v113", Rotas: [RotaDosErros]),
+        new(RecusasDoSistema, "Recusas do sistema",
+            "Cada recusa que o sistema deu (regra, permissão negada, mês fechado), contada por dia: a frase que a pessoa viu, o campo, a tela, a operação e o perfil. A frase fica sem nome nem número, e nunca se guarda quem foi.",
+            "Gestão", "Gestão › Auditoria › Recusas do sistema", NovoDesde: "v114", Rotas: [RotaDasRecusas]),
     ];
 }

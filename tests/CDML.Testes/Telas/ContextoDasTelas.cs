@@ -190,4 +190,18 @@ public class ContextoDasTelas : TestContext
         NaFila(tela, () => tela.FindAll($"[id^={id}-op-]").First(o => o.TextContent.Contains(rotulo, StringComparison.Ordinal)).Click());
         Esperar(tela, () => tela.FindAll($"[id^={id}-op-]").Count == 0);
     }
+
+    /// <summary>
+    /// v114: quem veio por convênio da última vez já vem com ele sugerido no "Vai por". O teste que conta a história do particular
+    /// escolhe "Particular" à vista, como a recepção faria (botões lado a lado ou lista, conforme o número de opções).
+    /// </summary>
+    public static void IrPorParticular(IRenderedFragment tela, string id)
+    {
+        ArgumentNullException.ThrowIfNull(tela);
+        Esperar(tela, () => tela.FindAll($"#{id}").Count == 1);
+        if (tela.Find($"#{id}").GetAttribute("data-valor") == "particular") return;
+        if (tela.Find($"#{id}").GetAttribute("data-vai-por") == "lado-a-lado") NaFila(tela, () => tela.FindAll($"#{id} [role=radio]")[0].Click());
+        else EscolherNoChip(tela, id, "Particular");
+        Esperar(tela, () => tela.Find($"#{id}").GetAttribute("data-valor") == "particular");
+    }
 }

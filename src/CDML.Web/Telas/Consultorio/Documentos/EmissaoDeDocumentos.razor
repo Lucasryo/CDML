@@ -382,7 +382,7 @@
     private bool EmAcao => _atendimento is { PodeEditar: true } && _tipo is "receita" or "atestado" or "exame";
 
     private static string SubDaLinha(LinhaDaFilaDoConsultorio l) =>
-        string.Join(" · ", new[] { l.DoUsuario ? null : l.Profissional, l.Tipo, l.Particular ? "Particular" : l.Convenio }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        string.Join(" · ", new[] { l.DoUsuario ? null : l.Profissional, l.Tipo, l.Particular ? l.Convenio ?? "Particular" : l.Convenio }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
     private static string TomDa(SituacaoDoAtendimentoClinico s) => s switch
     {

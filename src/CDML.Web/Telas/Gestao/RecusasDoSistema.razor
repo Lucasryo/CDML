@@ -1,0 +1,105 @@
+@page "/gestao/recusas"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDaGestao.VerSituacao)]
+@using CDML.Aplicacao.Gestao
+@using CDML.Aplicacao.Situacao
+@inject IServicoDasRecusas Recusas
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<RecusasDoSistema> Log
+@inject CDML.Web.Situacao.RecusasPorGravar PorGravar
+@* Gestão › Auditoria › Recusas (v114, Bloco 3i, recusas visíveis). Cada recusa que o sistema deu a alguém, contada por dia: a
+   frase que a pessoa viu (o MODELO: nome, número e texto entre aspas viram "…" ou "#"), o campo, a tela, a operação e o perfil.
+   Serve para achar a regra que trava o dia da clínica (a mesma frase cem vezes) e o acesso que falta a um perfil. Nunca quem foi.
+   Só o Master (Gestao.VerSituacao), na mesma porta da caixa de erros. *@
+
+<PageTitle>Recusas do sistema · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Recusas do sistema" Serve="O que o sistema recusou, por dia: a frase, a tela e o perfil.">
+    <Acoes><Botao OnClick="CarregarAsync" data-acao="atualizar-recusas">Atualizar</Botao></Acoes>
+</CabecalhoDaPagina>
+<PortaComVisoes Grupo="PortasDaAnaliseEGestao.Auditoria" Ativa="recusas" />
+
+@if (PorGravar.NaoGravaDesde is { } desde)
+{
+    <Aviso Tipo="erro" data-recusas-sem-gravar>As recusas não estão sendo gravadas desde @Formato.DataHora(desde). @PorGravar.Esperando.ToString("N0", Formato.PtBr) esperam a gravação; a lista abaixo só tem o que foi gravado antes.</Aviso>
+}
+@if (PorGravar.Descartadas > 0)
+{
+    <Aviso Tipo="atencao" data-recusas-de-fora>@PorGravar.Descartadas.ToString("N0", Formato.PtBr) recusa(s) ficaram de fora por falta de espaço: houve recusas diferentes demais ao mesmo tempo.</Aviso>
+}
+
+@if (_leitura.Estado == EstadoDaLeitura.Falha)
+{
+    <FalhaAoCarregar Titulo="As recusas não foram lidas" Texto="Nada foi alterado. Tente de novo em instantes." OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+}
+else if (_leitura.Dado is not { } r)
+{
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else
+{
+    <div class="linha linha--quebra entre g-8" data-resumo-das-recusas>
+        <p class="t-14" role="status">
+            <span class="forte" data-numero="hoje">@Hoje(r).ToString("N0", Formato.PtBr)</span> hoje ·
+            <span class="forte" data-numero="periodo">@r.Dias.Sum(d => d.Vezes).ToString("N0", Formato.PtBr)</span> nos últimos @_dias dias
+        </p>
+        <Interruptor Valor="_mes" ValorChanged="TrocarPeriodoAsync" Rotulo="Últimos 30 dias" data-acao="ultimos-30-dias" />
+    </div>
+
+    @if (r.Recusas.Count == 0)
+    {
+        <EstadoVazio Titulo="Nenhuma recusa no período" Texto="Quando o sistema recusar algo a alguém, a frase aparece aqui em até um minuto, contada por dia." />
+    }
+    else
+    {
+        @foreach (var dia in r.Dias)
+        {
+            <section class="pilha g-8" data-dia-das-recusas="@dia.Dia.ToString("yyyy-MM-dd")">
+                <h2 class="t-16 forte">@Formato.DataRelativa(dia.Dia, Relogio.Hoje) <span class="suave t-14" data-vezes-no-dia>· @Vezes(dia.Vezes) · @Diferentes(dia.Diferentes)</span></h2>
+                <ul class="lista-fio" aria-label="@($"Recusas de {Formato.Data(dia.Dia)}")">
+                    @foreach (var x in r.Recusas.Where(x => x.Dia == dia.Dia))
+                    {
+                        <li data-recusa>
+                            <div class="linha linha--quebra g-8">
+                                <p class="t-14 forte quebra" data-frase>@(string.IsNullOrEmpty(x.Frase) ? "(sem frase)" : x.Frase)</p>
+                                <Selo Texto="@Vezes(x.Vezes)" Tipo="contorno" data-vezes />
+                                <Selo Texto="@x.Motivo" Tipo="@(x.Motivo == "Sem permissão" ? "atencao" : "contorno")" data-motivo />
+                            </div>
+                            <p class="t-12 suave quebra" data-onde>
+                                Perfil <span class="forte">@x.Perfil</span> · tela @x.Tela@(string.IsNullOrEmpty(x.Campo) ? "" : $" · campo {x.Campo}") · @x.Operacao
+                                · @(x.Vezes == 1 ? $"às {Formato.Hora(x.UltimaVez)}" : $"das {Formato.Hora(x.PrimeiraVez)} às {Formato.Hora(x.UltimaVez)}")
+                            </p>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+        <p class="t-12 suave" data-privacidade>A frase fica sem nome, número nem texto entre aspas, e nunca se guarda quem recebeu a recusa: só o perfil.</p>
+        @if (r.Recusas.Count >= ServicoDasRecusas.NaLista)
+        {
+            <p class="t-12 suave" data-so-as-mais-frequentes>A lista mostra as @ServicoDasRecusas.NaLista mais frequentes do período; os totais por dia contam todas.</p>
+        }
+    }
+}
+
+@code {
+    private readonly Leitura<RecusasDosDias> _leitura = new();
+    private bool _mes;
+    private int _dias = 7;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Recusas.ListarAsync(_dias, ct), null, () => Relogio.Agora,
+        ex => Log.LogWarning("As recusas não foram lidas ({Tipo}).", ex.GetType().Name));
+
+    private Task TrocarPeriodoAsync(bool mes)
+    {
+        _mes = mes;
+        _dias = mes ? 30 : 7;
+        return CarregarAsync();
+    }
+
+    private long Hoje(RecusasDosDias r) => r.Dias.FirstOrDefault(d => d.Dia == Relogio.Hoje)?.Vezes ?? 0;
+
+    public static string Vezes(long vezes) => vezes == 1 ? "1 vez" : vezes.ToString("N0", Formato.PtBr) + " vezes";
+
+    private static string Diferentes(int n) => n == 1 ? "1 frase" : $"{n} frases diferentes";
+}

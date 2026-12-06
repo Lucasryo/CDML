@@ -6,6 +6,7 @@
    desenhado em 160 ms e o rótulo do resultado, em tinta leve de sucesso, sem aceitar clique. A tela limpa o Feito
    quando o painel troca de registro. Gravando nulo: o arco segue o próprio clique; com valor, a tela decide (o
    botão que abre uma confirmação antes de gravar não diz "Fechando…" enquanto a pessoa ainda decide). *@
+@inject IJSRuntime JS
 @if (Href is not null && !Desabilitado)
 {
     <a class="@Classes" href="@Href" aria-label="@RotuloAcessivel" title="@Dica" @attributes="Atributos">@if (Icone is not null) {<Icone Nome="@Icone" />}@ChildContent</a>
@@ -15,7 +16,7 @@ else
     @* v92: ocupado NÃO usa disabled: o botão desabilitado perde o foco, e o pop-out que ele abre não tem para onde devolver o Esc
        (Nova guia, Novo convênio; lição 37). O segundo clique já é barrado em CliqueAsync. *@
     var gravando = Gravando ?? _ocupado;
-    <button type="@(Enviar ? "submit" : "button")" class="@Classes" disabled="@(Desabilitado || (Enviar && _ocupado) || Feito is not null)" aria-disabled="@(_ocupado ? "true" : null)" aria-busy="@(gravando ? "true" : null)"
+    <button type="@(Enviar ? "submit" : "button")" class="@Classes" disabled="@((Desabilitado && !Travado) || (Enviar && _ocupado) || Feito is not null)" aria-disabled="@(_ocupado || Travado ? "true" : null)" data-leva-a="@(Travado ? LevaA : null)" aria-busy="@(gravando ? "true" : null)"
             aria-label="@RotuloAcessivel" title="@Dica" aria-describedby="@(MostraMotivo ? _idDoMotivo : null)" data-estado="@(Feito is not null ? "feito" : gravando ? "gravando" : null)" @onclick="ClicarAsync" @attributes="Atributos">
         @if (Feito is not null && Tipo != "icone")
         {
@@ -33,7 +34,8 @@ else
         }
     </button>
     @* "Rumo ao 9" (20/11): o motivo do botão desligado fica À VISTA, ao lado ou embaixo (no toque o title não aparece). *@
-    @if (MostraMotivo) {<span class="botao__motivo" id="@_idDoMotivo" data-motivo-do-botao>@Dica</span>}
+    @* v114 (dono, 05/12/2026): com LevaA, o motivo vem em atenção (ícone e texto, não só cor) e o clique no botão travado leva ao que falta. *@
+    @if (MostraMotivo) {<span class="@(Travado ? "botao__motivo botao__motivo--atencao" : "botao__motivo")" id="@_idDoMotivo" data-motivo-do-botao>@if (Travado) {<Icone Nome="atencao" />}@Dica</span>}
 }
 
 @code {
@@ -60,6 +62,15 @@ else
     [Parameter] public string? Feito { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
+    /// <summary>
+    /// v114: o seletor do que falta para este botão valer (o campo, a marca). Com ele, o botão desligado continua recebendo o
+    /// clique e o foco: clicar rola até o que falta, põe o foco lá e o destaca por um instante; o motivo (a Dica) vem em atenção.
+    /// Regra: o botão principal travado sempre diz por quê, à vista, e leva ao que falta.
+    /// </summary>
+    [Parameter] public string? LevaA { get; set; }
+
+    private bool Travado => Desabilitado && LevaA is { Length: > 0 } && Feito is null;
+
     private bool _ocupado;
 
     /// <summary>
@@ -77,6 +88,15 @@ else
 
     private async Task ClicarAsync()
     {
+        if (Travado)
+        {
+            try { await JS.InvokeVoidAsync("cdml.levarAte", LevaA); }
+            catch (JSException) { }
+            catch (JSDisconnectedException) { }
+            catch (InvalidOperationException) { }
+            catch (TaskCanceledException) { }
+            return;
+        }
         if (_ocupado || Desabilitado || Feito is not null || !OnClick.HasDelegate) return;
         _ocupado = true;
         try { await OnClick.InvokeAsync(); }

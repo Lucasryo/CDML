@@ -233,7 +233,7 @@ public class RecepcaoAgoraTelaTests : ContextoDasTelas
         t.Find("[data-legenda-prefere]").TextContent.Should().Be(MelhorHorarioDoPaciente.Legenda);
         // LGPD, art. 20: só sugere. Todos os livres continuam na lista, clicáveis, na mesma ordem.
         t.FindAll("[data-hora-livre]").Select(h => h.GetAttribute("data-hora-livre")).Should().Equal("08:00", "09:30", "14:00", "16:30");
-        t.FindAll("[data-hora-livre]").Should().OnlyContain(h => !h.HasAttribute("disabled") && h.GetAttribute("aria-disabled") == null);
+        t.FindAll("[data-hora-livre]").Should().OnlyContain(h => !h.Travado() && h.GetAttribute("aria-disabled") == null);
     }
 
     [Fact]

@@ -26,7 +26,7 @@ public class ReceberNoBalcaoTests : ContextoDasTelas
         NaFila(t, () => t.Find("#rb-desconto").Change("400,00"));
         Esperar(t, () => t.FindAll("#rb-desconto-erro").Count == 1);
         t.Find("#rb-desconto-erro").TextContent.Should().Contain("menor que o valor");
-        t.Find("[data-acao=receber]").HasAttribute("disabled").Should().BeTrue();
+        t.Find("[data-acao=receber]").Travado().Should().BeTrue();
     }
 
     [Fact]

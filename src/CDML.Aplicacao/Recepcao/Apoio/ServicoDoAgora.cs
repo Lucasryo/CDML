@@ -67,6 +67,7 @@ public sealed class ServicoDoAgora(IDadosDoFinanceiro dados, IUsuarioAtual usuar
             };
         }
 
+        if (valem.Contains(RegrasDoAgora.DiasPassadosEmAberto)) fatos = await ComDiasPassadosAsync(fatos, ct).ConfigureAwait(false);
         if (valem.Contains(RegrasDoAgora.GuiasPendentes) && Usuario.Pode(PermissoesDoFaturamento.Ver))
         {
             fatos = fatos with { GuiasPendentes = await Dados.ContarAsync(Dados.Ler<Agendamento>().Where(a => a.Guia == GuiaDoAtendimento.Pendente), ct).ConfigureAwait(false) };
@@ -144,6 +145,21 @@ public sealed class ServicoDoAgora(IDadosDoFinanceiro dados, IUsuarioAtual usuar
         var pacotes = await PacoteQueCobre.DosAtendimentosAsync(Dados, semPagar, fatos.Hoje, ct).ConfigureAwait(false);
         semPagar = semPagar.Where(a => pacotes.GetValueOrDefault(a.Id)?.Frase is null).ToList();
         return fatos with { ChegaramSemPagar = semPagar.Count, PrimeiroSemPagar = semPagar.FirstOrDefault()?.Id };
+    }
+
+    /// <summary>
+    /// Os horários de dias passados ainda em aberto (o que o "Marcar o dia como atendido…" alcança), contados por dia num só GROUP BY.
+    /// Sem limite de data: o que ficou aberto há meses também precisa fechar.
+    /// </summary>
+    private async Task<FatosDoAgora> ComDiasPassadosAsync(FatosDoAgora fatos, CancellationToken ct)
+    {
+        var hoje = fatos.Hoje;
+        var porDia = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.Data < hoje
+                && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado || a.Situacao == SituacaoDoAgendamento.Chegou
+                    || a.Situacao == SituacaoDoAgendamento.EmAtendimento))
+            .GroupBy(a => a.Data).Select(g => new { Data = g.Key, Horarios = g.Count() }), ct).ConfigureAwait(false);
+        return porDia.Count == 0 ? fatos
+            : fatos with { PassadosEmAberto = porDia.Sum(d => d.Horarios), DiasPassadosEmAberto = porDia.Count, DiaPassadoMaisAntigo = porDia.Min(d => d.Data) };
     }
 
     private async Task<FatosDoAgora> ComPedidosDoPortalAsync(FatosDoAgora fatos, CancellationToken ct)

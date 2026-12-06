@@ -50,9 +50,12 @@ public static class NovidadesDaVersao
         return int.TryParse(digitos, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
     }
 
-    /// <summary>A versão atual: o <c>NovoDesde</c> de maior número do catálogo; nula se nenhum recurso tem rodada.</summary>
+    /// <summary>
+    /// A versão atual: o <c>NovoDesde</c> de maior número do catálogo; nula se nenhum recurso tem rodada. v114: o piloto que nasce
+    /// desligado (<c>LigadoPorPadrao: false</c>) não conta: sozinho numa rodada, ele esvaziava a lista de novidades de todo mundo.
+    /// </summary>
     public static string? VersaoAtual(IEnumerable<DefinicaoDeRecurso>? catalogo = null) =>
-        (catalogo ?? CatalogoDeRecursos.Todos).Where(d => Numero(d.NovoDesde) is not null).OrderByDescending(d => Numero(d.NovoDesde)).Select(d => d.NovoDesde).FirstOrDefault();
+        (catalogo ?? CatalogoDeRecursos.Todos).Where(d => d.LigadoPorPadrao && Numero(d.NovoDesde) is not null).OrderByDescending(d => Numero(d.NovoDesde)).Select(d => d.NovoDesde).FirstOrDefault();
 
     /// <summary>As novidades da versão atual para quem vê estes setores e abre estes endereços. Com o próprio recurso desligado, nenhuma.</summary>
     /// <param name="grupos">O menu da pessoa (permissão e recursos já aplicados).</param>

@@ -1,36 +1,41 @@
-@* As permissões que os módulos declararam, uma linha por área. A tela não conhece módulo nenhum: lê o catálogo. *@
-<div class="tabela-caixa">
-    <div class="tabela-rolagem">
-        <table class="tabela">
-            <caption class="so-leitor">@Legenda</caption>
-            <thead><tr><th scope="col">Área</th><th scope="col">O que pode fazer</th></tr></thead>
-            <tbody>
-                @foreach (var area in Catalogo.Todas.GroupBy(p => p.Area))
-                {
-                    <tr>
-                        <td>@area.Key</td>
-                        <td>
-                            <div class="linha linha--quebra g-16">
-                                @foreach (var p in area)
-                                {
-                                    var marcada = Marcadas.Contains(p.Codigo);
-                                    var soDoMaster = !PerfilMaster && !marcada && CDML.Aplicacao.Acesso.ClassificacaoDasPermissoes.SoDoMaster(p.Codigo);
-                                    <label class="marca" title="@(soDoMaster ? "Só o perfil Master administra acessos." : p.Descricao)">
-                                        <input type="checkbox" checked="@marcada" disabled="@(SoLeitura || soDoMaster)" @onchange="e => Alternar(p.Codigo, e)" />
-                                        @p.Rotulo<span class="so-leitor"> em @area.Key</span>
+@* As permissões que os módulos declararam. A tela não conhece módulo nenhum: lê o catálogo. v114 (dono, 05/12/2026): agrupadas
+   pelos setores do menu, e cada marca com a frase curta do que libera (antes a frase só aparecia ao parar o ponteiro). *@
+<div class="permissoes" role="group" aria-label="@Legenda" data-permissoes>
+    @foreach (var setor in PermissoesNaTela.PorSetor(Catalogo.Todas))
+    {
+        var idDoSetor = $"{_id}-{PermissoesNaTela.Setores.ToList().IndexOf(setor.Nome)}";
+        <section class="permissoes__setor" aria-labelledby="@idDoSetor" data-setor="@setor.Nome">
+            <h3 class="permissoes__titulo" id="@idDoSetor">@setor.Nome
+                <span class="permissoes__conta num" data-marcadas-no-setor>@setor.Permissoes.Count(p => Marcadas.Contains(p.Codigo)) de @setor.Permissoes.Count</span></h3>
+            @foreach (var area in setor.Permissoes.GroupBy(p => p.Area))
+            {
+                <div class="permissoes__area" role="group" aria-label="@area.Key" data-area="@area.Key">
+                    <p class="permissoes__nome" aria-hidden="true">@area.Key</p>
+                    <div class="permissoes__itens">
+                        @foreach (var p in area)
+                        {
+                            var marcada = Marcadas.Contains(p.Codigo);
+                            var soDoMaster = !PerfilMaster && !marcada && CDML.Aplicacao.Acesso.ClassificacaoDasPermissoes.SoDoMaster(p.Codigo);
+                            var frase = soDoMaster ? "Só o perfil Master administra acessos." : PermissoesNaTela.Frase(p);
+                            var idDaFrase = $"{_id}-{p.Codigo.Replace('.', '-')}";
+                            <label class="permissao" data-permissao="@p.Codigo" title="@(soDoMaster ? null : PermissoesNaTela.Detalhe(p))">
+                                <input type="checkbox" checked="@marcada" disabled="@(SoLeitura || soDoMaster)" aria-describedby="@(frase is null ? null : idDaFrase)" @onchange="e => Alternar(p.Codigo, e)" />
+                                <span class="permissao__texto">
+                                    <span class="permissao__rotulo">@PermissoesNaTela.Rotulo(p)<span class="so-leitor"> em @area.Key</span>
                                         @if (Base is not null && Base.Contains(p.Codigo) != marcada)
                                         {
                                             <span class="selo selo--mudou selo--sem-ponto">@(marcada ? "além do perfil" : "tirada do perfil")</span>
                                         }
-                                    </label>
-                                }
-                            </div>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+                                    </span>
+                                    @if (frase is not null) {<span class="permissao__frase" id="@idDaFrase" data-frase-da-permissao>@frase</span>}
+                                </span>
+                            </label>
+                        }
+                    </div>
+                </div>
+            }
+        </section>
+    }
 </div>
 
 @code {
@@ -51,6 +56,8 @@
     [Parameter] public bool PerfilMaster { get; set; }
 
     [Parameter, EditorRequired] public string Legenda { get; set; } = string.Empty;
+
+    private readonly string _id = $"perm-{Guid.NewGuid():N}"[..13];
 
     private void Alternar(string codigo, ChangeEventArgs e)
     {

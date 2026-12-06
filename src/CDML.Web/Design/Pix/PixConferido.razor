@@ -1,0 +1,21 @@
+@namespace CDML.Web.Design
+@* v114 (dono, 05/12/2026): a marca "O PIX apareceu como pago" mora JUNTO do botão que ela libera (antes ficava perto do QR, fora da
+   vista, e o botão travado só tinha uma nota miúda). Enquanto falta marcar, a caixa vem em atenção e diz o que fazer; marcada,
+   fica neutra. O botão travado aponta para cá (Botao.LevaA com o seletor [data-pix-conferido]). *@
+<div class="pix-conferido" data-pix-conferido data-falta="@(Valor ? null : "sim")">
+    <label class="marca"><input type="checkbox" id="@Id" checked="@Valor" @onchange="e => ValorChanged.InvokeAsync(e.Value is true)" aria-describedby="@(Id)-apoio" />O PIX apareceu como pago</label>
+    <span class="t-12 pix-conferido__apoio" id="@(Id)-apoio" data-falta-pix="@(Valor ? null : "sim")">@(Valor ? Conferido : Falta)</span>
+    @if (Erro is not null) {<p class="erro-msg" role="alert"><Icone Nome="erro" /><span>@Erro</span></p>}
+</div>
+
+@code {
+    public const string Seletor = "[data-pix-conferido]";
+    public const string Motivo = "Marque que o PIX apareceu como pago";
+    private const string Falta = "Confira no celular do paciente ou no aplicativo do banco e marque: só depois o recebimento vale.";
+    private const string Conferido = "Conferido no celular do paciente ou no aplicativo do banco.";
+
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter] public bool Valor { get; set; }
+    [Parameter] public EventCallback<bool> ValorChanged { get; set; }
+    [Parameter] public string? Erro { get; set; }
+}

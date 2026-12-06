@@ -202,7 +202,7 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=novo-documento]").Click());
         Esperar(t, () => t.FindAll("[data-fluxo=novo-documento]").Count == 1);
         Onde(t).Should().Contain("Passo 1 de").And.Contain("Paciente");
-        t.Find("[data-fluxo=novo-documento] [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("sem o paciente, o fluxo espera");
+        t.Find("[data-fluxo=novo-documento] [data-acao=fluxo-principal]").Travado().Should().BeTrue("sem o paciente, o fluxo espera");
         t.Markup.Should().Contain("Escolha o paciente.");
     }
 
@@ -264,6 +264,6 @@ public class DocumentosDoConsultorioTelaTests : ContextoDasTelas
         var t = RenderComponent<EmissaoDeDocumentos>();
         Esperar(t, () => t.FindAll("[data-acao=novo-documento]").Count == 1);
         var botao = t.Find("[data-acao=novo-documento]");
-        botao.HasAttribute("disabled").Should().BeFalse("o Master emite em nome do profissional (permissão nova, dono 26/11/2026)");
+        botao.Travado().Should().BeFalse("o Master emite em nome do profissional (permissão nova, dono 26/11/2026)");
     }
 }

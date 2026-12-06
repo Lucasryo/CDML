@@ -25,7 +25,7 @@
 @* A RECEPÇÃO DO DIA SIMPLES (dono, 26/11/2026: "SOMENTE dos botões Receber, Chegou e Faltou e tudo num único lugar"):
    UMA lista do dia, por horário, com todos os pacientes; em cada linha três lugares, Pagamento · Chegada · Falta. A ação já
    feita vira o estado no mesmo lugar ("Chegou 09:12", "Pago · PIX", "Faltou"); a próxima fica em destaque (botão cheio). Quem
-   já terminou ocupa uma linha só; a marca "Agora" separa quem ainda vai chegar. Atraso, prioridade e "a receber" em selo
+   já terminou ocupa uma linha só; a marca "Próximo" (v114; antes "Agora") separa quem ainda vai chegar. Atraso, prioridade e "a receber" em selo
    discreto. Busca por paciente e profissional, nada mais. Clicar na linha abre o detalhe (pop-out grande) com o resto das
    ações (chamar, iniciar, atendido, declaração, remarcar, cancelar, prioridade, saída, ficha): nenhuma função saiu.
    A MESA DO DIA (/recepcao/mesa, no "Mais" da Recepção): os profissionais do dia, a linha do tempo, os retornos a marcar e os
@@ -69,7 +69,7 @@ else
 {
 @* Qualidade, 27/11/2026: o dia da fila que está na tela (a fila anterior fica à vista enquanto o outro dia é lido): o robô que anda de
    dia em dia espera este marcador chegar ao dia do cabeçalho. *@
-@if (_leitura.Dado is { } filaLida) {<span hidden data-fila-lida="@filaLida.Data.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)"></span>}
+<span hidden data-lista-do-dia></span>@if (_leitura.Dado is { } filaLida) {<span hidden data-fila-lida="@filaLida.Data.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)"></span>}
 @switch (_leitura.Estado)
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
@@ -118,7 +118,7 @@ else
                        DetalheGrande="true" Selecionado="Escolhido(itens)" SelecionadoChanged="SelecionarAsync" NoLugar="@VistaNoLugarDoDia()">
             <Cabecalho><th scope="col" class="num">Horário</th><th scope="col" class="col-folga">Paciente</th><th scope="col" class="col-profissional">Profissional</th><th scope="col" class="slot-recepcao">Pagamento</th><th scope="col" class="slot-recepcao">Chegada</th><th scope="col" class="slot-recepcao">Falta</th></Cabecalho>
             <Linha Context="a">
-                <td class="num col-hora" data-horario>@if (a.AgendamentoId == agoraId) {<span class="marca-agora" data-marca-agora>Agora</span>}@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
+                <td class="num col-hora" data-horario>@if (a.AgendamentoId == agoraId) {<span class="marca-agora" data-marca-agora>Próximo</span>}@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
                 <td class="col-folga">
                     <span class="recepcao-paciente"><Celula><span class="forte" data-paciente>@a.Paciente</span></Celula>@SelosDaLinha(a, fila, agora)<WhatsAppDaLinha Agendamento="a" Textos="_textosDoWhatsApp" Aberta="@fila.PeloWhatsApp.GetValueOrDefault(a.AgendamentoId)" /></span>
                     <span class="t-12 suave recepcao-paciente__apoio">@RotulosDaRecepcao.Tipo(a.Tipo) · @RotulosDaRecepcao.Pagador(a)</span>
@@ -183,7 +183,7 @@ else
                             <Botao Tipo="texto" Compacto="true" Icone="lote" OnClick="() => AbrirVendaDoPacote(a)" data-acao="vender-pacote-na-chegada">Vender pacote</Botao>
                         </p>
                     }
-                    @if (ReceberNaChegada(a) && !ChegadaTravada(a))
+                    @if (FormaMudou(a) && ReceberNaChegada(a) && !ChegadaTravada(a)) {<TrocaDeFormaNaChegada Texto="@TextoDoBloco(a)" Rotulo="@RotuloDaTroca(a)" OnAplicar="() => GravarAFormaAsync(a)" />} else if (ReceberNaChegada(a) && !ChegadaTravada(a))
                     {
                         @* Rodada v13 (dono): o particular paga ao marcar ou na chegada. A conferência em cima, o recebimento embaixo, no mesmo
                            pop-out; o pé dele faz os dois atos: "Receber R$ X e registrar chegada" ou "Só registrar a chegada". *@
@@ -255,7 +255,7 @@ else
                  Contexto="@ContextoDaChegada(ch)" Passo="passo" Total="total" Concluido="_passoDaChegada == PassoPronto"
                  Rodape="@(_passoDaChegada == PassoPronto ? $"Lançado por {Usuario.Nome}" : _passoDaChegada == PassoConferir && ReceberNaChegada(ch) ? "No passo 2: receber agora (PIX, cartão ou dinheiro) ou deixar a receber" : null)"
                  OnVoltar="@(_passoDaChegada == PassoReceber ? Cb(() => { _passoDaChegada = PassoConferir; return Task.CompletedTask; }) : default)"
-                 RotuloPrincipal="@RotuloDaChegada(ch)" OnPrincipal="() => PrincipalDaChegadaAsync(ch)" Gravando="@(_gravando ? true : null)" PrincipalDesabilitado="ChegadaTravada(ch)" MotivoDesabilitado="@(LendoAChegada(ch) ? PerguntaDoPagamento.Lendo : PerguntaDoPagamento.AvisoParaEscolher)"
+                 RotuloPrincipal="@RotuloDaChegada(ch)" OnPrincipal="() => PrincipalDaChegadaAsync(ch)" Gravando="@(_gravando ? true : null)" PrincipalDesabilitado="ChegadaTravada(ch)" MotivoDesabilitado="@(LendoAChegada(ch) ? PerguntaDoPagamento.Lendo : PerguntaDoPagamento.AvisoParaEscolher)" OndeFalta="@(LendoAChegada(ch) ? null : "#ch-pagamento")"
                  RotuloAoGravar="Registrando…" Lado="@(_passoDaChegada == PassoReceber ? null : LadoDaChegada(ch))"
                  OnDesfazer="@(PodeDesfazerAChegada(ch) ? Cb(() => DesfazerChegadaAsync(ch)) : default)"
                  RotuloDesfazer="@($"Desfazer a chegada (até {CDML.Dominio.Recepcao.Agendamento.MinutosParaDesfazerAChegada} min)")">
@@ -397,8 +397,8 @@ else
         switch (_passoDaChegada)
         {
             case PassoConferir when ReceberNaChegada(a):
-                _r = null;
-                _passoDaChegada = PassoReceber;
+                if (await GravarAFormaAsync(a)) _passoDaChegada = PassoReceber;   // v114: a forma trocada é gravada antes de receber
+                else if (_r is null && _chegando is { } semReceber && !ReceberNaChegada(semReceber)) await ConcluirChegadaAsync(semReceber, pago: false);
                 break;
             case PassoConferir:
                 await ConcluirChegadaAsync(a, pago: false);
@@ -533,12 +533,12 @@ else
             </ResumoDaAcao>
             return;
         }
-        var nome = _convenioEscolhido is { } cv ? _convenios.FirstOrDefault(x => x.ConvenioId == cv)?.Nome ?? a.Convenio ?? "Convênio" : "Particular";
+        var nome = VaiPorNaTela.Nome(_convenioEscolhido, _convenios, a);
         <ResumoDaAcao>
             <LinhaDoResumo Rotulo="Paciente">@a.Paciente</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Quando">@(a.SemHorario ? "sem horário" : RotulosDaRecepcao.Hora(a.Inicio)) · @a.Profissional</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Vai por">@nome</LinhaDoResumo>
-            @if (RotulosDaRecepcao.Pagamento(a) is { } pg) {<LinhaDoResumo Rotulo="Pagamento" Forte="true">@pg.Texto</LinhaDoResumo>}
+            @if (PagamentoNoResumo(a) is { } pg) {<LinhaDoResumo Rotulo="Pagamento" Forte="true" data-pagamento-da-chegada>@pg</LinhaDoResumo>}
         </ResumoDaAcao>
         <ConferidosDoFluxo Itens="ConferidosDaChegada()" RotuloAcessivel="O que o sistema conferiu" />
     };
@@ -910,11 +910,11 @@ else
             <p class="t-12 suave">Confira com o paciente. O que já está no cadastro vem preenchido.</p>
             @if (_chegada is { FichaIncompleta: true }) {<Aviso Tipo="atencao" data-ficha-incompleta>Ficha incompleta: depois do atendimento, complete em Pacientes.</Aviso>}
             @if (_chegada is { Aviso: { } avisoDaCarteirinha } && _convenioEscolhido == a.ConvenioId) {<Aviso Tipo="atencao" data-aviso-carteirinha>@avisoDaCarteirinha</Aviso>}
+            <ConvenioNaChegada @key="a.AgendamentoId" Agendamento="a" Convenios="_convenios" ConvenioDaPergunta="ConvenioDaPergunta(a)" Forma="FormaDe(a)" OnForma="v => EscolherPagamento(a, v)"
+                               FaltaEscolher="_faltaEscolherDe == a.AgendamentoId" Escolhido="_convenioEscolhido" OnEscolhido="v => TrocarAFormaAsync(a, v)" SemAns="EscolhidoSemAns" Erro="_r" Troca="@TextoDaTroca(a)" Recusa="@RecusaDaForma(a)"
+                               Carteirinha="@_carteirinha" OnCarteirinha="v => _carteirinha = v" Validade="_validade" OnValidade="v => _validade = v" />
             <CampoTexto Rotulo="Telefone" Id="ch-telefone" Valor="@_telefone" ValorChanged="v => _telefone = v" Tipo="tel" Erro="@_r?.Erro("Telefone")" Opcional="true" />
             <CampoTexto Rotulo="Endereço" Id="ch-endereco" Valor="@_endereco" ValorChanged="v => _endereco = v" Maximo="400" Erro="@_r?.Erro("Endereco")" Opcional="true" />
-            <ConvenioNaChegada @key="a.AgendamentoId" Agendamento="a" Convenios="_convenios" ConvenioDaPergunta="ConvenioDaPergunta(a)" Forma="FormaDe(a)" OnForma="v => EscolherPagamento(a, v)"
-                               FaltaEscolher="_faltaEscolherDe == a.AgendamentoId" Escolhido="_convenioEscolhido" OnEscolhido="TrocarConvenio" SemAns="EscolhidoSemAns" Erro="_r"
-                               Carteirinha="@_carteirinha" OnCarteirinha="v => _carteirinha = v" Validade="_validade" OnValidade="v => _validade = v" />
             <MarcasDePrioridade Id="ch-prioridade" @bind-Valor="_prioridade" Nascimento="_chegada?.DataDeNascimento" Erro="@_r?.Erro("Prioridade")" />
         </div>
     };
@@ -1061,13 +1061,13 @@ else
         return d;
     }
 
-    // ───── A lista única (dono, 26/11/2026): os três lugares, os selos e a marca "Agora" ─────
+    // ───── A lista única (dono, 26/11/2026): os três lugares, os selos e a marca "Próximo" ─────
 
     /// <summary>Para a recepção não há mais nada a fazer na linha: faltou, cancelou, ou chegou e não há o que receber (uma linha só, suave).</summary>
     private bool Concluida(AgendamentoNaTela a) =>
         a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado || (!a.Aberto && !a.AReceber && !ReceberExtra(a));
 
-    /// <summary>A marca "Agora": o primeiro marcado a partir da hora de agora (quem não tem horário não entra na conta).</summary>
+    /// <summary>A marca "Próximo" (v114: "Agora" sobre 10:00 às 09:33 parecia hora errada): o primeiro marcado a partir de agora (sem horário não conta).</summary>
     private Guid? PrimeiroDepoisDeAgora(IReadOnlyList<AgendamentoNaTela> itens, DateTimeOffset agora)
     {
         var hora = TimeOnly.FromDateTime(Formato.NaClinica(agora).DateTime);
@@ -1211,7 +1211,7 @@ else
         new("retornos", "Retornos"),
     ];
 
-    /// <summary>Ao abrir o dia, a lista rola até a marca "Agora" (uma vez ao abrir ou trocar de dia, não a cada releitura de 60 s).</summary>
+    /// <summary>Ao abrir o dia, a lista rola até a marca "Próximo" (uma vez ao abrir ou trocar de dia, não a cada releitura de 60 s).</summary>
     private bool _rolarParaAgora;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

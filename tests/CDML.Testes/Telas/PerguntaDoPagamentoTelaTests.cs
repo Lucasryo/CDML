@@ -39,7 +39,7 @@ public class PerguntaDoPagamentoTelaTests : ContextoDasTelas
         var escolhas = t.FindAll("[data-pergunta-pagamento] [role=radio]");
         escolhas.Select(e => e.TextContent.Trim()).Should().HaveCount(2).And.Contain("Particular").And.Contain("Convênio Fictício E", "a pílula leva só o nome da operadora");
         escolhas.Should().OnlyContain(e => e.GetAttribute("aria-checked") == "false", "nada vem pré-escolhido");
-        Principal(t).HasAttribute("disabled").Should().BeTrue("o botão de seguir fica travado até escolher");
+        Principal(t).Travado().Should().BeTrue("o botão de seguir fica travado até escolher");
         t.Find("[data-motivo-do-botao]").TextContent.Should().Be(PerguntaDoPagamento.AvisoParaEscolher);
         t.FindAll("#ch-carteirinha").Should().BeEmpty("a carteirinha só aparece no convênio");
 
@@ -47,12 +47,12 @@ public class PerguntaDoPagamentoTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#ch-carteirinha").Count == 1);
         t.Find("#ch-carteirinha").GetAttribute("value").Should().Be("AUR-0042-5523", "a carteirinha do dia vem do cadastro");
         t.FindAll("#ch-convenio").Should().ContainSingle("o seletor deixa trocar por outro convênio");
-        Principal(t).HasAttribute("disabled").Should().BeFalse();
+        Principal(t).Travado().Should().BeFalse();
 
         NaFila(t, () => t.Find("#ch-pagamento-particular").Click());
         Esperar(t, () => t.FindAll("#ch-carteirinha").Count == 0);
         t.Find("#ch-pagamento-particular").GetAttribute("aria-checked").Should().Be("true");
-        Principal(t).HasAttribute("disabled").Should().BeFalse();
+        Principal(t).Travado().Should().BeFalse();
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public class PerguntaDoPagamentoTelaTests : ContextoDasTelas
         NaFila(t, () => Linha(t, DeConvenio).QuerySelector("[data-acao-rapida=chegada]")!.Click());
         Esperar(t, () => t.FindAll("#ch-pagamento-particular").Count == 1);
         NaFila(t, () => t.Find("#ch-pagamento-particular").Click());
-        Esperar(t, () => !Principal(t).HasAttribute("disabled"));
+        Esperar(t, () => !Principal(t).Travado());
         NaFila(t, () => Principal(t).Click());
 
         // A chegada gravou como particular: o fluxo dá lugar ao Receber do balcão, com o valor da tabela.
@@ -92,7 +92,7 @@ public class PerguntaDoPagamentoTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-fluxo=fluxo-chegada] [data-chegada]").Count == 1);
         Esperar(t, () => t.FindAll("[data-chegada][data-chegada-lida]").Count == 1);
         t.FindAll("[data-pergunta-pagamento]").Should().BeEmpty("sem convênio nenhum, nada muda");
-        Principal(t).HasAttribute("disabled").Should().BeFalse("lida a chegada, o registrar destrava");
+        Principal(t).Travado().Should().BeFalse("lida a chegada, o registrar destrava");
     }
 
     [Fact]

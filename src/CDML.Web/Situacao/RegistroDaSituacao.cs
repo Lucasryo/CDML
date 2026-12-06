@@ -21,6 +21,11 @@ public static class RegistroDaSituacao
         servicos.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, CapturaDeErros>());
         servicos.TryAddSingleton<GravadorDeErros>();
         servicos.AddHostedService(sp => sp.GetRequiredService<GravadorDeErros>());
+
+        // v114 (Bloco 3i): as recusas visíveis, do mesmo jeito (ouvidas no serviço base, somadas na memória, gravadas em lote).
+        servicos.TryAddSingleton<RecusasPorGravar>();
+        servicos.TryAddSingleton<GravadorDeRecusas>();
+        servicos.AddHostedService(sp => sp.GetRequiredService<GravadorDeRecusas>());
         return servicos;
     }
 

@@ -42,7 +42,7 @@
                 <Botao OnClick="Voltar">Voltar</Botao>
                 @if (_propostas.Count > 0)
                 {
-                    <Botao Tipo="principal" OnClick="RemarcarAsync" RotuloAoGravar="Remarcando…" Desabilitado="_incluidas.Count == 0" data-acao="confirmar-remarcacao">@($"Remarcar {_incluidas.Count}")</Botao>
+                    <Botao Tipo="principal" OnClick="RemarcarAsync" RotuloAoGravar="Remarcando…" Desabilitado="_incluidas.Count == 0" Dica="@(_incluidas.Count == 0 ? "Marque ao menos um paciente para remarcar." : null)" data-acao="confirmar-remarcacao">@($"Remarcar {_incluidas.Count}")</Botao>
                 }
                 break;
             case Modo.Cancelar:

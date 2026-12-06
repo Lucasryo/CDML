@@ -15,6 +15,7 @@ public partial class PausaDasTarefasTests
     {
         ["TarefaDosExamesDicom.cs"] = "a fila DICOM é da memória do processo: a cor velha só termina os exames enviados a ela.",
         ["CapturaDeErros.cs"] = "cada cor grava só os erros que ELA viu (memória do processo); a soma no banco é por assinatura, com nova tentativa.",
+        ["RecusasPorGravar.cs"] = "v114: como a caixa de erros, cada cor grava só as recusas que ELA ouviu; a soma no banco é por dia e assinatura, com nova tentativa.",
     };
 
     [Fact]

@@ -38,7 +38,7 @@ public class AchadosDoBotConsultorioTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-acao=salvar-retorno]").Count == 1);
 
         var botao = t.Find("[data-acao=salvar-retorno]");
-        botao.HasAttribute("disabled").Should().BeTrue("sem paciente para escolher, o clique não teria o que gravar");
+        botao.Travado().Should().BeTrue("sem paciente para escolher, o clique não teria o que gravar");
         botao.GetAttribute("title").Should().Be("Nenhum paciente seu nos últimos 30 dias para pedir retorno.");
         t.Markup.Should().Contain("Nenhum paciente seu nos últimos 30 dias");
     }
@@ -52,7 +52,7 @@ public class AchadosDoBotConsultorioTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=pedir-retorno]").Click());
         Esperar(t, () => t.FindAll("#pr-paciente").Count == 1);
 
-        t.Find("[data-acao=salvar-retorno]").HasAttribute("disabled").Should().BeFalse();
+        t.Find("[data-acao=salvar-retorno]").Travado().Should().BeFalse();
     }
 
     [Fact]

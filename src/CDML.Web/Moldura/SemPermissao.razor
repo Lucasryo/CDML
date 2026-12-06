@@ -1,11 +1,27 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @* Navegação dentro do circuito para uma tela que a pessoa não pode abrir: sem sessão vai para a entrada (e volta depois);
-   com sessão e sem a permissão, para "acesso negado". A primeira carga já é barrada no servidor pelas políticas da entrada. *@
+   com sessão e sem a permissão, para "acesso negado". A primeira carga já é barrada no servidor pelas políticas da entrada.
+   v114 (uso real: 13 "Navigation failed /entrar?voltar=" com "Unhandled exception in circuit"): a sessão vence com a tela aberta,
+   muitas vezes com a aba parada ou já sem conexão. A ida à entrada não passa mais pelo NavigationManager (que, com a conexão
+   caída, derruba o circuito com erro): a tela mostra o caminho e o navegador vai sozinho, uma vez; sem conexão, nada falha, e o
+   cdml-reconexao.js leva à entrada quando a aba voltar. *@
 @inject NavigationManager Navegacao
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject IJSRuntime JS
+@inject ILogger<SemPermissao> Log
+
+@if (_entrada is { } entrada)
+{
+    <div class="pilha g-16" data-sessao-vencida>
+        <p class="t-14">Sua sessão terminou. Entre de novo para continuar nesta tela.</p>
+        <a class="botao botao--principal" href="@entrada" data-enhance-nav="false" data-ir-para-a-entrada>Entrar de novo</a>
+    </div>
+}
 
 @code {
     [CascadingParameter] private Task<AuthenticationState>? Estado { get; set; }
+
+    private string? _entrada;
 
     protected override async Task OnInitializedAsync()
     {
@@ -16,7 +32,24 @@
             Navegacao.NavigateTo(RotaAlternativa.Para(Navegacao.ToBaseRelativePath(Navegacao.Uri), Usuario) ?? "/acesso-negado", forceLoad: true);
             return;
         }
-        var voltar = "/" + Navegacao.ToBaseRelativePath(Navegacao.Uri);
-        Navegacao.NavigateTo($"/entrar?voltar={Uri.EscapeDataString(voltar)}", forceLoad: true);
+
+        _entrada = Entrada("/" + Navegacao.ToBaseRelativePath(Navegacao.Uri));
+    }
+
+    /// <summary>A entrada, com a volta para esta tela.</summary>
+    public static string Entrada(string voltar) => $"/entrar?voltar={Uri.EscapeDataString(voltar)}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _entrada is not { } entrada) return;
+        try
+        {
+            await JS.InvokeVoidAsync("location.replace", entrada);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or OperationCanceledException or JSException or InvalidOperationException)
+        {
+            // A aba já não responde (fechada, dormindo ou sem rede): o aviso com "Entrar de novo" fica, e a volta da aba leva à entrada.
+            Log.LogDebug(ex, "Sessão vencida: o navegador não respondeu à ida para a entrada");
+        }
     }
 }

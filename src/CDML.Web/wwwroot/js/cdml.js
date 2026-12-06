@@ -314,6 +314,20 @@
         el.scrollIntoView({ block: 'center' });
       }
     },
+    /* v114: o botão travado leva ao que falta. Rola até o elemento (para o meio da tela), põe o foco nele (ou no primeiro
+       controle de dentro) e o destaca por um instante (data-falta-aqui; o desenho é do CSS). Quem pediu menos movimento não
+       vê a rolagem suave. */
+    levarAte: function (seletor) {
+      var el = seletor && document.querySelector(seletor);
+      if (!el) return;
+      var calmo = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: calmo ? 'auto' : 'smooth' });
+      var alvo = el.matches('input, select, textarea, button, [tabindex]') ? el : el.querySelector('input, select, textarea, button, [tabindex]:not([tabindex="-1"])');
+      if (alvo && alvo.focus) alvo.focus({ preventScroll: true });
+      el.setAttribute('data-falta-aqui', '');
+      clearTimeout(el.__faltaAqui);
+      el.__faltaAqui = setTimeout(function () { el.removeAttribute('data-falta-aqui'); }, 2400);
+    },
     iniciar: function (ref) {
       moldura = ref;
       return raiz.getAttribute('data-tema') || 'claro';

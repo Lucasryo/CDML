@@ -1,0 +1,14 @@
+@namespace CDML.Web.Telas.Recepcao
+@* v114: no detalhe do paciente, o "Vai por" mudou e o atendimento se recebe na chegada. O recebimento lê a conta gravada (a da forma
+   antiga), então a troca é gravada ANTES de receber: este bloco diz o que muda ("de R$ X para R$ Y") e o botão grava a forma; em
+   seguida o recebimento aparece já com o valor novo. Recusada, a frase fica junto do campo "Vai por". *@
+<section class="pilha g-8" aria-label="Trocar a forma antes de receber" data-troca-de-forma>
+    <Aviso Tipo="info" Compacto="true">@Texto</Aviso>
+    <div class="linha g-8 fim"><Botao Tipo="principal" OnClick="OnAplicar" RotuloAoGravar="Trocando…" data-acao="aplicar-forma">@Rotulo</Botao></div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Texto { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter] public EventCallback OnAplicar { get; set; }
+}

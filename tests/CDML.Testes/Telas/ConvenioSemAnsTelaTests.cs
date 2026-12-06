@@ -56,7 +56,7 @@ public class ConvenioSemAnsTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#ep-busca").Input("Helena"));
         Esperar(t, () => t.FindAll($"[data-achado='{helena.PacienteId}']").Count == 1);
         NaFila(t, () => t.Find($"[data-achado='{helena.PacienteId}']").Click());
-        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado());
         NaFila(t, () => t.Find($"{Fluxo} [data-acao=fluxo-principal]").Click());
 
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='2'] #fa-com").Count == 1);
@@ -76,7 +76,7 @@ public class ConvenioSemAnsTelaTests : ContextoDasTelas
         resumo.TextContent.Should().Contain($"Valor ({Cartao})").And.Contain("173,00");
         t.FindAll($"{Fluxo} [data-valor-do-convenio]").Should().BeEmpty("não é convênio com guia");
 
-        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado());
         NaFila(t, () => t.Find($"{Fluxo} [data-acao=fluxo-principal]").Click());
         Esperar(t, () => t.FindAll($"{Fluxo}[data-passo='3'] [data-confirmacao]").Count == 1);
         t.FindAll("#fa-pagamento [data-valor=pago], #fa-pagamento [data-valor=areceber]").Should().HaveCount(2, "o pagamento segue o fluxo do particular");

@@ -6,7 +6,7 @@ using CDML.Dominio.Recepcao;
 namespace CDML.Aplicacao.Recepcao;
 
 /// <summary>
-/// v111 (dono, 04/12/2026: "o que faltou no dia a dia"): as correções do gerente (<see cref="PermissoesDaRecepcao.CorrigirAtendimento"/>),
+/// v111 (dono, 04/12/2026: "o que faltou no dia a dia"): as correções do gerente (v114: uma permissão por tipo, <see cref="CorrecoesDoGerenteNaLinha.Permissao"/>),
 /// todas com motivo obrigatório na trilha. Cada uma reaproveita a regra de sempre do ato (a falta desfeita, o concluir, a conta
 /// alinhada): nada se apaga e nenhum efeito do ato normal fica de fora.
 /// </summary>
@@ -36,7 +36,7 @@ public sealed partial class ServicoDoAtendimento
     public Task<Resultado<string>> CorrigirAsync(CorrecaoDoGerente correcao, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(correcao);
-        return ExecutarAsync(PermissoesDaRecepcao.CorrigirAtendimento, async () =>
+        return ExecutarAsync(CorrecoesDoGerenteNaLinha.Permissao(correcao.Tipo), async () =>
         {
             await ExigirRecursoLigadoAsync(ct).ConfigureAwait(false);
             var motivo = MotivoDoGerente(correcao.Motivo);
@@ -69,7 +69,7 @@ public sealed partial class ServicoDoAtendimento
 
     public async Task<Resultado<DiaCorrigido>> CorrigirDiaAsync(Guid profissionalId, DateOnly dia, string? motivo, CancellationToken ct = default)
     {
-        var lista = await ExecutarAsync(PermissoesDaRecepcao.CorrigirAtendimento, async () =>
+        var lista = await ExecutarAsync(PermissoesDaRecepcao.MarcarAtendidoForaDoSistema, async () =>
         {
             await ExigirRecursoLigadoAsync(ct).ConfigureAwait(false);
             _ = MotivoDoGerente(motivo);

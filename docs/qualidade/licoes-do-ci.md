@@ -461,3 +461,33 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (publicação da v113, 05/12, 2ª tentativa): a migração passou, mas a cor nova morria na partida, 11 vezes em 90 s: `status=31/SYS`. O `SystemCallFilter=@system-service` da `cdml@.service` não tem `mincore`, que o runtime do .NET 10 chama e o do .NET 8 não chamava. Nada virou; a produção ficou na v112. Nem o CI nem a máquina de trabalho rodam com esse filtro.
 - Regra: troca de versão do .NET (ou de runtime nativo) só vai à troca de cor depois de um ensaio no servidor: unidade transitória com o mesmo `[Service]`, soquete próprio fora do Nginx, tarefas em pausa antes de subir (`Tarefas__ArquivoDePausa` já existente), 3 minutos de pé com `/saude`, `/entrar` e `/_framework/blazor.web.js`. Chamada barrada entra uma a uma, pelo nome; nunca um grupo inteiro, nunca dos grupos negados.
 - Como provar: `journalctl -k` sem `type=1326` e `journalctl -u` sem `status=31/SYS` no ensaio e nos 5 minutos depois da troca.
+
+## 75. Catálogo que cresce: a linha da trilha que lista "tudo que é novo" passa do teto da coluna num banco novo
+- O que aconteceu (v114, Clínica): a separação da antiga `Recepcao.CorrigirAtendimento` em quatro permissões fez a linha "Permissões novas: …" de um banco recém-criado passar de 2.000 caracteres. A partida caía com `22001: value too long` e levava junto todo teste que cria o gestor. Na produção não acontecia (lá só as quatro são novas), por isso o defeito estava escondido desde que o catálogo passou de uns 80 códigos.
+- Regra: texto que junta uma lista sem limite (códigos, nomes, ids) para uma coluna com teto vai em blocos que cabem (`PreparacaoDoAcesso`: um evento a cada 25 códigos, todos guardados). O domínio não corta: o teste `Evento_da_trilha_vai_no_mesmo_salvamento_do_ato_e_falha_junto` depende de a coluna recusar.
+- Como provar: a suíte de acesso num banco novo (a partida grava o catálogo inteiro).
+
+## 76. Prova negativa: devolver o código com `tar` ou cópia que guarda a data deixa o build incremental com o binário da prova
+- O que aconteceu (v114, Clínica): a prova negativa trocou 9 arquivos pela versão antiga, compilou, viu os testes caírem e devolveu os arquivos com `tar xf`, que restaura a data de antes. O MSBuild achou os arquivos mais velhos que a saída e não recompilou: a rodada seguinte reprovou 20 testes que estavam certos.
+- Regra: depois da prova negativa, devolva com `git checkout`/`cp` comum (data de agora) ou faça `touch` nos arquivos devolvidos antes de compilar. Resultado estranho logo depois de uma prova negativa: primeiro desconfie do binário.
+- Como provar: depois de devolver, o build mostra os projetos sendo compilados de novo e a rodada volta ao verde.
+
+## 77. A prévia e o ato precisam passar pelo mesmo caminho em todos os casos da conta
+- O que aconteceu (v114, revisão da Qualidade): a troca de forma antes da chegada mostrava "de R$ 280 para R$ 173", mas, com a conta parcelada pelo financeiro, o ato ia pelo refazer da prevista, que não mexe em conta parcelada: a conta ficava em R$ 280. A prévia era calculada pelo acerto; o ato, por outro caminho.
+- Regra: cada ramo que o ato escolhe (prevista, acerto, guia) tem a condição escrita uma vez e vale para a prévia e para o ato. Caso novo de conta (parcelada, ajustada, cancelada à mão, sem conta) entra com um fato de banco que confere a prévia E o que ficou gravado.
+- Como provar: `TrocaDeFormaNoBancoTests.Antes_da_chegada_a_conta_parcelada_pelo_financeiro_acompanha_o_valor_que_a_previa_prometeu` (sem a condição `Parcelas <= 1`, cai).
+
+## 78. Frase de recusa guardada para contar vira MODELO antes de sair do processo
+- O que aconteceu (v114, Bloco 3i): as recusas visíveis contam a frase que a pessoa viu. Várias regras começam pelo nome de alguém (`$"{paciente.Nome} já tem horário…"`); guardar a frase como veio poria nome de paciente na Gestão e numa tabela sem finalidade para isso.
+- Regra: o que sai do caso de uso para contagem passa por `RecusasDoSistema.ModeloDaFrase` (aspas, e-mail, número e nome viram "…"/"#"; nome e sobrenome no início da frase também). Perfil, nunca a pessoa. Um nome SOZINHO no início da frase ainda passa: limite declarado; frase nova com nome escreve o nome no meio ou entre aspas.
+- Como provar: `ModeloDaFraseTests` (sem o mascaramento, 4 caem) e `RecusasNoBancoTests` (sem o gancho no `ExecutarAsync`, cai).
+
+## 79. GroupBy do EF com `Select` para o construtor de um record não traduz
+- O que aconteceu (v114, Bloco 3i): `GroupBy(r => r.Dia).Select(g => new RecusasNoDia(g.Key, g.Sum(...), g.Count()))` compilou e passou no teste de memória, e só caiu no PostgreSQL ("could not be translated").
+- Regra: depois de `GroupBy`, projete para tipo anônimo no banco e monte o record na memória. Consulta só se prova rodando no banco.
+- Como provar: `RecusasNoBancoTests.A_lista_traz_o_total_por_dia_as_mais_frequentes_primeiro_e_so_o_master_le`.
+
+## 80. Botão travado com `aria-disabled`: o Playwright não clica, a pessoa clica
+- O que aconteceu (v114, 05/12): o botão principal travado passou a ficar clicável (`aria-disabled="true"` + `data-leva-a`, sem `disabled`), para o clique levar ao que falta. O robô novo esperava 15 s no `ClickAsync` ("element is not enabled") e 87 testes de tela ainda conferiam `HasAttribute("disabled")`. Junto, o robô escolhia a assistência no "Vai por" enquanto o pop-out da escolha anterior ainda saía ("element is not stable", depois "detached").
+- Regra: travado se confere com `.Travado()` (tests/CDML.Testes/Telas/Apoio/BotaoTravado.cs: `disabled` ou `aria-disabled` com `data-leva-a`); no robô, o clique no travado vai com `Force = true` e a prova é o foco no que falta (`ToBeFocusedAsync`). Antes de abrir outra escolha, `Expect([data-escolha-popout]).ToHaveCountAsync(0)`.
+- Como provar: `FullyQualifiedName~VaiPorDaV114Tests` (perfil Recepção, 390/1024/1366/1920) e `FullyQualifiedName~VaiPorTelaTests`.

@@ -48,7 +48,7 @@ public class CorrecaoDoGerenteTelaTests : ContextoDasTelas
 
         t.FindAll("[data-grade-de-opcoes=cg-tipo] [data-valor]").Select(b => b.GetAttribute("data-valor")).Should()
             .Contain([nameof(TipoDeCorrecao.DesfazerChegada), nameof(TipoDeCorrecao.AtendidoForaDoSistema)]);
-        t.Find("[data-acao=corrigir]").HasAttribute("disabled").Should().BeTrue("sem escolher o que corrigir não há o que confirmar");
+        t.Find("[data-acao=corrigir]").Travado().Should().BeTrue("sem escolher o que corrigir não há o que confirmar");
         t.FindAll("#cg-motivo").Should().BeEmpty();
 
         NaFila(t, () => t.Find($"[data-valor={nameof(TipoDeCorrecao.DesfazerChegada)}]").Click());
@@ -80,7 +80,7 @@ public class CorrecaoDoGerenteTelaTests : ContextoDasTelas
         var t = RenderComponent<CorrigirODia>(p => p.Add(x => x.Aberto, true).Add(x => x.Dia, Hoje).Add(x => x.Itens, fila).Add(x => x.OnCorrigido, () => corrigidos++));
         if (pendentes.Count > 1)
         {
-            t.Find("[data-acao=marcar-o-dia]").HasAttribute("disabled").Should().BeTrue("com mais de um profissional, a pessoa escolhe");
+            t.Find("[data-acao=marcar-o-dia]").Travado().Should().BeTrue("com mais de um profissional, a pessoa escolhe");
             EscolherNoChip(t, "cd-profissional", nome);
         }
 

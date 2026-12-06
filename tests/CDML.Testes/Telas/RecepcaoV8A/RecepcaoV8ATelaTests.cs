@@ -72,6 +72,30 @@ public class RecepcaoV8ATelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public async Task Sair_da_tela_com_a_camera_aberta_nao_quebra_quando_o_circuito_ja_saiu()
+    {
+        // v114 (levantamento de uso real, 03/12): "JavaScript interop calls cannot be issued at this time" no DisposeAsync.
+        var paciente = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("a"))[0];
+        var fechar = JSInterop.SetupVoid("cdmlWebcam.fechar", _ => true);
+        fechar.SetException(new InvalidOperationException("JavaScript interop calls cannot be issued at this time."));
+
+        var semAbrir = Abrir<FotoPelaWebcam>(x => x.FindAll("[data-acao=tirar-foto]").Count > 0,
+            p => p.Add(a => a.PacienteId, paciente.PacienteId).Add(a => a.Nome, paciente.Nome));
+        await semAbrir.Instance.DisposeAsync();
+        fechar.Invocations.Should().BeEmpty("a câmera nunca foi pedida: nada a desligar no navegador");
+
+        var aberta = Abrir<FotoPelaWebcam>(x => x.FindAll("[data-acao=tirar-foto]").Count > 0,
+            p => p.Add(a => a.PacienteId, paciente.PacienteId).Add(a => a.Nome, paciente.Nome));
+        aberta.Find("[data-acao=tirar-foto]").Click();
+        Esperar(aberta, () => JSInterop.Invocations.Any(i => i.Identifier == "cdmlWebcam.abrir"));
+        var sair = async () => await aberta.Instance.DisposeAsync();
+        await sair.Should().NotThrowAsync("o circuito saindo não tem câmera a desligar");
+        fechar.Invocations.Should().HaveCount(1);
+        await sair.Should().NotThrowAsync();
+        fechar.Invocations.Should().HaveCount(1, "o segundo descarte não chama o navegador de novo");
+    }
+
+    [Fact]
     public void A_mesa_do_dia_mostra_a_espera_media_e_a_maior_espera_contra_o_limite()
     {
         Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("recepcao/mesa");   // saiu da lista do dia (26/11/2026)
