@@ -8,6 +8,8 @@
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @inject CDML.Web.Ligacoes.IPerguntasNaTela Perguntas
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Web.Ligacoes.IComandoDaAgendaNaTela Agendas
+@inject CDML.Web.Ligacoes.ComandoDaAgendaPendente Pendente
 @* Só aparece o que a pessoa pode abrir e fazer: as telas do menu dela (MenuDoSistema.VisiveisPara) e as ações cuja
    permissão ela tem (MenuDoSistema.AcoesPara). Montado a cada abertura: a mudança de permissão vale na próxima.
    Pacientes (como na barra de busca dos sistemas de clínica): quem vê a recepção acha o paciente por nome, CPF, telefone
@@ -15,13 +17,27 @@
    agendar, "Agendar para …" leva ao Agendar com o paciente escolhido.
    v111 "Pergunte ao CDML": a frase que o InterpretadorDePerguntas entende ("quanto recebi ontem") ganha o cartão da resposta
    (RespostaDoComando) no alto da lista; o botão da tela filtrada e as escolhas são itens da lista (setas e Enter). Aberto sem
-   nada digitado, o grupo "Pergunte" traz as perguntas prontas do perfil. Sem resposta, a busca segue como sempre. *@
+   nada digitado, o grupo "Pergunte" traz as perguntas prontas do perfil. Sem resposta, a busca segue como sempre.
+   Agenda por comando escrito (docs/decisoes/agenda-por-comando.md): a frase que começa por marcar, encaixar, remarcar ou desmarcar
+   ganha o cartão da agenda (RespostaDaAgenda) no alto, com a escolha "Marcar Ana Souza · amanhã, 07/12, às 14:00 · Dra. Lia". A escolha
+   abre o pop-out de sempre na Agenda, já preenchido, com o que veio do comando para conferir (nada se grava daqui). *@
 
 @* v94 (lição 38): a caixa é o Flutuante livre, que prende o Tab e devolve o foco a quem abriu, como todo pop-out. *@
 <Flutuante Aberto="Aberto" OnFechar="FecharAsync" Livre="true" Titulo="Ir para ou fazer" Id="comando" Tipo="comando__caixa" ClasseDaCamada="comando" Movimento="paleta" OnTecla="TeclaAsync">
     <div class="comando__busca"><Icone Nome="busca" /><input type="text" aria-label="Digite o que procura" placeholder="@(BuscaPacientes ? "Paciente, tela ou ação…" : "Ir para uma tela ou fazer uma ação…")"
         value="@_termo" @oninput="e => DigitarAsync(e.Value?.ToString())" data-foco /><kbd>Esc</kbd>@* D024: no celular a busca é tela cheia, sem Esc nem fora para tocar; o "Fechar" aparece só lá. *@<button type="button" class="comando__fechar botao botao--texto" @onclick="FecharAsync" data-acao="fechar-busca">Fechar</button></div>
     <div class="comando__lista" role="listbox" aria-label="Resultados">
+        @if (_daAgenda is { } daAgenda)
+        {
+            <RespostaDaAgenda R="daAgenda.Resolvido">
+                <Itens>
+                    @foreach (var item in _visiveis.Where(v => v.Grupo == GrupoDaAgenda))
+                    {
+                        @Item(item)
+                    }
+                </Itens>
+            </RespostaDaAgenda>
+        }
         @if (_resposta is { } resposta)
         {
             <RespostaDoComando R="resposta.Resposta" OnCorrigir="CorrigirAsync" OnTeclaNaTroca="TeclaNaTroca">
@@ -33,7 +49,7 @@
                 </Itens>
             </RespostaDoComando>
         }
-        @foreach (var grupo in _visiveis.Where(v => v.Grupo != GrupoDaResposta).GroupBy(v => v.Grupo))
+        @foreach (var grupo in _visiveis.Where(v => v.Grupo != GrupoDaResposta && v.Grupo != GrupoDaAgenda).GroupBy(v => v.Grupo))
         {
             <div role="group" aria-label="@grupo.Key" data-mov-grupo>
                 <p class="comando__grupo" aria-hidden="true">@grupo.Key</p>
@@ -43,11 +59,13 @@
                 }
             </div>
         }
+        @if (_lendoAgenda) {<p class="comando__grupo" role="status" data-lendo-agenda>Lendo a agenda…</p>}
+        @if (_falhaAgenda) {<p class="comando__grupo" role="status" data-falha-agenda>Não consegui ler a agenda agora. Digite de novo.</p>}
         @if (_respondendo) {<p class="comando__grupo" role="status" data-respondendo>Calculando…</p>}
         @if (_falhaResposta) {<p class="comando__grupo" role="status" data-falha-resposta>Não consegui responder agora. Digite de novo.</p>}
         @if (_buscandoPacientes) {<p class="comando__grupo" role="status" data-buscando-pacientes>Buscando pacientes…</p>}
         @if (_falhaPacientes) {<p class="comando__grupo" role="status" data-falha-pacientes>Não consegui buscar pacientes agora. Digite de novo.</p>}
-        @if (_visiveis.Count == 0 && !_buscandoPacientes && !_respondendo && _resposta is null) {<p class="comando__vazio" role="status" data-comando-vazio><span class="forte">Nada encontrado para “@_termo”.</span><span class="suave">Tente o nome da tela, do paciente ou o que quer fazer: receita, agendar, recebimento.</span></p>}
+        @if (_visiveis.Count == 0 && !_buscandoPacientes && !_respondendo && _resposta is null && _daAgenda is null && !_lendoAgenda) {<p class="comando__vazio" role="status" data-comando-vazio><span class="forte">Nada encontrado para “@_termo”.</span><span class="suave">Tente o nome da tela, do paciente ou o que quer fazer: receita, agendar, recebimento.</span></p>}
     </div>
 </Flutuante>
 
@@ -58,20 +76,26 @@
     [Parameter] public IReadOnlyList<ItemDoMenu> Recentes { get; set; } = [];
 
     /// <summary>Com <paramref name="Pergunta"/> (a pergunta pronta) ou <paramref name="Correcao"/> (a escolha do cartão), o item é um botão: não leva a tela.</summary>
+    /// <summary>Com <paramref name="Comando"/> (a escolha do comando da agenda), o item leva à Agenda e guarda o que é para conferir lá.</summary>
     private sealed record Entrada(string Grupo, string Href, string Rotulo, string Icone, string? Apoio = null, string? Pergunta = null,
-        CDML.Aplicacao.Perguntas.CorrecaoDaPergunta? Correcao = null)
+        CDML.Aplicacao.Perguntas.CorrecaoDaPergunta? Correcao = null, CDML.Aplicacao.Recepcao.ComandoDaAgenda.PreenchimentoDoComando? Comando = null)
     {
         public bool Botao => Pergunta is not null || Correcao is not null;
     }
 
     private const string GrupoDaResposta = "Resposta";
     private const string GrupoDasPerguntas = "Pergunte";
+    private const string GrupoDaAgenda = "Agenda";
 
-    private RenderFragment Item(Entrada item) => item.Botao
+    private RenderFragment Item(Entrada item) => item.Comando is not null
+        ? @<a class="comando__item comando__item--acao" href="@item.Href" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="() => IrParaAgendaAsync(item)" @onclick:preventDefault data-comando-item="@item.Grupo"><Icone Nome="calendario" /><span>@item.Rotulo</span>@if (item.Apoio is not null) {<span class="suave t-12">@item.Apoio</span>}</a>
+        : item.Botao
         ? @<button type="button" class="comando__item" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="() => AgirAsync(item)" data-comando-item="@item.Grupo" data-pergunta-pronta="@(item.Pergunta is null ? null : "sim")"><Icone Nome="@item.Icone" /><span>@item.Rotulo</span>@if (item.Apoio is not null) {<span class="suave t-12">@item.Apoio</span>}</button>
         : @<a class="@(item.Grupo == GrupoDaResposta ? "comando__item comando__item--acao" : "comando__item")" href="@item.Href" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="FecharAsync" data-comando-item="@item.Grupo"><Icone Nome="@item.Icone" /><span>@item.Rotulo</span>@if (item.Apoio is not null) {<span class="suave t-12">@item.Apoio</span>}</a>;
 
     private CDML.Web.Ligacoes.RespostaNoComando? _resposta;
+    private CDML.Web.Ligacoes.ComandoDaAgendaNaTela? _daAgenda;
+    private bool _lendoAgenda, _falhaAgenda;
     private CDML.Aplicacao.Perguntas.CorrecaoDaPergunta? _correcao;
     private IReadOnlyList<string> _sugestoes = [];
     private bool _respondendo, _falhaResposta, _teclaNaTroca;
@@ -92,7 +116,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!Aberto) { _termo = string.Empty; _tudo = []; _visiveis = []; _pacientes = []; _sugestoes = []; (_resposta, _correcao, _respondendo, _falhaResposta) = (null, null, false, false); return; }
+        if (!Aberto) { _termo = string.Empty; _tudo = []; _visiveis = []; _pacientes = []; _sugestoes = []; (_resposta, _correcao, _respondendo, _falhaResposta) = (null, null, false, false); (_daAgenda, _lendoAgenda, _falhaAgenda) = (null, false, false); return; }
         if (_tudo.Count == 0)
         {
             // Configuração › Recursos: lido a cada abertura (vale na hora). Sem resposta, fica ligado: nada some sem querer.
@@ -128,8 +152,47 @@
         List<Entrada> recentes = t.Length > 0 ? [] : Recentes.Skip(1).Where(i => podeAbrir.Contains(i.Href)).Take(5)
             .Select(i => new Entrada("Recentes", i.Href, i.Rotulo, i.Icone)).ToList();
         List<Entrada> prontas = t.Length > 0 ? [] : _sugestoes.Select(p => new Entrada(GrupoDasPerguntas, string.Empty, p, "busca", Pergunta: p)).ToList();
-        _visiveis = [.. DaResposta(), .. recentes, .. prontas, .. telas.Where(e => e.Grupo != "Fazer"), .. _pacientes, .. telas.Where(e => e.Grupo == "Fazer")];
+        _visiveis = [.. DaAgenda(), .. DaResposta(), .. recentes, .. prontas, .. telas.Where(e => e.Grupo != "Fazer"), .. _pacientes, .. telas.Where(e => e.Grupo == "Fazer")];
         _indice = 0;
+    }
+
+    /// <summary>As escolhas do comando da agenda, no alto da lista (o Enter abre a primeira).</summary>
+    private List<Entrada> DaAgenda() => _daAgenda is not { } a ? []
+        : a.Escolhas.Select(e => new Entrada(GrupoDaAgenda, e.Href, e.Opcao.Rotulo, "calendario", e.Opcao.Apoio, Comando: e.Opcao.Preenchimento)).ToList();
+
+    /// <summary>A frase de marcar, encaixar, remarcar ou desmarcar: o cartão da agenda. Verdadeiro: respondeu (ou a pessoa já digitou outra coisa).</summary>
+    private async Task<bool> ComandarAsync(int minha)
+    {
+        (_lendoAgenda, _falhaAgenda) = (true, false);
+        try
+        {
+            var r = await Agendas.ResolverAsync(_termo);
+            if (minha != _geracao) return true;
+            _daAgenda = r;
+        }
+#pragma warning disable CA1031 // o comando que falha diz isso na paleta; a busca continua
+        catch (Exception ex)
+        {
+            if (minha != _geracao) return true;
+            Log.LogWarning(ex, "Ctrl K: o comando da agenda falhou");
+            (_daAgenda, _falhaAgenda) = (null, true);
+        }
+#pragma warning restore CA1031
+        finally
+        {
+            if (minha == _geracao) _lendoAgenda = false;
+        }
+
+        Filtrar(_termo);
+        return _daAgenda is not null || _falhaAgenda;
+    }
+
+    /// <summary>A escolha do comando: guarda o que é para conferir (fora do endereço) e abre a Agenda com o pop-out preenchido.</summary>
+    private async Task IrParaAgendaAsync(Entrada item)
+    {
+        if (item.Comando is { } c) Pendente.Guardar(c);
+        await FecharAsync();
+        Nav.NavigateTo(item.Href);
     }
 
     /// <summary>Os itens do cartão: o botão da tela filtrada ou, na dúvida do nome, as escolhas.</summary>
@@ -189,10 +252,21 @@
     private async Task DigitarAsync(string? termo)
     {
         (_resposta, _correcao, _falhaResposta) = (null, null, false);
+        (_daAgenda, _falhaAgenda) = (null, false);
         Filtrar(termo);
         _pacientes = [];
         _falhaPacientes = false;
         var minha = ++_geracao;
+        if (CDML.Aplicacao.Recepcao.ComandoDaAgenda.InterpretadorDoComandoDaAgenda.EhComando(_termo))
+        {
+            (_buscandoPacientes, _respondendo) = (false, false);
+            if (await ComandarAsync(minha) || minha != _geracao) return;
+        }
+        else
+        {
+            _lendoAgenda = false;
+        }
+
         if (CDML.Aplicacao.Perguntas.InterpretadorDePerguntas.Interpretar(_termo, Relogio.Hoje) is not null)
         {
             _buscandoPacientes = false;
@@ -262,6 +336,9 @@
         {
             case "ArrowDown": _indice = Math.Min(_indice + 1, Math.Max(0, _visiveis.Count - 1)); break;
             case "ArrowUp": _indice = Math.Max(_indice - 1, 0); break;
+            case "Enter" when Atual is { Comando: not null } daAgenda:
+                await IrParaAgendaAsync(daAgenda);
+                break;
             case "Enter" when Atual is { Botao: true } botao:
                 await AgirAsync(botao);
                 break;

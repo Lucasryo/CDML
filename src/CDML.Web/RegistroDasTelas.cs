@@ -129,6 +129,8 @@ public static class RegistroDasTelas
         Ligar<Ligacoes.ITrocaDeAtendimentoNaTela, Ligacoes.TrocaDeAtendimentoSobreOMotor>(servicos);
         Ligar<Ligacoes.IProcedimentosNoBalcaoNaTela, Ligacoes.ProcedimentosNoBalcaoSobreOMotor>(servicos);
         Ligar<Ligacoes.IPerguntasNaTela, Ligacoes.PerguntasSobreOMotor>(servicos);
+        Ligar<Ligacoes.IComandoDaAgendaNaTela, Ligacoes.ComandoDaAgendaSobreOMotor>(servicos);
+        servicos.TryAddScoped<Ligacoes.ComandoDaAgendaPendente>();
         Ligar<ITabelaDoParticularNaTela, Ligacoes.TabelaDoParticularSobreOMotor>(servicos);
         Ligar<Ligacoes.IServicosEPrecosNaTela, Ligacoes.ServicosEPrecosSobreOMotor>(servicos);
         Ligar<IMarcacaoNaTela, Ligacoes.MarcacaoSobreOMotor>(servicos);
@@ -319,6 +321,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<Ligacoes.ITrocaDeAtendimentoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TrocaDeAtendimento(sp));
         servicos.AddScoped<Ligacoes.IProcedimentosNoBalcaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ProcedimentosNoBalcao(sp));
         servicos.AddScoped<Ligacoes.IPerguntasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Perguntas(sp));
+        servicos.AddScoped<Ligacoes.IComandoDaAgendaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ComandoDaAgenda(sp));
         servicos.AddScoped<ITabelaDoParticularNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TabelaDoParticular(sp));
         servicos.AddScoped<Ligacoes.IServicosEPrecosNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ServicosEPrecos(sp));
         servicos.AddScoped<CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ValoresDoProfissional(sp));

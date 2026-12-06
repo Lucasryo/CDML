@@ -62,9 +62,6 @@ public class InterpretadorDePerguntasTests
     [InlineData("próximo horário de maria souza", IntencaoDaPergunta.ProximoHorarioDoPaciente, "maria souza", null)]
     [InlineData("próxima consulta da ana lima", IntencaoDaPergunta.ProximoHorarioDoPaciente, "ana lima", null)]
     [InlineData("qual o próximo horário do paciente joão pedro?", IntencaoDaPergunta.ProximoHorarioDoPaciente, "joao pedro", null)]
-    [InlineData("marcar maria souza com lívia sexta", IntencaoDaPergunta.Marcar, "maria souza", "livia")]
-    [InlineData("agendar retorno para joão pedro com dr caio amanhã", IntencaoDaPergunta.Marcar, "joao pedro", "caio")]
-    [InlineData("marcar ana lima", IntencaoDaPergunta.Marcar, "ana lima", null)]
     [InlineData("abrir ficha de joão pedro", IntencaoDaPergunta.AbrirFicha, "joao pedro", null)]
     [InlineData("ficha do joão pedro", IntencaoDaPergunta.AbrirFicha, "joao pedro", null)]
     [InlineData("atestado para ana lima", IntencaoDaPergunta.Documento, "ana lima", null)]
@@ -104,7 +101,7 @@ public class InterpretadorDePerguntasTests
         InterpretadorDePerguntas.Interpretar(frase, Hoje).Should().BeNull($"“{frase}” não é uma pergunta que o sistema responde: nada de inventar");
 
     [Fact]
-    public void A_forma_de_pagamento_o_documento_e_o_dia_do_marcar_vem_da_frase()
+    public void A_forma_de_pagamento_e_o_documento_vem_da_frase_e_o_marcar_e_da_agenda()
     {
         InterpretadorDePerguntas.Interpretar("quanto entrou em pix essa semana", Hoje)!.Formas.Should().Equal(FormaNoBalcao.Pix);
         InterpretadorDePerguntas.Interpretar("quanto recebi no cartão ontem", Hoje)!.Formas.Should().Equal(FormaNoBalcao.CartaoDeDebito, FormaNoBalcao.CartaoDeCredito);
@@ -113,8 +110,10 @@ public class InterpretadorDePerguntasTests
         InterpretadorDePerguntas.Interpretar("quanto recebi ontem", Hoje)!.Formas.Should().BeNull("sem forma na frase, todas");
 
         InterpretadorDePerguntas.Interpretar("pedido de exame para joão pedro", Hoje)!.Documento.Should().Be("pedido de exame");
-        InterpretadorDePerguntas.Interpretar("marcar maria souza com lívia sexta", Hoje)!.Periodo!.De.Should().Be(new DateOnly(2026, 12, 4));
-        InterpretadorDePerguntas.Interpretar("marcar ana lima", Hoje)!.Periodo.Should().BeNull("sem dia na frase, o Agendar abre sem dia escolhido: nada de palpite");
+        // Marcar, remarcar, desmarcar e encaixar são da agenda por comando escrito (InterpretadorDoComandoDaAgendaTests): uma porta por frase.
+        InterpretadorDePerguntas.Interpretar("marcar maria souza com lívia sexta", Hoje).Should().BeNull();
+        InterpretadorDePerguntas.Interpretar("agendar retorno para joão pedro com dr caio amanhã", Hoje).Should().BeNull();
+        InterpretadorDePerguntas.Interpretar("desmarcar ana lima amanhã", Hoje).Should().BeNull();
         InterpretadorDePerguntas.Interpretar("quem faltou essa semana com a dra lívia", Hoje)!.Profissional.Should().Be("livia");
     }
 

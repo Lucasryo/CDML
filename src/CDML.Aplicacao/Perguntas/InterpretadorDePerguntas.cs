@@ -15,7 +15,8 @@ public enum IntencaoDaPergunta
     HorariosLivres = 4,
     ProximoHorarioDoPaciente = 5,
     PacientesDoProfissional = 6,
-    Marcar = 7,
+
+    // 7 (Marcar) saiu: a frase de marcar, remarcar, desmarcar e encaixar é da agenda por comando escrito (Recepcao/ComandoDaAgenda).
     AbrirFicha = 8,
     Documento = 9,
     Recurso = 10,
@@ -57,6 +58,8 @@ public static partial class InterpretadorDePerguntas
 
     public static PerguntaEntendida? Interpretar(string? frase, DateOnly hoje)
     {
+        // Marcar, remarcar, desmarcar e encaixar são da agenda por comando escrito: uma porta por frase.
+        if (CDML.Aplicacao.Recepcao.ComandoDaAgenda.InterpretadorDoComandoDaAgenda.EhComando(frase)) return null;
         var texto = Limpar(frase);
         if (texto.Length < 6 || !texto.Contains(' ', StringComparison.Ordinal)) return null;
 
@@ -93,13 +96,6 @@ public static partial class InterpretadorDePerguntas
         {
             return Nome(pacientes.Groups["prof"].Value, profissional: true) is { } prof
                 ? new(IntencaoDaPergunta.PacientesDoProfissional, UmDia(periodo, hoje), Profissional: prof)
-                : null;
-        }
-
-        if (Marcar().Match(resto) is { Success: true } marcar)
-        {
-            return Nome(marcar.Groups["pac"].Value) is { } pac
-                ? new(IntencaoDaPergunta.Marcar, periodo is null ? null : UmDia(periodo, hoje), Profissional: Nome(marcar.Groups["prof"].Value, profissional: true), Paciente: pac)
                 : null;
         }
 
@@ -290,9 +286,6 @@ public static partial class InterpretadorDePerguntas
 
     [GeneratedRegex(@"^(?:quais )?(?:os )?(?:pacientes|atendimentos|agenda) (?:de|do|da|com) (?<prof>.+)$", RegexOptions.CultureInvariant)]
     private static partial Regex PacientesDe();
-
-    [GeneratedRegex(@"^(?:marcar|agendar) (?:(?:consulta|retorno|exame|horario) )?(?:(?:para|pra|de|do|da) )?(?<pac>.+?)(?: com (?<prof>.+))?$", RegexOptions.CultureInvariant)]
-    private static partial Regex Marcar();
 
     [GeneratedRegex(@"^(?:abrir |abre |ver )?(?:a )?(?:ficha|cadastro) (?:de|do|da) (?<pac>.+)$", RegexOptions.CultureInvariant)]
     private static partial Regex Ficha();

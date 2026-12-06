@@ -21,6 +21,7 @@
 @inject ILogger<Agenda> Log
 @inject PrazoDasLeiturasDeApoio Prazo
 @inject NavigationManager Nav
+@inject CDML.Web.Ligacoes.ComandoDaAgendaPendente PendenteDoComando
 @* A agenda (v6) que a recepção usa o dia inteiro: título com o "?", os números do dia, as abas (o dia em grade, a semana em
    grade de um profissional, a lista de espera e o que pede ação) e a ação principal "Agendar". Na grade, o eixo de horas, um
    bloco por paciente com altura da duração, os livres clicáveis (marcar ali, com hora e profissional preenchidos) e a linha do
@@ -107,11 +108,13 @@
 @if (Usuario.Pode(P.Agendar))
 {
     <FluxoPacienteNovoEAgendar Aberto="_fluxoAgendar" OnFechar="() => { _fluxoAgendar = false; _guia = null; }" OnAgendado="RecarregarAsync"
-                               PacienteId="_guia?.PacienteId" ProfissionalId="_guia?.ProfissionalId" Dia="_guia?.Dia" Hora="_guia?.Hora" TipoId="_guia?.TipoId" Retorno="@(_guia?.Retorno ?? false)" Encaixe="@(_guia?.Encaixe ?? false)" SessoesDoPacote="_guia?.SessoesDoPacote" />
+                               PacienteId="_guia?.PacienteId" ProfissionalId="_guia?.ProfissionalId" Dia="_guia?.Dia" Hora="_guia?.Hora" TipoId="_guia?.TipoId" Retorno="@(_guia?.Retorno ?? false)" Encaixe="@(_guia?.Encaixe ?? false)" SessoesDoPacote="_guia?.SessoesDoPacote"
+                               DoComando="_guia?.DoComando?.Conferir" BuscaDoPaciente="@_guia?.DoComando?.BuscaDoPaciente" />
 }
 
 @* ───────────── Remarcar (guia, v88) ───────────── *@
 <GuiaDeRemarcar Aberto="_remarcar is not null" Agendamento="_remarcar" TipoId="_tipoDoRemarcar" OnFechar="FecharRemarcarAsync" OnRemarcado="RemarcadoAsync"
+                NovoDia="_remarcarPara?.Dia" NovaHora="_remarcarPara?.Hora" DoComando="_remarcarPara?.Conferir"
                 Origem="@(_bloqueando ? "Fechar volta ao bloqueio" : null)" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="RecarregarAsync" /><TrocarFormaDoAtendimento Agendamento="_trocandoForma" Convenios="_convenios" OnFechar="() => _trocandoForma = null" OnFeito="RecarregarAsync" />
 
 @* ───────────── Cancelar (ação sem volta: sempre na confirmação, com o motivo; na série, só este ou os próximos) ───────────── *@
@@ -119,6 +122,8 @@
            Subtitulo="O registro fica, com o motivo, quem cancelou e quando. O horário volta a ficar livre.">
     <ChildContent>
         @if (_rCancelar is { Ok: false, Erros.Count: 0 } rc) {<Aviso Tipo="erro">@rc.Mensagem</Aviso>}
+        @* Agenda por comando escrito: o horário que a frase achou, para conferir antes de cancelar (a confirmação é a de sempre). *@
+        <ConferidosDoComando Itens="_cancelarDoComando" />
         @if (_serieDoCancelamento is not null)
         {
             <fieldset class="escolha-em-linha" data-alcance-do-cancelamento>
@@ -402,67 +407,10 @@
         await RecarregarAsync();
         StateHasChanged();   // v102: a grade já na tela; o apoio depois, com prazo
         await LerApoioAsync(pedidos);
-        switch (Acao)
-        {
-            // Da Minha agenda (dono, 24/11/2026): o horário livre clicado chega com o dia e a hora; sem grade, como encaixe.
-            case "agendar" when Usuario.Pode(P.Agendar):
-                await AbrirAgendar(null, DiaPedido is null ? null : _dia, HoraPedida, HoraPedida is not null && SemGradePedido == 1); break;
-            case "encaixe" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, true); break;
-            case "fluxo-agendar" when Usuario.Pode(P.Agendar): await AbrirAgendar(null, null, null, false); break;
-            // v91: o endereço antigo da grade (?acao=grade) abria o horário da clínica; v93: ele mora em A clínica › Horário e feriados
-            // (o redirecionamento sai no OnAfterRender, nunca na pré-renderização: lição 30).
-            case "grade" or "horario-da-clinica" when Usuario.Pode(P.ConfigurarAgenda): _irParaOHorario = true; break;
-            // v93: A clínica › Horário e feriados › "Bloquear horário" abre o guia de bloqueio daqui.
-            case "bloquear" when Usuario.Pode(P.ConfigurarAgenda): AbrirBloqueio(); break;
-            case "remarcar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
-                if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == id) is { } b) await AbrirRemarcarAsync(b.Agendamento);
-                break;
-            // Pacotes (dono, 25/11/2026): logo depois de vender o pacote no check-in, "Marcar as próximas sessões" chega aqui com o
-            // horário de hoje e abre a série já preenchida (o mesmo do Agendar coberto por pacote), até as sessões sem horário.
-            case "proximas" when AgendamentoPedido is { } idp && Usuario.Pode(P.Agendar):
-                if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == idp) is { } bp
-                    && await CobrancaAoMarcarAsync(idp) is { SessoesSemHorario: { } saldo } && saldo >= 1)
-                {
-                    // v89: a série das próximas sessões abre no guia, com o "Repetir" ligado e a quantidade do saldo (a semana seguinte, mesmo horário).
-                    var ap = bp.Agendamento;
-                    _guia = new PreenchimentoDoGuia(ap.PacienteId, ap.ProfissionalId, ap.Data.AddDays(7), ap.Inicio, bp.TipoDeAtendimentoId, false, saldo);
-                    _fluxoAgendar = true;
-                }
-                else
-                {
-                    // Sem o saldo do pacote (o horário não está na grade de hoje ou o pacote não cobre mais), o atalho não fica mudo.
-                    Notificacoes.Erro("Não achei sessões do pacote sem horário para este paciente. Marque pelo Agendar.");
-                }
-                break;
-            case "cancelar" when AgendamentoPedido is { } id && Usuario.Pode(P.Agendar):
-                // O endereço com o horário (ex.: do sino) chega aqui: abre a confirmação do cancelamento, com o motivo.
-                if (_gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == id) is { } bc) AbrirCancelar(bc.Agendamento, bc.SerieId);
-                break;
-        }
-
+        await TratarAcaoAsync();
         // B28: a ação pedida pelo endereço vale UMA vez; sai do endereço depois da primeira renderização interativa (LimparAcaoDoEndereco).
         _limparAcao = Acao is not null;
-    }
-
-    private bool _limparAcao;
-
-    /// <summary>
-    /// B28: aberto o pop-out, a ação sai do endereço (sem nova entrada no histórico): recarregar ou voltar não reabre o Agendar já
-    /// preenchido e não marca outro horário sem querer. Só se a pessoa ainda está na Agenda: quem já trocou de tela durante a leitura
-    /// não volta para cá (v80, anel do trilho).
-    /// Rodada v89 (Qualidade, robôs no relógio): NUNCA na pré-renderização. Lá, o NavigateTo vira um redirecionamento para o endereço
-    /// limpo e a tela interativa nasce sem a ação: o "Marcar as próximas sessões" do guia (que chega com forceLoad) não abria nada,
-    /// nem o aviso. O OnAfterRender só roda na tela interativa, que já abriu o pop-out.
-    /// </summary>
-    private void LimparAcaoDoEndereco()
-    {
-        if (!_limparAcao) return;
-        _limparAcao = false;
-        if (Nav.ToBaseRelativePath(Nav.Uri).StartsWith("recepcao/agenda", StringComparison.Ordinal) && Nav.Uri.Contains("acao=", StringComparison.Ordinal))
-        {
-            var limpo = Nav.GetUriWithQueryParameters(new Dictionary<string, object?> { ["acao"] = null, ["paciente"] = null, ["retorno"] = null, ["ag"] = null });
-            if (limpo != Nav.Uri) Nav.NavigateTo(limpo, replace: true);
-        }
+        _enderecoTratado = Nav.Uri;
     }
 
     private Task LerTiposAsync() => _apoioTipos.LerAsync(ct => Marcacao.TiposAsync(ct: ct), Prazo.Valor, ex => Log.LogWarning(ex, "Agenda: tipos de atendimento não lidos"));
@@ -1218,6 +1166,7 @@
     {
         _aberto = null;
         _cancelando = a;
+        _cancelarDoComando = null;
         _serieDoCancelamento = serie;
         _cancelarSerie = false;
         _motivo = null;
@@ -1308,7 +1257,7 @@
         _aberto = null;
         var p = profissional ?? (Acao is "agendar" or "encaixe" ? ProfissionalPedido : null) ?? _filtro;
         _guia = new PreenchimentoDoGuia(Acao is "agendar" or "encaixe" ? PacientePedido : null, p, data, hora,
-            null, encaixe, Retorno: RetornoPedido == 1 && Acao == "agendar");
+            null, encaixe, Retorno: RetornoPedido == 1 && Acao is "agendar" or "encaixe");
         _fluxoAgendar = true;
         return Task.CompletedTask;
     }
@@ -1316,7 +1265,7 @@
     /// <summary>O que a origem do agendar já sabe, para o guia vir preenchido.</summary>
     /// <summary><paramref name="Retorno"/>: a origem pede retorno (v95: o tipo "Retorno" vem escolhido).</summary>
     private sealed record PreenchimentoDoGuia(Guid? PacienteId, Guid? ProfissionalId, DateOnly? Dia, TimeOnly? Hora, Guid? TipoId, bool Encaixe, int? SessoesDoPacote = null,
-        bool Retorno = false);
+        bool Retorno = false, CDML.Aplicacao.Recepcao.ComandoDaAgenda.PreenchimentoDoComando? DoComando = null);
 
     private PreenchimentoDoGuia? _guia;
 
@@ -1376,6 +1325,7 @@
     {
         _aberto = null;
         _remarcar = a;
+        _remarcarPara = null;
         _tipoDoRemarcar = _gradeDoDia.Dado?.Colunas.SelectMany(c => c.Blocos).FirstOrDefault(b => b.Agendamento.AgendamentoId == a.AgendamentoId)?.TipoDeAtendimentoId;
         _vagaDoRemarcar = null;
         return Task.CompletedTask;
@@ -1393,6 +1343,7 @@
     private async Task FecharRemarcarAsync()
     {
         _remarcar = null;
+        _remarcarPara = null;
         if (_vagaDoRemarcar is { Ocupada: false } vaga && !_bloqueando) await MostrarVagaAbertaAsync(vaga);   // D1: só a vaga que ficou livre
         _vagaDoRemarcar = null;
     }

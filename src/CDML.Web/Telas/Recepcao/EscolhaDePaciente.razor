@@ -58,6 +58,11 @@ else
     /// <summary>Opcional: no balcão, quem não tem cadastro faz o pré-cadastro rápido ali mesmo (recebe o que foi digitado na busca).</summary>
     [Parameter] public EventCallback<string?> AoPreCadastrar { get; set; }
 
+    /// <summary>Agenda por comando escrito: o nome que a frase trouxe já vem buscado (vários: a pessoa escolhe; nenhum: o pré-cadastro com ele).</summary>
+    [Parameter] public string? BuscaInicial { get; set; }
+
+    protected override Task OnInitializedAsync() => PacienteId is null && !string.IsNullOrWhiteSpace(BuscaInicial) ? BuscarAsync(BuscaInicial) : Task.CompletedTask;
+
     private string? _busca;
     private string? _dica = "Digite ao menos 2 letras ou 4 números.";
     private IReadOnlyList<PacienteNaLista> _achados = [];
