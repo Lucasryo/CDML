@@ -65,7 +65,7 @@
         @if (_falhaResposta) {<p class="comando__grupo" role="status" data-falha-resposta>Não consegui responder agora. Digite de novo.</p>}
         @if (_buscandoPacientes) {<p class="comando__grupo" role="status" data-buscando-pacientes>Buscando pacientes…</p>}
         @if (_falhaPacientes) {<p class="comando__grupo" role="status" data-falha-pacientes>Não consegui buscar pacientes agora. Digite de novo.</p>}
-        @if (_visiveis.Count == 0 && !_buscandoPacientes && !_respondendo && _resposta is null && _daAgenda is null && !_lendoAgenda) {<p class="comando__vazio" role="status" data-comando-vazio><span class="forte">Nada encontrado para “@_termo”.</span><span class="suave">Tente o nome da tela, do paciente ou o que quer fazer: receita, agendar, recebimento.</span></p>}
+        @if (_visiveis.Count == 0 && !_buscandoPacientes && !_respondendo && _resposta is null && _daAgenda is null && !_lendoAgenda) {<p class="comando__vazio" role="status" data-comando-vazio><span class="forte">Nada encontrado para “@_termo”.</span><span class="suave">Tente o nome da tela, do paciente ou o que quer fazer: receita, agendar, recebimento, “marcar Ana amanhã 14h”.</span></p>}
     </div>
 </Flutuante>
 
