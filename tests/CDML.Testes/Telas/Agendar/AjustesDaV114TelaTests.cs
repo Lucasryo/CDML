@@ -30,6 +30,7 @@ public class AjustesDaV114TelaTests : ContextoDasTelas
         marcas.Should().ContainSingle("a marca é uma só, no primeiro horário a partir de agora");
         marcas[0].TextContent.Trim().Should().Be("Próximo");
         marcas[0].Closest("tr")!.HasAttribute("data-agora").Should().BeTrue("a regra de onde a marca fica não mudou");
+        marcas[0].Closest("tr")!.TextContent.Should().NotContain("Cancelado", "o próximo é quem ainda vem: o cancelado não leva a marca");
         t.FindAll("[data-recepcao-lista] td[data-horario]").Should().NotContain(c => c.TextContent.Contains("Agora", StringComparison.Ordinal),
             "na coluna do horário, \"Agora\" ao lado de uma hora que ainda não chegou confunde");
     }

@@ -73,6 +73,7 @@ public class AssistenteDaConsultaTelaTests : ContextoDasTelas
         t.Find("[data-texto-proposto]").TextContent.Should().Contain("S:").And.Contain("P:");
         t.Find("[data-proposta-do-assistente]").TextContent.Should().Contain("Nada entra no prontuário sem o seu clique");
         t.Find("[data-campo-evolucao]").GetAttribute("value").Should().Be(rascunho, "a proposta ainda não foi usada");
+        t.Find("[data-acao=assistente-usar]").TextContent.Should().Contain("Usar no lugar do rascunho", "UX 8: o botão diz que o rascunho sai");
 
         NaFila(t, () => t.Find("[data-acao=assistente-usar]").Click());
         Esperar(t, () => t.FindAll("[data-texto-proposto]").Count == 0);

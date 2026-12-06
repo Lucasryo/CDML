@@ -43,7 +43,7 @@ public class SituacaoDoSistemaTelaTests : ContextoDasTelas
         t.Find("[data-numero=sessoes]").TextContent.Should().Contain("7").And.Contain("pico de 12");
         t.Find("[data-numero=resposta]").TextContent.Should().Contain("640 ms").And.Contain("3 lentas").And.Contain("meta: até 1,0 s", "a meta de serviço fica ao lado do medido");
         t.Find("[data-numero=fila-do-banco]").TextContent.Should().Contain("0").And.Contain("3 conexões em uso, 5 livres");
-        t.Find("[data-numero=erros]").TextContent.Should().Contain("1").And.Contain("5 desde que subiu");
+        t.Find("[data-numero=erros]").TextContent.Should().Contain("1").And.Contain("5 desde o último reinício");
         t.FindAll("[data-aviso-fila]").Should().BeEmpty("sem fila, sem aviso");
         t.Find("[data-aviso-erros]").TextContent.Should().Contain("1 erro na última hora");
         t.Find("[data-aviso-erros] a").GetAttribute("href").Should().Be("gestao/erros", "o número leva à caixa de erros num clique");
@@ -52,8 +52,9 @@ public class SituacaoDoSistemaTelaTests : ContextoDasTelas
         t.FindAll("[data-tela]").Select(l => l.GetAttribute("data-tela")).Should().Equal("/recepcao", "/pacientes/{id}");
         t.Find("[data-tela='/recepcao']").TextContent.Should().Contain("2,3 s").And.Contain("60 ms");
         t.Find("[data-lido-em]").TextContent.Should().Contain("1.0.0+abc1234").And.Contain("04/12 às 08:00", "a hora é a de Brasília");
-        t.Find("[data-linha=banco]").TextContent.Should().Contain("de até 100").And.Contain("em média 4 ms").And.Contain("3 consultas lentas desde que subiu");
-        t.Find("[data-linha=pedidos]").TextContent.Should().Contain("Respostas com falha do servidor desde que subiu: 2");
+        t.Find("[data-linha=banco]").TextContent.Should().Contain("de até 100").And.Contain("em média 4 ms").And.Contain("3 consultas lentas desde o último reinício");
+        t.Find("[data-linha=pedidos]").TextContent.Should().Contain("Respostas com falha do servidor desde o último reinício: 2");
+        t.FindAll("[data-servidor] li > p").Should().HaveCount(3, "cada linha é uma frase só: solta no li (flex em coluna), cada número caía numa linha");
         t.Find("[data-porta=auditoria]").Should().NotBeNull();
     }
 

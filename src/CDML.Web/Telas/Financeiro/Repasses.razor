@@ -373,7 +373,7 @@
         @if (_resultadoDoLote is not null)
         {
             <Botao Tipo="texto" Href="pagar" data-acao="lote-contas-a-pagar">Contas a pagar</Botao>
-            <Botao OnClick="FecharLote">Fechar</Botao>
+            <Botao OnClick="FecharLote" data-acao="voltar-do-lote">Voltar</Botao>
         }
         else if (_previaDoLote is { Estado: EstadoDaLeitura.Pronto, Dado: { Impedimento: null, Prontos.Count: > 0 } pl })
         {
@@ -382,8 +382,8 @@
         }
         else
         {
-            @* Carregando, falha, vazio ou impedido: o rodapé fica reduzido a "Fechar" (popout-de-acao.md, três estados). *@
-            <Botao OnClick="FecharLote">Fechar</Botao>
+            @* Carregando, falha, vazio ou impedido: o rodapé fica reduzido a "Voltar" (popout-de-acao.md, três estados). "Fechar" não: na tela do fechamento do mês, a palavra é a ação (UX 8). *@
+            <Botao OnClick="FecharLote" data-acao="voltar-do-lote">Voltar</Botao>
         }
     </Rodape>
 </Flutuante>
