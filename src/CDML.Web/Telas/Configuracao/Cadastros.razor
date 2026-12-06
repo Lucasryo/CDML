@@ -105,7 +105,7 @@ else
                 }
                 <CampoTexto Rotulo="Nome ou razão social" Id="f-nome" @bind-Valor="_fNome" Erro="@_r?.Erro("Nome")" />
                 <CampoSelecao Rotulo="Papel" Id="f-papel" Opcoes="Papeis" @bind-Valor="_fTipo" />
-                <div class="grade grade--2"><CampoTexto Rotulo="E-mail" Id="f-email" Tipo="email" @bind-Valor="_fEmail" Opcional="true" Dica="Para onde vão recibo e lembrete de cobrança." /><CampoTexto Rotulo="Telefone" Id="f-tel" @bind-Valor="_fTelefone" Opcional="true" Numerico="true" /></div>
+                <div class="grade grade--2"><CampoTexto Rotulo="E-mail" Id="f-email" Tipo="email" @bind-Valor="_fEmail" Opcional="true" Dica="Para onde vai o recibo." /><CampoTexto Rotulo="Telefone" Id="f-tel" @bind-Valor="_fTelefone" Opcional="true" Numerico="true" /></div>
                 <CampoTexto Rotulo="Cidade" Id="f-cidade" @bind-Valor="_fCidade" Opcional="true" />
                 @if (_fPaciente && _fId != Guid.Empty) {<CarteirinhasDoPaciente PacienteId="_fId" />}
                 break;

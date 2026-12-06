@@ -44,7 +44,7 @@
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando os indicadores…</p>
-        <FaixaDeIndicadores Rotulo="Números dos indicadores">@foreach (var r in new[] { _periodo is PeriodoDaAnalise.Semana or PeriodoDaAnalise.Mes ? "Receita sobre a meta" : "Entrou no período", "Prazo real de pagamento", "Glosa", "Particular em atraso" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <FaixaDeIndicadores Rotulo="Números dos indicadores">@foreach (var r in new[] { _periodo is PeriodoDaAnalise.Semana or PeriodoDaAnalise.Mes ? "Receita sobre a meta" : "Entrou no período", "Prazo real de pagamento", "Glosa" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
         <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
@@ -404,7 +404,7 @@
     private static List<Aba> AbasDe(IndicadoresNaTela d)
     {
         var abas = new List<Aba>();
-        if (d.Particular is not null) abas.Add(new("atendimentos", "Atendimentos"));
+        if (d.VeOParticular) abas.Add(new("atendimentos", "Atendimentos"));
         if (d.Convenios is { } c) abas.Add(new("convenios", "Convênios", c.Convenios.Count));
         if (d.ContraAMeta is { Count: > 0 }) abas.Add(new("meta", "Receita e meta"));
         return abas;

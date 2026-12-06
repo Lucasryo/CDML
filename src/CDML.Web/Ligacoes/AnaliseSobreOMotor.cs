@@ -49,15 +49,13 @@ public sealed class IndicadoresSobreOMotor(ILeiturasDoPainel leituras, IConsulta
     {
         var i = IntervaloDaAnalise.De(periodo, relogio.Hoje);
         EntradasDoPeriodo? entradas = null;
-        ParticularEmAtraso? particular = null;
+        var veOParticular = false;
         if (usuario.Pode(PermissoesDoFinanceiro.Ver))
         {
             var agora = await leituras.SerieAsync(i.Inicio, i.Fim, ct);
             var antes = await leituras.SerieAsync(i.AnteriorInicio, i.AnteriorAteOMesmoPonto, ct);
             entradas = new EntradasDoPeriodo(agora.TotalRecebido, antes.TotalRecebido);
-            // v115 (dono, 06/12/2026): o paciente paga no ato; não há "particular em atraso". O bloco fica vazio só para dizer que quem vê o
-            // financeiro vê as abas de particular (Atendimentos); nenhuma tela mostra atraso de paciente.
-            particular = new ParticularEmAtraso(0m, 0, []);
+            veOParticular = true;   // v115: sem atraso de paciente (o paciente paga no ato); quem vê o financeiro vê a aba Atendimentos
         }
 
         IndicadoresDosConvenios? convenios = null;
@@ -76,6 +74,6 @@ public sealed class IndicadoresSobreOMotor(ILeiturasDoPainel leituras, IConsulta
             contraAMeta = await metas.RealizadoContraAMetaAsync(periodo, ct);
         }
 
-        return new IndicadoresNaTela(i, entradas, particular, convenios, glosaAntes, meta, contraAMeta, metas is not null && usuario.Pode(PermissoesDaAnalise.DefinirMeta));
+        return new IndicadoresNaTela(i, entradas, veOParticular, convenios, glosaAntes, meta, contraAMeta, metas is not null && usuario.Pode(PermissoesDaAnalise.DefinirMeta));
     }
 }

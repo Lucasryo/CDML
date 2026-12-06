@@ -73,7 +73,7 @@ public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia g
     {
         var i = IntervaloDaAnalise.De(periodo, relogio.Hoje);
         EntradasDoPeriodo? entradas = null;
-        ParticularEmAtraso? particular = null;
+        var veOParticular = false;
         if (usuario.Pode(PermissoesDoFinanceiro.Ver))
         {
             lock (b.Trava)
@@ -81,8 +81,7 @@ public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia g
                 decimal Entrou(DateOnly de, DateOnly ate) => b.Titulos.Where(t => t.Vencimento >= de && t.Vencimento <= ate).GroupBy(t => t.Vencimento).Sum(d => Math.Round(d.Sum(t => t.Valor) * 0.8m, 2));
                 entradas = new EntradasDoPeriodo(Entrou(i.Inicio, i.Fim), Entrou(i.AnteriorInicio, i.AnteriorAteOMesmoPonto));
             }
-
-            particular = new ParticularEmAtraso(0m, 0, []);   // v115: sem atraso de paciente (ver o motor)
+            veOParticular = true;   // v115: sem atraso de paciente (o paciente paga no ato); quem vê o financeiro vê a aba Atendimentos
         }
 
         IndicadoresDosConvenios? convenios = null;
@@ -115,6 +114,6 @@ public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia g
             contraAMeta = FatiasDaMeta.Montar(periodo, relogio.Hoje, porDia, metas.Valores(), calendario ?? SoDiasDeSemana.Instancia);
         }
 
-        return new IndicadoresNaTela(i, entradas, particular, convenios, glosaAntes, meta, contraAMeta, usuario.Pode(PermissoesDaAnalise.DefinirMeta));
+        return new IndicadoresNaTela(i, entradas, veOParticular, convenios, glosaAntes, meta, contraAMeta, usuario.Pode(PermissoesDaAnalise.DefinirMeta));
     }
 }

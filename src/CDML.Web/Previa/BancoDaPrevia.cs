@@ -48,9 +48,6 @@ public sealed class BancoDaPrevia
     public DadosDaClinica Clinica { get; set; } = new(null, "Clínica CDML", "12.ABC.345/01DE-35", "Rua das Amostras, 100 · Centro · Cidade Exemplo", "(00) 0000-0000", "9999999",
         "Cidade Exemplo", "RJ");
 
-    /// <summary>A régua de cobrança da prévia: as classes REAIS da régua sobre portas em memória (PreviaDaRegua.cs).</summary>
-    public MundoDaReguaNaPrevia Regua { get; private set; } = null!;
-
     public const string Usuaria = "Camila Rodrigues";
 
     public Guid ContaMovimento { get; private set; }
@@ -179,6 +176,5 @@ public sealed class BancoDaPrevia
             new(Guid.NewGuid(), new DateOnly(Hoje.Year + 1, 4, 23), "Data magna do estado", TipoDeFeriado.Estadual),
         ]);
 
-        Regua = new MundoDaReguaNaPrevia(Hoje, Agora);
     }
 }

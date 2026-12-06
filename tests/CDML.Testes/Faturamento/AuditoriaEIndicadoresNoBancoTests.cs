@@ -133,7 +133,7 @@ public class AuditoriaEIndicadoresNoBancoTests
         a.Usuario.Entrar("Só Vê Faturamento", [PermissoesDoFaturamento.Ver]);
         var soFaturamento = await Tela().LerAsync(PeriodoDaAnalise.Mes);
         soFaturamento.Intervalo.Should().Be(IntervaloDaAnalise.De(PeriodoDaAnalise.Mes, Hoje));
-        (soFaturamento.Entradas, soFaturamento.Particular).Should().Be((null, null));
+        (soFaturamento.Entradas, soFaturamento.VeOParticular).Should().Be(((CDML.Web.Contratos.EntradasDoPeriodo?)null, false));
         soFaturamento.Convenios!.PercentualDeGlosa.Should().Be(8.3m);
         soFaturamento.GlosaNoAnterior.Should().Be(50m);
         (await Tela().LerAsync(PeriodoDaAnalise.Trimestre)).Should().Match<CDML.Web.Contratos.IndicadoresNaTela>(t => t.Convenios!.GuiasComRetorno == 4 && t.GlosaNoAnterior == null);
@@ -143,6 +143,6 @@ public class AuditoriaEIndicadoresNoBancoTests
         (soFinanceiro.Convenios, soFinanceiro.GlosaNoAnterior).Should().Be((null, null));
         soFinanceiro.Entradas.Should().Be(new CDML.Web.Contratos.EntradasDoPeriodo(0m, 0m));
         soFinanceiro.Entradas!.Variacao.Should().BeNull("sem entrada no período anterior não há base para comparar");
-        soFinanceiro.Particular.Should().NotBeNull();
+        soFinanceiro.VeOParticular.Should().BeTrue();
     }
 }

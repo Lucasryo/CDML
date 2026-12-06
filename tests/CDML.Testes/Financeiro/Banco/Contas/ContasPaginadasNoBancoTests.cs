@@ -52,7 +52,6 @@ public class ContasPaginadasNoBancoTests
         foreach (var quem in new[] { alvaro, beta, zeta, ana }) await ContaAsync(quem, 100m, 5);
         await ContaAsync(zeta, 300m, 2, parcelas: 3, descricao: "Pacote fictício");    // 3 parcelas: a 1ª a vencer em 2 dias, as outras nos meses seguintes
         // v115 (dono, 06/12/2026): o paciente paga no ato; conta de paciente vencida não existe. Só o convênio aparece como vencida.
-        await ContaAsync(beta, 70m, -3);                                                 // paciente vencida: não entra em nenhuma aba
         await ContaAsync(await QuemAsync("Convênio Exemplo", tipo: TipoDeContraparte.Convenio), 50m, -3);   // convênio vencida
         var paga = await ContaAsync(ana, 80m, 10, descricao: "Exame fictício pago");     // vence em 10 dias, paga hoje
         var parcelaPaga = (await a.Banco().Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.Id == paga)).Parcelas.Single().Id;

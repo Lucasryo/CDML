@@ -19,13 +19,12 @@ namespace CDML.Aplicacao.Analise.Relatorios;
 /// <summary>
 /// A central de relatórios (Análise › Relatórios). Só leitura. Uma regra, um lugar: o que já tem leitura pronta vem dela
 /// (ticket e recebido do particular de <see cref="ILeiturasDoParticular"/>, caixa e resultado do mês de
-/// <see cref="IRelatoriosDoFinanceiro"/>, atraso de <see cref="ConsultasDaCobranca"/>, glosa e prazo de
+/// <see cref="IRelatoriosDoFinanceiro"/>, glosa e prazo de
 /// <see cref="IConsultasDoFaturamento"/>, "quem parou de vir" de <see cref="IServicoDaRetencao"/>, faltoso de
 /// <see cref="RegraDoFaltoso"/>). O que não tinha leitura (contagem da agenda por situação, espera, produção, contas por
 /// vencimento, guias por situação, pacientes novos e recorrentes, aniversariantes) mora aqui, com teste.
-/// Permissão por relatório em <see cref="AcessoAosRelatorios"/>. A régua (<see cref="ConsultasDaCobranca"/>) é opcional só porque
-/// mora num registro à parte (AddCobranca, com a infraestrutura): sem ela, o atraso vem de
-/// <see cref="IRelatoriosDoFinanceiro.InadimplenciaAsync"/>, a mesma base de parcelas, sem pausa da régua.
+/// Permissão por relatório em <see cref="AcessoAosRelatorios"/>. Não há relatório de particular em atraso: o paciente paga no ato
+/// (v115, dono, 06/12/2026).
 /// </summary>
 public sealed partial class CentralDeRelatorios(
     IDadosDoFinanceiro dados,
@@ -35,7 +34,6 @@ public sealed partial class CentralDeRelatorios(
     IRelatoriosDoFinanceiro financeiro,
     IConsultasDoFaturamento faturamento,
     IServicoDaRetencao retencao,
-    ConsultasDaCobranca? cobranca = null,
     ICalendarioDeDiasUteis? calendario = null,
     CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null)
     : ServicoDoFinanceiro(dados, usuario, relogio), ICentralDeRelatorios
@@ -346,7 +344,6 @@ public sealed partial class CentralDeRelatorios(
     private async Task<Montado> ParticularAsync(PedidoDeRelatorio p, CancellationToken ct)
     {
         var ind = await particular.IndicadoresAsync(p.Inicio, p.Fim, ct).ConfigureAwait(false);
-        var atraso = await AtrasoDoParticularAsync(ct).ConfigureAwait(false);
         var pacotes = await PacotesAsync(p, ct).ConfigureAwait(false);
         var profissionais = ind.PorProfissional.Where(x => p.ProfissionalId is null || x.ProfissionalId == p.ProfissionalId).ToList();
 
@@ -362,7 +359,6 @@ public sealed partial class CentralDeRelatorios(
                 : new("Ticket médio", atendidos == 0 ? null : Math.Round(recebido / atendidos, 2, MidpointRounding.AwayFromZero), TipoDaColuna.Dinheiro,
                     $"{Formatar(recebido, TipoDaColuna.Dinheiro)} em {Quantos(atendidos, "atendimento", "atendimentos")}"),
             new("Atendidos", atendidos, TipoDaColuna.Inteiro, Quantos(faltas, "falta", "faltas")),
-            new("Particular em atraso", atraso.Total, TipoDaColuna.Dinheiro, $"hoje, {Quantos(atraso.Devedores, "paciente", "pacientes")}"),
         };
 
         return new Montado(numeros,
@@ -371,10 +367,6 @@ public sealed partial class CentralDeRelatorios(
                 profissionais.Select(x => Linha(x.Nome, x.Atendimentos, x.Faltas, x.TaxaDeFaltas, x.Recebido)).ToList(),
                 Linha("Total", profissionais.Sum(x => x.Atendimentos), profissionais.Sum(x => x.Faltas), TaxaDeFaltas.De(profissionais.Sum(x => x.Atendimentos), profissionais.Sum(x => x.Faltas)), profissionais.Sum(x => x.Recebido)),
                 "Nenhum atendimento particular no período."),
-            new TabelaDoRelatorio("Atraso por faixa (hoje)", Colunas(("Faixa", TipoDaColuna.Texto), ("Pacientes", TipoDaColuna.Inteiro), ("Parcelas", TipoDaColuna.Inteiro), ("Valor", TipoDaColuna.Dinheiro)),
-                atraso.Faixas.Select(f => Linha(f.Nome, f.Devedores, f.Parcelas, f.Valor)).ToList(), Linha("Total", atraso.Devedores, atraso.Faixas.Sum(f => f.Parcelas), atraso.Total)),
-            new TabelaDoRelatorio("Quem deve (hoje)", Colunas(("Paciente", TipoDaColuna.Texto), ("Parcelas", TipoDaColuna.Inteiro), ("Maior atraso", TipoDaColuna.Dias), ("Vencimento mais antigo", TipoDaColuna.Data), ("Valor", TipoDaColuna.Dinheiro)),
-                atraso.PorDevedor.Select(d => Linha(d.Nome, d.Parcelas, d.MaiorAtrasoEmDias, d.VencimentoMaisAntigo, d.Valor)).ToList(), null, "Nenhum particular em atraso hoje."),
             new TabelaDoRelatorio("Pacotes no período", Colunas(("Pacote", TipoDaColuna.Texto), ("Vendidos", TipoDaColuna.Inteiro), ("Valor vendido", TipoDaColuna.Dinheiro), ("Sessões usadas", TipoDaColuna.Inteiro)),
                 pacotes.Select(x => Linha(x.Nome, x.Vendidos, x.Valor, x.Sessoes)).ToList(),
                 Linha("Total", pacotes.Sum(x => x.Vendidos), pacotes.Sum(x => x.Valor), pacotes.Sum(x => x.Sessoes)), "Nenhum pacote vendido nem sessão usada no período."),
@@ -405,27 +397,6 @@ public sealed partial class CentralDeRelatorios(
         return vendidos.Select(v => v.Nome).Concat(sessoes).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal)
             .Select(n => new PacoteNoRelatorio(n, vendidos.Count(v => v.Nome == n), vendidos.Where(v => v.Nome == n).Sum(v => v.Preco), sessoes.Count(s => s == n)))
             .ToList();
-    }
-
-    private sealed record FaixaDoAtraso(string Nome, int? Devedores, int Parcelas, decimal Valor);
-
-    private sealed record DevedorDoAtraso(string Nome, int Parcelas, int MaiorAtrasoEmDias, DateOnly VencimentoMaisAntigo, decimal Valor);
-
-    private sealed record AtrasoDoParticular(decimal Total, int Devedores, IReadOnlyList<FaixaDoAtraso> Faixas, IReadOnlyList<DevedorDoAtraso> PorDevedor);
-
-    /// <summary>O particular em atraso hoje: a leitura da régua (a mesma dos Indicadores), ou a do financeiro sem a régua.</summary>
-    private async Task<AtrasoDoParticular> AtrasoDoParticularAsync(CancellationToken ct)
-    {
-        if (cobranca is not null)
-        {
-            var r = await cobranca.InadimplenciaAsync(CDML.Dominio.Cobranca.OrigemDoTitulo.Particular, null, ct).ConfigureAwait(false);
-            return new AtrasoDoParticular(r.Total, r.Devedores, r.Faixas.Select(f => new FaixaDoAtraso(f.Nome, f.Devedores, f.Parcelas, f.Valor)).ToList(),
-                r.PorDevedor.Select(d => new DevedorDoAtraso(d.Nome, d.Parcelas, d.MaiorAtrasoEmDias, d.VencimentoMaisAntigo, d.Valor)).ToList());
-        }
-
-        var i = await financeiro.InadimplenciaAsync(NaturezaDoTitulo.Receber, null, TipoDeContraparte.Paciente, null, ct).ConfigureAwait(false);
-        return new AtrasoDoParticular(i.Total, i.Devedores.Count, i.Faixas.Select(f => new FaixaDoAtraso(f.Rotulo, null, f.Quantidade, f.Valor)).ToList(),
-            i.Devedores.Select(d => new DevedorDoAtraso(d.Nome, d.Parcelas, d.MaiorAtrasoEmDias, d.VencimentoMaisAntigo, d.Valor)).ToList());
     }
 
     // ═════════════ 5. Pacientes ═════════════
