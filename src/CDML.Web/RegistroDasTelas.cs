@@ -77,6 +77,8 @@ public static class RegistroDasTelas
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Radar.IRadarDoDia, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));   // v111
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Radar.IMesQueVemAi, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));   // v111
+        servicos.TryAddScoped<CDML.Aplicacao.Analise.Resumo.ServicoDoResumoDaGestao>();
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Resumo.IResumoDaGestao, CDML.Aplicacao.Analise.Resumo.ServicoDoResumoDaGestao>(sp)));   // v115
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Financeiro.Estoque.IServicoDeEstoque, CDML.Aplicacao.Financeiro.Estoque.ServicoDeEstoque>(sp)));
         // v114: o "atendido sem conta" de Contas a receber lê ao lado da lista: um escopo por chamada.
         servicos.TryAddScoped<CDML.Aplicacao.Recepcao.ServicoDosAtendidosSemConta>();
@@ -309,6 +311,9 @@ public static class RegistroDasTelas
         servicos.AddScoped<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Relatorios(sp));
         servicos.AddScoped<CDML.Aplicacao.Analise.Radar.IRadarDoDia>(sp => (CDML.Aplicacao.Analise.Radar.IRadarDoDia)sp.GetRequiredService<RecepcaoDaPrevia>().Relatorios(sp));   // v111
         servicos.AddScoped<CDML.Aplicacao.Analise.Radar.IMesQueVemAi>(sp => (CDML.Aplicacao.Analise.Radar.IMesQueVemAi)sp.GetRequiredService<RecepcaoDaPrevia>().Relatorios(sp));   // v111
+        // v115: o resumo do dia da gestão junta o motor real (RDO, painel, glosas, repasses); a prévia em memória mistura serviços falsos
+        // (o painel daqui não é o do motor), e os números não bateriam (lição B4). Sem o serviço, o Início não desenha o resumo.
+        servicos.RemoveAll<CDML.Aplicacao.Analise.Resumo.IResumoDaGestao>();
         servicos.AddScoped<IAgendaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Agenda(sp));
         servicos.AddScoped<IFilaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Fila(sp));
         servicos.AddScoped<IRecepcaoV8ANaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().V8A(sp));

@@ -39,6 +39,8 @@
 @* Termine a configuração (catálogo de fluxos, 26/11/2026): o próximo passo antes do primeiro atendimento, com Pular e Próximo;
    some quando a clínica está pronta. *@
 <CDML.Web.Moldura.TermineAConfiguracao AcaoPrincipal="false" />
+@* v115: o resumo do dia da gestão, a primeira vista do Início (desligável em "O que a clínica usa"). Lê sozinho; a falha dele não derruba o painel. *@
+<CDML.Web.Telas.Analise.ResumoDoDia />
 <CDML.Web.Telas.Recepcao.AgoraNoInicio Inicio="CDML.Aplicacao.Recepcao.Apoio.InicioDoAgora.Gestao" />
 
 @switch (_leitura.Estado)

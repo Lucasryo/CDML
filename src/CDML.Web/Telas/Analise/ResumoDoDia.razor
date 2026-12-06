@@ -1,0 +1,204 @@
+@using CDML.Aplicacao.Analise.Resumo
+@using CDML.Aplicacao.Analise.Radar
+@using CDML.Dominio.Recursos
+@inject IServiceProvider Servicos
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject ILogger<ResumoDoDia> Log
+@* v115, o resumo do dia da gestão (docs/decisoes/resumo-do-dia-da-gestao.md): no alto do Início de quem vê o financeiro, responde em dez
+   segundos "como está a clínica hoje e o que pede atenção". A tela só desenha: todo número vem pronto de IResumoDaGestao, que junta as
+   leituras que já existem (RDO, Radar, painel do Início, Glosas, Repasses). Uma leitura ao abrir. Três estados próprios: carregando
+   (esqueleto), falha (frase e "Tentar de novo", sem derrubar o resto do Início) e a clínica sem movimento (uma frase). Desligado em
+   "O que a clínica usa" (recurso resumo-do-dia-da-gestao), ou sem o serviço (prévia em memória), não desenha nada.
+   Robôs: [data-resumo-do-dia], [data-resumo="consultas|comparecimento|faltas|receita|receber|pagar|glosas|repasses"],
+   [data-resumo-profissional], [data-resumo-atencao="chave"]. *@
+
+@if (!_desligado && _servico is not null)
+{
+<section class="inicio__pilha" aria-labelledby="resumo-do-dia-titulo" data-resumo-do-dia>
+    <div class="linha g-8">
+        <h2 id="resumo-do-dia-titulo">Resumo do dia</h2>
+        <AjudaDaTela Tela="Resumo do dia" Serve="Como a clínica está hoje e o que pede atenção, com os números do RDO, do Radar e do painel." Termos="Termos" />
+    </div>
+    @switch (_leitura.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+            <p class="so-leitor" role="status">Carregando o resumo do dia…</p>
+            <div class="cartao" data-estado="carregando" aria-hidden="true"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="valor" /><Esqueleto Tamanho="longo" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <Aviso Tipo="erro" data-resumo-falha><ChildContent>Não consegui ler o resumo do dia. Nenhum lançamento foi alterado.</ChildContent>
+                <Acao><Botao Tipo="texto" OnClick="CarregarAsync" data-acao="resumo-de-novo">Tentar de novo</Botao></Acao></Aviso>
+            break;
+        default:
+            var r = _leitura.Dado!;
+            if (r.SemMovimento)
+            {
+                <p class="suave" data-resumo-vazio>Ainda não há horários nem contas com data. O resumo aparece com a primeira consulta marcada.</p>
+                break;
+            }
+            var c = r.Consultas;
+            <FaixaDeIndicadores Colunas="4" Rotulo="O dia da clínica">
+                <Indicador Rotulo="Consultas hoje" Indice="1" data-resumo="consultas"
+                           Apoio="@($"{Formato.Quantos(c.Confirmadas, "confirmada", "confirmadas")} · {Formato.Quantos(c.Chegaram, "chegou", "chegaram")}")">
+                    <span class="num">@c.Marcadas.ToString("N0", Formato.PtBr)</span>
+                </Indicador>
+                <Indicador Rotulo="Comparecimento" Indice="2" data-resumo="comparecimento" Apoio="@ApoioDoComparecimento(r)">
+                    @if (r.Ultimos30Dias.Percentual is { } pct) {<span class="num">@RegrasDoRadar.Pct(pct)</span>} else {<span class="suave">—</span>}
+                </Indicador>
+                <Indicador Rotulo="Custo das faltas no mês" Indice="3" data-resumo="faltas" Apoio="@ApoioDasFaltas(r.FaltasDoMes)">
+                    <span class="@(r.FaltasDoMes.Valor > 0 ? "indicador--vencido" : null)"><Valor Quantia="r.FaltasDoMes.Valor" Chave="resumo-faltas" /></span>
+                </Indicador>
+                <Indicador Rotulo="Receita de hoje" Indice="4" data-resumo="receita" Apoio="@ApoioDaReceita(r.Receita)">
+                    <Valor Quantia="r.Receita.Recebida" Chave="resumo-recebido" />
+                </Indicador>
+            </FaixaDeIndicadores>
+
+            <FaixaDeIndicadores Colunas="@(r.Glosas is null ? 3 : 4)" Rotulo="Contas e prazos de hoje">
+                @* "Vencido" e "A pagar hoje" têm o nome e o número do painel logo abaixo (a mesma leitura): nunca dois números com o mesmo nome. *@
+                <Indicador Rotulo="Vencido" Indice="1" data-resumo="receber">
+                    <ChildContent><span class="@(r.Contas.AReceberVencido > 0 ? "indicador--vencido" : null)"><Valor Quantia="r.Contas.AReceberVencido" Chave="resumo-vencido" /></span></ChildContent>
+                    <ApoioRico>
+                        <span data-resumo-vence-hoje>@(r.Contas.TitulosHoje == 0 ? "nada a receber vence hoje" : $"{Formato.Dinheiro(r.Contas.AReceberHoje)} vence hoje")</span>
+                        @if (r.Contas.TitulosVencidos > 0) {<span aria-hidden="true"> · </span><a href="@Enderecos.Receber(SituacaoDoTitulo.Vencido)" data-porta-resumo="vencido">Cobrar</a>}
+                    </ApoioRico>
+                </Indicador>
+                <Indicador Rotulo="A pagar hoje" Indice="2" data-resumo="pagar">
+                    <ChildContent><Valor Quantia="r.Contas.APagarHoje" Chave="resumo-pagar" /></ChildContent>
+                    <ApoioRico>
+                        <span>@(r.Contas.ContasAPagarHoje == 0 ? "nenhuma conta" : Formato.Quantos(r.Contas.ContasAPagarHoje, "conta", "contas"))</span>
+                        @if (r.Contas.ContasAPagarHoje > 0) {<span aria-hidden="true"> · </span><a href="@Enderecos.Pagar(SituacaoDaConta.VenceHoje)" data-porta-resumo="pagar">Ver</a>}
+                    </ApoioRico>
+                </Indicador>
+                @if (r.Glosas is { } g)
+                {
+                    <Indicador Rotulo="Glosas com prazo" Indice="3" data-resumo="glosas">
+                        <ChildContent><Valor Quantia="g.Valor" Chave="resumo-glosas" /></ChildContent>
+                        <ApoioRico>
+                            <span>@ApoioDasGlosas(g)</span>
+                            @if (g.Guias > 0) {<span aria-hidden="true"> · </span><a href="faturamento/glosas" data-porta-resumo="glosas">Recorrer</a>}
+                        </ApoioRico>
+                    </Indicador>
+                }
+                <Indicador Rotulo="@RotuloDosRepasses(r)" Indice="4" data-resumo="repasses">
+                    <ChildContent>@if (r.Repasses is { } rp) {<Valor Quantia="rp.Valor" Chave="resumo-repasses" />} else {<span class="suave">—</span>}</ChildContent>
+                    <ApoioRico>
+                        @if (r.Repasses is { } rp2)
+                        {
+                            <span>@(rp2.Profissionais == 0 ? "nada a fechar" : Formato.Quantos(rp2.Profissionais, "profissional", "profissionais"))</span>
+                            @if (rp2.Profissionais > 0) {<span aria-hidden="true"> · </span><a href="repasses" data-porta-resumo="repasses">Fechar</a>}
+                        }
+                        else {<span>não lido</span>}
+                    </ApoioRico>
+                </Indicador>
+            </FaixaDeIndicadores>
+
+            @* A lista na largura toda (CLAUDE.md, UI 9): metade da tela quebrava o nome do profissional em sílabas a 1366. *@
+                <section class="cartao" aria-labelledby="resumo-profissionais-titulo" data-resumo-profissionais>
+                    <div class="cartao__cab"><h3 id="resumo-profissionais-titulo">Por profissional</h3><span class="t-12 suave">mês até hoje</span></div>
+                    @if (r.Profissionais.Count == 0)
+                    {
+                        <p class="suave" data-resumo-profissionais-vazio>Nenhum profissional com horário no mês.</p>
+                    }
+                    else
+                    {
+                        <div class="tabela-caixa"><div class="tabela-rolagem">
+                            <table class="tabela tabela--compacta" data-tabela-rotulada>
+                                <caption class="so-leitor">Por profissional: atendidos hoje de marcados, comparecimento dos últimos 30 dias, receita do mês e custo das faltas do mês</caption>
+                                <thead><tr><th scope="col" class="col-folga">Profissional</th><th scope="col" class="num">Hoje</th><th scope="col" class="num">Comparecimento</th><th scope="col" class="num">Receita do mês</th><th scope="col" class="num">Custo das faltas</th></tr></thead>
+                                <tbody>
+                                    @foreach (var p in r.Profissionais)
+                                    {
+                                        <tr data-resumo-profissional="@p.Id" @key="p.Id">
+                                            <td class="col-folga col-folga--quebra" data-rotulo="Profissional"><span class="celula"><span class="forte">@p.Nome</span></span></td>
+                                            <td class="num" data-rotulo="Hoje">@($"{p.AtendidasHoje.ToString("N0", Formato.PtBr)} de {p.MarcadasHoje.ToString("N0", Formato.PtBr)}")</td>
+                                            <td class="num" data-rotulo="Comparecimento">@(p.Ultimos30Dias.Percentual is { } pp ? RegrasDoRadar.Pct(pp) : "—")</td>
+                                            <td class="num" data-rotulo="Receita do mês">@Formato.Dinheiro(p.ReceitaDoMes)</td>
+                                            <td class="num" data-rotulo="Custo das faltas"><span class="celula celula--num"><span>@Formato.Dinheiro(p.FaltasDoMes.Valor)</span>@if (p.FaltasDoMes.Faltas > 0) {<span class="t-12 suave">@Formato.Quantos(p.FaltasDoMes.Faltas, "falta", "faltas")</span>}</span></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div></div>
+                    }
+                </section>
+
+                <section class="cartao cartao--fila" aria-labelledby="resumo-atencao-titulo" data-resumo-atencao-cartao>
+                    <div class="cartao__cab"><h3 id="resumo-atencao-titulo">Pede atenção</h3><span class="t-12 suave">Radar e prazos de glosa</span></div>
+                    @if (r.Atencao.Count == 0)
+                    {
+                        <p class="suave" data-resumo-atencao-vazio>Nada pede atenção no Radar nem nas glosas.</p>
+                    }
+                    else
+                    {
+                        <ul class="fila" data-resumo-atencao-lista>
+                            @foreach (var a in r.Atencao)
+                            {
+                                <li class="fila__linha" data-resumo-atencao="@a.Chave" @key="a.Chave">
+                                    <span class="fila__n fila__n--atencao">@a.Quantidade.ToString("N0", Formato.PtBr)</span>
+                                    <span class="fila__texto"><span class="forte">@a.Titulo</span>
+                                        <span class="t-12 suave">@a.Apoio@if (a.Valor is { } v) {<span class="num"> · @Formato.Dinheiro(v)</span>}</span></span>
+                                    <Botao Compacto="true" Href="@a.Endereco" aria-label="@($"{a.Acao}: {a.Titulo}")">@a.Acao</Botao>
+                                </li>
+                            }
+                        </ul>
+                        @if (r.AtencaoDeFora > 0) {<p class="cartao__pe suave" data-resumo-atencao-mais>e mais @Formato.Quantos(r.AtencaoDeFora, "coisa", "coisas") no <a href="radar-do-dia">Radar do dia</a></p>}
+                    }
+                </section>
+            break;
+    }
+</section>
+}
+
+@code {
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Comparecimento", "Atendidos divididos por atendidos mais faltas, nos 30 dias antes de hoje. Cancelado não entra."),
+        new("Custo das faltas", "Do dia 1º até hoje, o preço de cada horário em que o paciente faltou, menos o que ele já tinha pago. Falta sem preço na tabela fica de fora."),
+        new("Receita de hoje", "O que entrou hoje, no balcão e nas contas, menos as devoluções: o Recebido do RDO. A prevista é a agenda de hoje vezes o preço."),
+    ];
+
+    private readonly Leitura<ResumoDaGestao> _leitura = new();
+    private IResumoDaGestao? _servico;
+    private bool _desligado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _servico = Servicos.GetService(typeof(IResumoDaGestao)) as IResumoDaGestao;   // antes do 1º await (a prévia em memória não tem o serviço)
+        if (_servico is null) return;
+        try { _desligado = !await Recursos.EstaLigadoAsync(RecursosDoResumoDaGestao.ResumoDoDia); }
+        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Início: recurso do resumo do dia não lido")) { }
+        if (!_desligado) await CarregarAsync();
+    }
+
+    private Task CarregarAsync() =>
+        _leitura.CarregarAsync(ct => _servico!.DeHojeAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Início: falha ao ler o resumo do dia."));
+
+    internal static string ApoioDoComparecimento(ResumoDaGestao r) => r.UltimoDia is { } u && u.Comparecimento.Percentual is { } p
+        ? $"30 dias · {RegrasDoResumo.Quando(u.Dia, r.Dia)}: {RegrasDoRadar.Pct(p)}"
+        : "30 dias · sem atendimento para comparar";
+
+    internal static string ApoioDasFaltas(CustoDasFaltas f)
+    {
+        if (f.Faltas == 0) return "nenhuma falta no mês";
+        var partes = new List<string> { Formato.Quantos(f.Faltas, "falta", "faltas") };
+        if (f.SemPreco > 0) partes.Add($"{f.SemPreco.ToString("N0", Formato.PtBr)} sem preço");
+        if (f.SemCusto > 0) partes.Add($"{f.SemCusto.ToString("N0", Formato.PtBr)} já {(f.SemCusto == 1 ? "paga" : "pagas")}");
+        return string.Join(" · ", partes);
+    }
+
+    internal static string ApoioDaReceita(ReceitaDoDia r) =>
+        $"recebida, de {Formato.Dinheiro(r.Prevista)} previstos{(r.SemPreco > 0 ? $" · {Formato.Quantos(r.SemPreco, "horário sem preço", "horários sem preço")}" : string.Empty)}";
+
+    internal static string ApoioDasGlosas(GlosasComPrazo g) => g.Guias switch
+    {
+        0 => "nenhum prazo correndo",
+        _ when g.Vencendo > 0 => $"{Formato.Quantos(g.Guias, "guia", "guias")} · {g.Vencendo.ToString("N0", Formato.PtBr)} em até 5 dias",
+        _ => $"{Formato.Quantos(g.Guias, "guia", "guias")} · até {Formato.DataCurta(g.ProximoPrazo!.Value)}",
+    };
+
+    private static string RotuloDosRepasses(ResumoDaGestao r) => r.Repasses is { } rp ? $"Repasses de {NomeDoMes(rp.Mes)}" : "Repasses a fechar";
+
+    private static string NomeDoMes(int mes) => Formato.PtBr.DateTimeFormat.GetMonthName(mes);
+}
