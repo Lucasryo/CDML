@@ -80,8 +80,12 @@ public sealed class PergunteAoCdmlTests(AmbienteDosRobos ambiente) : RoboBase(am
                 await CapturarAsync(p, $"{largura}-pergunte-livres");
 
                 s.Passo("O que não é pergunta segue na busca normal");
-                await campo.FillAsync("receita");
-                await Expect(p.Locator("[data-comando-item]").First).ToBeVisibleAsync();
+                // v115: espera o item certo, não "qualquer item": o da resposta anterior ainda à vista passava por sorte. A recepção não
+                // abre Documentos, então "receita" não acha nada para ela; "chegada" leva à Recepção do dia pela palavra.
+                await campo.FillAsync("chegada");
+                var recepcaoDoDia = p.Locator("[data-comando-item='Ir para'][href=recepcao]");
+                await Expect(recepcaoDoDia).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                await Expect(recepcaoDoDia).ToContainTextAsync("chegada");
                 await Expect(p.Locator("[data-resposta-do-comando]")).ToHaveCountAsync(0);
 
                 s.Passo("Enter abre a tela já no dia da resposta");
