@@ -235,12 +235,13 @@
    faixa vazia dos lados. A lista fica com a largura de leitura (até 1440: o botão não se afasta do nome) e com a altura toda; o
    "Agora" vai para a coluna da direita, que era faixa vazia; as chamadas, para a linha das vistas; os números e a busca dividem
    uma linha (as linhas de cima não crescem com o "Agora": ele atravessa a linha da lista, que é a que estica). A coluna do
-   profissional ganha largura (o nome cabe numa linha, a linha fica mais baixa). Abaixo de 1680 nada muda. Noutro dia (sem o "Agora"), carregando ou
-   sem ninguém no filtro, a tela fica no mesmo lugar (a regra olha a marca da vista, não a lista), para nada andar de lado. */
+   profissional ganha largura (o nome cabe numa linha, a linha fica mais baixa). Abaixo de 1680 nada muda.
+   v116 (dono, 06/12: "a lista fica estreita e o resto em branco"): a coluna da direita só existe com o "Agora" (320, até 16% da tela);
+   sem ele (outro dia, nada pendente, carregando), a lista vai até a borda. A lista não para mais em 1440: ocupa o que sobra. */
 @media not all and (max-width: 1679px) {
   .app .app__conteudo > .pagina:has(> [data-lista-do-dia]) { max-width: none; display: grid; column-gap: var(--esp-24);
-    grid-template-columns: auto auto minmax(0, 1fr) max(var(--larg-320), calc(100% - var(--esp-24) - 2 * var(--larg-720)));
-    grid-template-rows: auto auto auto minmax(0, 1fr); align-content: start; }
+    grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr); align-content: start; }
+  .app .app__conteudo > .pagina:has(> [data-lista-do-dia]):has(> .agora-cartao) { grid-template-columns: auto auto minmax(0, 1fr) max(var(--larg-320), 16%); }
   .pagina:has(> [data-lista-do-dia]) > * { grid-column: 1 / 4; }
   .pagina:has(> [data-lista-do-dia]) > .pagina__cab { grid-column: 1 / -1; grid-row: 1; }
   .pagina:has(> [data-lista-do-dia]) > .porta-com-visoes { grid-column: 1; grid-row: 2; margin-bottom: 0; }
@@ -255,7 +256,14 @@
   /* O título das chamadas sai da vista (o leitor de tela ainda o lê, e a seção tem nome): "chamou" já diz o que é, e a linha não cresce. */
   .pagina:has(> [data-lista-do-dia]) > .recepcao-resumo > .chamadas-agora .chamadas-agora__titulo { position: absolute; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .pagina:has(> [data-lista-do-dia]) > .agora-cartao { grid-column: 4; grid-row: 2 / 5; align-self: start; max-height: 100%; margin-bottom: 0; overflow-y: auto; }
-  .recepcao-lista thead th.col-profissional { width: var(--larg-240); }
+  /* v116: com a lista até a borda, o Paciente para em 720 (o botão não se afasta do nome) e o que passa disso se divide igual
+     entre as quatro colunas de dados. --recepcao-sobra = largura da lista − (96 do horário + 656 das quatro colunas + 720);
+     até 1920 ela é negativa e nada muda. Em cqi (a largura da lista), não em %: na tabela de layout fixo, max() com % vira 0. */
+  .pagina [data-recepcao-lista] { container-type: inline-size; }
+  .recepcao-lista thead th { --recepcao-sobra: calc((100cqi - var(--larg-960) - var(--larg-480) - var(--esp-32)) / 4); }
+  .recepcao-lista thead th.col-profissional { width: max(var(--larg-240), calc(var(--larg-240) + var(--recepcao-sobra))); }
+  .recepcao-lista thead th.slot-recepcao { width: max(var(--larg-128), calc(var(--larg-128) + var(--recepcao-sobra))); }
+  .recepcao-lista thead th.slot-recepcao:nth-last-child(2) { width: max(var(--larg-160), calc(var(--larg-160) + var(--recepcao-sobra))); }
 }
 /* v114, as vistas irmãs (Chefe, 05/12/2026): de 1680 para cima a Mesa do dia e Salas e painel começam no mesmo lugar da Lista do dia
    (do menu à borda, sem centrar), para a tela não andar de lado ao trocar de vista. O conteúdo fica com a largura de leitura (até
@@ -263,7 +271,10 @@
    nada muda; com uma vista só (sem as pílulas das vistas) vale a regra geral da página. */
 @media not all and (max-width: 1679px) {
   .app .app__conteudo > .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) { max-width: none; display: grid; column-gap: var(--esp-24);
-    grid-template-columns: minmax(0, 1fr) max(var(--larg-320), calc(100% - var(--esp-24) - 2 * var(--larg-720))); align-content: start; }
+    grid-template-columns: minmax(0, 1fr); align-content: start; }
+  /* v116: a coluna da direita (alertas da mesa, números das salas) só existe quando há o que pôr nela (320, até 16%); sem ela, o conteúdo vai até a borda. */
+  .app .app__conteudo > .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])):is(:has(> :is(.alertas-da-mesa, .faixa-acao:has([data-alertas-resumo]), [data-mesa-falhou])), :not(:has(> .area-fixa)):has(> [role=group])) {
+    grid-template-columns: minmax(0, 1fr) max(var(--larg-320), 16%); }
   .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) > * { grid-column: 1; }
   .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) > .pagina__cab { grid-column: 1 / -1; grid-row: 1; }
   .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) > .porta-com-visoes { grid-row: 2; margin-bottom: 0; }
