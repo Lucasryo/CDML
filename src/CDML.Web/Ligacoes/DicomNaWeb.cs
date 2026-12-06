@@ -93,7 +93,7 @@ public static partial class DicomNaWeb
         app.MapGet(EnderecoDoAnexo + "{anexoId:guid}/miniatura", async (Guid anexoId, CDML.Aplicacao.Consultorio.IServicoDosExamesTrazidos s, HttpContext http, CancellationToken ct) =>
             await s.MiniaturaAsync(anexoId, ct) is { } a ? Arquivo(http, a.Conteudo, a.TipoDeConteudo) : Results.NotFound()).RequireAuthorization();
         // O portal tem a sua sessão (SessaoNoPortal), não a da equipe: o endereço é aberto e confere a sessão do portal (sem ela, 404).
-        app.MapGet("/portal/documentos/imagens/{exameId:guid}.pdf", PdfDoPortalAsync).AllowAnonymous().SeORecursoEstiverLigado(CDML.Dominio.Recursos.CatalogoDeRecursos.ExamesDeImagem);
+        app.MapGet("/portal/documentos/imagens/{exameId:guid}.pdf", PdfDoPortalAsync).AllowAnonymous().RequireRateLimiting(CDML.Web.Entrada.LimitesDaBorda.ArquivosDoPortal).SeORecursoEstiverLigado(CDML.Dominio.Recursos.CatalogoDeRecursos.ExamesDeImagem);
         return app;
     }
 

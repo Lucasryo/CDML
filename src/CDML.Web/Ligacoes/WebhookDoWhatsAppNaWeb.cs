@@ -26,7 +26,7 @@ public static partial class WebhookDoWhatsAppNaWeb
             return WebhookDoWhatsApp.VerificacaoValida(opcoes.Value.TokenDeVerificacao, q["hub.mode"], q["hub.verify_token"])
                 ? Results.Text(q["hub.challenge"].ToString(), "text/plain")
                 : Results.Text("verificação recusada", "text/plain", statusCode: StatusCodes.Status403Forbidden);
-        }).AllowAnonymous();
+        }).AllowAnonymous().RequireRateLimiting(CDML.Web.Entrada.LimitesDaBorda.Webhook);
 
         app.MapPost(ServicoDoWhatsApp.EnderecoDoWebhook, async (HttpContext http, IOptions<OpcoesDoWhatsApp> opcoes, ProcessadorDoWebhookDoWhatsApp processador,
             ILogger<ProcessadorDoWebhookDoWhatsApp> log, CancellationToken ct) =>
@@ -62,7 +62,7 @@ public static partial class WebhookDoWhatsAppNaWeb
                 Falhou(log, ex);
                 return Results.Text("tente de novo", "text/plain", statusCode: StatusCodes.Status500InternalServerError);
             }
-        }).AllowAnonymous();
+        }).AllowAnonymous().RequireRateLimiting(CDML.Web.Entrada.LimitesDaBorda.Webhook);
 
         return app;
     }
