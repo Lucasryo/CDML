@@ -360,6 +360,9 @@ else
 @code {
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
 
+    /// <summary>v115: o "Cobrar" do A fazer agora abre a régua já no devedor (só abre o histórico; nada é enviado sem o clique).</summary>
+    [SupplyParameterFromQuery(Name = "devedor")] public Guid? DevedorNaUrl { get; set; }
+
     private static readonly IReadOnlyList<TermoDaAjuda> Termos =
     [
         new("Régua", "a sequência de lembretes de cada conta de paciente, antes e depois do vencimento, só em dia útil e no horário definido."),
@@ -487,6 +490,7 @@ else
         catch (Exception ex) { Log.LogWarning(ex, "Cobrança: pendências ou contagem falharam"); }
 #pragma warning restore CA1031
         await TrocarAsync(_aba);
+        if (_aba == "inadimplencia" && DevedorNaUrl is { } devedor && _painel?.Devedores.FirstOrDefault(x => x.Id == devedor) is { } d) await VerHistoricoAsync(d);
     }
 
     private async Task TrocarAsync(string aba)

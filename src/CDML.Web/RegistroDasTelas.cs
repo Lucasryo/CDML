@@ -203,6 +203,8 @@ public static class RegistroDasTelas
         PelaOperacao<CDML.Aplicacao.Recepcao.Apoio.IServicoDoAgora, CDML.Aplicacao.Recepcao.Apoio.ServicoDoAgora>(servicos);
         PelaOperacao<CDML.Aplicacao.Recepcao.Apoio.IServicoDaHistoriaDoHorario, CDML.Aplicacao.Recepcao.Apoio.ServicoDaHistoriaDoHorario>(servicos);
         PelaOperacao<CDML.Aplicacao.Recepcao.Apoio.IServicoDoMelhorHorario, CDML.Aplicacao.Recepcao.Apoio.ServicoDoMelhorHorario>(servicos);
+        // v115: o "A fazer agora" (docs/decisoes/acoes-sugeridas.md): lê a fila e grava só adiar/dispensar, numa operação por chamada.
+        PelaOperacao<CDML.Aplicacao.Recepcao.AFazer.IServicoDoAFazer, CDML.Aplicacao.Recepcao.AFazer.ServicoDoAFazer>(servicos);
         return servicos;
     }
 
@@ -353,6 +355,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<CDML.Aplicacao.Recepcao.Apoio.IServicoDoAgora>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Agora(sp));
         servicos.AddScoped<CDML.Aplicacao.Recepcao.Apoio.IServicoDaHistoriaDoHorario>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().HistoriaDoHorario(sp));
         servicos.AddScoped<CDML.Aplicacao.Recepcao.Apoio.IServicoDoMelhorHorario>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().MelhorHorario(sp));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recepcao.AFazer.IServicoDoAFazer>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().AFazer(sp)));   // v115
         // Documentos profissionais (dono, 26/11/2026): o serviço de verdade sobre os dados fictícios; o Master emite em nome da Dra. Lívia.
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IDocumentosProfissionais>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DocumentosProfissionais(sp)));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IMedidasDosLaudos>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().MedidasDosLaudos(sp))); // v111

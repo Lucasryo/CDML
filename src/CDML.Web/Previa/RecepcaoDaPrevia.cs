@@ -531,6 +531,7 @@ public sealed partial class RecepcaoDaPrevia
         SemearCrm(d, autor, agora);
         SemearPedidosDoPortal(d, hoje, calendario, agora);
         SemearTermoEDocumentos(d, autor, agora);
+        SemearAFazer(d, hoje, calendario, autor, agora);   // v115
         return d;
     }
 
