@@ -30,7 +30,20 @@ namespace CDML.Web.Entrada;
 /// </summary>
 public static class RegistroDoAcesso
 {
-    public const string LimiteDaEntrada = "entrada";
+    public const string LimiteDaEntrada = LimitesDaBorda.Entrada;
+
+    /// <summary>
+    /// A CSP sem script-src (o Blazor no servidor precisa de prova num navegador antes; docs/decisoes/borda-limites-e-cabecalhos.md).
+    /// object-src aceita só data: o visor de arquivos da ficha mostra o PDF num &lt;object data="data:application/pdf;..."&gt;
+    /// (VisorDeArquivo), que o 'none' de antes bloqueava. Um data: no object abre em origem opaca: não alcança a sessão.
+    /// </summary>
+    public const string PoliticaDeConteudo = "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src data:";
+
+    /// <summary>
+    /// Câmera: a webcam da recepção (foto do paciente). Microfone: o ditado por voz do atendimento (docs/decisoes/ditado-e-calculadoras.md);
+    /// o microphone=() de antes negava o microfone à própria página. O resto que o sistema não usa fica fechado.
+    /// </summary>
+    public const string PoliticaDePermissoes = "camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=()";
 
     /// <summary>v106: o "estou usando" da tela aberta (renova o cookie) e a pergunta da tela caída (o servidor responde? a sessão vale?).</summary>
     public const string EnderecoDaSessaoViva = "/sessao/viva";
@@ -159,20 +172,13 @@ public static class RegistroDoAcesso
         servicos.AddCascadingAuthenticationState();
         servicos.AddScoped<AuthenticationStateProvider, EstadoDeAutenticacaoRevalidado>();
 
-        // Freio por endereço nos formulários da entrada (o bloqueio por conta é a outra metade).
-        // Dono, 20/11/2026: o 2FA e o limite de tentativas saem por configuração (Acesso__SegundoFator, Acesso__LimiteDeTentativas).
+        // Freio por endereço nos formulários da entrada (o bloqueio por conta é a outra metade) e nos outros endereços abertos:
+        // LimitesDaBorda. Dono, 20/11/2026: o 2FA e o limite de tentativas saem por configuração (Acesso__SegundoFator,
+        // Acesso__LimiteDeTentativas).
         var politica = new CDML.Aplicacao.Acesso.PoliticaDaEntrada(
             configuracao.GetValue("Acesso:SegundoFator", true), configuracao.GetValue("Acesso:LimiteDeTentativas", true));
         servicos.AddSingleton(politica);
-        var enviosPorMinuto = configuracao.GetValue("Acesso:EnviosDaEntradaPorMinuto", 10);
-        servicos.AddRateLimiter(o =>
-        {
-            o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            o.AddPolicy(LimiteDaEntrada, http => politica.LimiteDeTentativas && HttpMethods.IsPost(http.Request.Method)
-                ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "?",
-                    _ => new FixedWindowRateLimiterOptions { PermitLimit = enviosPorMinuto, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
-                : RateLimitPartition.GetNoLimiter("leitura"));
-        });
+        servicos.AddLimitesDaBorda(configuracao, politica);
 
         var proxyNoMesmoComputador = configuracao.GetValue("Servidor:ProxyNoMesmoComputador", false);
         servicos.Configure<ForwardedHeadersOptions>(o =>
@@ -203,8 +209,9 @@ public static class RegistroDoAcesso
             h["X-Content-Type-Options"] = "nosniff";
             h["Referrer-Policy"] = "no-referrer"; // o endereço de redefinição de senha leva um token
             h["X-Frame-Options"] = "DENY";
-            h["Content-Security-Policy"] = "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
-            h["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"; // a webcam da recepção (foto do paciente) usa a câmera
+            h["Content-Security-Policy"] = PoliticaDeConteudo;
+            h["Permissions-Policy"] = PoliticaDePermissoes;
+            h["Cross-Origin-Opener-Policy"] = "same-origin"; // outra aba aberta a partir daqui não alcança esta janela
             if (http.Request.Path.StartsWithSegments("/entrar", StringComparison.OrdinalIgnoreCase))
             {
                 h.CacheControl = "no-store";

@@ -153,6 +153,15 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 - O navegador do OpenBot compartilha cookies. **Regra:** cada caçador usa uma conta e um endereço (`localhost`,
   `127.0.0.1`, `[::1]`) na prévia compartilhada.
 
+### Cabeçalho de segurança que desliga função (borda, 06/12/2026)
+- **Sintoma:** o ditado por voz e o PDF do visor de arquivos da ficha não funcionavam, sem erro na tela.
+- **Causa:** a `Permissions-Policy` tinha `microphone=()` (nega o microfone à própria página) e a CSP tinha `object-src 'none'`
+  (bloqueia o `<object>` do PDF). Os testes HTTP só conferiam que os cabeçalhos existiam.
+- **Regras:**
+  - antes de fechar uma permissão ou uma diretiva, procure quem a usa (`getUserMedia`, `SpeechRecognition`, `<object>`,
+    `<iframe>`, `window.open`) e prove no navegador (Chrome sem cabeça, `securitypolicyviolation` e `document.featurePolicy`);
+  - resposta 4xx sem corpo vira a "não encontrada" (reexecução das páginas de estado): quem recusa escreve a frase no corpo.
+
 ### Celular e tablet (19/11/2026)
 - **Sintoma:** o dono abriu o sistema no celular e no tablet e viu "zero responsividade", com zoom ao tocar nos campos.
 - **Causas:** o sistema foi feito para 1024 ou mais; os campos usavam texto de 14 (o celular amplia campo menor que 16); um

@@ -64,6 +64,9 @@
 
     [SupplyParameterFromQuery(Name = "expirou")] public string? Expirou { get; set; }
 
+    /// <summary>O freio por endereço segurou um formulário da entrada (LimitesDaBorda): a frase volta aqui, como as outras.</summary>
+    [SupplyParameterFromQuery(Name = LimitesDaBorda.ParametroDaFrase)] public string? Muitas { get; set; }
+
     /// <summary>v106: a tela de onde a pessoa veio quando a sessão venceu (o cookie manda para cá com ?voltar=); só endereço local.</summary>
     [SupplyParameterFromQuery(Name = "voltar")] public string? Voltar { get; set; }
 
@@ -90,6 +93,7 @@
             ({ }, _) => ("Você saiu. Até logo.", "sucesso"),
             (_, { }) => (ServicoDeEntrada.FraseDeEntradaVencida, "atencao"),
             _ when Expirou is not null => (FraseDaPaginaVencida, "atencao"),
+            _ when Muitas is not null => (LimitesDaBorda.FraseDeMuitasTentativas, "atencao"),
             _ => (null, null),
         };
     }

@@ -94,6 +94,9 @@ needrestart -r l
    saída; o cache do navegador é decidido pela aplicação, e o Nginx não acrescenta Cache-Control. Se a cor no ar for
    de uma versão anterior à v98, o `apontar_nginx_para` liga o no-cache antigo em JS, CSS e sw.js escrevendo
    `/etc/nginx/cdml-cache-legado-ligado.conf`; `voltar-versao.sh` faz isso sozinho),
+   `deploy/nginx/cdml-limites-zonas.conf` → `/etc/nginx/conf.d/` e `deploy/nginx/cdml-limites.conf` → `/etc/nginx/snippets/`
+   (freio por endereço na entrada, no webhook e no PDF do portal; sem as zonas, o `nginx -t` recusa o site:
+   [decisão](decisoes/borda-limites-e-cabecalhos.md)),
    `certbot --nginx -d sistema.clinica.exemplo`. Combine com quem cuida do DNS um **TTL de 300 s** no
    nome do sistema (é o que deixa a troca chegar aos navegadores em 5 minutos).
 5. **Primeiro gestor.** Com a aplicação instalada e o banco migrado:

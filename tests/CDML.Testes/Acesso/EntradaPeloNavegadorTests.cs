@@ -184,7 +184,10 @@ public partial class EntradaPeloNavegadorTests
         await navegador.EnviarAsync("/entrar", ("Dados.Email", Gestor), ("Dados.Senha", "errada mas comprida"));
         await navegador.EnviarAsync("/entrar", ("Dados.Email", Gestor), ("Dados.Senha", "errada mas comprida"));
 
-        (await navegador.EnviarAsync("/entrar", ("Dados.Email", Gestor), ("Dados.Senha", "errada mas comprida"))).Situacao.Should().Be(HttpStatusCode.TooManyRequests);
+        // A borda (LimitesDaBorda): o formulário freado volta para a entrada com a frase, não para uma página técnica.
+        var freado = await navegador.EnviarAsync("/entrar", ("Dados.Email", Gestor), ("Dados.Senha", "errada mas comprida"));
+        (freado.Situacao, freado.Destino).Should().Be((HttpStatusCode.SeeOther, "/entrar?muitas=1"));
+        (await navegador.AbrirAsync(freado.Destino!)).Html.Should().Contain(CDML.Web.Entrada.LimitesDaBorda.FraseDeMuitasTentativas);
     }
 
     [FatoComPostgres]
