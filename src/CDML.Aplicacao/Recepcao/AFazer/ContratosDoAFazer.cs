@@ -15,8 +15,7 @@ public enum TipoDeSugestao
     /// <summary>Os horários do próximo dia de atendimento ainda sem confirmação: confirmar (um item por dia).</summary>
     Confirmar = 3,
 
-    /// <summary>Conta do particular vencida sem cobrança em andamento na régua: cobrar.</summary>
-    Cobrar = 4,
+    // O valor 4 era "cobrar" (v115, dono, 06/12/2026: a clínica não usa cobrança de paciente): saiu do tipo; o número não é reaproveitado.
 
     /// <summary>Retorno combinado vencendo ou vencido sem horário marcado: agendar o retorno.</summary>
     Retorno = 5,
@@ -25,12 +24,12 @@ public enum TipoDeSugestao
 /// <summary>
 /// Uma sugestão concreta, pronta para a pessoa aprovar (o caminho que já existe), adiar ou dispensar. Calculada a cada leitura a
 /// partir dos dados; nada aqui é gravado. A tela monta o endereço da ação pelos ids (falta e retorno: o Agendar preenchido;
-/// confirmar: a agenda do dia; cobrar: a régua no devedor; vaga: quem combina, no próprio detalhe).
+/// confirmar: a agenda do dia; vaga: quem combina, no próprio detalhe).
 /// </summary>
 /// <param name="Chave">Estável (tipo + alvo): é por ela que a decisão de adiar ou dispensar acha a sugestão.</param>
 /// <param name="Quem">O paciente, o devedor ou, no confirmar, quantos são ("5 pacientes").</param>
 /// <param name="PorQue">Uma linha: a regra que fez a sugestão aparecer.</param>
-/// <param name="Acao">O rótulo do botão que aprova ("Oferecer novo horário", "Oferecer a Ana", "Confirmar", "Cobrar", "Agendar retorno").</param>
+/// <param name="Acao">O rótulo do botão que aprova ("Oferecer novo horário", "Oferecer a Ana", "Confirmar", "Agendar retorno").</param>
 /// <param name="Urgencia">Menor é mais urgente (<see cref="RegrasDoAFazer.Urgencia"/>); empata pelo valor e pela data.</param>
 /// <param name="Lista">Linhas de apoio do detalhe (no confirmar, os horários do dia: "09:00 · Ana Exemplo · Dra. Lívia").</param>
 public sealed record SugestaoNaTela(
@@ -49,7 +48,6 @@ public sealed record SugestaoNaTela(
     string? ComQuem = null,
     Guid? AgendamentoId = null,
     VagaPedida? Vaga = null,
-    Guid? DevedorId = null,
     RetornoNaTela? Retorno = null,
     IReadOnlyList<string>? Lista = null);
 
@@ -65,9 +63,6 @@ public sealed record FilaDoAFazer(IReadOnlyList<SugestaoNaTela> Itens, IReadOnly
     public static FilaDoAFazer Nada { get; } = new([], [], []);
 
     public int Quantos(TipoDeSugestao tipo) => Itens.Count(i => i.Tipo == tipo);
-
-    /// <summary>O dinheiro a cobrar que está na fila (só as contas vencidas).</summary>
-    public decimal ACobrar => Itens.Where(i => i.Tipo == TipoDeSugestao.Cobrar).Sum(i => i.Valor ?? 0m);
 }
 
 /// <summary>

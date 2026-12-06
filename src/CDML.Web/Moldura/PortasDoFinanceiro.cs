@@ -13,12 +13,11 @@ public static class PortasDoFinanceiro
         new("recorrentes", "Recorrentes", "recorrentes"),
     ]);
 
-    /// <summary>Contas a receber + as NFS-e do particular + a Régua de cobrança.</summary>
+    /// <summary>Contas a receber + as NFS-e do particular.</summary>
     public static readonly GrupoDeVisoes ContasAReceber = new("receber", "Contas a receber",
     [
         new("contas", "Contas", "receber"),
         new("notas", "Notas fiscais", "notas-fiscais"),
-        new("regua", "Régua de cobrança", "cobranca"),
     ]);
 
     /// <summary>Fluxo de caixa: o realizado (Fluxo e resultado) e o previsto (Previsão de caixa).</summary>

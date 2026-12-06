@@ -1,4 +1,3 @@
-using System.Globalization;
 using CDML.Aplicacao.Cobranca.Portas;
 using CDML.Infraestrutura.Persistencia.Cobranca;
 using Microsoft.Extensions.Configuration;
@@ -17,17 +16,12 @@ public static class RegistroDaCobrancaNaInfraestrutura
     public static IServiceCollection AddCobrancaNaInfraestrutura(this IServiceCollection servicos, IConfiguration configuracao)
     {
         ArgumentNullException.ThrowIfNull(configuracao);
-        var secao = configuracao.GetSection("Cobranca");
-        var opcoes = new OpcoesDaReguaDeCobranca(
-            int.TryParse(secao["IntervaloEmMinutos"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var minutos) && minutos > 0 ? minutos : 10,
-            !bool.TryParse(secao["TarefaLigada"], out var ligada) || ligada);
-
-        servicos.AddSingleton(opcoes);
         servicos.AddScoped<IRepositorioDaCobranca, RepositorioDaCobranca>();
 
         // O modo do e-mail (Arquivo = homologação, nada sai ao paciente). As Integrações podem registrar outro antes.
         servicos.TryAddSingleton<IModoDoEmail>(new ModoDoEmailPelaConfiguracao(configuracao));
-        servicos.AddHostedService<TarefaDaReguaDeCobranca>();
+        // v115 (dono, 06/12/2026): a clínica não usa régua de cobrança. Nenhuma tarefa de fundo roda e nenhuma mensagem de cobrança sai;
+        // a leitura de inadimplência (ConsultasDaCobranca) e o banco ficam como estão.
         return servicos;
     }
 }

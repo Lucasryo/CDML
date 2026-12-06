@@ -5,7 +5,6 @@ using CDML.Dominio.Recepcao;
 using CDML.Dominio.Recursos;
 using CDML.Web.Telas.Recepcao;
 using FluentAssertions;
-using Cob = CDML.Aplicacao.Cobranca.PermissoesDaCobranca;
 using Rec = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao;
 
 namespace CDML.Testes.Recepcao.AFazer;
@@ -25,13 +24,13 @@ public class RegrasDoAFazerTests
     {
         var ordem = RegrasDoAFazer.Ordenar(
         [
-            S("cobrar:a", TipoDeSugestao.Cobrar, 40, 90m),
-            S("cobrar:b", TipoDeSugestao.Cobrar, 40, 350m),
             S("retorno:a", TipoDeSugestao.Retorno, 45, data: Hoje.AddDays(-1)),
             S("vaga:a", TipoDeSugestao.Vaga, 10, data: Hoje),
+            S("falta:a", TipoDeSugestao.Falta, 20, valor: 90m),
+            S("falta:b", TipoDeSugestao.Falta, 20, valor: 350m),
             S("retorno:b", TipoDeSugestao.Retorno, 45, data: Hoje.AddDays(-5)),
         ]);
-        ordem.Select(s => s.Chave).Should().Equal("vaga:a", "cobrar:b", "cobrar:a", "retorno:b", "retorno:a");
+        ordem.Select(s => s.Chave).Should().Equal("vaga:a", "falta:b", "falta:a", "retorno:b", "retorno:a");
     }
 
     [Fact]
@@ -39,7 +38,6 @@ public class RegrasDoAFazerTests
     {
         RegrasDoAFazer.Urgencia(TipoDeSugestao.Vaga, Hoje, Hoje).Should().BeLessThan(RegrasDoAFazer.Urgencia(TipoDeSugestao.Falta, Hoje));
         RegrasDoAFazer.Urgencia(TipoDeSugestao.Vaga, Hoje, Hoje.AddDays(1)).Should().BeGreaterThan(RegrasDoAFazer.Urgencia(TipoDeSugestao.Confirmar, Hoje));
-        RegrasDoAFazer.Urgencia(TipoDeSugestao.Cobrar, Hoje, diasDeAtraso: 31).Should().BeLessThan(RegrasDoAFazer.Urgencia(TipoDeSugestao.Cobrar, Hoje, diasDeAtraso: 30));
         RegrasDoAFazer.Urgencia(TipoDeSugestao.Retorno, Hoje, retorno: EstadoDoRetorno.Vencido)
             .Should().BeLessThan(RegrasDoAFazer.Urgencia(TipoDeSugestao.Retorno, Hoje, retorno: EstadoDoRetorno.Vencendo));
     }
@@ -50,7 +48,6 @@ public class RegrasDoAFazerTests
         var id = new Guid("00000000-0000-4000-8000-00000000f001");
         RegrasDoAFazer.ChaveDaFalta(id).Should().Be("falta:0000000000004000800000000000f001");
         RegrasDoAFazer.ChaveDaVaga(new VagaPedida(id, Hoje, new TimeOnly(9, 30))).Should().Be("vaga:0000000000004000800000000000f001:20261112:0930");
-        RegrasDoAFazer.ChaveDoCobrar(id, Hoje.AddDays(-40)).Should().Be("cobrar:0000000000004000800000000000f001:20261003");
         RegrasDoAFazer.TipoDa(RegrasDoAFazer.ChaveDoConfirmar(Hoje)).Should().Be(TipoDeSugestao.Confirmar);
         RegrasDoAFazer.TipoDa(RegrasDoAFazer.ChaveDoRetorno(id)).Should().Be(TipoDeSugestao.Retorno);
         RegrasDoAFazer.TipoDa("outra:coisa").Should().BeNull();
@@ -63,10 +60,8 @@ public class RegrasDoAFazerTests
     {
         var nenhum = new HashSet<string>();
         RegrasDoAFazer.QueValem(p => p is Rec.Ver or Rec.Agendar, nenhum).Should().Equal(TipoDeSugestao.Falta, TipoDeSugestao.Confirmar);
-        RegrasDoAFazer.QueValem(p => p == Cob.EnviarManual, nenhum).Should().Equal(TipoDeSugestao.Cobrar);
-        RegrasDoAFazer.QueValem(_ => true, new HashSet<string> { CatalogoDeRecursos.ReguaDeCobranca }).Should().NotContain(TipoDeSugestao.Cobrar);
         RegrasDoAFazer.QueValem(_ => true, new HashSet<string> { RecursosDoAFazer.AFazer }).Should().BeEmpty("a fila desligada some inteira");
-        RegrasDoAFazer.QueValem(_ => true, nenhum).Should().HaveCount(5);
+        RegrasDoAFazer.QueValem(_ => true, nenhum).Should().HaveCount(4);
     }
 
     [Fact]
@@ -113,12 +108,10 @@ public class RegrasDoAFazerTests
     {
         var paciente = Guid.NewGuid();
         var profissional = Guid.NewGuid();
-        var devedor = Guid.NewGuid();
         RotulosDoAFazer.Endereco(new SugestaoNaTela("falta:x", TipoDeSugestao.Falta, "Ana", "-", "Oferecer novo horário", 20, PacienteId: paciente, ProfissionalId: profissional))
             .Should().Be($"recepcao/agenda?acao=agendar&paciente={paciente}&profissional={profissional}");
         RotulosDoAFazer.Endereco(new SugestaoNaTela("confirmar:20261113", TipoDeSugestao.Confirmar, "2 pacientes", "-", "Confirmar", 25, Hoje.AddDays(1)))
             .Should().Be("recepcao/agenda?dia=2026-11-13");
-        RotulosDoAFazer.Endereco(new SugestaoNaTela("cobrar:x", TipoDeSugestao.Cobrar, "Ana", "-", "Cobrar", 40, DevedorId: devedor)).Should().Be($"cobranca?devedor={devedor}");
         RotulosDoAFazer.Endereco(new SugestaoNaTela("vaga:x", TipoDeSugestao.Vaga, "Ana", "-", "Oferecer a Ana", 10)).Should().BeNull();
         RegrasDoAFazer.AcaoDaVaga("  Ana Lúcia Exemplo ").Should().Be("Oferecer a Ana");
         RegrasDoAFazer.AcaoDaVaga(" ").Should().Be("Oferecer a vaga");
@@ -127,8 +120,6 @@ public class RegrasDoAFazerTests
     [Fact]
     public void O_por_que_diz_a_regra_em_uma_linha_sem_plural_de_parenteses()
     {
-        RegrasDoAFazer.PorQueDoCobrar(1, 1, false, null).Should().Be("1 parcela vencida há 1 dia e a régua não tem próximo passo.");
-        RegrasDoAFazer.PorQueDoCobrar(3, 45, true, null).Should().Be("3 parcelas vencidas há 45 dias; pediu para não receber mensagens: cobrar pessoalmente.");
         RegrasDoAFazer.PorQueDaVaga(Hoje, new TimeOnly(15, 0), "Dra. Exemplo", 2, Hoje).Should().Contain("2 pessoas da lista de espera combinam").And.NotContain("(s)");
         RegrasDoAFazer.QuemConfirmar(1).Should().Be("1 paciente");
     }

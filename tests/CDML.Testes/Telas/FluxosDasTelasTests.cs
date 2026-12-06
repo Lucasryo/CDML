@@ -117,22 +117,19 @@ public class FluxosDasTelasTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Iniciais_mostram_o_telefone_mascarado_e_Cobrar_leva_a_regua_do_devedor()
+    public void Iniciais_mostram_o_telefone_mascarado_e_a_linha_vencida_nao_tem_Cobrar()
     {
-        NavegarPara("receber?situacao=vencido");
+        NavegarPara("receber");
         var t = RenderComponent<ContasAReceber>();
         Pronto(t);
-        Esperar(t, () => t.FindAll("tr[data-linha] [data-acao=cobrar]").Count > 0);
-        var linha = t.FindAll("tr[data-linha]").First(r => r.QuerySelector("[data-acao=cobrar]") is not null);
+        Esperar(t, () => t.FindAll("tr[data-linha] [data-iniciais]").Count > 0);
+        t.FindAll("[data-acao=cobrar]").Should().BeEmpty("a clínica não cobra paciente: sem botão Cobrar nem régua");
+        t.Markup.Should().NotContainEquivalentOf("régua");
+        var linha = t.FindAll("tr[data-linha]").First(r => r.QuerySelector("[data-iniciais]") is not null);
         linha.QuerySelector("[data-iniciais]")!.TriggerEvent("onfocus", new Microsoft.AspNetCore.Components.Web.FocusEventArgs());
         Esperar(t, () => t.FindAll("[data-popout-iniciais]").Count == 1 && !t.Find("[data-popout-iniciais]").TextContent.Contains("carregando", StringComparison.Ordinal));
         t.Find("[data-popout-iniciais]").TextContent.Should().Contain("Em aberto");
         t.Find("[data-popout-iniciais]").TextContent.Should().MatchRegex(@"•|sem telefone", "o telefone nunca aparece inteiro");
-
-        var particular = t.FindAll("tr[data-linha]").FirstOrDefault(r => r.QuerySelector("[data-acao=cobrar]") is not null && !r.GetAttribute("data-conta")!.Contains("Convênio", StringComparison.Ordinal));
-        particular.Should().NotBeNull("a prévia tem paciente com conta vencida");
-        NaFila(t, () => particular!.QuerySelector("[data-acao=cobrar]")!.Click());
-        Esperar(t, () => Services.GetRequiredService<Bunit.TestDoubles.FakeNavigationManager>().Uri.Contains("cobranca", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -352,88 +349,6 @@ public class FluxosDasTelasTests : ContextoDasTelas
         t.Find("[data-acao=salvar]").Click();
         Esperar(t, () => t.FindAll("#f-doc-erro").Count == 1);
         t.Find("#f-doc-erro").TextContent.Should().Contain("CPF tem 11 números e CNPJ tem 14");
-    }
-
-    [Fact]
-    public void Previa_da_etapa_troca_as_variaveis_e_acusa_descricao_e_tom_e_sempre_termina_com_PARAR()
-    {
-        NavegarPara("cobranca?aba=etapas");
-        var t = RenderComponent<TelaDaRegua>();
-        Esperar(t, () => t.FindAll("[data-acao=editar-etapa]").Count == 6);
-        t.FindAll("[data-acao=editar-etapa]")[0].Click();
-
-        t.WaitForElement("#e-texto").Input("Oi {primeiro_nome}, vence {vencimento}: {valor}.");
-        Contem(t, "[data-previa-etapa]", "Oi Ana, vence 07/11/2026: R$ 700,00.");
-        Contem(t, "[data-previa-etapa]", "Para não receber, responda PARAR.");
-
-        t.Find("#e-texto").Input("PAGUE HOJE SEM FALTA, {primeiro_nome}, ou vai para o SPC. {descricao}");
-        Contem(t, "[data-previa-etapa]", "{descricao} não existe");
-        Esperar(t, () => t.FindAll("[data-tom]").Count == 2);
-    }
-
-    [Fact]
-    public void Horario_com_inicio_depois_do_fim_e_recusado_junto_do_campo()
-    {
-        NavegarPara("cobranca?aba=etapas");
-        var t = RenderComponent<TelaDaRegua>();
-        Esperar(t, () => t.FindAll("[data-acao=horario]").Count == 1);
-        t.Find("[data-acao=horario]").Click();
-        t.WaitForElement("#h-inicio").Change("18");
-        t.Find("#h-fim").Change("9");
-        t.Find("[data-acao=salvar-horario]").Click();
-        Contem(t, "#h-inicio-erro", "depois do início");
-    }
-
-    [Fact]
-    public void Tarefa_de_WhatsApp_marcada_como_enviada_sai_da_lista_e_nao_consegui_pede_motivo()
-    {
-        NavegarPara("cobranca?aba=tarefas");
-        var t = RenderComponent<TelaDaRegua>();
-        Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 2);
-        t.FindAll("[data-acao=marcar-enviada]")[0].Click();
-        Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 1);
-
-        t.Find("[data-acao=nao-conseguiu]").Click();
-        t.WaitForElement("[data-acao=salvar-nao-conseguiu]").Click();
-        Esperar(t, () => t.FindAll("#n-motivo-erro").Count == 1);
-        Escolher(t, "#n-motivo", "Número errado");
-        t.Find("[data-acao=salvar-nao-conseguiu]").Click();
-        Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 0);
-    }
-
-    [Fact]
-    public void Clique_duplo_em_Enviei_marca_so_a_tarefa_clicada()
-    {
-        // Achado do robô do roteiro: a lista recarregava na hora, a tarefa seguinte subia para o lugar e o segundo clique
-        // do duplo marcava como enviada a mensagem de OUTRO devedor. Agora o "✓ Enviada" fica parado no lugar antes de sair.
-        NavegarPara("cobranca?aba=tarefas");
-        var t = RenderComponent<TelaDaRegua>();
-        Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 2);
-
-        t.FindAll("[data-acao=marcar-enviada]")[0].Click();
-        Esperar(t, () => t.FindAll("[data-acao=marcar-enviada][data-estado=feito]").Count == 1);
-        t.FindAll("[data-acao=marcar-enviada]")[0].Click();   // o segundo clique do duplo, no mesmo lugar
-
-        Esperar(t, () => t.FindAll("[data-acao=marcar-enviada]").Count == 1);
-        t.FindAll("[data-acao=marcar-enviada]")[0].GetAttribute("data-estado").Should().BeNull("a tarefa que sobrou continua por enviar");
-    }
-
-    [Fact]
-    public void Promessa_de_pagamento_pausa_o_devedor_e_o_historico_mostra_quem_marcou()
-    {
-        var t = RenderComponent<TelaDaRegua>();
-        Esperar(t, () => t.Markup.Contains("Carlos Eduardo Silva", StringComparison.Ordinal));
-        t.FindAll("tbody tr").First(l => l.TextContent.Contains("Carlos Eduardo Silva", StringComparison.Ordinal)).Click();
-        Contem(t, "[data-historico]", "marcado por Diego Carvalho");
-
-        t.FindAll("tbody tr").First(l => l.TextContent.Contains("Luciana Pereira", StringComparison.Ordinal)).Click();
-        Esperar(t, () => t.FindAll("[data-historico] [data-acao=promessa]").Count == 1);
-        t.Find("[data-historico] [data-acao=promessa]").Click();
-        t.WaitForElement("[data-acao=salvar-pausa]").Click();
-        Esperar(t, () => t.FindAll("#p-ate-erro").Count == 1);
-        t.Find("#p-ate").Change("30/11/2026");
-        t.Find("[data-acao=salvar-pausa]").Click();
-        Esperar(t, () => t.Markup.Contains("Pausada até 30 nov", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -17,7 +17,7 @@ public class ContasENotasDaPreviaTests : ContextoDasTelas
         var contas = Services.GetRequiredService<IContasSimplesNaTela>();
         var pagar = await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Pagar));
         pagar.Abas.Should().OnlyContain(a => a.Quantidade >= 6, "a tela precisa de umas 6 contas em cada aba");
-        (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber))).Abas.Should().OnlyContain(a => a.Quantidade >= 6);
+        (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber))).Abas.Where(a => a.Aba != AbaDasContas.Vencidas).Should().OnlyContain(a => a.Quantidade >= 6, "v115: não há conta de paciente vencida; a aba Vencidas é só de convênio");
         pagar.Linhas.Should().Contain(l => l.TemNota, "a conta da NF-e 123 tem a nota importada");
 
         var linha = (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Pagar, AbaDasContas.Vencidas))).Linhas[0];

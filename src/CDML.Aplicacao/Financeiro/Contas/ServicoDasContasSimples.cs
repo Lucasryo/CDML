@@ -114,6 +114,8 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
     /// </summary>
     private sealed class Linha
     {
+        public TipoDeContraparte? TipoDeQuem { get; init; }
+
         public Guid ParcelaId { get; init; }
 
         public Guid TituloId { get; init; }
@@ -164,8 +166,13 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
                 {
                     ParcelaId = p.Id, TituloId = t.Id, ContraparteId = t.ContraparteId, CategoriaId = t.CategoriaId, Descricao = t.Descricao, Documento = t.Documento,
                     Quem = c == null ? null : c.Nome, DocumentoDeQuem = c == null ? null : c.Documento, Numero = p.Numero, Vencimento = p.Vencimento, Valor = p.Valor,
-                    ValorBaixado = p.ValorBaixado, UltimaBaixaEm = p.UltimaBaixaEm,
+                    ValorBaixado = p.ValorBaixado, UltimaBaixaEm = p.UltimaBaixaEm, TipoDeQuem = c == null ? null : c.Tipo,
                 };
+
+        // v115 (dono, 06/12/2026): o paciente paga no ato do atendimento; conta de paciente vencida não existe. Em Contas a receber,
+        // parcela de paciente em aberto e já vencida não entra em A vencer nem em Vencidas (o dado fica; só não vira lista).
+        if (natureza == NaturezaDoTitulo.Receber)
+            q = q.Where(l => l.ValorBaixado >= l.Valor || l.Vencimento >= hoje || l.TipoDeQuem != TipoDeContraparte.Paciente);
 
         // Busca única: quem, descrição, documento (o número da nota fica no documento) ou o CNPJ/CPF.
         if (!string.IsNullOrWhiteSpace(filtro.Busca))

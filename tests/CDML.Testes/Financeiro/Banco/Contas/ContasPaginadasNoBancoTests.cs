@@ -29,9 +29,9 @@ public class ContasPaginadasNoBancoTests
         var categoria = await a.CategoriaAsync("1.01");
         var contas = a.Servico<IServicoDasContasSimples>();
 
-        async Task<Guid> QuemAsync(string nome, string? documento = null)
+        async Task<Guid> QuemAsync(string nome, string? documento = null, TipoDeContraparte tipo = TipoDeContraparte.Paciente)
         {
-            var r = await a.Servico<IServicoDeContrapartes>().CriarAsync(new DadosDaContraparte(TipoDeContraparte.Paciente, nome, null, documento, null, null, null, null, null));
+            var r = await a.Servico<IServicoDeContrapartes>().CriarAsync(new DadosDaContraparte(tipo, nome, null, documento, null, null, null, null, null));
             r.Sucesso.Should().BeTrue(r.Mensagem);
             return r.Valor;
         }
@@ -51,7 +51,9 @@ public class ContasPaginadasNoBancoTests
         // Todas vencem no mesmo dia: o desempate é o nome, na ordem ordinal (maiúscula antes de minúscula, acento no fim).
         foreach (var quem in new[] { alvaro, beta, zeta, ana }) await ContaAsync(quem, 100m, 5);
         await ContaAsync(zeta, 300m, 2, parcelas: 3, descricao: "Pacote fictício");    // 3 parcelas: a 1ª a vencer em 2 dias, as outras nos meses seguintes
-        await ContaAsync(beta, 50m, -3);                                                 // vencida
+        // v115 (dono, 06/12/2026): o paciente paga no ato; conta de paciente vencida não existe. Só o convênio aparece como vencida.
+        await ContaAsync(beta, 70m, -3);                                                 // paciente vencida: não entra em nenhuma aba
+        await ContaAsync(await QuemAsync("Convênio Exemplo", tipo: TipoDeContraparte.Convenio), 50m, -3);   // convênio vencida
         var paga = await ContaAsync(ana, 80m, 10, descricao: "Exame fictício pago");     // vence em 10 dias, paga hoje
         var parcelaPaga = (await a.Banco().Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.Id == paga)).Parcelas.Single().Id;
         (await contas.PagarAsync(parcelaPaga, Guid.NewGuid())).Sucesso.Should().BeTrue();
@@ -59,6 +61,7 @@ public class ContasPaginadasNoBancoTests
         var todas = await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.AVencer, TamanhoDaPagina: 200));
         todas.Abas.Should().Equal(new TotalDaAba(AbaDasContas.AVencer, 7, 700m), new TotalDaAba(AbaDasContas.Vencidas, 1, 50m), new TotalDaAba(AbaDasContas.Pagas, 1, 80m));
         todas.TotalDeLinhas.Should().Be(7);
+        (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.Vencidas))).Linhas.Select(l => l.Quem).Should().Equal(["Convênio Exemplo"], "a de paciente vencida não aparece");
         // Daqui a 5 dias é sábado: o vencimento vai para a segunda (dia útil), o mesmo para as quatro.
         var segunda = Hoje.AddDays(7);
         todas.Linhas.Select(l => (l.Vencimento, l.Quem)).Take(5).Should().Equal(

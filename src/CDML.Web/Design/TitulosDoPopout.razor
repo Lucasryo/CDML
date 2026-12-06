@@ -18,7 +18,7 @@ else
                 <span class="lista-curta__valor">@Formato.Dinheiro(t.Saldo)
                     @if (ComAcao)
                     {
-                        <a class="botao botao--secundario botao--compacto" href="@(t.Origem == OrigemDoTitulo.Particular ? "cobranca" : CDML.Web.Telas.Enderecos.Receber(SituacaoDoTitulo.EmAberto, t.Origem, t.Devedor))">@(t.Origem == OrigemDoTitulo.Particular ? "Cobrar" : "Ver")</a>
+                        <a class="botao botao--secundario botao--compacto" href="@CDML.Web.Telas.Enderecos.Receber(SituacaoDoTitulo.EmAberto, t.Origem, t.Devedor)">Ver</a>
                     }
                 </span>
             </li>
@@ -29,7 +29,7 @@ else
 @code {
     [Parameter] public IReadOnlyList<TituloAReceber>? Titulos { get; set; }
     [Parameter] public DateOnly Hoje { get; set; }
-    /// <summary>Mostra Cobrar (particular) ou Ver (convênio) em cada linha.</summary>
+    /// <summary>Mostra Ver em cada linha (leva a Contas a receber).</summary>
     [Parameter] public bool ComAcao { get; set; }
 
     private static readonly HashSet<string> TitulosAntesDoNome = new(StringComparer.OrdinalIgnoreCase)

@@ -115,8 +115,8 @@ public sealed class LeiturasDoPainel(IDadosDoFinanceiro dados, IUsuarioAtual usu
         var grupos = await Dados.ListarAsync(
             BaseDeLeitura.Abertas(BaseDeLeitura.Parcelas(Dados)).Where(p => p.Natureza == NaturezaDoTitulo.Receber)
                 .GroupBy(p => new { Convenio = p.TipoDeContraparte == TipoDeContraparte.Convenio, Id = p.TipoDeContraparte == TipoDeContraparte.Convenio ? p.ContraparteId : Guid.Empty, Nome = p.TipoDeContraparte == TipoDeContraparte.Convenio ? p.Contraparte : string.Empty })
-                .Select(g => new { g.Key.Convenio, g.Key.Id, g.Key.Nome, Valor = g.Sum(p => p.Valor - p.ValorBaixado), Qtd = g.Count(), Vencido = g.Any(p => p.Vencimento < hoje), Min = g.Min(p => p.Vencimento),
-                    ValorVencido = g.Sum(p => p.Vencimento < hoje ? p.Valor - p.ValorBaixado : 0m), VencidoDesde = g.Min(p => p.Vencimento < hoje ? (DateOnly?)p.Vencimento : null) }),
+                .Select(g => new { g.Key.Convenio, g.Key.Id, g.Key.Nome, Valor = g.Sum(p => p.Valor - p.ValorBaixado), Qtd = g.Count(), Vencido = g.Any(p => p.Vencimento < hoje && p.TipoDeContraparte != TipoDeContraparte.Paciente), Min = g.Min(p => p.Vencimento),
+                    ValorVencido = g.Sum(p => p.Vencimento < hoje && p.TipoDeContraparte != TipoDeContraparte.Paciente ? p.Valor - p.ValorBaixado : 0m), VencidoDesde = g.Min(p => p.Vencimento < hoje && p.TipoDeContraparte != TipoDeContraparte.Paciente ? (DateOnly?)p.Vencimento : null) }),
             ct).ConfigureAwait(false);
         var fatias = grupos
             .Select(g => new FatiaDeRecebiveis(g.Convenio ? OrigemDoRecebivel.Convenio : OrigemDoRecebivel.Particular, g.Convenio ? g.Id : null, g.Convenio ? g.Nome : "Particular", g.Valor, g.Qtd, g.Vencido, g.ValorVencido, g.VencidoDesde))
@@ -142,7 +142,8 @@ public sealed class LeiturasDoPainel(IDadosDoFinanceiro dados, IUsuarioAtual usu
             .Select(g => new { Valor = g.Sum(p => p.ValorBaixado), Qtd = g.Count(), Min = g.Min(p => p.Vencimento) }), ct).ConfigureAwait(false);
         return new TotaisDeTitulosPorSituacao(
             await SaldoAsync(abertas).ConfigureAwait(false),
-            await SaldoAsync(abertas.Where(p => p.Vencimento < hoje)).ConfigureAwait(false),
+            // v115 (dono, 06/12/2026): conta de paciente vencida não existe; vencido é de convênio e de fornecedor.
+            await SaldoAsync(abertas.Where(p => p.Vencimento < hoje && !(p.Natureza == NaturezaDoTitulo.Receber && p.TipoDeContraparte == TipoDeContraparte.Paciente))).ConfigureAwait(false),
             await SaldoAsync(abertas.Where(p => p.Vencimento == hoje)).ConfigureAwait(false),
             await SaldoAsync(abertas.Where(p => p.ValorBaixado > 0)).ConfigureAwait(false),
             quitados is null ? new TotalComQuantidade(0, 0) : new TotalComQuantidade(quitados.Valor, quitados.Qtd, quitados.Min));

@@ -84,8 +84,6 @@ else
     <AtendimentosSemValor />
     <ContasSimples @ref="_lista" Natureza="NaturezaDoTitulo.Receber" OnNovaConta="() => _nova = true" NoLugar="@((_lista?.DetalheAberto == true) ? VistaNoLugarDe_acao_na_conta() : null)">
         <AcoesDaLinha Context="c">
-            @if (c.PagaEm is null && c.DiasParaVencer < 0)
-            {<Botao Tipo="texto" Compacto="true" OnClick="() => CobrarAsync(c)" data-acao="cobrar">Cobrar</Botao>}
             @* O recibo formal fica à mão na conta recebida (aba Recebidas), sem abrir o detalhe. *@
             @if (c.PagaEm is not null && c.MovimentoId is not null)
             {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(c)" RotuloAcessivel="@($"Recibo de {c.Quem}")" data-acao="recibo">Recibo</Botao>}
@@ -172,19 +170,6 @@ else
         var uri = BuscaNoEndereco.NoEndereco(Nav, parametros, busca);
         _enderecoAplicado = uri;
         if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
-    }
-
-    /// <summary>
-    /// R7: Cobrar leva à régua de cobrança, no histórico deste devedor. Convênio não entra na régua (ele paga pelo lote): o
-    /// Cobrar de um convênio abre a visão Por convênio.
-    /// </summary>
-    private async Task CobrarAsync(ContaNaLista c)
-    {
-        Contraparte? quem = null;
-        try { quem = (await Cadastros.ContrapartesAsync(c.Quem)).FirstOrDefault(x => string.Equals(x.Nome, c.Quem, StringComparison.CurrentCultureIgnoreCase)); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Contas a receber: cadastro do devedor não lido"); }
-        if (quem is { Tipo: TipoDeCadastro.Convenio }) { await TrocarVisaoAsync("convenio"); return; }
-        Nav.NavigateTo(quem is { } q ? $"cobranca?devedor={q.Id}" : "cobranca");
     }
 
     private Task CarregarConveniosAsync() => _convenios.CarregarAsync(ct => Servico.PorConvenioAsync(ct), null, () => Relogio.Agora,

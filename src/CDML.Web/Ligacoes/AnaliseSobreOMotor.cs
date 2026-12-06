@@ -1,11 +1,9 @@
 using CDML.Aplicacao.Analise;
-using CDML.Aplicacao.Cobranca;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Analise;
 using CDML.Web.Contratos;
-using R = CDML.Dominio.Cobranca;
 using T = CDML.Web.Contratos;
 
 namespace CDML.Web.Ligacoes;
@@ -17,12 +15,11 @@ public sealed class AuditoriaSobreOMotor(IConsultasDoFaturamento consultas) : IA
 }
 
 /// <summary>
-/// Os Indicadores sobre o motor: o que entrou vem da série do painel (ILeiturasDoPainel), o particular em atraso vem da régua
-/// (ConsultasDaCobranca, a mesma leitura da tela da régua) e glosa e prazo real vêm de IConsultasDoFaturamento. Nenhuma conta
+/// Os Indicadores sobre o motor: o que entrou vem da série do painel (ILeiturasDoPainel), glosa e prazo real vêm de IConsultasDoFaturamento. Nenhuma conta
 /// é feita aqui: só se escolhe o intervalo (IntervaloDaAnalise) e se junta. Bloco sem permissão vem nulo. A meta de receita vem
 /// pronta de IServicoDeMetas (CalculoDaMeta, FatiasDaMeta).
 /// </summary>
-public sealed class IndicadoresSobreOMotor(ILeiturasDoPainel leituras, ConsultasDaCobranca cobranca, IConsultasDoFaturamento faturamento, IUsuarioAtual usuario, IRelogio relogio,
+public sealed class IndicadoresSobreOMotor(ILeiturasDoPainel leituras, IConsultasDoFaturamento faturamento, IUsuarioAtual usuario, IRelogio relogio,
     IServicoDeMetas? metas = null) : IIndicadoresNaTela
 {
     /// <summary>O tipo de meta que o período dos Indicadores mostra no cartão: Semana → semanal, Mês → mensal; Trimestre e Ano, nenhum.</summary>
@@ -58,8 +55,9 @@ public sealed class IndicadoresSobreOMotor(ILeiturasDoPainel leituras, Consultas
             var agora = await leituras.SerieAsync(i.Inicio, i.Fim, ct);
             var antes = await leituras.SerieAsync(i.AnteriorInicio, i.AnteriorAteOMesmoPonto, ct);
             entradas = new EntradasDoPeriodo(agora.TotalRecebido, antes.TotalRecebido);
-            var p = await cobranca.InadimplenciaAsync(R.OrigemDoTitulo.Particular, null, ct);
-            particular = new ParticularEmAtraso(p.Total, p.Devedores, p.Faixas.Select(f => new T.FaixaDeAtraso(f.Nome, f.Devedores, f.Parcelas, f.Valor)).ToList());
+            // v115 (dono, 06/12/2026): o paciente paga no ato; não há "particular em atraso". O bloco fica vazio só para dizer que quem vê o
+            // financeiro vê as abas de particular (Atendimentos); nenhuma tela mostra atraso de paciente.
+            particular = new ParticularEmAtraso(0m, 0, []);
         }
 
         IndicadoresDosConvenios? convenios = null;

@@ -380,7 +380,7 @@ public sealed partial class CentralDeRelatorios(
                 Linha("Total", pacotes.Sum(x => x.Vendidos), pacotes.Sum(x => x.Valor), pacotes.Sum(x => x.Sessoes)), "Nenhum pacote vendido nem sessão usada no período."),
         ],
         [
-            "A inadimplência é a de hoje (a mesma da Régua de cobrança e dos Indicadores); não muda com o período.",
+            "A inadimplência é a de hoje (a mesma dos Indicadores); não muda com o período.",
             "Pacotes: vendidos pela data da venda (sem os cancelados); sessões pela data do atendimento, sem as devolvidas.",
         ],
         ind.PorDia.Count is > 1 and <= 31

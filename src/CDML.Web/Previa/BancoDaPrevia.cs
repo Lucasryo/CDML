@@ -56,11 +56,12 @@ public sealed class BancoDaPrevia
     public Guid ContaMovimento { get; private set; }
     public Guid ContaCaixa { get; private set; }
 
-    public SituacaoDoTitulo SituacaoDe(DateOnly vencimento, decimal valor, decimal recebido)
+    public SituacaoDoTitulo SituacaoDe(DateOnly vencimento, decimal valor, decimal recebido, OrigemDoTitulo origem = OrigemDoTitulo.Convenio)
     {
         if (recebido >= valor) return SituacaoDoTitulo.Recebido;
         if (recebido > 0) return SituacaoDoTitulo.RecebidoEmParte;
-        if (vencimento < Hoje) return SituacaoDoTitulo.Vencido;
+        // v115 (dono, 06/12/2026): o paciente paga no ato; conta de paciente vencida não existe. Só convênio vence.
+        if (vencimento < Hoje && origem != OrigemDoTitulo.Particular) return SituacaoDoTitulo.Vencido;
         return vencimento == Hoje ? SituacaoDoTitulo.VenceHoje : SituacaoDoTitulo.EmAberto;
     }
 
@@ -113,7 +114,7 @@ public sealed class BancoDaPrevia
         void Titulo(int dias, string quem, string desc, OrigemDoTitulo origem, decimal valor, decimal recebido = 0)
         {
             var venc = Hoje.AddDays(dias);
-            var t = new TituloAReceber(Guid.NewGuid(), Guid.NewGuid(), venc, quem, desc, origem, valor, recebido, valor - recebido, SituacaoDe(venc, valor, recebido));
+            var t = new TituloAReceber(Guid.NewGuid(), Guid.NewGuid(), venc, quem, desc, origem, valor, recebido, valor - recebido, SituacaoDe(venc, valor, recebido, origem));
             Titulos.Add(t);
             var h = new List<EventoDoTitulo> { new(Agora.AddDays(-10), $"Lançado · {desc}", Usuaria, true) };
             if (recebido > 0) h.Add(new(Agora.AddDays(-7), $"Recebido {Design.Formato.Dinheiro(recebido)} · Pix", "Banco Pioneiro · conferido no extrato", true));

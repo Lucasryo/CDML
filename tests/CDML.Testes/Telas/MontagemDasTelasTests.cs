@@ -81,7 +81,7 @@ public sealed class MontagemDasTelasTests
             var s = escopo.ServiceProvider;
 
             var injetados = Injetados().ToList();
-            injetados.Should().Contain(typeof(CDML.Web.Contratos.IContasAPagar)).And.Contain(typeof(CDML.Web.Contratos.IReguaDeCobranca));
+            injetados.Should().Contain(typeof(CDML.Web.Contratos.IContasAPagar)).And.NotContain(typeof(CDML.Web.Contratos.IReguaDeCobranca), "v115: nenhuma tela injeta a régua (só a leitura dos Indicadores usa a inadimplência)");
             foreach (var tipo in injetados)
                 s.GetService(tipo).Should().NotBeNull($"{tipo.Name} é injetado por uma tela e precisa resolver no contêiner do Program.cs");
 

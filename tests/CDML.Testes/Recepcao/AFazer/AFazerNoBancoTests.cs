@@ -9,7 +9,6 @@ using CDML.Dominio.Recepcao;
 using CDML.Testes.Financeiro.Apoio;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Cob = CDML.Aplicacao.Cobranca.PermissoesDaCobranca;
 using Pen = CDML.Aplicacao.Recepcao.PermissoesDasPendencias;
 using Rec = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao;
 using T = CDML.Testes.Recepcao.TrocaDeAtendimentoNoBancoTests;
@@ -125,29 +124,16 @@ public class AFazerNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task A_conta_vencida_sem_cobranca_em_andamento_vira_cobrar_com_o_valor_e_so_para_quem_cobra()
+    public async Task A_conta_vencida_de_paciente_nao_vira_sugestao_nem_valor_a_cobrar_no_A_fazer()
     {
+        // A clínica não cobra paciente: nem a gestora com todas as permissões vê tipo, aba ou total de cobrança.
         var c = await T.CenarioAsync();
         await using var a = c.A;
-        var regua = new CDML.Testes.Cobranca.Cenario();   // régua desligada: nenhum próximo passo
-        var devedor = Guid.NewGuid();
-        regua.Titulos.Parcelas.Add(CDML.Testes.Cobranca.Fabrica.Parcela(T.Hoje.AddDays(-42), 350m, devedor, "Devedor Exemplo Fictício"));
-        regua.Titulos.Parcelas.Add(CDML.Testes.Cobranca.Fabrica.Parcela(T.Hoje.AddDays(-10), 90m, Guid.NewGuid(), "Outro Devedor Fictício"));
-        ServicoDoAFazer Servico() => new(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, a.Servico<ICalendarioDeDiasUteis>(),
-            a.Servico<IConsultasDaAgenda>(), a.Servico<IServicoDasPendencias>(), a.Servico<IServicoDeRecursos>(),
-            new ConsultasDaCobranca(regua.Repositorio, regua.Titulos, regua.Clinica, regua.Email, regua.Calendario, a.Relogio));
-
-        (await Servico().LerAsync()).Tipos.Should().NotContain(TipoDeSugestao.Cobrar, "a recepção sem a permissão de cobrar não vê");
-
-        a.Usuario.Entrar("Gestora Exemplo", [Cob.EnviarManual], Guid.NewGuid());
-        var fila = await Servico().LerAsync();
-        fila.Itens.Select(i => (i.Tipo, i.Quem, i.Valor, i.Urgencia)).Should().Equal(
-            (TipoDeSugestao.Cobrar, "Devedor Exemplo Fictício", 350m, 35),
-            (TipoDeSugestao.Cobrar, "Outro Devedor Fictício", 90m, 40));
-        var s = fila.Itens[0];
-        (s.Chave, s.DevedorId, s.Acao).Should().Be((RegrasDoAFazer.ChaveDoCobrar(devedor, T.Hoje.AddDays(-42)), devedor, "Cobrar"));
-        s.PorQue.Should().StartWith("1 parcela vencida há 42 dias e a régua não tem próximo passo");
-        fila.ACobrar.Should().Be(440m);
+        a.Usuario.Entrar("Gestora Exemplo", [Rec.Ver, Pen.RetornosDevidos], Guid.NewGuid());
+        var fila = await LerAsync(a);
+        fila.Itens.Select(i => i.Tipo.ToString()).Should().NotContain(t => t.Contains("Cobr", StringComparison.Ordinal));
+        Enum.GetNames<TipoDeSugestao>().Should().NotContain(n => n.Contains("Cobr", StringComparison.Ordinal));
+        typeof(FilaDoAFazer).GetProperties().Select(p => p.Name).Should().NotContain(n => n.Contains("Cobr", StringComparison.Ordinal));
     }
 
     [FatoComBanco]

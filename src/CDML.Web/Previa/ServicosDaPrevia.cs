@@ -79,7 +79,6 @@ public sealed class ContagensDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia gui
                 ["receber"] = b.Titulos.Count(t => t.Situacao == SituacaoDoTitulo.Vencido),
                 ["pagar"] = b.Contas.Count(c => c.Situacao is SituacaoDaConta.Vencida or SituacaoDaConta.AguardandoAprovacao),
                 ["conciliacao"] = b.Pares.Count(p => p.Estado != EstadoDoPar.Conciliado),
-                ["cobranca"] = b.Regua.TarefasAbertas(),
             };
             return r;
         }
@@ -104,7 +103,7 @@ public sealed class PainelDaPrevia(BancoDaPrevia b, MetasDaPrevia? metas = null)
             realizado[^1] = 41907.30m;
             var pend = new List<Pendencia>();
             if (vencidos.FirstOrDefault(v => v.Origem == OrigemDoTitulo.Convenio) is { } conv)
-                pend.Add(new("erro", "Atrasado", $"{conv.Devedor}: {conv.Descricao.Replace("Convênio · ", string.Empty, StringComparison.Ordinal)} vencido em {Formato.Data(conv.Vencimento)}", vencidos.Sum(v => v.Saldo), "Cobrar", Enderecos.Receber(SituacaoDoTitulo.Vencido),
+                pend.Add(new("erro", "Atrasado", $"{conv.Devedor}: {conv.Descricao.Replace("Convênio · ", string.Empty, StringComparison.Ordinal)} vencido em {Formato.Data(conv.Vencimento)}", vencidos.Sum(v => v.Saldo), "Ver contas", Enderecos.Receber(SituacaoDoTitulo.Vencido),
                     vencidos.Count, vencidos.Count == 1 ? "Conta a receber vencida" : "Contas a receber vencidas", $"{(vencidos.Count == 1 ? "Venceu em" : "A mais antiga venceu em")} {vencidos.Min(v => v.Vencimento):dd/MM}"));
             if (contasVencidas.Count > 0)
                 pend.Add(new("erro", "Vencidas", $"{contasVencidas.Count} contas a pagar", contasVencidas.Sum(c => c.Valor), "Pagar", Enderecos.Pagar(SituacaoDaConta.Vencida),
@@ -115,9 +114,6 @@ public sealed class PainelDaPrevia(BancoDaPrevia b, MetasDaPrevia? metas = null)
             var aprovar = b.Contas.Count(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao);
             if (aprovar > 0) pend.Add(new("atencao", "Aprovação", $"{aprovar} conta aguardando aprovação", b.Contas.Where(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao).Sum(c => c.Valor), "Aprovar", Enderecos.Pagar(SituacaoDaConta.AguardandoAprovacao),
                 aprovar, aprovar == 1 ? "Pagamento aguardando aprovação" : "Pagamentos aguardando aprovação", "Acima da alçada, com o gestor"));
-            var tarefas = b.Regua.TarefasAbertas();
-            if (tarefas > 0) pend.Add(new("atencao", "Cobrança", $"{tarefas} tarefas da régua para a equipe", null, "Enviar", "cobranca?aba=tarefas",
-                tarefas, tarefas == 1 ? "Tarefa da régua de cobrança" : "Tarefas da régua de cobrança", "Mensagens para a equipe enviar"));
             // A mesma definição da lista da prévia (situação "vence hoje"): o indicador e o pop-out dele fecham.
             // A meta que falta: a mesma regra do motor (RegraDoAvisoDeMeta), sobre as metas da prévia.
             if (metas is not null) pend.AddRange(metas.QueFaltam().Select(Ligacoes.PainelSobreOMotor.PendenciaDeMeta));
@@ -288,7 +284,7 @@ public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix =
             if (erros.Count > 0) return ResultadoDaAcao.Recusado($"Nada foi registrado. Corrija {(erros.Count == 1 ? "o campo marcado" : $"os {erros.Count} campos marcados")}.", erros);
             var recebido = t.Recebido + comando.Valor!.Value;
             var venc = recebido < t.Valor ? comando.NovoVencimentoDoSaldo!.Value : t.Vencimento;
-            b.Titulos[i] = t with { Recebido = recebido, Saldo = t.Valor - recebido, Vencimento = venc, Situacao = b.SituacaoDe(venc, t.Valor, recebido) };
+            b.Titulos[i] = t with { Recebido = recebido, Saldo = t.Valor - recebido, Vencimento = venc, Situacao = b.SituacaoDe(venc, t.Valor, recebido, t.Origem) };
             b.Historicos[t.Id].Insert(b.Historicos[t.Id].Count - 1, new(b.Agora, $"Recebido {Formato.Dinheiro(comando.Valor.Value)} em {Formato.Data(comando.Data!.Value)} · {comando.Forma}", BancoDaPrevia.Usuaria, true));
             var resto = t.Valor - recebido;
             var movimento = Guid.NewGuid();
@@ -330,7 +326,7 @@ public sealed class ContasAReceberDaPrevia(BancoDaPrevia b, IGeradorDePix? pix =
             if (comando.CategoriaId is null) erros[nameof(comando.CategoriaId)] = "Escolha a categoria de receita.";
             if (erros.Count > 0) return ResultadoDaAcao.Recusado("Nada foi lançado. Corrija os campos marcados.", erros);
             var t = new TituloAReceber(Guid.NewGuid(), Guid.NewGuid(), comando.Vencimento!.Value, quem!.Nome, comando.Descricao!.Trim(), comando.Origem ?? OrigemDoTitulo.Particular, comando.Valor!.Value, 0, comando.Valor.Value,
-                b.SituacaoDe(comando.Vencimento.Value, comando.Valor.Value, 0));
+                b.SituacaoDe(comando.Vencimento.Value, comando.Valor.Value, 0, comando.Origem ?? OrigemDoTitulo.Particular));
             b.Titulos.Add(t);
             b.Historicos[t.Id] = [new(b.Agora, $"Lançado · {t.Descricao}", BancoDaPrevia.Usuaria, true)];
             return ResultadoDaAcao.Feito($"Conta a receber de {Formato.Dinheiro(t.Valor)} lançada para {t.Devedor}.");

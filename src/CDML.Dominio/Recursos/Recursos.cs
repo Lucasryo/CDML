@@ -68,7 +68,6 @@ public static partial class CatalogoDeRecursos
     public const string ExamesDeImagem = "exames-de-imagem";
     public const string CaixaDoDia = "caixa-do-dia";
     public const string Pacotes = "pacotes";
-    public const string ReguaDeCobranca = "regua-de-cobranca";
     public const string ContasAReceber = "contas-a-receber";
     public const string ContasAPagar = "contas-a-pagar";
     public const string ContasRecorrentes = "contas-recorrentes";
@@ -152,7 +151,6 @@ public static partial class CatalogoDeRecursos
         new(ExamesDeImagem, "Exames de imagem", "Importar o zip DICOM do exame e imprimir as imagens em folhas A4 (PDF na ficha e no portal).", "Consultório", "Consultório › Exames de imagem"),
         new(CaixaDoDia, "Caixa do dia (particular)", "O caixa do dia do particular, por forma.", "Recepção", "Recepção › Caixa (caixa do dia)"),
         new(Pacotes, "Pacotes", "Venda e uso de pacotes do particular.", "Recepção", "Recepção › Pacotes"),
-        new(ReguaDeCobranca, "Régua de cobrança", "A régua de cobrança do particular em atraso.", "Recepção", "Recepção › Régua de cobrança"),
         new(ContasAReceber, "Contas a receber", "As contas a receber e os recebimentos.", "Financeiro", "Financeiro › Contas a receber"),
         new(ContasAPagar, "Contas a pagar", "As contas a pagar e os pagamentos.", "Financeiro", "Financeiro › Contas a pagar"),
         new(ContasRecorrentes, "Contas recorrentes", "As contas que se repetem todo mês.", "Financeiro", "Financeiro › Contas recorrentes"),
