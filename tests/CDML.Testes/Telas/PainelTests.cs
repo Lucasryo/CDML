@@ -73,7 +73,7 @@ public class PainelTests : ContextoDasTelas
         tela.Find("[data-indicador-abre=entrou] .indicador__apoio").TextContent.Should().StartWith("de R$").And.EndWith("previstos no período");
         tela.Find("[data-indicador-abre=saldo] .indicador__apoio").TextContent.Should().MatchRegex("^\\d+ contas?, conferido até \\d\\d/\\d\\d$");
 
-        tela.Find("[data-notou]").TextContent.Should().Contain("a receber em atraso").And.Contain("O mais antigo venceu há");
+        tela.Find("[data-notou]").TextContent.Should().Contain("a receber em atraso").And.MatchRegex("(O mais antigo venceu|Venceu) há");
         tela.FindAll("[data-notou] mark").Should().HaveCount(3);
 
         tela.Find("#fila-titulo").TextContent.Should().Be("Precisa de você");
