@@ -188,6 +188,7 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
         // v104: a conta cancelada à mão (a chave fica) conta como "tem conta": só o saldo é da viva.
         var contas = chavesP.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Financeiro.Titulo>()
             .Where(t => t.ChaveDeOrigem != null && chavesP.Contains(t.ChaveDeOrigem)), ct).ConfigureAwait(false);
+        foreach (var t in contas.Where(ParcelaNaVez.FaltaParcela)) pagos.Remove(chavesDoPrincipal[t.ChaveDeOrigem!]);
         var comConta = contas.Select(t => chavesDoPrincipal[t.ChaveDeOrigem!]).ToHashSet();
         var semPreco = await SemPrecoAsync(linhas.Select(l => l.A).Where(a => a.ConvenioId == null && !comConta.Contains(a.Id)).ToList(), ct).ConfigureAwait(false);
         var saldos = contas.Where(t => t.CanceladoEm == null).ToDictionary(t => chavesDoPrincipal[t.ChaveDeOrigem!], t => t.Parcelas.Sum(p => p.Saldo));

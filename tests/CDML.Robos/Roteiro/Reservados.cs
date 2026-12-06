@@ -27,6 +27,9 @@ internal static class Reservados
 
     /// <summary>TrocarFormaDoAtendimentoTests: no computador troca a forma e volta ao particular; nas outras larguras abre e fecha.</summary>
     public static string DaTrocaDeForma => RecepcaoDaPrevia.ReservadosDosRobos[3];
+    /// <summary>TrocaComPagoTests: recebe o particular e troca para o convênio sem guia. Um por largura.</summary>
+    public static string DaTrocaComPago(int largura) => RecepcaoDaPrevia.ReservadosDosRobos[largura >= 1366 ? 8 : 9];
+
     /// <summary>VaiPorDaV114Tests: troca a forma na chegada (sem registrar a chegada) e devolve ao particular. Um por largura.</summary>
     public static string DoVaiPor(int largura) => RecepcaoDaPrevia.ReservadosDosRobos[largura switch { >= 1680 => 7, >= 1366 => 4, >= 1024 => 5, _ => 6 }];
 

@@ -457,7 +457,8 @@ public sealed partial class CentralDeRelatorios
         var referidos = candidatos.Select(m => m.Id).Concat(candidatos.Where(m => m.EstornoDeId != null).Select(m => m.EstornoDeId!.Value)).Distinct().ToList();
         var doBalcao = (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().SelectMany(r => r.Partes).Where(x => referidos.Contains(x.MovimentoId)).Select(x => x.MovimentoId), ct)
             .ConfigureAwait(false)).ToHashSet();
-        doBalcao.UnionWith(await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => referidos.Contains(m.Id) && m.Observacao == LeituraDasEntradasESaidas.ObservacaoDaVendaDePacote)
+        doBalcao.UnionWith(await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => referidos.Contains(m.Id)
+                && (m.Observacao == LeituraDasEntradasESaidas.ObservacaoDaVendaDePacote || (m.Observacao != null && m.Observacao.StartsWith(Movimento.ObservacaoDoAjusteDeForma))))
             .Select(m => m.Id), ct).ConfigureAwait(false));
         // v106: a devolução de parte do comprovante é do balcão (a leitura das entradas e saídas já a abate, na forma em que saiu).
         doBalcao.UnionWith(await Dados.ListarAsync(Dados.Ler<DevolucaoNoBalcao>().Where(d => referidos.Contains(d.MovimentoId)).Select(d => d.MovimentoId), ct).ConfigureAwait(false));

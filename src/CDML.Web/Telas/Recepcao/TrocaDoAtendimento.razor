@@ -63,6 +63,7 @@
             }
             @if (_previa is { } p) {@Resumo(p)}
         }
+        @if (SoValor && AgendamentoId is { } alvo) {<UsoDoPacoteNaTela AgendamentoId="alvo" OnFeito="RelerAsync" />}
     </ChildContent>
     <Rodape>
         @if (_feito is { ADevolver: > 0 } devolver)
@@ -132,6 +133,13 @@
     private IReadOnlyList<OpcaoDeEscolha> Opcoes => _tela is { } t
         ? [.. t.Opcoes.Select(o => new OpcaoDeEscolha(o.TipoId.ToString(), o.Nome, o.Preco is { } preco ? Formato.Dinheiro(preco) : "Sem preço", $"{o.DuracaoEmMinutos} min"))]
         : [];
+
+    private async Task RelerAsync()
+    {
+        _aberto = null;
+        await OnParametersSetAsync();
+        await OnFeito.InvokeAsync();
+    }
 
     protected override async Task OnParametersSetAsync()
     {

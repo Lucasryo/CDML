@@ -2445,6 +2445,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<bool?>("NoExtra")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("PrecoDoParticularId")
                         .HasColumnType("uuid");
 
@@ -6275,6 +6278,11 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<bool>("SemHorario")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("SemPacote")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<Guid?>("SerieId")
                         .HasColumnType("uuid");

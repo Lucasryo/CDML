@@ -131,7 +131,7 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
             if (devolucao is not null)
             {
                 await RepasseDaTroca.DevolverAsync(Dados, devolucao, movimento.Id, saida.Valor, Hoje, Autor, Agora, ct).ConfigureAwait(false);
-                await ServicoDasDevolucoesPendentes.BaixarPelaSaidaSemSalvarAsync(Dados, devolucao.Id, movimento.Id, saida.Valor, Autor, Agora, ct).ConfigureAwait(false);
+                await ServicoDasDevolucoesPendentes.BaixarPelaSaidaSemSalvarAsync(Dados, devolucao.Id, movimento, Hoje, Autor, Agora, ct).ConfigureAwait(false);
             }
 
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -201,7 +201,7 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
             Dados.Adicionar(estorno);
             Auditar("balcao.saida.estornada", nameof(Movimento), saida.Id, $"Saída estornada: {Moeda(Math.Abs(saida.Valor))}, {saida.Descricao}", estorno.MotivoDoEstorno);
             await DesfazerAbateDaDevolucaoAsync(saida.Id, ct).ConfigureAwait(false);
-            await ServicoDasDevolucoesPendentes.VoltarDaSaidaSemSalvarAsync(Dados, saida.Id, ct).ConfigureAwait(false);
+            await ServicoDasDevolucoesPendentes.VoltarDaSaidaSemSalvarAsync(Dados, estorno, Hoje, Autor, Agora, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return estorno.Id;
         }, ct);

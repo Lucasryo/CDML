@@ -17,9 +17,8 @@ public sealed partial class ServicoDaTrocaDeAtendimento
     /// <summary>Os itens que a troca mexe, calculados sem gravar; <see cref="AplicarOsItensAsync"/> grava.</summary>
     /// <param name="NaConsulta">Quanto muda a soma dos procedimentos que está na conta da consulta.</param>
     /// <param name="NoExtra">Quanto muda a conta do extra.</param>
-    /// <param name="SomaNoExtra">Quanto os itens do extra somam hoje, antes da troca.</param>
     private sealed record ItensDaTroca(IReadOnlyList<ItemNaTroca> Linhas, IReadOnlyList<(ProcedimentoNoAtendimento Item, PrecoDoParticular Preco)> Mudam,
-        decimal NaConsulta, decimal NoExtra, Titulo? Extra, decimal SomaNoExtra = 0m);
+        decimal NaConsulta, decimal NoExtra, Titulo? Extra);
 
     /// <summary>
     /// A prévia (ou o ato, com <paramref name="gravar"/>) dos itens na tabela nova, sem a conta da consulta: para a troca que não passa
@@ -42,10 +41,11 @@ public sealed partial class ServicoDaTrocaDeAtendimento
             .ConfigureAwait(false);
         if (itens.Count == 0) return new ItensDaTroca([], [], 0m, 0m, extra);
 
-        // O que o médico marcou e a finalização cobrou no extra: o que o extra tem além do que a recepção pôs, dos mais novos para trás.
-        var sobra = (extra?.ValorTotal ?? 0m) - itens.Where(p => p.AcrescentadoNaRecepcao).Sum(p => p.Valor);
+        // Onde cada item foi cobrado está gravado nele (NoExtra). Só o que é anterior a isso (nulo) se deduz: o que o extra tem além
+        // dos itens já ligados a ele, dos mais novos para trás.
+        var sobra = (extra?.ValorTotal ?? 0m) - itens.Where(p => p.NoExtra == true || p.AcrescentadoNaRecepcao).Sum(p => p.Valor);
         var doExtra = new HashSet<Guid>();
-        foreach (var p in itens.Where(p => !p.AcrescentadoNaRecepcao).OrderByDescending(p => p.MarcadoEm))
+        foreach (var p in itens.Where(p => p.NoExtra == null && !p.AcrescentadoNaRecepcao).OrderByDescending(p => p.MarcadoEm))
         {
             if (p.Valor > sobra) break;
             doExtra.Add(p.Id);
@@ -59,7 +59,7 @@ public sealed partial class ServicoDaTrocaDeAtendimento
         decimal naConsulta = 0m, noExtra = 0m;
         foreach (var p in itens)
         {
-            var noExtraDoItem = p.AcrescentadoNaRecepcao || doExtra.Contains(p.Id);
+            var noExtraDoItem = p.NoExtra ?? (p.AcrescentadoNaRecepcao || doExtra.Contains(p.Id));
             if (!noExtraDoItem && !osDaConsulta) continue;
             var nome = p.Quantidade > 1 ? $"{p.Descricao} × {p.Quantidade}" : p.Descricao;
             if (p.MotivoDoValor is not null)
@@ -83,8 +83,7 @@ public sealed partial class ServicoDaTrocaDeAtendimento
             else naConsulta += novo - p.Valor;
         }
 
-        var somaNoExtra = itens.Where(p => p.AcrescentadoNaRecepcao || doExtra.Contains(p.Id)).Sum(p => p.Valor);
-        return new ItensDaTroca(linhas, mudam, naConsulta, noExtra, extra, somaNoExtra);
+        return new ItensDaTroca(linhas, mudam, naConsulta, noExtra, extra);
     }
 
     /// <summary>"na tabela de Assistência X" a partir de "A tabela do particular" ou do nome do convênio.</summary>
@@ -122,8 +121,10 @@ public sealed partial class ServicoDaTrocaDeAtendimento
         }
 
         if (itens.NoExtra == 0 || itens.Extra is not { } extra) return null;
-        // O recebido não se abate: depois de uma troca mais barata a conta paga fica acima dos itens, e a base é a soma deles.
-        var total = extra.ValorTotal <= extra.Parcelas.Sum(x => x.ValorBaixado) && itens.SomaNoExtra < extra.ValorTotal ? itens.SomaNoExtra : extra.ValorTotal;
+        // O recebido não se abate: depois de uma troca mais barata a conta paga fica acima do que vale. A base é a conta menos o que
+        // está a devolver e o que já voltou por saída; o que ela tem além dos itens (ajuste à mão) continua nela.
+        var total = Math.Max(0m, extra.ValorTotal - (extra.ADevolver ?? 0m)
+            - await ServicoDasDevolucoesPendentes.DevolvidoPorSaidaAsync(Dados, extra, a.Id, ct).ConfigureAwait(false));
         var p = await AcertarAsync(a, extra, Math.Max(0m, total + itens.NoExtra), $"{OrigemDaTabela}: {motivo}", OrigemDoExtra, gravar, ct, new Pacotes(null, null))
             .ConfigureAwait(false);
         var frase = $"Extra: de {Moeda(total)} para {Moeda(p.ValorPara ?? 0m)}";

@@ -29,7 +29,7 @@ public static class ProcedimentosACobrar
     internal const string AcaoDosItensNaTabela = "recepcao.procedimentos-na-tabela";
 
     /// <summary>O que falta cobrar e de quais procedimentos.</summary>
-    public sealed record Falta(decimal Valor, IReadOnlyList<string> Itens)
+    public sealed record Falta(decimal Valor, IReadOnlyList<string> Itens, IReadOnlyList<Guid> Ids)
     {
         public string Frase => string.Join(", ", Itens);
     }
@@ -40,7 +40,7 @@ public static class ProcedimentosACobrar
         ArgumentNullException.ThrowIfNull(dados);
         ArgumentNullException.ThrowIfNull(principal);
         var procedimentos = await dados.ListarAsync(dados.Ler<ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == agendamentoId && p.Ativo)
-            .OrderBy(p => p.MarcadoEm).Select(p => new { p.Descricao, p.Valor, p.MarcadoEm }), ct).ConfigureAwait(false);
+            .OrderBy(p => p.MarcadoEm).Select(p => new { p.Id, p.Descricao, p.Valor, p.MarcadoEm, p.NoExtra }), ct).ConfigureAwait(false);
         if (procedimentos.Count == 0) return null;
 
         var chaveDoExtra = ServicoDoBalcao.ChaveDoExtra(agendamentoId);
@@ -60,7 +60,29 @@ public static class ProcedimentosACobrar
         var cobrado = ajustes.Where(x => x.TituloId == principal.Id && x.Origem == Origem && x.FeitoEm >= combinado).Sum(x => x.Valor)
             + (extra is null ? 0m : extra.CriadoEm >= combinado ? extra.ValorTotal : ajustes.Where(x => x.TituloId == extra.Id && x.Origem == Origem && x.FeitoEm >= combinado).Sum(x => x.Valor));
         var falta = depois.Sum(p => p.Valor) - cobrado;
-        return falta > 0 ? new Falta(falta, depois.Select(p => p.Descricao).ToList()) : null;
+        if (falta <= 0) return null;
+        // Quais entram nesta cobrança, para o vínculo no item: os ainda sem destino, dos mais novos para trás, até o que falta.
+        var (ids, resta) = (new List<Guid>(), falta);
+        foreach (var p in depois.Where(p => p.NoExtra == null).Reverse())
+        {
+            if (p.Valor > resta) break;
+            ids.Add(p.Id);
+            resta -= p.Valor;
+        }
+
+        return new Falta(falta, depois.Select(p => p.Descricao).ToList(), ids);
+    }
+
+    /// <summary>
+    /// v114: grava no item em que conta ele foi cobrado (a do extra ou a da consulta), para a troca de tabela não deduzir pelo valor.
+    /// <paramref name="ids"/> nulo: todos os ainda sem destino (a conta nasce com eles). Quem chama salva.
+    /// </summary>
+    public static async Task MarcarOndeAsync(IDadosDoFinanceiro dados, Guid agendamentoId, IReadOnlyList<Guid>? ids, bool noExtra, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        var itens = await dados.ListarAsync(dados.Consultar<ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == agendamentoId && p.Ativo && p.NoExtra == null), ct)
+            .ConfigureAwait(false);
+        foreach (var p in itens.Where(p => ids is null || ids.Contains(p.Id))) p.CobradoNoExtra(noExtra);
     }
 
     /// <summary>O motivo da limpeza única dos extras sem procedimento (o defeito de 02/12/2026).</summary>

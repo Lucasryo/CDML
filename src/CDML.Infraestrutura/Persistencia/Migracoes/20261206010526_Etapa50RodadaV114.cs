@@ -20,6 +20,21 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 scale: 2,
                 nullable: true);
 
+            migrationBuilder.AddColumn<bool>(
+                name: "NoExtra",
+                schema: "cdml",
+                table: "ProcedimentosNosAtendimentos",
+                type: "boolean",
+                nullable: true);
+
+            migrationBuilder.AddColumn<bool>(
+                name: "SemPacote",
+                schema: "cdml",
+                table: "Agendamentos",
+                type: "boolean",
+                nullable: false,
+                defaultValue: false);
+
             migrationBuilder.CreateTable(
                 name: "RecusasDoSistema",
                 schema: "cdml",
@@ -63,6 +78,16 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 name: "ADevolver",
                 schema: "cdml",
                 table: "Titulos");
+
+            migrationBuilder.DropColumn(
+                name: "NoExtra",
+                schema: "cdml",
+                table: "ProcedimentosNosAtendimentos");
+
+            migrationBuilder.DropColumn(
+                name: "SemPacote",
+                schema: "cdml",
+                table: "Agendamentos");
         }
     }
 }

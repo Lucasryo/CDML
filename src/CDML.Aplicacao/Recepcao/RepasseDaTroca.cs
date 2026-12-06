@@ -137,7 +137,10 @@ public static class RepasseDaTroca
 
     /// <summary>
     /// A diferença que a troca para o tipo dado deixa no que já foi repassado do atendimento (só a consulta: os procedimentos não
-    /// mudam com o tipo). Nula: nada repassado ainda (o repasse aberto já segue o tipo novo) ou sem regra para o tipo novo.
+    /// mudam com o tipo). Compara a regra do tipo novo com a do tipo ATUAL, não com o valor fechado: assim a segunda troca não
+    /// repete o ajuste da primeira, e um repasse fechado por outra regra (antes da v114) não vira ajuste por causa da regra.
+    /// Chamar antes de trocar o tipo. Nula: nada repassado ainda (o repasse aberto já segue o tipo novo), nada muda ou sem regra
+    /// para o tipo novo. Sem regra para o tipo atual, a comparação é com o fechado.
     /// </summary>
     public static async Task<decimal?> DiferencaNoFechadoAsync(IDadosDoFinanceiro dados, Agendamento a, TipoDeAgendamento natureza, string? codigo, Guid? tipoId,
         CancellationToken ct)
@@ -153,10 +156,11 @@ public static class RepasseDaTroca
         var consulta = fechados.Where(i => i.ChaveDeOrigem.EndsWith(":consulta", StringComparison.Ordinal)).ToList();
         if (consulta.Count == 0) return null;
         if (await RegraAsync(dados, a, natureza, codigo, tipoId, ct).ConfigureAwait(false) is not { } regra) return null;
-        var novo = regra.Tipo == TipoDeRepasse.Percentual
-            ? consulta.Sum(i => Dinheiro.Arredondar(i.ValorBase * regra.Valor / 100m))
-            : Dinheiro.Arredondar(regra.Valor * consulta[0].Quantidade); // o fixo conta uma vez por atendimento
-        var diferenca = novo - consulta.Sum(i => i.Valor);
+        decimal PelaRegra(RegraDeRepasse r) => r.Tipo == TipoDeRepasse.Percentual
+            ? consulta.Sum(i => Dinheiro.Arredondar(i.ValorBase * r.Valor / 100m))
+            : Dinheiro.Arredondar(r.Valor * consulta[0].Quantidade); // o fixo conta uma vez por atendimento
+        var atual = await RegraAsync(dados, a, a.Tipo, a.CodigoDoProcedimento, a.TipoDeAtendimentoId, ct).ConfigureAwait(false);
+        var diferenca = PelaRegra(regra) - (atual is null ? consulta.Sum(i => i.Valor) : PelaRegra(atual));
         return diferenca == 0 ? null : diferenca;
     }
 

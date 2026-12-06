@@ -125,6 +125,26 @@ public sealed class Movimento
         else if (!Observacao.Contains(Marca, StringComparison.Ordinal) && Observacao.Length + Marca.Length + 2 <= 500) Observacao = $"{Observacao}. {Marca}";
     }
 
+    /// <summary>Marca as três pernas da troca de forma com o caixa do dia fechado (o original, a anulação e o novo): o RDO e a NFS-e as reconhecem.</summary>
+    public const string ObservacaoDoAjusteDeForma = "Ajuste de forma com o caixa do dia fechado";
+
+    public void MarcarComoAjusteDeForma()
+    {
+        // A marca vai na frente (quem lê usa o começo); a observação que havia continua.
+        if (Observacao is { } antes && antes.StartsWith(ObservacaoDoAjusteDeForma, StringComparison.Ordinal)) return;
+        var texto = Observacao is null ? ObservacaoDoAjusteDeForma : $"{ObservacaoDoAjusteDeForma}. {Observacao}";
+        Observacao = texto.Length > 500 ? texto[..500] : texto;
+    }
+
+    /// <summary>v114: a saída ligada ao atendimento passa a ser desta parcela (não conta como despesa).</summary>
+    internal void LigarAParcela(Titulo titulo, Parcela parcela, decimal principal)
+    {
+        TituloId = titulo.Id;
+        ParcelaId = parcela.Id;
+        ContraparteId = titulo.ContraparteId;
+        ValorPrincipal = principal;
+    }
+
     /// <summary>A conferência da correção de forma, sem mudar nada: recusa o devolvido e o conciliado com o extrato.</summary>
     public void ConferirCorrecaoDeForma()
     {

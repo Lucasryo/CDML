@@ -1,0 +1,78 @@
+@namespace CDML.Web.Telas.Recepcao
+@using CDML.Aplicacao.Recepcao
+@inject IUsoDoPacoteNoAtendimento Servico
+@inject ILogger<UsoDoPacoteNaTela> Log
+@* v114: o pacote cobre o atendimento e a clínica quer cobrar à parte (ou voltar atrás enquanto nada foi recebido). *@
+
+@if (_falhou)
+{
+    <Aviso Tipo="erro" Compacto="true">O uso do pacote não foi lido. Feche e abra de novo.</Aviso>
+}
+else if (_estado.Cobre is { } pacote)
+{
+    <div class="pilha g-8" data-uso-do-pacote>
+        <hr class="divisor" />
+        <p class="t-14 forte">Pacote</p>
+        <CampoTexto Rotulo="@($"Coberto pelo pacote {pacote}: motivo para não usar")" Id="up-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_erro"
+                    Dica="A sessão não baixa e a conta passa ao preço da tabela." />
+        <div><Botao Tipo="texto" OnClick="NaoUsarAsync" RotuloAoGravar="Gravando…" Desabilitado="@string.IsNullOrWhiteSpace(_motivo)" Dica="Diga o motivo." LevaA="#up-motivo"
+                    data-acao="nao-usar-o-pacote">Não usar o pacote neste atendimento</Botao></div>
+    </div>
+}
+else if (_estado.PodeVoltar)
+{
+    <div class="pilha g-8" data-uso-do-pacote>
+        <hr class="divisor" />
+        <p class="t-14 forte">Pacote</p>
+        <p class="t-14">Este atendimento está sem o pacote.</p>
+        <div><Botao Tipo="texto" OnClick="VoltarAsync" RotuloAoGravar="Gravando…" data-acao="usar-o-pacote-de-novo">Usar o pacote de novo</Botao></div>
+        @if (_erro is not null) {<Aviso Tipo="erro" Compacto="true">@_erro</Aviso>}
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid AgendamentoId { get; set; }
+    [Parameter] public EventCallback OnFeito { get; set; }
+
+    private UsoDoPacote _estado = new(null, false);
+    private Guid? _lido;
+    private string? _motivo, _erro;
+    private bool _falhou;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == AgendamentoId) return;
+        _lido = AgendamentoId;
+        await LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
+        (_motivo, _erro, _falhou) = (null, null, false);
+        try
+        {
+            _estado = await Servico.EstadoAsync(AgendamentoId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Uso do pacote não lido");
+            (_estado, _falhou) = (new(null, false), true);
+        }
+    }
+
+    private async Task NaoUsarAsync() => await DepoisAsync(await Servico.NaoUsarAsync(AgendamentoId, _motivo));
+
+    private async Task VoltarAsync() => await DepoisAsync(await Servico.UsarDeNovoAsync(AgendamentoId));
+
+    private async Task DepoisAsync(CDML.Aplicacao.Financeiro.Resultado r)
+    {
+        if (!r.Sucesso)
+        {
+            _erro = r.Mensagem;
+            return;
+        }
+
+        await LerAsync();
+        await OnFeito.InvokeAsync();
+    }
+}

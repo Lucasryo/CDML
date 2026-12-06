@@ -225,6 +225,10 @@ public class TrocaDeAtendimentoRepasseNoBancoTests
         (await PreviaAsync(c))!.Fechamento.Should().NotBeNull();
         (await a.Banco().Set<ItemDaProducaoNoFechamento>().AsNoTracking().Where(i => i.AgendamentoId == ag).SumAsync(i => i.Valor)).Should().Be(60m);
         (await PreviaAsync(c, 12))!.Ajustes.Should().ContainSingle(x => x.Valor == -20m);
+
+        // A segunda troca compara com o tipo atual: voltar ao primeiro devolve os R$ 20 (antes, o desconto ficava).
+        (await troca.TrocarAsync(ag, c.Com)).Sucesso.Should().BeTrue();
+        (await a.Banco().Set<AjusteDeRepasse>().AsNoTracking().Select(x => x.Valor).ToListAsync()).Should().BeEquivalentTo([-20m, 20m]);
     }
 
     [FatoComBanco]

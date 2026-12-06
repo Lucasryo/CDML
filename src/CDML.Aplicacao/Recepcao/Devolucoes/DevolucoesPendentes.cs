@@ -46,8 +46,18 @@ public sealed class ServicoDasDevolucoesPendentes(IDadosDoFinanceiro dados, IUsu
             var contraparte = t.ContraparteId;
             var paciente = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == contraparte).Select(c => c.Nome), ct).ConfigureAwait(false) ?? "Paciente";
             var tituloId = t.Id;
-            var recibo = await Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.TituloId == tituloId && r.EstornadoEm == null)
-                .OrderByDescending(r => r.RecebidoEm).Select(r => new { r.Id, r.Data }), ct).ConfigureAwait(false);
+            var recibos = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.TituloId == tituloId && r.EstornadoEm == null)
+                .OrderByDescending(r => r.RecebidoEm), ct).ConfigureAwait(false);
+            // Na conta com mais de um comprovante (parcelada), o que ainda tem o que devolver.
+            RecebimentoNoBalcao? recibo = null;
+            foreach (var r in recibos)
+            {
+                var reciboId = r.Id;
+                var ja = (await Dados.ListarAsync(Dados.Ler<DevolucaoNoBalcao>().Where(x => x.RecebimentoId == reciboId).Select(x => x.Valor), ct).ConfigureAwait(false)).Sum();
+                if (r.Total <= ja) continue;
+                recibo = r;
+                break;
+            }
             lista.Add(new DevolucaoPendente(t.Id, paciente, t.Descricao, valor) { RecebimentoId = recibo?.Id, DiaDoRecebimento = recibo?.Data });
         }
 
@@ -82,13 +92,13 @@ public sealed class ServicoDasDevolucoesPendentes(IDadosDoFinanceiro dados, IUsu
     /// baixou da pendência dela. A parte de uma saída que não baixou pendência nenhuma (lançada antes da troca) vale só para a conta
     /// da consulta, para não ser descontada duas vezes.
     /// </summary>
-    private static async Task<decimal> DevolvidoPorSaidaAsync(IDadosDoFinanceiro dados, Titulo titulo, Guid agendamentoId, CancellationToken ct)
+    internal static async Task<decimal> DevolvidoPorSaidaAsync(IDadosDoFinanceiro dados, Titulo titulo, Guid agendamentoId, CancellationToken ct)
     {
         var ids = (await dados.ListarAsync(dados.Ler<RegistroDeAuditoria>().Where(r => r.Acao == RepasseDaTroca.AcaoDaDevolucaoLigada && r.EntidadeId == agendamentoId)
                 .Select(r => r.Motivo), ct).ConfigureAwait(false))
             .Select(m => m?.Split('|') is [var id, _] && Guid.TryParseExact(id, "N", out var saida) ? saida : Guid.Empty).Where(id => id != Guid.Empty).ToList();
         if (ids.Count == 0) return 0m;
-        var saidas = await dados.ListarAsync(dados.Ler<Movimento>().Where(m => ids.Contains(m.Id) && m.Tipo == TipoDeMovimento.SaidaDoBalcao && m.EstornadoPorId == null)
+        var saidas = await dados.ListarAsync(dados.Ler<Movimento>().Where(m => ids.Contains(m.Id) && m.Tipo == TipoDeMovimento.SaidaDoBalcao && m.EstornadoPorId == null && m.TituloId == null)
             .Select(m => new { m.Id, m.Valor }), ct).ConfigureAwait(false);
         var vivas = saidas.Select(s => s.Id).ToList();
         var marcas = (await dados.ListarAsync(dados.Ler<RegistroDeAuditoria>().Where(r => r.Acao == AcaoDaBaixaPelaSaida && r.EntidadeId != null && vivas.Contains(r.EntidadeId.Value))
@@ -126,28 +136,59 @@ public sealed class ServicoDasDevolucoesPendentes(IDadosDoFinanceiro dados, IUsu
         titulo.MarcarADevolver(pendente - corte);
     }
 
-    /// <summary>A saída ligada ao atendimento baixa as pendências dele (a da consulta antes da do extra).</summary>
-    public static async Task BaixarPelaSaidaSemSalvarAsync(IDadosDoFinanceiro dados, Guid agendamentoId, Guid saidaId, decimal valor, Autor autor, DateTimeOffset agora,
+    /// <summary>
+    /// A saída ligada ao atendimento baixa as pendências dele (a da consulta antes da do extra). Quando ela cabe inteira na
+    /// pendência de uma conta, o recebido e o valor dessa conta descem junto (<see cref="Titulo.AbaterPelaSaida"/>); a que passa
+    /// disso (ou junta as duas contas) só baixa a pendência.
+    /// </summary>
+    public static async Task BaixarPelaSaidaSemSalvarAsync(IDadosDoFinanceiro dados, Guid agendamentoId, Movimento saida, DateOnly hoje, Autor autor, DateTimeOffset agora,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(saida);
+        var contas = new List<Titulo>();
         foreach (var chave in new[] { ServicoDoBalcao.ChaveDoAtendimento(agendamentoId), ServicoDoBalcao.ChaveDoExtra(agendamentoId) })
         {
-            if (valor <= 0) break;
             var t = await dados.PrimeiroAsync(dados.Consultar<Titulo>().Where(x => x.ChaveDeOrigem == chave && x.CanceladoEm == null && x.ADevolver != null), ct).ConfigureAwait(false);
-            if (t?.ADevolver is not { } pendente) continue;
+            if (t is not null) contas.Add(t);
+        }
+
+        var valor = -saida.Valor;
+        if (contas.FirstOrDefault(t => t.ADevolver >= valor && t.Parcelas.Any(p => p.ValorBaixado >= valor)) is { } inteira)
+        {
+            var mes = inteira.Competencia;
+            var fechado = await dados.ExisteAsync(dados.Ler<FechamentoDeMes>().Where(x => x.Ano == mes.Year && x.Mes == mes.Month && x.ReabertoEm == null), ct).ConfigureAwait(false);
+            dados.Adicionar(inteira.AbaterPelaSaida(saida, fechado ? Titulo.PrimeiroDia(hoje) : mes, ServicoDoBalcao.OrigemDaDevolucaoParcial, agendamentoId, saida.Descricao, autor, agora));
+            contas = [inteira];
+        }
+
+        foreach (var t in contas)
+        {
+            if (valor <= 0) break;
+            var pendente = t.ADevolver ?? 0m;
             var baixa = Math.Min(pendente, valor);
             t.MarcarADevolver(pendente - baixa);
             valor -= baixa;
-            dados.Adicionar(RegistroDeAuditoria.Novo(AcaoDaBaixaPelaSaida, nameof(Movimento), saidaId, $"Pendência a devolver baixada pela saída: {Dinheiro.Formatar(baixa)}",
+            dados.Adicionar(RegistroDeAuditoria.Novo(AcaoDaBaixaPelaSaida, nameof(Movimento), saida.Id, $"Pendência a devolver baixada pela saída: {Dinheiro.Formatar(baixa)}",
                 $"{t.Id:N}|{baixa.ToString(CultureInfo.InvariantCulture)}", autor, agora));
         }
     }
 
-    /// <summary>A saída desfeita volta a marcar o que ela tinha baixado.</summary>
-    public static async Task VoltarDaSaidaSemSalvarAsync(IDadosDoFinanceiro dados, Guid saidaId, CancellationToken ct)
+    /// <summary>A saída desfeita volta a marcar o que ela tinha baixado e devolve à conta o que dela saiu.</summary>
+    public static async Task VoltarDaSaidaSemSalvarAsync(IDadosDoFinanceiro dados, Movimento estorno, DateOnly hoje, Autor autor, DateTimeOffset agora, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(estorno);
+        var saidaId = estorno.EstornoDeId!.Value;
+        if (estorno.TituloId is { } dono)
+        {
+            var conta = await dados.PrimeiroAsync(dados.Consultar<Titulo>().Where(x => x.Id == dono), ct).ConfigureAwait(false);
+            if (conta is null || conta.Cancelado) throw new RegraVioladaException("A conta desta devolução foi cancelada: a saída não se desfaz mais.", "motivo");
+            var mes = conta.Competencia;
+            var fechado = await dados.ExisteAsync(dados.Ler<FechamentoDeMes>().Where(x => x.Ano == mes.Year && x.Mes == mes.Month && x.ReabertoEm == null), ct).ConfigureAwait(false);
+            dados.Adicionar(conta.RefazerDaSaida(estorno, fechado ? Titulo.PrimeiroDia(hoje) : mes, ServicoDoBalcao.OrigemDaDevolucaoParcial, null, estorno.MotivoDoEstorno!, autor, agora));
+        }
+
         var marcas = await dados.ListarAsync(dados.Ler<RegistroDeAuditoria>().Where(r => r.Acao == AcaoDaBaixaPelaSaida && r.EntidadeId == saidaId).Select(r => r.Motivo), ct)
             .ConfigureAwait(false);
         foreach (var marca in marcas)
