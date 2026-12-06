@@ -85,9 +85,19 @@ public sealed class ServicoDaRecepcaoV8A(IDadosDoFinanceiro dados, IUsuarioAtual
     public async Task<IReadOnlyList<OrcamentoNaTela>> OrcamentosAsync(CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var lista = await Dados.ListarAsync(Dados.Ler<OrcamentoDoParticular>().OrderByDescending(o => o.Numero).Take(200), ct).ConfigureAwait(false);
+        var lista = await Dados.ListarAsync(PaginaDeOrcamentos(Dados.Ler<OrcamentoDoParticular>()), ct).ConfigureAwait(false);
         return lista.Select(NaTela).ToList();
     }
+
+    /// <summary>Quantos orçamentos a tela mostra: os mais recentes pelo número.</summary>
+    public const int OrcamentosPorPagina = 200;
+
+    /// <summary>
+    /// A página da tela de orçamentos, num lugar só: a lista e o andamento no portal (<c>ServicoDoOrcamentoNoPortal.AndamentosAsync</c>)
+    /// leem os mesmos orçamentos.
+    /// </summary>
+    public static IQueryable<OrcamentoDoParticular> PaginaDeOrcamentos(IQueryable<OrcamentoDoParticular> orcamentos) =>
+        orcamentos.OrderByDescending(o => o.Numero).Take(OrcamentosPorPagina);
 
     public async Task<OrcamentoNaTela?> OrcamentoAsync(Guid id, CancellationToken ct = default)
     {
