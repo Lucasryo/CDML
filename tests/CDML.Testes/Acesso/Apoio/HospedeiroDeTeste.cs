@@ -49,6 +49,10 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
         _donoDasChaves = donoDasChaves;
     }
 
+    /// <summary>v114: com "true", o pipeline do Program.cs fora do desenvolvimento (UseExceptionHandler, reexecução da
+    /// "não encontrada") e os endereços do DICOM.</summary>
+    public const string ChaveComoNaProducao = "Teste:ComoNaProducao";
+
     public BancoDeTeste Banco { get; }
 
     public RelogioFalso Relogio { get; } = new();
@@ -111,13 +115,31 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
         construtor.Services.AddSingleton<IHashDeSenha>(new HashDeSenhaPbkdf2(1_000));
 
         var app = construtor.Build();
+        var comoNaProducao = construtor.Configuration.GetValue<bool>(ChaveComoNaProducao);
+        if (comoNaProducao)
+        {
+            // v114 (uso real): as reexecuções do Program.cs fora do desenvolvimento (página de erro e "não encontrada").
+            app.UseExceptionHandler("/Error", createScopeForErrors: true);
+        }
+
         app.UseStaticFiles(); // .NET 10: _framework/blazor.web.js sai daqui, antes da entrada (no Program, UseEstaticosNoNavegador)
+        if (comoNaProducao)
+        {
+            app.UseStatusCodePagesWithReExecute("/nao-encontrada");
+        }
+
         app.UseAcesso();
         app.UseAntiforgery();
         app.UseEntradaVencida();
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
         app.MapAcesso();
         app.MapPreviaDasTelas();
+        if (comoNaProducao)
+        {
+            app.MapDicom();
+            // Um endereço de script que responde só o código, sem corpo (como o 404 do recurso desligado): mostra a armadilha.
+            app.MapPost("/teste/sem-corpo/{status:int}", (int status) => Microsoft.AspNetCore.Http.Results.StatusCode(status)).DisableAntiforgery();
+        }
 
         var hospedeiro = new HospedeiroDeTeste(app, banco, pasta, donoDoBanco: mesmaClinica is null, donoDasChaves: mesmaClinica is null || !mesmasChaves);
         relogio = hospedeiro.Relogio;
@@ -224,6 +246,12 @@ public sealed partial class NavegadorDeTeste : IDisposable
         using var resposta = await _cliente.PostAsync(caminho, conteudo);
         return await LerAsync(resposta);
     }
+
+    /// <summary>v114: a página que ficou aberta numa aba (o formulário dela vai no próximo <see cref="EnviarAsync"/>).</summary>
+    public void UsarPagina(string html) => UltimaPagina = html;
+
+    /// <summary>v114: um pedido de script (o envio do exame por XMLHttpRequest), com os cookies deste navegador.</summary>
+    public Task<HttpResponseMessage> PedirAsync(HttpRequestMessage pedido) => _cliente.SendAsync(pedido);
 
     public void Dispose() => _cliente.Dispose();
 

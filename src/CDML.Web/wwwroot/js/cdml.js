@@ -667,11 +667,13 @@
       var input = document.getElementById(inputId);
       var f = input && input.files && input.files[0];
       if (!f) { dotnet.invokeMethodAsync('EnvioFalhou', 'Escolha o arquivo .zip do exame.'); return null; }
-      // O corpo é o próprio zip (application/zip), lido em fluxo pelo servidor; o nome vai no endereço.
+      // O corpo é o próprio zip (application/zip), lido em fluxo pelo servidor. O nome do arquivo (em geral o do paciente) vai
+      // num cabeçalho, NUNCA no endereço: o endereço fica no registro de acesso do servidor (v114, LGPD).
       var x = new XMLHttpRequest();
       envios[inputId] = x;
-      x.open('POST', url + (url.indexOf('?') >= 0 ? '&' : '?') + 'nome=' + encodeURIComponent(f.name));
+      x.open('POST', url);
       x.setRequestHeader('Content-Type', 'application/zip');
+      x.setRequestHeader('X-Nome-Do-Arquivo', encodeURIComponent(f.name));
       var ultimo = -1;
       x.upload.onprogress = function (e) {
         if (!e.lengthComputable) return;
@@ -682,8 +684,14 @@
         delete envios[inputId];
         var r = {};
         try { r = JSON.parse(x.responseText || '{}'); } catch (e) { r = {}; }
-        if ((x.status === 202 || x.status === 200) && r.importacaoId) dotnet.invokeMethodAsync('Enviado', r.importacaoId);
-        else dotnet.invokeMethodAsync('EnvioFalhou', r.mensagem || 'O envio foi recusado pelo servidor. Confira se é o .zip do exame e tente de novo.');
+        if ((x.status === 202 || x.status === 200) && r.importacaoId) { dotnet.invokeMethodAsync('Enviado', r.importacaoId); return; }
+        // Sem a frase do servidor, a frase pelo que aconteceu (v114: nunca só "recusado").
+        var frase = r.mensagem
+          || (/\/entrar(\?|$)/.test(x.responseURL || '') || x.status === 401 ? 'A sua sessão terminou. Entre de novo e envie o exame outra vez.'
+          : x.status === 413 ? 'O zip passa de 500 MB: envie o exame em partes (uma série por zip).'
+          : x.status >= 500 ? 'Não consegui receber o exame agora. Tente de novo em alguns minutos; se repetir, avise o suporte.'
+          : 'O envio foi recusado pelo servidor. Confira se é o .zip do exame e tente de novo.');
+        dotnet.invokeMethodAsync('EnvioFalhou', frase);
       };
       x.onerror = function () { delete envios[inputId]; dotnet.invokeMethodAsync('EnvioFalhou', 'A conexão caiu durante o envio. Tente de novo.'); };
       x.onabort = function () { delete envios[inputId]; };
