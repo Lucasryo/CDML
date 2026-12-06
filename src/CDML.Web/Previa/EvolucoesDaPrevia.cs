@@ -136,7 +136,8 @@ public sealed class EvolucoesDaPrevia(ConsultorioDaPrevia banco)
             // Os sinais de hoje (a mesma regra do motor): os da evolução e a última glicemia do paciente medida hoje.
             var dia = (DateTimeOffset em) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(em, Fuso).DateTime);
             var glicemia = v8?.Glicemias.Values.Where(g => g.PacienteId == r.PacienteId).OrderByDescending(g => g.Em).Select(g => ((int, DateTimeOffset)?)(g.Valor, g.Em)).FirstOrDefault();
-            var medidos = new SinaisDoAtendimento(r.EvolucaoAlteradaEm is { } em ? dia(em) : null, r.Evolucao.Sinais ?? SinaisVitais.Nenhum,
+            // O dia dos sinais é o do começo do atendimento, não o do último salvamento (o motor faz igual).
+            var medidos = new SinaisDoAtendimento(r.EvolucaoAlteradaEm is not null && r.IniciadoEm is { } ini ? dia(ini) : null, r.Evolucao.Sinais ?? SinaisVitais.Nenhum,
                 glicemia is { } g0 ? dia(g0.Item2) : null, glicemia?.Item1);
             var (texto, preenchidas) = ModelosDaEvolucao.ComOsSinaisDeHoje(ModelosDaEvolucao.ParaUsar(m.Texto, valores), medidos, relogio.Hoje);
             return Task.FromResult(new ModeloProntoNaTela(ResultadoDaAcao.Feito("Modelo no texto"),
