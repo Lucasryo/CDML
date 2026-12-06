@@ -14,7 +14,7 @@ namespace CDML.Web.Ligacoes;
 /// <summary>
 /// A central de avisos (O1) sobre as leituras que as telas já fazem: a fila "Precisa de você" do Início
 /// (<see cref="IPainelFinanceiro"/>, que já vem do motor na ordem do mais urgente) e as contagens do menu do faturamento
-/// (<see cref="IContagensDoMenu"/>: autorizações e glosas que pedem ação; a régua de cobrança, onde houver), a meta de receita que
+/// (<see cref="IContagensDoMenu"/>: autorizações e glosas que pedem ação), a meta de receita que
 /// falta (<see cref="IIndicadoresNaTela.MetasQueFaltamAsync"/>, pela RegraDoAvisoDeMeta, só para quem pode defini-la) e os lotes
 /// gerados aguardando entrega (a mesma leitura da aba Lotes, <see cref="ILotesNaTela"/>) e o que a recepção e o faturamento precisam
 /// resolver do atendimento (<see cref="IAgendaNaTela.AvisosAsync"/>: horários do próximo dia útil sem confirmação, carteirinha vencida
@@ -44,7 +44,6 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
         ("autorizacoes", "atencao", "autorização pede ação", "autorizações pedem ação", "Sem senha, vencida ou vencendo", "faturamento/autorizacoes"),
         ("envio", "erro", "guia perto do prazo de envio", "guias perto do prazo de envio", "Baixe no portal antes que o convênio deixe de aceitar", "faturamento/guias"),
         ("glosas", "atencao", "glosa com prazo de recurso correndo", "glosas com prazo de recurso correndo", "Prazo vencendo ou já vencido", "faturamento/glosas"),
-        ("cobranca", "info", "tarefa na régua de cobrança", "tarefas na régua de cobrança", "Mensagens para mandar hoje", "cobranca"),
     ];
 
     public async Task<AvisosDaCentral> LerAsync(CancellationToken ct = default)

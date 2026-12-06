@@ -98,21 +98,6 @@ public class EmailEmArquivoNaReguaTests
         c.Memoria.Envios.Single().Situacao.Should().Be(SituacaoDoEnvio.Cancelado);
     }
 
-    [Fact]
-    public async Task Tela_mostra_a_pendencia_em_atencao_e_nao_deixa_reenviar_em_lote()
-    {
-        var c = await EmArquivoAsync(Parcela(D(11)));
-        await c.Executor.ExecutarCicloAsync();
-        var tela = new ReguaSobreOServico(c.Consultas, c.Configuracao, c.Acoes);
-
-        var pendencia = (await tela.ConfiguracaoAsync()).Pendencias.Single(p => p.Texto.StartsWith("O e-mail está em modo arquivo", StringComparison.Ordinal));
-        pendencia.Tom.Should().Be("atencao");
-        var emails = await tela.EmailsAsync();
-        emails.SoEmArquivo.Should().Be(1);
-        emails.PodeReenviar.Should().BeFalse();
-        (await tela.HistoricoAsync(Ana))!.Envios.Single().Situacao.Should().Be("Gravado em arquivo (homologação)");
-    }
-
     [Theory]
     [InlineData("Arquivo", false)]
     [InlineData("arquivo", false)]

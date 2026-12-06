@@ -32,7 +32,7 @@ public partial class ConvenioEDadoTests
             foreach (var (relativo, completo) in FontesDoRepositorio.Fontes(projeto, ".cs", ".razor"))
             {
                 if (Excecoes.ContainsKey(relativo)) continue;
-                var codigo = FontesDoRepositorio.SemComentarios(File.ReadAllText(completo));
+                var codigo = FontesDoRepositorio.SemComentariosDe(completo);
                 achados.AddRange(NomeDeOperadora().Matches(codigo).Select(m => $"{relativo}:{FontesDoRepositorio.Linha(codigo, m.Index)} {m.Value}"));
             }
         }

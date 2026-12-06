@@ -1,7 +1,6 @@
 using System.Globalization;
 using CDML.Dominio.Recepcao;
 using CDML.Dominio.Recursos;
-using Cob = CDML.Aplicacao.Cobranca.PermissoesDaCobranca;
 using Pen = CDML.Aplicacao.Recepcao.PermissoesDasPendencias;
 using Rec = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao;
 
@@ -30,15 +29,11 @@ public static class RegrasDoAFazer
     /// <summary>Quantos horários o detalhe do "confirmar" lista.</summary>
     public const int HorariosNoDetalhe = 12;
 
-    /// <summary>Atraso a partir do qual a conta vencida sobe de urgência.</summary>
-    public const int DiasDeAtrasoUrgente = 30;
-
     public static IReadOnlyList<DefinicaoDaSugestao> Tipos { get; } =
     [
         new(TipoDeSugestao.Vaga, "vaga", [Rec.Ver, Rec.ListaDeEspera], CatalogoDeRecursos.Agenda, "Vagas"),
         new(TipoDeSugestao.Falta, "falta", [Rec.Ver, Rec.Agendar], CatalogoDeRecursos.Agenda, "Faltas"),
         new(TipoDeSugestao.Confirmar, "confirmar", [Rec.Ver, Rec.Agendar], CatalogoDeRecursos.Agenda, "Confirmar"),
-        new(TipoDeSugestao.Cobrar, "cobrar", [Cob.EnviarManual], CatalogoDeRecursos.ReguaDeCobranca, "Cobrar"),
         new(TipoDeSugestao.Retorno, "retorno", [Pen.RetornosDevidos, Rec.Agendar], CatalogoDeRecursos.RecadosEPendencias, "Retornos"),
     ];
 
@@ -65,9 +60,6 @@ public static class RegrasDoAFazer
 
     public static string ChaveDoConfirmar(DateOnly dia) => $"confirmar:{dia:yyyyMMdd}";
 
-    /// <summary>Pelo devedor e pela parcela mais antiga: pagou a antiga e sobrou outra vencida, a sugestão é outra (volta à fila).</summary>
-    public static string ChaveDoCobrar(Guid devedorId, DateOnly vencimentoMaisAntigo) => $"cobrar:{devedorId:N}:{vencimentoMaisAntigo:yyyyMMdd}";
-
     public static string ChaveDoRetorno(Guid retornoId) => $"retorno:{retornoId:N}";
 
     /// <summary>O tipo pela chave (o que vem antes do primeiro ":"); nulo se a chave não é de sugestão.</summary>
@@ -84,14 +76,13 @@ public static class RegrasDoAFazer
 
     /// <summary>
     /// A urgência fixa de cada tipo (menor primeiro). A vaga de hoje some se ninguém agir; quem faltou esfria a cada dia; o
-    /// confirmar vence amanhã; a conta muito atrasada pesa mais; o retorno vencido antes do que ainda vence.
+    /// confirmar vence amanhã; o retorno vencido antes do que ainda vence.
     /// </summary>
-    public static int Urgencia(TipoDeSugestao tipo, DateOnly hoje, DateOnly? data = null, int diasDeAtraso = 0, EstadoDoRetorno? retorno = null) => tipo switch
+    public static int Urgencia(TipoDeSugestao tipo, DateOnly hoje, DateOnly? data = null, EstadoDoRetorno? retorno = null) => tipo switch
     {
         TipoDeSugestao.Vaga => data == hoje ? 10 : 30,
         TipoDeSugestao.Falta => 20,
         TipoDeSugestao.Confirmar => 25,
-        TipoDeSugestao.Cobrar => diasDeAtraso > DiasDeAtrasoUrgente ? 35 : 40,
         TipoDeSugestao.Retorno => retorno == EstadoDoRetorno.Vencido ? 45 : 50,
         _ => 90,
     };
@@ -108,7 +99,9 @@ public static class RegrasDoAFazer
 
     /// <summary>
     /// Separa o que fica na fila do que foi deixado: vale a decisão MAIS RECENTE de cada chave; dispensada sai, adiada sai até o
-    /// dia (no dia, volta), reaberta fica. Decisão de chave que não é mais sugestão (já resolvida) não aparece em lugar nenhum.
+    /// dia (no dia, volta), reaberta fica. Decisão de chave que não é mais sugestão (já resolvida)
+    /// não aparece em lugar nenhum. A mesma pessoa não aparece duas vezes por falta e retorno: o "Oferecer novo horário" da falta
+    /// já resolve o retorno (v115, revisão), e o "por quê" da falta avisa do retorno.
     /// </summary>
     public static (IReadOnlyList<SugestaoNaTela> NaFila, IReadOnlyList<SugestaoDeixada> Deixadas) Separar(
         IEnumerable<SugestaoNaTela> sugestoes, IEnumerable<DecisaoSobreSugestao> decisoes, DateOnly hoje)
@@ -130,7 +123,43 @@ public static class RegrasDoAFazer
             }
         }
 
-        return (Ordenar(naFila), deixadas.OrderByDescending(x => x.Em).ToList());
+        return (Ordenar(UmaVezPorPessoa(naFila)), deixadas.OrderByDescending(x => x.Em).ToList());
+    }
+
+    /// <summary>O retorno de quem já tem a falta na fila sai; a falta ganha o aviso do retorno no "por quê".</summary>
+    public static List<SugestaoNaTela> UmaVezPorPessoa(IReadOnlyList<SugestaoNaTela> naFila)
+    {
+        ArgumentNullException.ThrowIfNull(naFila);
+        var comFalta = naFila.Where(s => s.Tipo == TipoDeSugestao.Falta && s.PacienteId is not null).Select(s => s.PacienteId!.Value).ToHashSet();
+        var retornoDe = naFila.Where(s => s.Tipo == TipoDeSugestao.Retorno && s.PacienteId is { } p && comFalta.Contains(p)).Select(s => s.PacienteId!.Value).ToHashSet();
+        return naFila.Where(s => !(s.Tipo == TipoDeSugestao.Retorno && s.PacienteId is { } p && comFalta.Contains(p)))
+            .Select(s => s.Tipo == TipoDeSugestao.Falta && s.PacienteId is { } p && retornoDe.Contains(p) ? s with { PorQue = $"{s.PorQue} {TambemRetorno}" } : s)
+            .ToList();
+    }
+
+    /// <summary>O aviso na falta de quem também tem retorno devido (a mesma ligação resolve os dois).</summary>
+    public const string TambemRetorno = "Também tem retorno devido: marque os dois na mesma ligação.";
+
+    /// <summary>
+    /// As faltas fora da janela de sempre (hoje e o último dia de atendimento) que voltam à fila pela decisão (v115, revisão: a
+    /// falta adiada não voltava, porque no dia do "volta" ela já tinha saído da janela). Vale a decisão mais recente de cada chave:
+    /// adiada (ainda adiada, fica nas deixadas para reabrir; vencida há pouco, volta à fila pelo tempo de uma falta nova) ou reaberta
+    /// na janela. Os ids dos horários.
+    /// </summary>
+    public static IReadOnlyList<Guid> FaltasQueVoltam(IEnumerable<DecisaoSobreSugestao> decisoesDeFalta, DateOnly desde)
+    {
+        ArgumentNullException.ThrowIfNull(decisoesDeFalta);
+        return decisoesDeFalta.Where(d => d.Chave.StartsWith("falta:", StringComparison.Ordinal))
+            .GroupBy(d => d.Chave, StringComparer.Ordinal).Select(g => g.MaxBy(d => d.Em)!)
+            .Where(d => d.Decisao switch
+            {
+                DecisaoDaSugestao.Adiada => d.Ate is { } ate && ate >= desde,
+                DecisaoDaSugestao.Reaberta => LeituraDasEntradasESaidas.DiaNaClinica(d.Em) >= desde,
+                _ => false,
+            })
+            .Select(d => Guid.TryParseExact(d.Chave["falta:".Length..], "N", out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty)
+            .ToList();
     }
 
     // ───────────── Frases ─────────────
@@ -151,13 +180,6 @@ public static class RegrasDoAFazer
 
     public static string QuemConfirmar(int horarios) => Quantos(horarios, "paciente", "pacientes");
 
-    public static string PorQueDoCobrar(int parcelas, int diasDeAtraso, bool pediuParaNaoReceber, string? motivoDaRegua)
-    {
-        var conta = $"{Quantos(parcelas, "parcela vencida", "parcelas vencidas")} há {Quantos(diasDeAtraso, "dia", "dias")}";
-        if (pediuParaNaoReceber) return $"{conta}; pediu para não receber mensagens: cobrar pessoalmente.";
-        return string.IsNullOrWhiteSpace(motivoDaRegua) ? $"{conta} e a régua não tem próximo passo." : $"{conta} e a régua não tem próximo passo ({Minuscula(motivoDaRegua.Trim().TrimEnd('.'))}).";
-    }
-
     public static string PorQueDoRetorno(RetornoNaTela r, DateOnly hoje)
     {
         ArgumentNullException.ThrowIfNull(r);
@@ -175,7 +197,6 @@ public static class RegrasDoAFazer
 
     public const string AcaoDaFalta = "Oferecer novo horário";
     public const string AcaoDoConfirmar = "Confirmar";
-    public const string AcaoDoCobrar = "Cobrar";
     public const string AcaoDoRetorno = "Agendar retorno";
 
     /// <summary>"amanhã" quando o próximo dia de atendimento é o dia seguinte; senão o dia da semana (o mesmo do cartão Agora).</summary>

@@ -239,7 +239,7 @@ public sealed partial class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioA
             var id = await VenderInternoAsync(pacienteId, catalogo, orcamento.Total, parcelas, null, orcamento.Id, $"orcamento:{orcamento.Id:N}", ct, salvar: false).ConfigureAwait(false);
             orcamento.ConverterEmPacote(id, Hoje, Agora);
             Auditar("orcamento.convertido.pacote", nameof(OrcamentoDoParticular), orcamento.Id, $"Orçamento nº {orcamento.Numero} virou o pacote {catalogo.Nome}");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            await SalvarDizendoAsync(CDML.Aplicacao.Recepcao.ServicoDaRecepcaoV8A.FraseOrcamentoMudou, ct).ConfigureAwait(false);
             return id;
         }, ct);
 

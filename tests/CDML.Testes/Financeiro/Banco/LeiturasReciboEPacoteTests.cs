@@ -48,7 +48,7 @@ public class LeiturasReciboEPacoteTests
         await using var _a = a;
         var p = await a.Servico<IConsultasDoFinanceiro>().ObterPainelAsync();
 
-        p.AReceberVencido.Should().Be(new TotalComQuantidade(6047.80m, 3, new DateOnly(2026, 8, 10)));
+        p.AReceberVencido.Should().Be(new TotalComQuantidade(5000m, 1, new DateOnly(2026, 10, 20)));
         p.AReceberHoje.Valor.Should().Be(218.90m);
         p.APagarHoje.Should().Be(new TotalComQuantidade(1850m, 1, new DateOnly(2026, 11, 12)));
         p.APagarVencido.Valor.Should().Be(478.35m);
@@ -60,7 +60,7 @@ public class LeiturasReciboEPacoteTests
         p.RecebidoDiaADia.Single(d => d.Dia == new DateOnly(2026, 11, 12)).Realizado.Should().Be(200m);
         p.AReceberDeConvenios.Select(c => c.Nome).Should().Equal("Convênio Beta Saúde", "Convênio Alfa Saúde");
         p.AReceberDeConvenios[1].TemVencido.Should().BeTrue();
-        p.Pendencias.Select(x => x.Tipo).Should().Contain(["pagar-vencidas", "receber-vencidas", "configurar-pix"]);
+        p.Pendencias.Select(x => x.Tipo).Should().Contain(["pagar-vencidas", "receber-vencidas", "configurar-pix"], "o convênio vencido segue; o paciente não conta (v115)");
         p.ProximoPasso.Should().NotBeNullOrWhiteSpace();
     }
 
@@ -71,10 +71,10 @@ public class LeiturasReciboEPacoteTests
         await using var _a = a;
         var consultas = a.Servico<IConsultasDoFinanceiro>();
         var receber = await consultas.ListarTitulosAsync(new FiltroDeTitulos(NaturezaDoTitulo.Receber, TamanhoDaPagina: 3));
-        receber.Contadores.Should().Be(new ContadoresDeTitulos(5, 3, 1, 0, 5, 0));
+        receber.Contadores.Should().Be(new ContadoresDeTitulos(5, 1, 1, 0, 5, 0));
         receber.Pagina.Total.Should().Be(5);
         receber.Pagina.TotalDePaginas.Should().Be(2);
-        receber.Pagina.Itens.Select(i => i.RotuloDaSituacao).Should().Equal("Vencido", "Vencido", "Vencido");
+        receber.Pagina.Itens.Select(i => i.RotuloDaSituacao).Should().Equal("Em aberto", "Vencido", "Em aberto");   // v115: só o convênio fica "Vencido"; o paciente segue em aberto
         receber.SaldoDoFiltro.Should().Be(5000m + 947.80m + 218.90m + 8615.50m + 100m);
         var busca = await a.Servico<IConsultasDoFinanceiro>().ListarTitulosAsync(new FiltroDeTitulos(NaturezaDoTitulo.Receber, SituacaoNoFiltro.Todos, "teste alves"));
         busca.Pagina.Itens.Single().RotuloDaSituacao.Should().Be("Recebido em parte");
@@ -88,11 +88,11 @@ public class LeiturasReciboEPacoteTests
         (await a.Servico<IConsultasDoFinanceiro>().ObterResumoAsync(NaturezaDoTitulo.Receber, 2026, 11)).BaixadoNoMes.Should().Be(200m);
 
         var inad = await a.Servico<IRelatoriosDoFinanceiro>().InadimplenciaAsync();
-        inad.Total.Should().Be(6047.80m);
+        inad.Total.Should().Be(5000m, "só o convênio fica em atraso (v115: não há conta de paciente vencida)");
         inad.Faixas.Select(f => (f.Rotulo, f.Valor, f.Quantidade)).Should().Equal(
-            ("1 a 5 dias", 0m, 0), ("6 a 15 dias", 947.80m, 1), ("16 a 30 dias", 5000m, 1), ("31 a 60 dias", 0m, 0), ("Acima de 60 dias", 100m, 1));
+            ("1 a 5 dias", 0m, 0), ("6 a 15 dias", 0m, 0), ("16 a 30 dias", 5000m, 1), ("31 a 60 dias", 0m, 0), ("Acima de 60 dias", 0m, 0));
         var antigas = await a.Servico<IRelatoriosDoFinanceiro>().InadimplenciaAsync(limitesDasFaixas: [30, 60, 90]);
-        antigas.Faixas.Select(f => f.Valor).Should().Equal(5947.80m, 0m, 0m, 100m);
+        antigas.Faixas.Select(f => f.Valor).Should().Equal(5000m, 0m, 0m, 0m);
         (await a.Servico<IServicoDeConfiguracaoDoFinanceiro>().SalvarAsync(new DadosDaConfiguracaoDoFinanceiro(null, null, null, null, null, null, LimitesDasFaixasDeAtraso: [10, 5]))).Campo.Should().Be("faixasDeAtraso");
         (await a.Servico<IServicoDeConfiguracaoDoFinanceiro>().SalvarAsync(new DadosDaConfiguracaoDoFinanceiro(null, null, null, null, null, null, LimitesDasFaixasDeAtraso: [7, 30]))).Sucesso.Should().BeTrue();
         (await a.Servico<IServicoDeConfiguracaoDoFinanceiro>().ObterAsync()).LimitesDasFaixasDeAtraso.Should().Equal(7, 30);
@@ -102,7 +102,7 @@ public class LeiturasReciboEPacoteTests
         inad.Devedores[0].Faixa.Should().Be("16 a 30 dias");
         inad.Devedores[0].Parcelas.Should().Be(1);
         inad.Devedores[0].VencimentoMaisAntigo.Should().Be(new DateOnly(2026, 10, 20));
-        (await a.Servico<IRelatoriosDoFinanceiro>().InadimplenciaAsync(tipo: TipoDeContraparte.Paciente)).Total.Should().Be(1047.80m);
+        (await a.Servico<IRelatoriosDoFinanceiro>().InadimplenciaAsync(tipo: TipoDeContraparte.Paciente)).Total.Should().Be(0m, "paciente nunca está em atraso");
     }
 
     [FatoComBanco]
@@ -113,7 +113,7 @@ public class LeiturasReciboEPacoteTests
         var p = await a.Servico<IRelatoriosDoFinanceiro>().PrevisaoDeCaixaAsync();
 
         p.SaldoHoje.Should().Be(1187.10m);
-        p.VencidoAReceber.Should().Be(6047.80m);
+        p.VencidoAReceber.Should().Be(5000m);
         p.VencidoAPagar.Should().Be(478.35m);
         p.Dias[0].Saidas.Should().Be(478.35m + 1850m);
         p.Dias[0].Entradas.Should().Be(218.90m);
@@ -258,8 +258,11 @@ public class InadimplenciaComVencimentoEfetivoTests
     {
         await using var a = await AmbienteComBanco.CriarAsync(new DateOnly(2026, 11, 10));
         await a.PlanoInicialAsync();
-        var paciente = await a.ContraparteAsync("Paciente Teste Prazo");
+        var paciente = await a.ContraparteAsync("Convênio Teste Prazo", TipoDeContraparte.Convenio);
         var categoria = await a.CategoriaAsync("1.01");
+        // v115 (dono, 06/12/2026): o paciente paga no ato; conta de paciente vencida não conta como atraso em nenhum número.
+        var umPaciente = await a.ContraparteAsync("Paciente Teste Prazo");
+        await a.TituloAsync(new NovoTitulo(NaturezaDoTitulo.Receber, umPaciente, "Paciente vencida", null, categoria, new DateOnly(2026, 11, 1), [new ParcelaInformada(500m, new DateOnly(2026, 11, 2))]));
         await a.TituloAsync(new NovoTitulo(NaturezaDoTitulo.Receber, paciente, "Vence hoje", null, categoria, new DateOnly(2026, 11, 1), [new ParcelaInformada(100m, new DateOnly(2026, 11, 10))]));
         await a.TituloAsync(new NovoTitulo(NaturezaDoTitulo.Receber, paciente, "Venceu ontem", null, categoria, new DateOnly(2026, 11, 1), [new ParcelaInformada(40m, new DateOnly(2026, 11, 9))]));
 

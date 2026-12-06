@@ -9,7 +9,6 @@ using CDML.Dominio.Recepcao;
 using CDML.Testes.Financeiro.Apoio;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Cob = CDML.Aplicacao.Cobranca.PermissoesDaCobranca;
 using Pen = CDML.Aplicacao.Recepcao.PermissoesDasPendencias;
 using Rec = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao;
 using T = CDML.Testes.Recepcao.TrocaDeAtendimentoNoBancoTests;
@@ -26,10 +25,10 @@ public class AFazerNoBancoTests
     /// <summary>Os campos que a recusa aponta (vários de uma vez ou um só).</summary>
     private static IEnumerable<string> Campos(Resultado r) => r.Erros.Count > 0 ? r.Erros.Select(e => e.Campo) : r.Campo is { } c ? [c] : [];
 
-    private static Task<FilaDoAFazer> LerAsync(AmbienteComBanco a) => a.Servico<IServicoDoAFazer>().LerAsync();
+    internal static Task<FilaDoAFazer> LerAsync(AmbienteComBanco a) => a.Servico<IServicoDoAFazer>().LerAsync();
 
     /// <summary>Marca um horário para ontem (quarta) e registra a falta hoje.</summary>
-    private static async Task<Guid> FaltouOntemAsync(T.Cenario c, Guid paciente)
+    internal static async Task<Guid> FaltouOntemAsync(T.Cenario c, Guid paciente)
     {
         var ontem = T.Hoje.AddDays(-1);
         c.A.Relogio.Hoje = ontem.AddDays(-1);
@@ -125,29 +124,16 @@ public class AFazerNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task A_conta_vencida_sem_cobranca_em_andamento_vira_cobrar_com_o_valor_e_so_para_quem_cobra()
+    public async Task A_conta_vencida_de_paciente_nao_vira_sugestao_nem_valor_a_cobrar_no_A_fazer()
     {
+        // A clínica não cobra paciente: nem a gestora com todas as permissões vê tipo, aba ou total de cobrança.
         var c = await T.CenarioAsync();
         await using var a = c.A;
-        var regua = new CDML.Testes.Cobranca.Cenario();   // régua desligada: nenhum próximo passo
-        var devedor = Guid.NewGuid();
-        regua.Titulos.Parcelas.Add(CDML.Testes.Cobranca.Fabrica.Parcela(T.Hoje.AddDays(-42), 350m, devedor, "Devedor Exemplo Fictício"));
-        regua.Titulos.Parcelas.Add(CDML.Testes.Cobranca.Fabrica.Parcela(T.Hoje.AddDays(-10), 90m, Guid.NewGuid(), "Outro Devedor Fictício"));
-        ServicoDoAFazer Servico() => new(a.Servico<IDadosDoFinanceiro>(), a.Usuario, a.Relogio, a.Servico<ICalendarioDeDiasUteis>(),
-            a.Servico<IConsultasDaAgenda>(), a.Servico<IServicoDasPendencias>(), a.Servico<IServicoDeRecursos>(),
-            new ConsultasDaCobranca(regua.Repositorio, regua.Titulos, regua.Clinica, regua.Email, regua.Calendario, a.Relogio));
-
-        (await Servico().LerAsync()).Tipos.Should().NotContain(TipoDeSugestao.Cobrar, "a recepção sem a permissão de cobrar não vê");
-
-        a.Usuario.Entrar("Gestora Exemplo", [Cob.EnviarManual], Guid.NewGuid());
-        var fila = await Servico().LerAsync();
-        fila.Itens.Select(i => (i.Tipo, i.Quem, i.Valor, i.Urgencia)).Should().Equal(
-            (TipoDeSugestao.Cobrar, "Devedor Exemplo Fictício", 350m, 35),
-            (TipoDeSugestao.Cobrar, "Outro Devedor Fictício", 90m, 40));
-        var s = fila.Itens[0];
-        (s.Chave, s.DevedorId, s.Acao).Should().Be((RegrasDoAFazer.ChaveDoCobrar(devedor, T.Hoje.AddDays(-42)), devedor, "Cobrar"));
-        s.PorQue.Should().StartWith("1 parcela vencida há 42 dias e a régua não tem próximo passo");
-        fila.ACobrar.Should().Be(440m);
+        a.Usuario.Entrar("Gestora Exemplo", [Rec.Ver, Pen.RetornosDevidos], Guid.NewGuid());
+        var fila = await LerAsync(a);
+        fila.Itens.Select(i => i.Tipo.ToString()).Should().NotContain(t => t.Contains("Cobr", StringComparison.Ordinal));
+        Enum.GetNames<TipoDeSugestao>().Should().NotContain(n => n.Contains("Cobr", StringComparison.Ordinal));
+        typeof(FilaDoAFazer).GetProperties().Select(p => p.Name).Should().NotContain(n => n.Contains("Cobr", StringComparison.Ordinal));
     }
 
     [FatoComBanco]
@@ -198,5 +184,40 @@ public class AFazerNoBancoTests
 
         // Chave que não é de sugestão recusa, sem gravar.
         (await servico.DispensarAsync("qualquer-coisa", "motivo")).Sucesso.Should().BeFalse();
+    }
+    /// <summary>
+    /// v115, revisão de concorrência: duas pessoas com a mesma lista aberta. A Joana dispensa; a Carla, com a lista velha, tenta
+    /// adiar a mesma sugestão: ouve quem já decidiu e o que fazer, e nada é gravado por cima. Prova negativa: sem reler a última
+    /// decisão no serviço, o adiamento da Carla grava e desfaz a dispensa da Joana sem ninguém ver.
+    /// </summary>
+    [FatoComBanco]
+    public async Task Decidir_com_a_lista_velha_nao_desfaz_a_decisao_de_outra_pessoa()
+    {
+        var c = await T.CenarioAsync();
+        await using var a = c.A;
+        var ag = await FaltouOntemAsync(c, c.Paciente);
+        var chave = RegrasDoAFazer.ChaveDaFalta(ag);
+        var daCarla = a.Servico<IServicoDoAFazer>();
+        (await daCarla.LerAsync()).Itens.Should().Contain(i => i.Chave == chave, "a Carla abriu a lista com a sugestão na fila");
+
+        (await a.Servico<IServicoDoAFazer>().DispensarAsync(chave, "Já remarcou por telefone")).Sucesso.Should().BeTrue();
+
+        a.Usuario.Entrar("Carla Recepção", T.DaRecepcao, Guid.NewGuid());
+        a.Relogio.Hora = new TimeOnly(10, 5);
+        var velha = await daCarla.AdiarAsync(chave, T.Hoje.AddDays(3), null);
+        velha.Sucesso.Should().BeFalse();
+        velha.Campo.Should().BeNull("sem campo, a frase aparece em cima também no passo de adiar");
+        velha.Mensagem.Should().StartWith("Joana Recepção já dispensou esta sugestão.").And.Contain("Recarregue a lista");
+        (await daCarla.DispensarAsync(chave, "Outro motivo")).Sucesso.Should().BeFalse("dispensar de novo também é decidir com a lista velha");
+        var decisoes = await a.Banco().Set<DecisaoSobreSugestao>().AsNoTracking().Where(d => d.Chave == chave).ToListAsync();
+        decisoes.Should().ContainSingle().Which.Decisao.Should().Be(DecisaoDaSugestao.Dispensada);
+
+        // Reaberta, volta a valer decidir; o adiamento vencido também não segura (a sugestão voltou para a fila sozinha).
+        (await daCarla.ReabrirAsync(chave)).Sucesso.Should().BeTrue();
+        a.Relogio.Hora = new TimeOnly(10, 10);
+        (await daCarla.AdiarAsync(chave, T.Hoje.AddDays(1), null)).Sucesso.Should().BeTrue();
+        a.Relogio.Hoje = T.Hoje.AddDays(1);
+        a.Relogio.Hora = new TimeOnly(9, 0);
+        (await daCarla.DispensarAsync(chave, "Paciente mudou de cidade")).Sucesso.Should().BeTrue("o adiamento acabou hoje: a sugestão está na fila de novo");
     }
 }

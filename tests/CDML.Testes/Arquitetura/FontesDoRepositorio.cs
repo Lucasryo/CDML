@@ -41,8 +41,10 @@ internal static class FontesDoRepositorio
     /// O texto do fonte sem comentários (<c>//</c>, <c>/* */</c> e, no Razor, <c>@* *@</c>). Textos entre aspas ficam: um nome
     /// de operadora num <c>if (nome == "...")</c> é exatamente o que se procura. As quebras de linha ficam, para o número da
     /// linha do achado continuar certo. É uma leitura simples (não um compilador): serve às regras daqui, não a tudo.
+    /// No Razor (<paramref name="razor"/>), <c>//</c> só é comentário no começo da linha ou depois de <c>; { } ) ,</c>: no markup
+    /// ele é texto (<c>https://...</c>, "a // b") e, lido como comentário, escondia das regras o resto da linha (revisão do PR #24).
     /// </summary>
-    public static string SemComentarios(string texto)
+    public static string SemComentarios(string texto, bool razor = false)
     {
         var saida = new StringBuilder(texto.Length);
         var i = 0;
@@ -50,7 +52,7 @@ internal static class FontesDoRepositorio
         {
             var c = texto[i];
             var proximo = i + 1 < texto.Length ? texto[i + 1] : '\0';
-            if (c == '/' && proximo == '/')
+            if (c == '/' && proximo == '/' && (!razor || ComecaComentarioNoRazor(texto, i)))
             {
                 while (i < texto.Length && texto[i] != '\n') i++;
                 continue;
@@ -87,6 +89,18 @@ internal static class FontesDoRepositorio
         }
 
         return saida.ToString();
+    }
+
+    /// <summary>O texto de um fonte sem comentários, no modo do tipo do arquivo (<c>.razor</c> ou C#).</summary>
+    public static string SemComentariosDe(string caminho) =>
+        SemComentarios(File.ReadAllText(caminho), caminho.EndsWith(".razor", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>No Razor, o <c>//</c> na posição <paramref name="i"/> abre comentário? Só no começo da linha ou depois de código.</summary>
+    private static bool ComecaComentarioNoRazor(string texto, int i)
+    {
+        var j = i - 1;
+        while (j >= 0 && texto[j] is ' ' or '\t' or '\r') j--;
+        return j < 0 || texto[j] is '\n' or ';' or '{' or '}' or ')' or ',';
     }
 
     /// <summary>Copia um texto entre aspas (comum, verbatim <c>@"..."</c> ou bruto <c>"""..."""</c>) e devolve onde ele acaba.</summary>

@@ -159,7 +159,7 @@ public static class MenuDoSistema
         ["fechamento"] = ["fechar o mês", "dmed", "contador"],
         ["recepcao/pacientes"] = ["ficha", "cadastro de paciente", "novo paciente", "prontuário"],
         ["recepcao/caixa"] = ["caixa", "entradas", "saídas", "recebimento", "receber do paciente", "pix", "cartão", "dinheiro", "troco", "recibo", "quem lançou", "saída"],
-        ["receber"] = ["recebimento", "a receber", "cobrar", "boleto", "inadimplente", "régua de cobrança", "atraso", "devedor", "notas fiscais", "nfs-e"],
+        ["receber"] = ["recebimento", "a receber", "boleto", "inadimplente", "atraso", "devedor", "notas fiscais", "nfs-e"],
         ["pagar"] = ["boleto", "fornecedor", "despesa", "conta de luz", "contas recorrentes", "repete todo mês"],
         ["repasses"] = ["repasse", "pagamento do médico", "comissão"],
         ["conciliacao"] = ["conciliação", "conciliar", "extrato", "banco", "ofx"],

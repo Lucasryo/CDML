@@ -105,7 +105,6 @@ public static class RegistroDasTelas
         Ligar<IFechamentoDoMes, Ligacoes.FechamentoSobreOMotor>(servicos);
         Ligar<ICadastros, Ligacoes.CadastrosSobreOMotor>(servicos);
         Ligar<IIntegracoesDaClinica, Ligacoes.IntegracoesSobreOMotor>(servicos);
-        Ligar<IReguaDeCobranca, Ligacoes.ReguaSobreOServico>(servicos);
         Ligar<IConveniosDaClinica, Ligacoes.ConveniosSobreOMotor>(servicos);
         Ligar<IProfissionaisDaClinica, Ligacoes.ProfissionaisSobreOMotor>(servicos);
         Ligar<IProfissionalCompletoNaTela, Ligacoes.ProfissionalCompletoSobreOMotor>(servicos);
@@ -289,7 +288,6 @@ public static class RegistroDasTelas
         servicos.AddScoped<IFechamentoDoMes, FechamentoDaPrevia>();
         servicos.AddScoped<ICadastros, CadastrosDaPrevia>();
         servicos.AddScoped<IIntegracoesDaClinica, IntegracoesDaPrevia>();
-        servicos.AddScoped<IReguaDeCobranca, ReguaDaPrevia>();
         servicos.AddSingleton<FaturamentoDaPrevia>();
         servicos.AddScoped<IConveniosDaClinica, ConveniosDaPrevia>();
         servicos.AddScoped<IPainelDoFaturamento, PainelDoFaturamentoDaPrevia>();

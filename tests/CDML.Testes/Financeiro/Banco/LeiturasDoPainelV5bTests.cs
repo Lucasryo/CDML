@@ -47,8 +47,8 @@ public class LeiturasDoPainelV5bTests
         rosca.Fatias.Select(f => (f.Origem, f.Nome, f.Valor, f.Quantidade, f.TemVencido)).Should().Equal(
             (OrigemDoRecebivel.Convenio, "Convênio Alfa Saúde", 5000m, 1, true),
             (OrigemDoRecebivel.Convenio, "Convênio Beta Saúde", 2000m, 1, false),
-            (OrigemDoRecebivel.Particular, "Particular", 900m, 2, true));
-        rosca.Fatias.Select(f => (f.Vencido, f.VencidoDesde)).Should().Equal(new (decimal, DateOnly?)[] { (5000m, new DateOnly(2026, 10, 20)), (0m, null), (600m, new DateOnly(2026, 11, 5)) },
+            (OrigemDoRecebivel.Particular, "Particular", 900m, 2, false));   // v115: paciente nunca está vencido
+        rosca.Fatias.Select(f => (f.Vencido, f.VencidoDesde)).Should().Equal(new (decimal, DateOnly?)[] { (5000m, new DateOnly(2026, 10, 20)), (0m, null), (0m, null) },
             "o vencido de cada fatia é o saldo das parcelas que venceram antes de hoje, com a data da mais antiga; quem está em dia não tem data, e o que vence hoje não está vencido");
         rosca.Fatias[0].ConvenioId.Should().Be(alfa);
         rosca.Fatias[2].ConvenioId.Should().BeNull();
@@ -57,7 +57,7 @@ public class LeiturasDoPainelV5bTests
         var filtro = new FiltroDeTitulos(NaturezaDoTitulo.Receber);
         var totais = await a.Servico<ILeiturasDoPainel>().TotaisPorSituacaoAsync(filtro);
         totais.EmAberto.Should().Be(new TotalComQuantidade(7900m, 4, new DateOnly(2026, 10, 20)));
-        (totais.Vencidos.Valor, totais.Vencidos.Quantidade).Should().Be((5600m, 2));
+        (totais.Vencidos.Valor, totais.Vencidos.Quantidade).Should().Be((5000m, 1), "v115: só o convênio fica vencido");
         (totais.VenceHoje.Valor, totais.VenceHoje.Quantidade).Should().Be((300m, 1));
         (totais.EmParte.Valor, totais.EmParte.Quantidade).Should().Be((600m, 1));
         (totais.Quitados.Valor, totais.Quitados.Quantidade).Should().Be((150m, 1));

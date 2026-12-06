@@ -20,7 +20,6 @@ public static class RotulosDoAFazer
         TipoDeSugestao.Vaga => "Vaga",
         TipoDeSugestao.Falta => "Falta",
         TipoDeSugestao.Confirmar => "Confirmar",
-        TipoDeSugestao.Cobrar => "Conta vencida",
         TipoDeSugestao.Retorno => "Retorno",
         _ => "Sugestão",
     };
@@ -36,7 +35,7 @@ public static class RotulosDoAFazer
 
     /// <summary>
     /// O endereço que a ação principal abre. Falta: o Agendar já preenchido com o paciente e o profissional; retorno: o mesmo da
-    /// lista de retornos; confirmar: a agenda do dia; cobrar: a régua já no devedor. A vaga não tem endereço: quem combina abre no
+    /// lista de retornos; confirmar: a agenda do dia. A vaga não tem endereço: quem combina abre no
     /// próprio detalhe (o mesmo da agenda).
     /// </summary>
     public static string? Endereco(SugestaoNaTela s)
@@ -47,7 +46,6 @@ public static class RotulosDoAFazer
             TipoDeSugestao.Falta when s.PacienteId is { } p => $"recepcao/agenda?acao=agendar&paciente={p}" + (s.ProfissionalId is { } pr ? $"&profissional={pr}" : string.Empty),
             TipoDeSugestao.Retorno when s.Retorno is { } r => RotulosDasPendencias.EnderecoDeAgendar(r),
             TipoDeSugestao.Confirmar when s.Data is { } d => $"recepcao/agenda?dia={d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}",
-            TipoDeSugestao.Cobrar when s.DevedorId is { } dv => $"cobranca?devedor={dv}",
             _ => null,
         };
     }

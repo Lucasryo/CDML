@@ -19,8 +19,10 @@ public enum RespostaDaSalaDeVideo
 /// <param name="SalaAberta">A sala que já está aberta para este horário (a mesma serve ao médico e ao paciente); nula: criar uma.</param>
 /// <param name="LinkExterno">O link de outra ferramenta, colado pela clínica (só o adaptador "link externo" usa).</param>
 /// <param name="NomeDoProfissional">Como o médico aparece na sala (o paciente aparece como "Paciente").</param>
-/// <param name="ValidaAte">Até quando o link vale (o fim do horário mais a tolerância); o adaptador com token usa como expiração.</param>
-public sealed record PedidoDaSala(Guid AgendamentoId, string? SalaAberta, string? LinkExterno, string NomeDoProfissional, DateTimeOffset ValidaAte);
+/// <param name="ValidaAte">Até quando o link do médico vale (o fim do horário mais a tolerância); o adaptador com token usa como expiração.</param>
+/// <param name="PacienteValidoAte">Até quando o link do paciente vale (minutos depois de gerado, nunca depois de <paramref name="ValidaAte"/>).</param>
+public sealed record PedidoDaSala(Guid AgendamentoId, string? SalaAberta, string? LinkExterno, string NomeDoProfissional, DateTimeOffset ValidaAte,
+    DateTimeOffset? PacienteValidoAte = null);
 
 /// <summary>A sala pronta: o identificador (guardado no horário para o outro lado entrar na mesma) e os dois links.</summary>
 public sealed record SalaDeVideo(string Sala, Uri LinkDoMedico, Uri LinkDoPaciente);

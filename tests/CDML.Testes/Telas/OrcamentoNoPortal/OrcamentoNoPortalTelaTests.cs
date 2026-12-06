@@ -8,6 +8,7 @@ using CDML.Web.Telas.Recepcao;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CDML.Testes.Telas;
 
@@ -23,9 +24,20 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         public override AntiforgeryRequestToken? GetAntiforgeryToken() => null;
     }
 
+    /// <summary>Orçamentos e o portal nascem desligados; a clínica destes testes os ligou (sem isso, gerar o link recusa).</summary>
+    private sealed class TudoLigado : CDML.Aplicacao.Recursos.IServicoDeRecursos
+    {
+        public Task<bool> EstaLigadoAsync(string chave, CancellationToken ct = default) => Task.FromResult(true);
+
+        public Task<bool> EstaLigadoParaAsync(string chave, Guid? usuarioId, CancellationToken ct = default) => Task.FromResult(true);
+
+        public Task<IReadOnlySet<string>> DesligadosAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
+    }
+
     public OrcamentoNoPortalTelaTests()
     {
         Services.AddSingleton<AntiforgeryStateProvider>(new SemToken());
+        Services.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recursos.IServicoDeRecursos, TudoLigado>());
     }
 
     private static readonly DateTimeOffset Aceito = new(2026, 11, 12, 11, 30, 0, TimeSpan.FromHours(-3));
@@ -116,6 +128,11 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         var vencido = Cartao(Orcamento(SituacaoDoOrcamentoNoPortal.Vencido, frase: "Este orçamento venceu em 22/11/2026. Peça um novo à recepção."));
         vencido.Find("[data-nao-decide]").TextContent.Should().Be("Este orçamento venceu em 22/11/2026. Peça um novo à recepção.");
         vencido.FindAll("form, [data-acao=aceitar-orcamento]").Should().BeEmpty();
+        // v115, revisão: mesmo que o serviço mandasse itens, o cartão vencido ou cancelado não desenha itens nem valores.
+        vencido.FindAll("[data-item-do-orcamento], [data-total], [data-condicoes], [data-texto-do-aceite]").Should().BeEmpty();
+        var cancelado = Cartao(Orcamento(SituacaoDoOrcamentoNoPortal.Cancelado, frase: "Este link foi cancelado pela clínica. Peça um novo à recepção."));
+        cancelado.FindAll("[data-item-do-orcamento], [data-total], [data-condicoes], [data-texto-do-aceite]").Should().BeEmpty();
+        cancelado.Markup.Should().NotContain("280,50");
 
         var noEnvio = Cartao(Orcamento(SituacaoDoOrcamentoNoPortal.Vencido, frase: "x"), erro: "Este orçamento venceu em 22/11/2026. Peça um novo à recepção.", emEnvio: true);
         noEnvio.Find("[data-erro-do-orcamento]").TextContent.Should().Contain("venceu");

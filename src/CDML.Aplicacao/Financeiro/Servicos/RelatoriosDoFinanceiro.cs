@@ -22,8 +22,8 @@ public sealed class RelatoriosDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtu
         var fim = hoje.AddDays(horizonte);
         var saldoHoje = await SaldoAteAsync(null, hoje, ct).ConfigureAwait(false);
         var abertas = await Dados.ListarAsync(BaseDeLeitura.Abertas(BaseDeLeitura.Parcelas(Dados)).Where(p => p.Vencimento <= fim)
-            .Select(p => new { p.Natureza, p.Vencimento, Saldo = p.Valor - p.ValorBaixado }), ct).ConfigureAwait(false);
-        var vencidoReceber = abertas.Where(p => p.Natureza == NaturezaDoTitulo.Receber && p.Vencimento < hoje).Sum(p => p.Saldo);
+            .Select(p => new { p.Natureza, p.TipoDeContraparte, p.Vencimento, Saldo = p.Valor - p.ValorBaixado }), ct).ConfigureAwait(false);
+        var vencidoReceber = abertas.Where(p => p.Natureza == NaturezaDoTitulo.Receber && p.TipoDeContraparte != TipoDeContraparte.Paciente && p.Vencimento < hoje).Sum(p => p.Saldo);
         var vencidoPagar = abertas.Where(p => p.Natureza == NaturezaDoTitulo.Pagar && p.Vencimento < hoje).Sum(p => p.Saldo);
         var eventos = abertas.Where(p => p.Natureza == NaturezaDoTitulo.Pagar || p.Vencimento >= hoje)
             .Select(p => (Dia: p.Vencimento < hoje ? hoje : p.Vencimento, Valor: p.Natureza == NaturezaDoTitulo.Receber ? p.Saldo : -p.Saldo))
@@ -146,7 +146,8 @@ public sealed class RelatoriosDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtu
         ExigirVer();
         var faixas = new FaixasDeAtraso(limitesDasFaixas ?? (await ConfiguracaoAsync(ct).ConfigureAwait(false)).LimitesDasFaixasDeAtraso);
         var dia = data ?? Hoje;
-        var q = BaseDeLeitura.Abertas(BaseDeLeitura.Parcelas(Dados)).Where(p => p.Natureza == natureza && p.Vencimento < dia);
+        var q = BaseDeLeitura.Abertas(BaseDeLeitura.Parcelas(Dados)).Where(p => p.Natureza == natureza && p.Vencimento < dia
+            && !(p.Natureza == NaturezaDoTitulo.Receber && p.TipoDeContraparte == TipoDeContraparte.Paciente));   // v115: paciente não fica "em atraso"
         if (tipo is { } t)
         {
             q = q.Where(p => p.TipoDeContraparte == t);

@@ -64,6 +64,11 @@ public sealed class ServicoDoComandoDaAgenda(IDadosDoFinanceiro dados, IUsuarioA
         ConferirQuando(c, conferir);
         if (c.Tipo == TipoDeAgendamento.Retorno && c.Trecho(CampoDoComando.Tipo) is { } tt) conferir.Add(new("Retorno", $"de “{tt.Trecho}”"));
 
+        // O encaixe pode ser por cima de outro horário, mas fora do horário da clínica (dia fechado, antes de abrir, depois de fechar)
+        // vai dito para conferir (v115, revisão: passava calado).
+        if (encaixe && c.Dia is { } diaDoEncaixe && await ForaDoExpedienteAsync(diaDoEncaixe, c.Hora, ct).ConfigureAwait(false) is { } fora)
+            conferir.Add(new(fora, "o encaixe pode, mas confira com o profissional", Ok: false));
+
         // O livre: a hora pedida que não está entre os livres do Agendar vai dita (no encaixe, não: ele é por cima ou fora da grade).
         string? ocupado = null;
         if (!encaixe && prof is { } p && c.Dia is { } dia && c.Hora is { } hora)
@@ -92,7 +97,8 @@ public sealed class ServicoDoComandoDaAgenda(IDadosDoFinanceiro dados, IUsuarioA
         var achados = SemOsParecidos(await pacientes.BuscarAsync(c.Paciente, 8, ct).ConfigureAwait(false));
         var trecho = c.Trecho(CampoDoComando.Paciente)?.Trecho ?? c.Paciente;
         var exatos = achados.Where(x => InterpretadorDePerguntas.Limpar(x.Nome) == c.Paciente).ToList();
-        var um = achados.Count == 1 ? achados[0] : exatos.Count == 1 ? exatos[0] : null;
+        // O nome PARECIDO (uma letra trocada) nunca vem escolhido sozinho: a pessoa escolhe, com o aviso (v115, revisão).
+        var um = achados.Count == 1 && !achados[0].Parecido ? achados[0] : exatos.Count == 1 ? exatos[0] : null;
         if (um is not null)
         {
             entendido.Insert(1, um.Nome);
@@ -116,7 +122,7 @@ public sealed class ServicoDoComandoDaAgenda(IDadosDoFinanceiro dados, IUsuarioA
         if (achados.Count > MaximoDeEscolhas) problemas.Add($"Mais de {MaximoDeEscolhas} pacientes com “{trecho}”: digite o sobrenome.");
         return new ComandoResolvido(c.Intencao, entendido,
             achados.Take(MaximoDeEscolhas).Select(x => new OpcaoDoComando(Rotulo(x.Nome), QualDeles(x),
-                base_ with { PacienteId = x.PacienteId, Paciente = x.Nome, Conferir = [new($"Paciente: {x.Nome}", $"escolhido entre {achados.Count} com “{trecho}”"), .. conferir] }, ocupado)).ToList(),
+                base_ with { PacienteId = x.PacienteId, Paciente = x.Nome, Conferir = [ConferirPaciente(x, trecho, achados.Count), .. conferir] }, ocupado)).ToList(),
             problemas);
     }
 
@@ -158,6 +164,7 @@ public sealed class ServicoDoComandoDaAgenda(IDadosDoFinanceiro dados, IUsuarioA
             // "consulta" é a palavra de todo horário; "retorno" e "exame" separam.
             .Where(a => c.Tipo is not (TipoDeAgendamento.Retorno or TipoDeAgendamento.Exame) || a.Tipo == c.Tipo)
             .ToList();
+        var parecidos = achados.Where(x => x.Parecido).Select(x => x.PacienteId).ToHashSet();
         // O nome inteiro igual vale sozinho ("Ana Souza" não traz a "Ana Souza Lima").
         var doExato = candidatos.Where(a => exatos.Contains(a.PacienteId)).ToList();
         if (exatos.Count == 1 && doExato.Count > 0) candidatos = doExato;
@@ -181,7 +188,12 @@ public sealed class ServicoDoComandoDaAgenda(IDadosDoFinanceiro dados, IUsuarioA
         foreach (var a in candidatos.Take(MaximoDeEscolhas))
         {
             var era = a.SemHorario ? InterpretadorDoComandoDaAgenda.RotuloDoDia(a.Data, Hoje) : InterpretadorDoComandoDaAgenda.Quando(a.Data, a.Inicio, Hoje)!;
-            var itens = new List<ConferenciaDoComando> { new($"{a.Paciente} · {era} · {a.Profissional}", candidatos.Count == 1 ? $"o horário marcado de “{trecho}”" : $"escolhido entre {candidatos.Count} horários") };
+            var itens = new List<ConferenciaDoComando>
+            {
+                parecidos.Contains(a.PacienteId)
+                    ? new($"{a.Paciente} · {era} · {a.Profissional}", $"nome parecido com “{trecho}”, não igual: confira se é a pessoa", Ok: false)
+                    : new($"{a.Paciente} · {era} · {a.Profissional}", candidatos.Count == 1 ? $"o horário marcado de “{trecho}”" : $"escolhido entre {candidatos.Count} horários"),
+            };
             string rotulo;
             if (remarcar)
             {
@@ -224,18 +236,34 @@ public sealed class ServicoDoComandoDaAgenda(IDadosDoFinanceiro dados, IUsuarioA
 
         var trecho = (c.Trecho(CampoDoComando.Profissional) ?? c.Trecho(CampoDoComando.Especialidade))?.Trecho ?? pedido;
         var ativos = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => x.Ativo), ct).ConfigureAwait(false);
-        var achados = c.Profissional is null ? [] : NomesParecidos.Achar(ativos, x => x.Nome, c.Profissional);
+        // "com Dra Lia dermatologia": a palavra que é especialidade de alguém sai do nome e vale como especialidade (v115, revisão).
+        var (nome, especialidade) = SepararEspecialidade(c.Profissional, c.Especialidade, ativos.Select(x => x.Especialidade).OfType<string>().Distinct().ToList());
+        var achados = nome is null ? [] : NomesParecidos.Achar(ativos, x => x.Nome, nome);
         var pelaEspecialidade = false;
-        if (achados.Count == 0)
+        if (achados.Count == 0 && especialidade is not null)
         {
-            achados = ativos.Where(x => x.Especialidade is { } e && MesmaEspecialidade(e, pedido)).ToList();
+            // v115, revisão: a especialidade da frase vale também quando o nome não casa (antes comparava o NOME com a especialidade).
+            achados = ativos.Where(x => x.Especialidade is { } e && MesmaEspecialidade(e, especialidade)).ToList();
             pelaEspecialidade = achados.Count > 0;
+        }
+        else if (achados.Count > 1 && especialidade is not null)
+        {
+            // Duas "Lia": a especialidade da frase separa (v115, revisão: ela era ignorada com o nome).
+            var daEspecialidade = achados.Where(x => x.Especialidade is { } e && MesmaEspecialidade(e, especialidade)).ToList();
+            if (daEspecialidade.Count > 0) achados = daEspecialidade;
         }
 
         if (achados.Count == 1)
         {
             var p = achados[0];
             conferir.Add(new($"Profissional: {p.Nome}", pelaEspecialidade ? $"pela especialidade “{trecho}”" : $"de “{trecho}”"));
+            if (!pelaEspecialidade && nome is not null && especialidade is not null && !(p.Especialidade is { } esp && MesmaEspecialidade(esp, especialidade)))
+            {
+                var pedida = ativos.Select(x => x.Especialidade).OfType<string>().FirstOrDefault(e => MesmaEspecialidade(e, especialidade)) ?? especialidade;
+                conferir.Add(new($"{p.Nome} não é de {pedida}",
+                    p.Especialidade is { } cadastrada ? $"no cadastro: {cadastrada}. Confira o profissional" : "sem especialidade no cadastro. Confira o profissional", Ok: false));
+            }
+
             return (p.Id, p.Nome);
         }
 
@@ -253,6 +281,40 @@ public sealed class ServicoDoComandoDaAgenda(IDadosDoFinanceiro dados, IUsuarioA
         return pedidas.Count > 0 && pedidas.All(p => doCadastro.Any(w => Radical(w) == Radical(p)));
 
         static string Radical(string palavra) => palavra[..Math.Min(6, palavra.Length)];
+    }
+
+    /// <summary>
+    /// Tira do nome do profissional as palavras que são especialidade de alguém da clínica ("lia dermatologia" → "lia" e
+    /// "dermatologia"); somam-se à especialidade que veio solta na frase. Sem nome que sobre, fica só a especialidade.
+    /// </summary>
+    public static (string? Nome, string? Especialidade) SepararEspecialidade(string? nome, string? especialidade, IReadOnlyList<string> especialidades)
+    {
+        ArgumentNullException.ThrowIfNull(especialidades);
+        if (nome is null) return (null, especialidade);
+        var palavras = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var deEspecialidade = palavras.Where(w => w.Length >= 5 && especialidades.Any(e => MesmaEspecialidade(e, w))).ToList();
+        if (deEspecialidade.Count == 0) return (nome, especialidade);
+        var resto = string.Join(' ', palavras.Except(deEspecialidade));
+        var junta = string.Join(' ', new[] { especialidade }.OfType<string>().Concat(deEspecialidade));
+        return (resto.Length == 0 ? null : resto, junta);
+    }
+
+    /// <summary>O paciente entre vários: o nome igual ou que contém o trecho; o parecido (uma letra trocada) vai com o aviso.</summary>
+    private static ConferenciaDoComando ConferirPaciente(PacienteNaLista x, string trecho, int quantos) => x.Parecido
+        ? new($"Paciente: {x.Nome}", $"nome parecido com “{trecho}”, não igual: confira se é a pessoa", Ok: false)
+        : new($"Paciente: {x.Nome}", $"escolhido entre {quantos} com “{trecho}”");
+
+    /// <summary>
+    /// O encaixe fora do horário da clínica (Configuração › Horário da clínica): o dia em que ela não abre, ou a hora antes de abrir ou
+    /// depois de fechar. Nulo: dentro do horário.
+    /// </summary>
+    private async Task<string?> ForaDoExpedienteAsync(DateOnly dia, TimeOnly? hora, CancellationToken ct)
+    {
+        var horario = await GradeDaClinica.HorarioAsync(Dados, ct).ConfigureAwait(false);
+        if (!horario.Abre(dia.DayOfWeek)) return $"A clínica não abre {dia.ToString("dddd", PtBr)}";
+        if (hora is { } h && (h < horario.AbreAs || h >= horario.FechaAs))
+            return $"{h.ToString("HH:mm", PtBr)} está fora do horário da clínica ({horario.AbreAs.ToString("HH:mm", PtBr)} às {horario.FechaAs.ToString("HH:mm", PtBr)})";
+        return null;
     }
 
     /// <summary>A busca de sempre também traz o nome parecido (uma letra trocada); com algum nome que casa de verdade, o parecido não entra.</summary>

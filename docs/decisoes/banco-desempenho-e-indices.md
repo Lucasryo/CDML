@@ -135,10 +135,9 @@ mesmo conjunto de linhas e a mesma sequência de datas e nomes — só muda a po
 antes era arbitrária e agora segue o `Id`; (2) o teste novo `ContasPaginadasNoBancoTests` (PostgreSQL real) passa no código
 antigo e no novo.
 
-**Ordem do nome:** o desempate por quem é ordinal (como sempre foi nesta lista). No banco vale a collation da coluna; com
-`C`/`C.UTF-8` (a dos bancos de teste) é a mesma ordem. Um banco criado com collation de idioma (`pt_BR`)
-ordenaria nomes de forma diferente da prévia. Proposta (ainda não está em `docs/implantacao.md`): criar o banco da
-instalação com `C.UTF-8`.
+**Ordem do nome:** o desempate por quem segue a collation do banco. Na produção (collation de idioma) a ordem é a humana
+(acento e maiúscula não mudam a posição: Álvaro, Ana, beta, Zeta), que é a desejada na tela. O teste `ContasPaginadasNoBancoTests`
+usa nomes que têm a mesma ordem em qualquer collation, para valer no banco local (`C.UTF-8`) e no CI (`en_US.UTF-8`) sem mudar o CI.
 
 ## Conexões e configuração do PostgreSQL
 

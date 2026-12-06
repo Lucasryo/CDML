@@ -22,7 +22,7 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
             return r is null ? new TotalComQuantidade(0, 0) : new TotalComQuantidade(r.Valor, r.Qtd, r.Min);
         }
 
-        var receberVencido = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Receber && p.Vencimento < hoje)).ConfigureAwait(false);
+        var receberVencido = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Receber && p.TipoDeContraparte != TipoDeContraparte.Paciente && p.Vencimento < hoje)).ConfigureAwait(false);
         var receberHoje = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Receber && p.Vencimento == hoje)).ConfigureAwait(false);
         var pagarHoje = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Pagar && p.Vencimento == hoje)).ConfigureAwait(false);
         var pagarVencido = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Pagar && p.Vencimento < hoje)).ConfigureAwait(false);
@@ -83,7 +83,7 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         var abertas = q.Where(p => !p.Cancelado && p.ValorBaixado < p.Valor);
         var contadores = new ContadoresDeTitulos(
             await Dados.ContarAsync(abertas, ct).ConfigureAwait(false),
-            await Dados.ContarAsync(abertas.Where(p => p.Vencimento < hoje), ct).ConfigureAwait(false),
+            await Dados.ContarAsync(abertas.Where(p => p.Vencimento < hoje && !(p.Natureza == NaturezaDoTitulo.Receber && p.TipoDeContraparte == TipoDeContraparte.Paciente)), ct).ConfigureAwait(false),
             await Dados.ContarAsync(abertas.Where(p => p.ValorBaixado > 0), ct).ConfigureAwait(false),
             await Dados.ContarAsync(q.Where(p => !p.Cancelado && p.ValorBaixado >= p.Valor), ct).ConfigureAwait(false),
             await Dados.ContarAsync(q.Where(p => !p.Cancelado), ct).ConfigureAwait(false),
@@ -92,7 +92,8 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         var filtrada = filtro.Situacao switch
         {
             SituacaoNoFiltro.EmAberto => abertas,
-            SituacaoNoFiltro.Vencidos => abertas.Where(p => p.Vencimento < hoje),
+            // v115 (dono, 06/12/2026): o paciente paga no ato; "conta de paciente vencida" não existe. Vencido é de convênio e de fornecedor.
+            SituacaoNoFiltro.Vencidos => abertas.Where(p => p.Vencimento < hoje && !(p.Natureza == NaturezaDoTitulo.Receber && p.TipoDeContraparte == TipoDeContraparte.Paciente)),
             SituacaoNoFiltro.EmParte => abertas.Where(p => p.ValorBaixado > 0),
             SituacaoNoFiltro.Quitados => q.Where(p => !p.Cancelado && p.ValorBaixado >= p.Valor),
             SituacaoNoFiltro.AguardandoAprovacao => abertas.Where(p => p.Natureza == NaturezaDoTitulo.Pagar && p.Valor > teto && p.AprovadaEm == null && p.RecusadaEm == null),
@@ -303,7 +304,7 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
 
         if (receberVencido.Quantidade > 0)
         {
-            lista.Add(new Pendencia(TiposDePendencia.ReceberVencidas, "Atrasado", $"{Plural.Contagem(receberVencido.Quantidade, "conta a receber vencida", "contas a receber vencidas")}{Plural.Palavra(receberVencido.Quantidade, " em", ", a mais antiga em")} {receberVencido.MaisAntigo:dd/MM}.", receberVencido.Valor, receberVencido.MaisAntigo, "Cobrar", null,
+            lista.Add(new Pendencia(TiposDePendencia.ReceberVencidas, "Atrasado", $"{Plural.Contagem(receberVencido.Quantidade, "conta a receber vencida", "contas a receber vencidas")}{Plural.Palavra(receberVencido.Quantidade, " em", ", a mais antiga em")} {receberVencido.MaisAntigo:dd/MM}.", receberVencido.Valor, receberVencido.MaisAntigo, "Ver contas", null,
                 receberVencido.Quantidade, Plural.Palavra(receberVencido.Quantidade, "Conta a receber vencida", "Contas a receber vencidas"), $"{Plural.Palavra(receberVencido.Quantidade, "Venceu em", "A mais antiga venceu em")} {receberVencido.MaisAntigo:dd/MM}"));
         }
 

@@ -80,7 +80,7 @@ public class ParticularNoBancoTests
             "o que chegou e não pagou já tem a conta prevista desde a marcação (dono, 20/11/2026)");
         // O pacote (2 × 120) e as contas previstas de hoje: quem chegou sem pagar e o das 15h (350 cada). A da falta foi cancelada.
         dia.AReceber.EmAberto.Should().Be(new TotalComQuantidade(940m, 4, new DateOnly(2026, 11, 5)));
-        dia.AReceber.Vencido.Valor.Should().Be(120m);
+        dia.AReceber.Vencido.Valor.Should().Be(0m, "v115: o paciente paga no ato; não existe conta de paciente vencida");
         dia.AReceber.VenceEm7Dias.Valor.Should().Be(820m);
         dia.AReceber.Pacientes.Should().Be(1);
         dia.AReceber.VenceHoje!.Quantidade.Should().Be(2);

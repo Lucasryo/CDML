@@ -29,6 +29,8 @@ public class CatalogoDeRecursosTests
         ["nao-encontrada"] = "a tela de endereço que não existe",
         ["acesso-negado"] = "a tela que diz que a pessoa não tem permissão",
         ["acessos"] = "a administração de acessos: não se esconde quem dá permissão",
+        ["cobranca"] = "endereço antigo da régua de cobrança (retirada em v115): só leva a Contas a receber, sem tela",
+        ["regua"] = "endereço antigo da régua de cobrança (retirada em v115): só leva a Contas a receber, sem tela",
         ["minha-conta"] = "a senha e a segurança da própria pessoa",
         ["configuracao/recursos"] = "a própria tela que liga e desliga: não se esconde o controle",
         ["configuracao/manual"] = "o manual visual do sistema, só de leitura, para quem configura",
@@ -154,7 +156,7 @@ public class CatalogoDeRecursosTests
         var lista = CatalogoDeRecursos.Todos.Select(d => new RecursoNaLista(d.Chave, d.Nome, d.Descricao, d.Area, d.Onde, d.LigadoPorPadrao, d.LigadoPorPadrao, 0, null, null,
             "Production", LigadoPara: 7, Pessoas: 7)).ToList();
         RecursosNaTela.Buscar(lista, "  ").Should().HaveCount(lista.Count, "sem texto, a lista inteira");
-        RecursosNaTela.Buscar(lista, "regua").Select(r => r.Chave).Should().Contain(CatalogoDeRecursos.ReguaDeCobranca, "sem acento e sem maiúscula");
+        RecursosNaTela.Buscar(lista, "BOLETO").Select(r => r.Chave).Should().Contain(CatalogoDeRecursos.LeituraDoBoleto, "sem acento e sem maiúscula");
         RecursosNaTela.Buscar(lista, "linha digitável").Select(r => r.Chave).Should().Equal([CatalogoDeRecursos.LeituraDoBoleto], "acha pela descrição");
         RecursosNaTela.Buscar(lista, "Financeiro › DMED").Select(r => r.Chave).Should().Equal([CatalogoDeRecursos.Dmed], "acha por onde fica");
         RecursosNaTela.Buscar(lista, "zzz nada disso").Should().BeEmpty("prova negativa: o que não existe não aparece");

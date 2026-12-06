@@ -587,7 +587,8 @@
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _fechandoLote = false;
+            // O botão segue ocupado até a lista ser relida (o finally solta): antes, ele parecia livre e o Botao, ainda ocupado com
+            // este clique, ignorava em silêncio o "tentar de novo" feito durante a releitura.
             // Não sei (DX 8): a resposta não chegou. Nada se repete sozinho; a mesma chave deixa tentar de novo sem fechar duas vezes.
             Log.LogError(ex, "Repasses: lote sem resposta");
             _rLote = ResultadoDaAcao.Recusado("Não sei se o lote foi fechado: a resposta não chegou. Confira a lista; se tentar de novo, o que já foi fechado não fecha duas vezes.");

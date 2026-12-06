@@ -41,6 +41,21 @@ public class ContasSimplesTelaTests : ContextoDasTelas
     public void A_linha_mostra_a_categoria_sem_o_codigo_do_plano_de_contas(string categoria, string? esperado) =>
         ContasSimples.SemCodigo(categoria).Should().Be(esperado);
 
+    private static CDML.Aplicacao.Financeiro.Contas.ContaNaLista Conta(int diasParaVencer, bool dePaciente) =>
+        new(Guid.NewGuid(), Guid.NewGuid(), CDML.Dominio.Financeiro.NaturezaDoTitulo.Receber, "Quem Exemplo", "Conta fictícia", null, "Consultas", 1, 1,
+            new DateOnly(2026, 11, 16).AddDays(diasParaVencer), diasParaVencer, 100m, 100m, null, null, false, null, null, null, null, false, dePaciente);
+
+    [Fact]
+    public void Conta_de_paciente_em_aberto_diz_em_aberto_desde_e_nunca_atrasada_e_a_de_convenio_segue_atrasada()
+    {
+        ContasSimples.PrazoDe(Conta(-3, dePaciente: true)).Should().Be("em aberto desde 13/11", "o paciente paga no ato: não existe conta de paciente atrasada");
+        ContasSimples.PrazoDe(Conta(-1, dePaciente: true)).Should().Be("em aberto desde 15/11");
+        ContasSimples.PrazoDe(Conta(-3, dePaciente: false)).Should().Be("atrasada há 3 dias", "convênio e fornecedor seguem como estavam");
+        ContasSimples.PrazoDe(Conta(-1, dePaciente: false)).Should().Be("atrasada há 1 dia");
+        ContasSimples.PrazoDe(Conta(0, dePaciente: true)).Should().Be("vence hoje");
+        ContasSimples.PrazoDe(Conta(5, dePaciente: true)).Should().Be("em 5 dias");
+    }
+
     [Fact]
     public void Pagar_tem_as_tres_abas_com_contagem_e_soma_e_Nova_conta_e_a_acao_principal()
     {

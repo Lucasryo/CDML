@@ -243,7 +243,7 @@ public sealed class LeiturasDoParticular(IDadosDoFinanceiro dados, IUsuarioAtual
         var pacientes = await Dados.ContarAsync(abertas.Select(p => p.ContraparteId).Distinct(), ct).ConfigureAwait(false);
         return new AReceberDoParticular(
             await TotalAsync(abertas, ct).ConfigureAwait(false),
-            await TotalAsync(abertas.Where(p => p.Vencimento < dia), ct).ConfigureAwait(false),
+            new TotalComQuantidade(0, 0),   // v115 (dono, 06/12/2026): o paciente paga no ato; não existe conta de paciente vencida
             await TotalAsync(abertas.Where(p => p.Vencimento >= dia && p.Vencimento <= em7), ct).ConfigureAwait(false),
             pacientes,
             await TotalAsync(abertas.Where(p => p.Vencimento == dia), ct).ConfigureAwait(false));

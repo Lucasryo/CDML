@@ -27,7 +27,7 @@ public partial class LeiturasEmParaleloNaTelaTests
         foreach (var (relativo, completo) in FontesDoRepositorio.Fontes("CDML.Web", ".cs", ".razor"))
         {
             if (Excecoes.ContainsKey(relativo)) continue;
-            var codigo = FontesDoRepositorio.SemComentarios(File.ReadAllText(completo));
+            var codigo = FontesDoRepositorio.SemComentariosDe(completo);
             achados.AddRange(EmParalelo().Matches(codigo).Select(m => $"{relativo}:{FontesDoRepositorio.Linha(codigo, m.Index)} {m.Value}"));
         }
 

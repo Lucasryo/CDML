@@ -36,7 +36,6 @@ public static class Menu
         ["Pacientes para voltar"] = ("Recepção", "Contato com pacientes", "recepcao/retencao"),
         ["Minha agenda"] = ("Consultório", "Meu dia", "minha-agenda"),
         ["Conferir documento"] = ("Consultório", "Documentos", "consultorio/conferir"),
-        ["Régua de cobrança"] = ("Financeiro", "Contas a receber", "cobranca"),
         ["Notas fiscais"] = ("Financeiro", "Contas a receber", "notas-fiscais"),
         ["Contas recorrentes"] = ("Financeiro", "Contas a pagar", "recorrentes"),
         ["Previsão de caixa"] = ("Financeiro", "Fluxo de caixa", "previsao"),

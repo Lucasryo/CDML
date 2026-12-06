@@ -186,7 +186,7 @@
     /// <summary>Uma ação a mais no aviso "Recebido" logo depois do 1 clique (o "Recibo" de Contas a receber), com o movimento do recebimento.</summary>
     [Parameter] public RenderFragment<Guid>? AcaoDoPagoAgora { get; set; }
 
-    /// <summary>Uma ação a mais na linha, antes de Pagar/Receber (o "Cobrar" de Contas a receber).</summary>
+    /// <summary>Uma ação a mais na linha, antes de Pagar/Receber.</summary>
     [Parameter] public RenderFragment<ContaNaLista>? AcoesDaLinha { get; set; }
 
     /// <summary>
@@ -452,8 +452,11 @@
     public static string? SemCodigo(string? categoria) =>
         categoria is null || categoria == "—" ? null : System.Text.RegularExpressions.Regex.Replace(categoria, @"^\d+(\.\d+)*\s+", "");
 
-    /// <summary>O prazo escrito (estado nunca só por cor): "vence hoje", "em 3 dias", "atrasada há 4 dias".</summary>
-    private static string PrazoDe(ContaNaLista c) => c.DiasParaVencer switch
+    /// <summary>
+    /// O prazo escrito (estado nunca só por cor): "vence hoje", "em 3 dias", "atrasada há 4 dias". A conta de paciente nunca está
+    /// "atrasada" (o paciente paga no ato; v115): o que ficou em aberto diz "em aberto desde dd/MM".
+    /// </summary>
+    public static string PrazoDe(ContaNaLista c) => c.DePaciente && c.DiasParaVencer < 0 ? "em aberto desde " + c.Vencimento.ToString("dd/MM", System.Globalization.CultureInfo.InvariantCulture) : c.DiasParaVencer switch
     {
         0 => "vence hoje",
         1 => "vence amanhã",

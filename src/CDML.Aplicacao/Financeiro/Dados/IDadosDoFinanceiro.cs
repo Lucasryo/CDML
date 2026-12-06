@@ -97,3 +97,24 @@ public sealed class GravacaoConcorrenteException : Exception
     {
     }
 }
+
+/// <summary>
+/// v115, revisão: a gravação concorrente com a frase do PRÓPRIO registro ("outra pessoa mudou este orçamento agora"), no lugar da
+/// genérica de lançamento. O ExecutarAsync devolve a frase como conflito.
+/// </summary>
+public sealed class ConflitoDitoException : Exception
+{
+    public ConflitoDitoException()
+    {
+    }
+
+    public ConflitoDitoException(string message)
+        : base(message)
+    {
+    }
+
+    public ConflitoDitoException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}

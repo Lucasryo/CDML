@@ -86,6 +86,21 @@ public class SalaDeVideoTests
         corpoMedico.Should().NotContain(Chave);
     }
 
+    [Fact]
+    public async Task O_token_do_paciente_vence_no_prazo_dele_e_o_do_medico_no_fim_do_horario()
+    {
+        // v115, revisão: o link do paciente valia até o fim do horário; o encaminhado abria a sala por todo esse tempo.
+        var prazoDoPaciente = Fim.AddMinutes(-75);
+        var r = await Jitsi(appId: "cdml-exemplo", segredo: Chave).AbrirAsync(Pedido() with { PacienteValidoAte = prazoDoPaciente });
+        static long Exp(Uri link)
+        {
+            using var corpo = JsonDocument.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(Base64(link.Query["?jwt=".Length..].Split('.')[1]))));
+            return corpo.RootElement.GetProperty("exp").GetInt64();
+        }
+
+        (Exp(r.Sala!.LinkDoMedico), Exp(r.Sala.LinkDoPaciente)).Should().Be((Fim.ToUnixTimeSeconds(), prazoDoPaciente.ToUnixTimeSeconds()));
+    }
+
     private static string Base64(string url)
     {
         var s = url.Replace('-', '+').Replace('_', '/');

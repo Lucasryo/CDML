@@ -201,7 +201,7 @@ else
                 @if (ReceberExtra(a))
                 {
                     @* Saída (rodada v13, desenho §3): o extra do médico já listado; recebe e dá saída num ato. Sem pagar, o extra
-                       continua como conta a receber do paciente (régua), não some. *@
+                       continua como conta a receber do paciente, não some. *@
                     <section class="pilha g-8" aria-label="Receber o extra na saída" data-receber-extra>
                         <ReceberNoBalcao AgendamentoId="@a.AgendamentoId" Paciente="@a.Paciente" Embutido="true"
                                          RotuloDaAcao="@(t => AntesDoAtendimento(a) ? $"Receber {t}" : $"Receber {t} e dar saída")" RotuloDoCancelar="@(AntesDoAtendimento(a) ? "Agora não" : "Dar saída sem receber")" RotuloSemPreco="Dar saída"

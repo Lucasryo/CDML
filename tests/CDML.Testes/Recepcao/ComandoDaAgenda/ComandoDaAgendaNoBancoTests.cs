@@ -20,9 +20,9 @@ public class ComandoDaAgendaNoBancoTests
     private static readonly DateOnly Amanha = Hoje.AddDays(1);
     private static readonly DateOnly Segunda = new(2026, 11, 16);
 
-    private sealed record Mais(Guid Bruna, Guid BrunaLopes, Guid Caio, Guid MarcadoAmanha);
+    internal sealed record Mais(Guid Bruna, Guid BrunaLopes, Guid Caio, Guid MarcadoAmanha);
 
-    private static async Task<(BalcaoNoBancoTests.Cenario C, Mais M)> CenarioAsync()
+    internal static async Task<(BalcaoNoBancoTests.Cenario C, Mais M)> CenarioAsync()
     {
         var c = await BalcaoNoBancoTests.CenarioAsync();
         var a = c.A;

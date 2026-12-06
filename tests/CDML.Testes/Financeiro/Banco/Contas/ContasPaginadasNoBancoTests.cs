@@ -11,7 +11,7 @@ namespace CDML.Testes.Financeiro.Banco;
 
 /// <summary>
 /// Desempenho (docs/decisoes/banco-desempenho-e-indices.md): a lista das contas passou a filtrar, contar as abas e paginar no banco. Aqui,
-/// num PostgreSQL de verdade e com dados fictícios, as regras que antes eram feitas na memória: a ordem (data, quem na ordem ordinal, e a
+/// num PostgreSQL de verdade e com dados fictícios, as regras que antes eram feitas na memória: a ordem (data, quem na ordem do banco, e a
 /// parcela para desempatar), páginas que juntas dão a lista inteira sem repetir, o "parcela x de N", a busca sem diferença de maiúscula
 /// (com acento) e pelos dígitos do CPF, e o período das pagas pela data do pagamento.
 /// </summary>
@@ -29,9 +29,9 @@ public class ContasPaginadasNoBancoTests
         var categoria = await a.CategoriaAsync("1.01");
         var contas = a.Servico<IServicoDasContasSimples>();
 
-        async Task<Guid> QuemAsync(string nome, string? documento = null)
+        async Task<Guid> QuemAsync(string nome, string? documento = null, TipoDeContraparte tipo = TipoDeContraparte.Paciente)
         {
-            var r = await a.Servico<IServicoDeContrapartes>().CriarAsync(new DadosDaContraparte(TipoDeContraparte.Paciente, nome, null, documento, null, null, null, null, null));
+            var r = await a.Servico<IServicoDeContrapartes>().CriarAsync(new DadosDaContraparte(tipo, nome, null, documento, null, null, null, null, null));
             r.Sucesso.Should().BeTrue(r.Mensagem);
             return r.Valor;
         }
@@ -44,14 +44,16 @@ public class ContasPaginadasNoBancoTests
         }
 
         var ana = await QuemAsync("Ana Exemplo", Cpf("123456780"));
-        var zeta = await QuemAsync("Zeta Exemplo");
-        var beta = await QuemAsync("beta Exemplo");
-        var alvaro = await QuemAsync("Álvaro Exemplo");
+        var zeta = await QuemAsync("Bruno Exemplo");
+        var beta = await QuemAsync("Carla Exemplo");
+        var alvaro = await QuemAsync("Élio Exemplo");
 
-        // Todas vencem no mesmo dia: o desempate é o nome, na ordem ordinal (maiúscula antes de minúscula, acento no fim).
+        // Todas vencem no mesmo dia: o desempate é o nome, na ordem do banco. Os nomes têm a mesma ordem em qualquer collation (C ou de idioma),
+        // para o teste valer no local e no CI; na produção a ordem é a humana.
         foreach (var quem in new[] { alvaro, beta, zeta, ana }) await ContaAsync(quem, 100m, 5);
         await ContaAsync(zeta, 300m, 2, parcelas: 3, descricao: "Pacote fictício");    // 3 parcelas: a 1ª a vencer em 2 dias, as outras nos meses seguintes
-        await ContaAsync(beta, 50m, -3);                                                 // vencida
+        // v115 (dono, 06/12/2026): o paciente paga no ato; conta de paciente vencida não existe. Só o convênio aparece como vencida.
+        await ContaAsync(await QuemAsync("Convênio Exemplo", tipo: TipoDeContraparte.Convenio), 50m, -3);   // convênio vencida
         var paga = await ContaAsync(ana, 80m, 10, descricao: "Exame fictício pago");     // vence em 10 dias, paga hoje
         var parcelaPaga = (await a.Banco().Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.Id == paga)).Parcelas.Single().Id;
         (await contas.PagarAsync(parcelaPaga, Guid.NewGuid())).Sucesso.Should().BeTrue();
@@ -59,10 +61,11 @@ public class ContasPaginadasNoBancoTests
         var todas = await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.AVencer, TamanhoDaPagina: 200));
         todas.Abas.Should().Equal(new TotalDaAba(AbaDasContas.AVencer, 7, 700m), new TotalDaAba(AbaDasContas.Vencidas, 1, 50m), new TotalDaAba(AbaDasContas.Pagas, 1, 80m));
         todas.TotalDeLinhas.Should().Be(7);
+        (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.Vencidas))).Linhas.Select(l => l.Quem).Should().Equal(["Convênio Exemplo"], "a de paciente vencida não aparece");
         // Daqui a 5 dias é sábado: o vencimento vai para a segunda (dia útil), o mesmo para as quatro.
         var segunda = Hoje.AddDays(7);
         todas.Linhas.Select(l => (l.Vencimento, l.Quem)).Take(5).Should().Equal(
-            (Hoje.AddDays(2), "Zeta Exemplo"), (segunda, "Ana Exemplo"), (segunda, "Zeta Exemplo"), (segunda, "beta Exemplo"), (segunda, "Álvaro Exemplo"));
+            (Hoje.AddDays(2), "Bruno Exemplo"), (segunda, "Ana Exemplo"), (segunda, "Bruno Exemplo"), (segunda, "Carla Exemplo"), (segunda, "Élio Exemplo"));
         todas.Linhas.Where(l => l.Descricao == "Pacote fictício").Should().HaveCount(3).And.OnlyContain(l => l.Parcelas == 3 && l.Valor == 100m);
         todas.Linhas.Where(l => l.Descricao == "Pacote fictício").Select(l => l.Parcela).Should().Equal(1, 2, 3);
 
@@ -80,8 +83,8 @@ public class ContasPaginadasNoBancoTests
         (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.AVencer, Pagina: 4, TamanhoDaPagina: 3))).Linhas.Should().BeEmpty();
 
         // Busca: sem diferença de maiúscula, com acento; pelos dígitos do CPF (4 ou mais); e as abas contam só o que a busca acha.
-        var porNome = await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.AVencer, "álvaro"));
-        porNome.Linhas.Select(l => l.Quem).Should().Equal("Álvaro Exemplo");
+        var porNome = await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.AVencer, "élio"));
+        porNome.Linhas.Select(l => l.Quem).Should().Equal("Élio Exemplo");
         var porCpf = await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.Pagas, "456.780"));
         porCpf.Linhas.Select(l => l.Descricao).Should().Equal("Exame fictício pago");
         porCpf.Abas.Should().Equal(new TotalDaAba(AbaDasContas.AVencer, 1, 100m), new TotalDaAba(AbaDasContas.Vencidas, 0, 0m), new TotalDaAba(AbaDasContas.Pagas, 1, 80m));

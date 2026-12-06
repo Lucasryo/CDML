@@ -11,8 +11,8 @@
 @inject ILogger<Indicadores> Log
 @inject IJSRuntime JS
 @* Indicadores (Análise), no esqueleto da v6, só de leitura: o que entrou no período contra o período anterior até o mesmo
-   ponto, a glosa e o prazo real de pagamento dos convênios (guias com retorno registrado no período) e o particular em atraso
-   hoje (a mesma leitura da Régua de cobrança). Cada bloco aparece só para quem tem a permissão dele; sem guia com retorno, o
+   ponto, a glosa e o prazo real de pagamento dos convênios (guias com retorno registrado no período).
+   Cada bloco aparece só para quem tem a permissão dele; sem guia com retorno, o
    bloco diz isso em vez de mostrar zero. Meta de receita (decisão do dono, 15/11/2026): na Semana e no Mês, o cartão "Receita
    sobre a meta" toma o lugar de "Entrou" (o que entrou e a comparação com o período anterior seguem no pop-out dele); sem meta,
    diz "Sem meta" e nunca inventa percentual. A aba "Receita e meta" mostra o realizado contra a meta por semana do mês (ou
@@ -30,7 +30,7 @@
     <div class="painel-cab__titulo">
         <div class="linha g-8">
             <h1>Indicadores</h1>
-            <AjudaDaTela Tela="Indicadores" Serve="O particular (ticket médio, faltas, por profissional), o que entrou contra a meta, as glosas e o prazo dos convênios, e o que está em atraso." Termos="Termos" />
+            <AjudaDaTela Tela="Indicadores" Serve="O particular (ticket médio, faltas, por profissional), o que entrou contra a meta, as glosas e o prazo dos convênios." Termos="Termos" />
         </div>
         @if (_leitura.Dado is { } lido) {<p data-periodo>@RotuloDoPeriodo(lido.Intervalo)</p>}
     </div>
@@ -44,7 +44,7 @@
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando os indicadores…</p>
-        <FaixaDeIndicadores Rotulo="Números dos indicadores">@foreach (var r in new[] { _periodo is PeriodoDaAnalise.Semana or PeriodoDaAnalise.Mes ? "Receita sobre a meta" : "Entrou no período", "Prazo real de pagamento", "Glosa", "Particular em atraso" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <FaixaDeIndicadores Rotulo="Números dos indicadores">@foreach (var r in new[] { _periodo is PeriodoDaAnalise.Semana or PeriodoDaAnalise.Mes ? "Receita sobre a meta" : "Entrou no período", "Prazo real de pagamento", "Glosa" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
         <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
@@ -107,10 +107,6 @@
                         }
                     </ApoioRico>
                 </Indicador>
-            }
-            @if (d.Particular is { } pa)
-            {
-                <Indicador Rotulo="Particular em atraso" Indice="@(i++)" Apoio="@($"{Formato.Quantos(pa.Devedores, "paciente", "pacientes")} na régua de cobrança, hoje")" data-numero="particular"><Valor Quantia="pa.Total" Contar="true" /></Indicador>
             }
         </FaixaDeIndicadores>
         <Abas Itens="AbasDe(d)" Ativa="@AbaAtiva(d)" AtivaChanged="x => _aba = x" Rotulo="Visões dos indicadores" />
@@ -214,31 +210,6 @@
                     </table>
                 </div></div>
                 <div class="linha g-8"><Botao Href="faturamento/glosas" data-acao="ver-glosas">Ver glosas e recursos</Botao></div>
-            </section>
-        }
-        else if (d.Particular is { } p)
-        {
-            if (p.Total == 0)
-            {
-                <EstadoVazio Titulo="Nenhum particular em atraso" Texto="Nenhuma parcela de particular está vencida hoje." />
-                break;
-            }
-            <section class="secao" aria-labelledby="ind-particular" data-particular-por-faixa>
-                <div><h2 id="ind-particular">Particular em atraso por faixa</h2>
-                    <p class="suave t-12">O que venceu e não foi pago, hoje, pelas faixas de atraso da régua de cobrança. Não muda com o período.</p></div>
-                <div class="tabela-caixa"><div class="tabela-rolagem">
-                    <table class="tabela">
-                        <thead><tr><th scope="col">Atraso</th><th scope="col" class="num">Pacientes</th><th scope="col" class="num">Parcelas</th><th scope="col" class="num">Valor</th></tr></thead>
-                        <tbody>
-                            @foreach (var f in p.Faixas)
-                            {
-                                <tr data-faixa><td>@f.Faixa</td><td class="num">@f.Devedores</td><td class="num">@f.Parcelas</td><td class="num"><Valor Quantia="f.Valor" /></td></tr>
-                            }
-                        </tbody>
-                        <tfoot><tr data-faixa-total><td>Total</td><td class="num">@p.Devedores</td><td class="num">@p.Faixas.Sum(f => f.Parcelas)</td><td class="num"><Valor Quantia="p.Total" /></td></tr></tfoot>
-                    </table>
-                </div></div>
-                <div class="linha g-8"><Botao Href="cobranca" data-acao="abrir-regua">Abrir a régua de cobrança</Botao></div>
             </section>
         }
         break;
@@ -433,10 +404,9 @@
     private static List<Aba> AbasDe(IndicadoresNaTela d)
     {
         var abas = new List<Aba>();
-        if (d.Particular is not null) abas.Add(new("atendimentos", "Atendimentos"));
+        if (d.VeOParticular) abas.Add(new("atendimentos", "Atendimentos"));
         if (d.Convenios is { } c) abas.Add(new("convenios", "Convênios", c.Convenios.Count));
         if (d.ContraAMeta is { Count: > 0 }) abas.Add(new("meta", "Receita e meta"));
-        if (d.Particular is { } p) abas.Add(new("particular", "Particular", p.Devedores));
         return abas;
     }
 
