@@ -69,15 +69,12 @@ Cobertos pelos testes que já existiam: `ContasFiltradasNoBancoTests`, `NotasECo
 
 ## O que fica para depois (por prioridade)
 
-1. **P1 · Contas a pagar/receber trazem tudo para a memória.** `ListarAsync` lê TODOS os títulos não cancelados da natureza
-   (53 mil linhas em 4 anos) e TODAS as contrapartes (15 mil), e só então separa as abas, filtra o período e pagina, na
-   memória. Com 4 anos: **650 ms** de parede por clique, mesmo com o banco em 67 ms. Correção: aba, período e busca em SQL,
-   os totais das abas num `GROUP BY` só, e a página com `Skip/Take` ordenada por vencimento e `Id`. Pede mexer também na
-   prévia em memória (`RecepcaoDaPrevia.ContasENotas`) e reescrever os testes de filtro; não é "claramente seguro" para esta
-   frente. A consulta tem ainda um `count(*)` de parcelas por linha (53 mil subconsultas).
-2. **P1 · Total da trilha do financeiro.** `ListarTrilhaAsync` conta a tabela inteira a cada página (40 ms com 350 mil
-   linhas; cresce sem parar, a trilha nunca se apaga). Trocar por "mais antigos" (paginação por `Id`, sem total) ou pelo total
-   estimado do catálogo.
+1. ~~P1 · Contas a pagar/receber trazem tudo para a memória~~ — **resolvido**, ver "Contas: filtro, abas e página no
+   banco" abaixo.
+2. **P3 (era P1) · Total da trilha do financeiro.** `ConsultasDoFinanceiro.ListarTrilhaAsync` conta a tabela inteira a cada
+   página (40 ms com 350 mil linhas), mas **nenhuma tela nem teste o chama** hoje: a tela de auditoria usa
+   `ConsultasDaAuditoria`, que conta só dentro do intervalo de `Momento` (com índice). Não foi mexido. Se voltar a ter uso:
+   paginação por `Id` sem total, ou o total estimado do catálogo; se não, sai inteiro.
 3. **P2 · Lista clássica de títulos** (`ConsultasDoFinanceiro.ListarTitulosAsync`): quatro `count`/`sum` separados para os
    números das abas, cada um juntando títulos e parcelas inteiros (30–75 ms cada). Um `GROUP BY` com `FILTER` faz os quatro de
    uma vez.
@@ -94,6 +91,54 @@ Cobertos pelos testes que já existiam: `ContasFiltradasNoBancoTests`, `NotasECo
    paciente (o contêiner do semeador não registra esses módulos). Conferidos só pelo catálogo: as colunas filtradas por eles
    (`LinhasDoExtrato (ContaFinanceiraId, Data)`, `cobranca_envio (Situacao, Canal)` e `(DiaDeReferencia, DevedorId)`,
    `portal_pedidos_de_agendamento (Situacao, ExpiraEm)`, e todas as `PacienteId`) têm índice.
+
+## Contas: filtro, abas e página no banco
+
+`ServicoDasContasSimples.ListarAsync` deixou de trazer a natureza inteira para a memória. Agora, numa consulta
+`Titulos ⋈ Parcelas ⟕ Contrapartes`:
+
+- a busca (quem, descrição, documento e, com 4 ou mais dígitos, o CPF/CNPJ), o período (a data que a aba mostra: o pagamento
+  nas pagas, o vencimento nas outras) e a categoria viram `WHERE`;
+- os números das três abas saem de **um** `GROUP BY` pela aba (quantidade e soma: o valor nas pagas, o que falta nas outras);
+- a página é `ORDER BY` data, quem e `Id` da parcela (ordem estável: páginas que juntas dão a lista inteira, sem repetir) com
+  `LIMIT/OFFSET`;
+- o que a linha precisa (quantas parcelas o título tem, categoria, nota anexada, último pagamento para o Desfazer, sugestão de
+  forma e conta) é lido **só para a página**, em lote: a sugestão passou de uma consulta por pessoa para uma consulta só.
+
+As regras são as mesmas e os números também. A prévia em memória lê a mesma consulta (o provedor `EnumerableQuery`), sem
+mudança nela.
+
+Medido no `cdml_banco` (4 anos fictícios: 66 mil títulos, 68 mil parcelas), 3ª execução, com a máquina de medida carregada
+(carga média 32–36 em 4 núcleos; os tempos absolutos estão inflados várias vezes, a proporção vale):
+
+| Clique | Antes | Depois |
+|---|---|---|
+| Receber, A vencer, página 1 | 539 ms, 45 consultas | **88 ms, 9 consultas** |
+| Receber, Vencidas | 570 ms | **75 ms** |
+| Receber, Pagas, página 1 | 801 ms, 44 consultas | **149 ms** |
+| Receber, Pagas, página 40 | 351 ms | **104 ms** |
+| Busca "ana" | 333 ms | **145 ms** |
+| Busca "1234" (nome ou CPF) | 492 ms, 7 consultas | **196 ms, 2 consultas** |
+| Período de 3 meses | 387 ms | **53 ms** |
+| Pagar, Vencidas / A vencer | 67 / 55 ms | **40 / 34 ms** |
+| Pagar, Pagas, 200 por página | 58 ms | 104 ms (a natureza "pagar" é pequena; o tempo agora é o dos extras das 200 linhas e varia com a carga) |
+
+Onde sobra o tempo (`EXPLAIN ANALYZE`): o `GROUP BY` das abas percorre os títulos da natureza com as parcelas (52 mil × 68 mil,
+~3.600 blocos, junção por hash), 57–135 ms sob carga e ~10–20 ms sem ela; e a página das Pagas ordena ~33 mil parcelas
+(com o `work_mem` padrão de 4 MB do servidor de teste, em disco; com o `desempenho.conf` cabe na memória). **Nenhum índice
+novo se provou necessário:** um índice em `Parcelas (UltimaBaixaEm)` não serve à ordem (ela começa por
+`UltimaBaixaEm IS NULL`), e o índice parcial de parcelas em aberto já tinha medido pior. Se o volume crescer muito além de 4
+anos, a opção é um índice de expressão para a ordem das pagas — decisão da integração, com nova medida.
+
+Equivalência provada de dois jeitos: (1) as dez consultas acima, antes e depois, deram as mesmas abas (quantidade e soma), o
+mesmo conjunto de linhas e a mesma sequência de datas e nomes — só muda a posição entre linhas empatadas em data e nome, que
+antes era arbitrária e agora segue o `Id`; (2) o teste novo `ContasPaginadasNoBancoTests` (PostgreSQL real) passa no código
+antigo e no novo.
+
+**Ordem do nome:** o desempate por quem é ordinal (como sempre foi nesta lista). No banco vale a collation da coluna; com
+`C`/`C.UTF-8` (a dos bancos de teste) é a mesma ordem. Um banco criado com collation de idioma (`pt_BR`)
+ordenaria nomes de forma diferente da prévia. Proposta (ainda não está em `docs/implantacao.md`): criar o banco da
+instalação com `C.UTF-8`.
 
 ## Conexões e configuração do PostgreSQL
 
@@ -132,7 +177,7 @@ pg_stat_statements` funciona depois do reinício. Os passos estão em `docs/impl
 ## As quatro lentes
 
 - 🧑‍💻 **UX:** a lista das contas, o detalhe do título e a lista de pacientes deixam de ficar mais lentos a cada mês; nada muda
-  no que a pessoa vê nem nos cliques. O gargalo que sobra (contas a receber, 650 ms com 4 anos) está escrito acima como P1.
+  no que a pessoa vê nem nos cliques. A lista das contas, que levava 650 ms por clique com 4 anos, filtra e pagina no banco (35–200 ms sob carga).
 - 🛠️ **DX:** cada índice tem, no mapeamento, o comentário de quem o usa; a migração só acrescenta; as consultas por linha que
   saíram estão cobertas pelos testes existentes. Regra nova proposta para o CLAUDE.md: índice só com consulta que o use e
   `EXPLAIN` que prove; nada de consulta dentro de laço sobre a página; sem repetição automática.
