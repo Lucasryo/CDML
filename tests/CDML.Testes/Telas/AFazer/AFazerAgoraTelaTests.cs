@@ -63,6 +63,15 @@ public class AFazerAgoraTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void O_numero_das_deixadas_nao_promete_que_a_dispensada_volta()
+    {
+        // A tela diz a verdade (UX 8): só a adiada volta no dia marcado; a dispensada fica até alguém pôr de volta na fila.
+        var t = RenderComponent<AFazerAgora>();
+        Esperar(t, () => t.FindAll("[data-numero=deixadas]").Count > 0);
+        t.Find("[data-numero=deixadas]").TextContent.Should().Contain("as adiadas voltam no dia marcado");
+    }
+
+    [Fact]
     public void Vazio_e_falha_tem_caras_diferentes()
     {
         Services.AddScoped<IServicoDoAFazer>(_ => new FilaDeTeste(new FilaDoAFazer([], [], [TipoDeSugestao.Falta])));
