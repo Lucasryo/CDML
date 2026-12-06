@@ -140,7 +140,11 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
     public async Task<AndamentosDosOrcamentos> AndamentosAsync(CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var envios = await Dados.ListarAsync(Dados.Ler<EnvioDoOrcamento>().OrderByDescending(e => e.EnviadoEm).Take(400), ct).ConfigureAwait(false);
+        // Os envios dos orçamentos da página da tela, numa consulta só (a página vira subconsulta): um orçamento antigo da página
+        // não perde a barra de passos por haver muitos envios mais novos de outros orçamentos.
+        var daPagina = ServicoDaRecepcaoV8A.PaginaDeOrcamentos(Dados.Ler<OrcamentoDoParticular>()).Select(o => o.Id);
+        var envios = await Dados.ListarAsync(Dados.Ler<EnvioDoOrcamento>().Where(e => daPagina.Contains(e.OrcamentoId))
+            .OrderByDescending(e => e.EnviadoEm).ThenByDescending(e => e.Id), ct).ConfigureAwait(false);
         var ultimos = envios.GroupBy(e => e.OrcamentoId).Select(g => g.First()).ToList();
         var pagos = await PagosAsync(ultimos.Where(e => e.AceitoEm is not null).Select(e => e.OrcamentoId).ToList(), ct).ConfigureAwait(false);
         var comPortal = (await Dados.ListarAsync(Dados.Ler<AcessoDoPaciente>().Where(a => a.Ativo).Select(a => a.PacienteId), ct).ConfigureAwait(false)).ToHashSet();
