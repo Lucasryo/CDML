@@ -39,7 +39,15 @@ public sealed record PreviaDoLoteDeRepasse(int Ano, int Mes, string? Impedimento
 /// O pedido do lote: a lista de profissionais que a pessoa confirmou na prévia, o vencimento das contas a pagar e a chave de
 /// idempotência (gerada pela tela ao abrir a prévia): o mesmo pedido repetido não fecha nada duas vezes e devolve o mesmo resultado.
 /// </summary>
-public sealed record PedidoDeFechamentoEmLote(int Ano, int Mes, DateOnly? Vencimento, IReadOnlyList<Guid> Profissionais, Guid? ChaveDeIdempotencia = null);
+/// <param name="ValoresDaPrevia">
+/// O total que a pessoa viu na prévia, por profissional. O lote recalcula e, se o valor mudou (guia baixada ou estornada depois da
+/// prévia), recusa aquele profissional: fecha só o valor confirmado. Profissional sem valor aqui também é recusado (padrão seguro).
+/// </param>
+public sealed record PedidoDeFechamentoEmLote(int Ano, int Mes, DateOnly? Vencimento, IReadOnlyList<Guid> Profissionais, Guid? ChaveDeIdempotencia = null,
+    IReadOnlyDictionary<Guid, decimal>? ValoresDaPrevia = null)
+{
+    public const string FraseValorMudou = "O valor mudou desde a prévia: abra a prévia de novo.";
+}
 
 /// <summary>O que aconteceu com um profissional do lote.</summary>
 public enum DesfechoNoLote

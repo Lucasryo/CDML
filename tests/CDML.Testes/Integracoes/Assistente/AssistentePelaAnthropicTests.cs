@@ -185,9 +185,39 @@ public class AssistentePelaAnthropicTests
         var valores = new Dictionary<string, string?>();
         if (modo is not null) valores["Assistente:Modo"] = modo;
         if (chave is not null) valores["Assistente:ChaveApi"] = chave;
+        valores["environment"] = "Testes";
         var configuracao = new ConfigurationBuilder().AddInMemoryCollection(valores).Build();
         var servicos = new ServiceCollection().AddLogging().AddIntegracoes(configuracao).BuildServiceProvider();
         servicos.GetRequiredService<IAssistenteClinico>().Should().BeOfType(esperado);
+    }
+
+    [Theory]
+    [InlineData("Falso", "Production", null, false)]
+    [InlineData("Falso", "Development", null, true)]
+    [InlineData("Falso", "Testes", null, true)]
+    [InlineData("Falso", "Production", "Telas:Previa", true)]
+    [InlineData("Desligado", "Production", null, true)]
+    public void O_modo_falso_so_sobe_em_desenvolvimento_testes_ou_previa(string modo, string? ambiente, string? previa, bool sobe)
+    {
+        var valores = new Dictionary<string, string?> { ["Assistente:Modo"] = modo, ["environment"] = ambiente };
+        if (previa is not null) valores[previa] = "true";
+        var montar = () => new ServiceCollection().AddLogging().AddIntegracoes(new ConfigurationBuilder().AddInMemoryCollection(valores).Build());
+        if (sobe) montar.Should().NotThrow();
+        else montar.Should().Throw<InvalidOperationException>().WithMessage(RegistroDasIntegracoes.FraseAssistenteFalsoEmProducao);
+    }
+
+    [Theory]
+    [InlineData("http://api.exemplo.invalido")]
+    [InlineData("api.exemplo.invalido")]
+    [InlineData("https://usuario:senha@api.exemplo.invalido")]
+    public void O_endereco_do_assistente_precisa_ser_https(string endereco)
+    {
+        var configuracao = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Assistente:Modo"] = "Anthropic", ["Assistente:ChaveApi"] = ChaveFicticia, ["Assistente:Endereco"] = endereco,
+        }).Build();
+        var montar = () => new ServiceCollection().AddLogging().AddIntegracoes(configuracao);
+        montar.Should().Throw<InvalidOperationException>().WithMessage(RegistroDasIntegracoes.FraseAssistenteSemHttps);
     }
 
     [Fact]

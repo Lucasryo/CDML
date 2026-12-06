@@ -54,7 +54,7 @@ continuam respondendo.
   página técnica nem a "não encontrada".
 - qualquer outro endereço: 429 com `Retry-After` e a frase em texto ("Muitos pedidos seguidos a partir deste endereço. Tente
   de novo em 40 segundos."). Com corpo, a reexecução da "não encontrada" não troca a resposta.
-- o registro do servidor ganha um aviso (evento 8401) com o método e o caminho, **sem o endereço** (o Nginx já o guarda; aqui
+- o registro do servidor ganha um aviso (evento 8402; o 8401 é a consulta lenta no banco) com o método e o caminho, **sem o endereço** (o Nginx já o guarda; aqui
   seria dado pessoal sem finalidade nova).
 
 ### 2. Primeira barreira no Nginx

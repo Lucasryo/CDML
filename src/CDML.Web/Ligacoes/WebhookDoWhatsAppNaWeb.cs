@@ -85,10 +85,10 @@ public static partial class WebhookDoWhatsAppNaWeb
         return memoria.ToArray();
     }
 
-    [LoggerMessage(EventId = 8301, Level = LogLevel.Warning, Message = "Webhook do WhatsApp: assinatura ausente ou inválida; o corpo não foi lido.")]
+    [LoggerMessage(EventId = 8304, Level = LogLevel.Warning, Message = "Webhook do WhatsApp: assinatura ausente ou inválida; o corpo não foi lido.")]
     private static partial void AssinaturaRecusada(ILogger log);
 
-    [LoggerMessage(EventId = 8302, Level = LogLevel.Information,
+    [LoggerMessage(EventId = 8305, Level = LogLevel.Information,
         Message = "Webhook do WhatsApp: {Aplicados} status aplicado(s), {Ignorados} ignorado(s); {Recebidas} mensagem(ns) recebida(s), {Repetidas} repetida(s); {Confirmados} horário(s) confirmado(s); {Pendencias} pendência(s) para a recepção.")]
     private static partial void Processado(ILogger log, int aplicados, int ignorados, int recebidas, int repetidas, int confirmados, int pendencias);
 

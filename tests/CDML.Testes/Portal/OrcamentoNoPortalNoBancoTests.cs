@@ -183,4 +183,109 @@ public class OrcamentoNoPortalNoBancoTests
         (await a.Banco().Set<EnvioDoOrcamento>().AsNoTracking().SingleAsync()).AceitoEm.Should().BeNull();
         (await servico.EnviarAsync(orcamento)).Mensagem.Should().Contain("venceu", "vencido também não se reenvia");
     }
+
+    private static async Task LigarPixAsync(AmbienteComBanco a) =>
+        (await a.Servico<IServicoDeConfiguracaoDoFinanceiro>().SalvarAsync(new DadosDaConfiguracaoDoFinanceiro(null, "financeiro@clinica-exemplo.com.br", "Clínica Exemplo",
+            "São Paulo", null, null))).Sucesso.Should().BeTrue();
+
+    [FatoComBanco]
+    public async Task Aceito_e_depois_recusado_pela_clinica_vira_resolvido_na_recepcao_sem_pix()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        await LigarPixAsync(a);
+        var servico = a.Servico<IServicoDoOrcamentoNoPortal>();
+        var orcamento = await OrcamentoAsync(c, c.Ana);
+        var link = (await servico.EnviarAsync(orcamento)).Valor!;
+        (await servico.AceitarAsync(c.Ana, link.Token, null)).Sucesso.Should().BeTrue();
+        (await servico.AbrirAsync(c.Ana, link.Token))!.Pix.Should().NotBeNull("aceito e em aberto: o PIX aparece");
+        var gerados = a.Pix.Gerados.Count;
+
+        (await a.Servico<IServicoDaRecepcaoV8A>().RecusarOrcamentoAsync(orcamento)).Sucesso.Should().BeTrue();
+
+        var depois = await servico.AbrirAsync(c.Ana, link.Token);
+        (depois!.Situacao, depois.Frase, depois.Pix).Should().Be((SituacaoDoOrcamentoNoPortal.ResolvidoNaRecepcao, ServicoDoOrcamentoNoPortal.FraseResolvido,
+            (CDML.Aplicacao.Portas.PixGerado?)null), "recusado pela clínica não oferece PIX");
+        a.Pix.Gerados.Count.Should().Be(gerados, "nenhum PIX novo foi gerado");
+    }
+
+    [FatoComBanco]
+    public async Task Aceito_e_convertido_nao_oferece_o_pix_do_orcamento()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        await LigarPixAsync(a);
+        var servico = a.Servico<IServicoDoOrcamentoNoPortal>();
+        var orcamento = await OrcamentoAsync(c, c.Ana);
+        var link = (await servico.EnviarAsync(orcamento)).Valor!;
+        (await servico.AceitarAsync(c.Ana, link.Token, null)).Sucesso.Should().BeTrue();
+        // Convertido (no balcão, em horário ou pacote): aqui só a situação importa.
+        (await a.Banco().Database.ExecuteSqlInterpolatedAsync($"UPDATE cdml.\"OrcamentosDoParticular\" SET \"Situacao\" = 2 WHERE \"Id\" = {orcamento}")).Should().Be(1);
+        var gerados = a.Pix.Gerados.Count;
+
+        var depois = await servico.AbrirAsync(c.Ana, link.Token);
+        (depois!.Situacao, depois.Pix, depois.SemPix).Should().Be((SituacaoDoOrcamentoNoPortal.Aceito, (CDML.Aplicacao.Portas.PixGerado?)null,
+            ServicoDoOrcamentoNoPortal.FraseConvertido));
+        a.Pix.Gerados.Count.Should().Be(gerados);
+    }
+
+    [FatoComBanco]
+    public async Task Recusa_da_clinica_encerra_o_link_e_o_aceite_depois_nao_grava()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var servico = a.Servico<IServicoDoOrcamentoNoPortal>();
+        var orcamento = await OrcamentoAsync(c, c.Ana);
+        var link = (await servico.EnviarAsync(orcamento)).Valor!;
+
+        (await a.Servico<IServicoDaRecepcaoV8A>().RecusarOrcamentoAsync(orcamento)).Sucesso.Should().BeTrue();
+
+        var envio = await a.Banco().Set<EnvioDoOrcamento>().AsNoTracking().SingleAsync();
+        envio.RevogadoEm.Should().NotBeNull("a recusa mexe na linha do envio: a versão segura um aceite simultâneo");
+        (await TrilhaAsync(a, orcamento, "recepcao.orcamento-recusado")).Should().ContainSingle().Which.Should().Contain("link do portal foi encerrado");
+        (await servico.AceitarAsync(c.Ana, link.Token, null)).Sucesso.Should().BeFalse();
+        (await a.Banco().Set<EnvioDoOrcamento>().AsNoTracking().SingleAsync()).AceitoEm.Should().BeNull();
+        (await servico.AbrirAsync(c.Ana, link.Token))!.Situacao.Should().Be(SituacaoDoOrcamentoNoPortal.ResolvidoNaRecepcao);
+    }
+
+    [FatoComBanco]
+    public async Task Aceite_carregado_antes_da_recusa_da_clinica_nao_grava_por_cima()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var orcamento = await OrcamentoAsync(c, c.Ana);
+        (await a.Servico<IServicoDoOrcamentoNoPortal>().EnviarAsync(orcamento)).Sucesso.Should().BeTrue();
+
+        // O paciente leu o envio (e o orçamento em aberto) numa conexão; a recusa da recepção grava no meio; o aceite chega depois.
+        await using var doPaciente = a.Banco();
+        var envio = await doPaciente.Set<EnvioDoOrcamento>().SingleAsync();
+        var o = await doPaciente.Set<OrcamentoDoParticular>().SingleAsync(x => x.Id == orcamento);
+        (await a.Servico<IServicoDaRecepcaoV8A>().RecusarOrcamentoAsync(orcamento)).Sucesso.Should().BeTrue();
+        envio.Aceitar(o, Hoje, a.Relogio.Agora, null).Should().BeTrue();
+        var gravar = () => doPaciente.SaveChangesAsync();
+        await gravar.Should().ThrowAsync<DbUpdateConcurrencyException>("a recusa e o aceite se enxergam pela versão do envio");
+    }
+
+    [FatoComBanco]
+    public async Task Um_link_ativo_por_orcamento_mesmo_com_envios_ao_mesmo_tempo()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var orcamento = await OrcamentoAsync(c, c.Ana);
+        (await a.Servico<IServicoDoOrcamentoNoPortal>().EnviarAsync(orcamento)).Sucesso.Should().BeTrue();
+
+        // O banco segura um segundo link ativo gravado por fora do serviço (o que dois envios simultâneos fariam).
+        var banco = a.Banco();
+        var o = await banco.Set<OrcamentoDoParticular>().SingleAsync(x => x.Id == orcamento);
+        banco.Add(EnvioDoOrcamento.Enviar(o, EnvioDoOrcamento.Hash(EnvioDoOrcamento.GerarToken()), Hoje, new CDML.Dominio.Financeiro.Autor(null, "Outra aba"), a.Relogio.Agora));
+        var gravar = () => banco.SaveChangesAsync();
+        (await gravar.Should().ThrowAsync<DbUpdateException>()).Which.InnerException!.Message.Should().Contain("IX_portal_orcamentos_enviados_UmLinkAtivo");
+
+        // Três envios juntos (uma "tela" por envio): no fim, um link só valendo; quem perdeu ouve uma frase que diz o que fazer.
+        var servicos = Enumerable.Range(0, 3).Select(_ => a.Servico<IServicoDoOrcamentoNoPortal>()).ToList();
+        var respostas = await Task.WhenAll(servicos.Select(s => Task.Run(() => s.EnviarAsync(orcamento))));
+        respostas.Should().Contain(r => r.Sucesso);
+        respostas.Where(r => !r.Sucesso).Select(r => r.Motivo).Should().OnlyContain(m => m == MotivoDaFalha.Conflito);
+        (await a.Banco().Set<EnvioDoOrcamento>().CountAsync(e => e.OrcamentoId == orcamento && e.RevogadoEm == null)).Should().Be(1);
+    }
 }

@@ -11,6 +11,9 @@ namespace CDML.Infraestrutura.Persistencia.Recepcao;
 /// </summary>
 internal sealed class MapeamentoDoEnvioDoOrcamento : IEntityTypeConfiguration<EnvioDoOrcamento>
 {
+    /// <summary>O nome que o serviço reconhece na violação ("já há um link ativo"): ServicoDoOrcamentoNoPortal.FraseDeRepetido.</summary>
+    public const string IndiceUmLinkAtivo = "IX_portal_orcamentos_enviados_UmLinkAtivo";
+
     public void Configure(EntityTypeBuilder<EnvioDoOrcamento> e)
     {
         e.ToTable("portal_orcamentos_enviados");
@@ -29,6 +32,8 @@ internal sealed class MapeamentoDoEnvioDoOrcamento : IEntityTypeConfiguration<En
         e.HasOne<Contraparte>().WithMany().HasForeignKey(x => x.PacienteId).OnDelete(DeleteBehavior.Restrict);
         e.HasIndex(x => x.HashDoToken).IsUnique();
         e.HasIndex(x => x.OrcamentoId);
+        // Um link ativo por orçamento: dois envios ao mesmo tempo (duas abas da recepção) não deixam dois tokens valendo.
+        e.HasIndex(x => x.OrcamentoId, IndiceUmLinkAtivo).IsUnique().HasFilter("\"RevogadoEm\" IS NULL");
         e.HasIndex(x => x.PacienteId);
         e.Ignore(x => x.Revogado);
         e.Ignore(x => x.Decidido);

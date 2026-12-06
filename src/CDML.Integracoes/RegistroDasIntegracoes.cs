@@ -157,6 +157,32 @@ public static class RegistroDasIntegracoes
     /// v115, assistente da consulta (IA): desligado por padrão; Falso nos testes e na prévia; Anthropic só com a chave por variável de
     /// ambiente (Assistente__ChaveApi). Modo Anthropic sem chave vale desligado: a instalação parte, e as ações não aparecem.
     /// </summary>
+    public const string FraseAssistenteSemHttps = "Assistente:Endereco (variável Assistente__Endereco) precisa começar com https://: o rascunho clínico não sai sem criptografia.";
+
+    public const string FraseAssistenteFalsoEmProducao =
+        "Assistente:Modo=Falso (variável Assistente__Modo) só vale em desenvolvimento, nos testes e na prévia: em produção, use Desligado ou Anthropic.";
+
+    /// <summary>Na partida: o endereço é https; o modo Falso (proposta fictícia) não sobe numa instalação de verdade.</summary>
+    internal static void ConferirAssistente(OpcoesDoAssistente opcoes, IConfiguration configuracao)
+    {
+        if (opcoes.Modo == ModoDoAssistente.Desligado) return;
+        if (!Uri.TryCreate(opcoes.Endereco?.Trim(), UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || u.UserInfo.Length > 0)
+        {
+            throw new InvalidOperationException(FraseAssistenteSemHttps);
+        }
+
+        if (opcoes.Modo == ModoDoAssistente.Falso && !AmbienteDeEnsaio(configuracao)) throw new InvalidOperationException(FraseAssistenteFalsoEmProducao);
+    }
+
+    /// <summary>Desenvolvimento, Testes ou a prévia (Telas:Previa / Telas:PreviaNoBanco). O ambiente vem da configuração do host.</summary>
+    private static bool AmbienteDeEnsaio(IConfiguration configuracao)
+    {
+        var ambiente = configuracao["environment"] ?? configuracao["ASPNETCORE_ENVIRONMENT"] ?? configuracao["DOTNET_ENVIRONMENT"]
+            ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
+        return ambiente is { } a && (a.Equals("Development", StringComparison.OrdinalIgnoreCase) || a.Equals("Testes", StringComparison.OrdinalIgnoreCase))
+            || configuracao.GetValue<bool>("Telas:Previa") || configuracao.GetValue<bool>("Telas:PreviaNoBanco");
+    }
+
     private static void RegistrarAssistente(IServiceCollection servicos, IConfiguration configuracao)
     {
         var secao = configuracao.GetSection(OpcoesDoAssistente.Secao);
@@ -170,6 +196,7 @@ public static class RegistroDasIntegracoes
             throw new InvalidOperationException("Assistente:Modo (variável Assistente__Modo) só aceita Desligado, Falso ou Anthropic.", ex);
         }
 
+        ConferirAssistente(opcoes, configuracao);
         servicos.Configure<OpcoesDoAssistente>(secao);
         servicos.AddHttpClient(AssistentePelaAnthropic.NomeDoCliente, cliente => cliente.Timeout = TimeSpan.FromSeconds(opcoes.TempoLimiteEmSegundos + 5));
         switch (opcoes.Modo)

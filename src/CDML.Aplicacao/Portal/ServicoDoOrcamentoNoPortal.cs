@@ -92,6 +92,8 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
     public const string CaminhoDoLink = "/portal/orcamento/";
 
     public const string FraseNaoEncontrado = "Orçamento não encontrado. Confira o link ou peça um novo à recepção.";
+    public const string FraseResolvido = "Este orçamento já foi resolvido na recepção.";
+    public const string FraseConvertido = "O atendimento já foi marcado: o pagamento é feito na recepção, pela conta do atendimento.";
     public const string FraseSemPortal = "O paciente ainda não tem acesso ao portal: gere o acesso na ficha dele e envie de novo.";
 
     /// <summary>Quem assina a trilha quando o ato é do paciente, pelo portal.</summary>
@@ -224,7 +226,13 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
         var (situacao, frase) = Situacao(envio, o);
         PixGerado? pixGerado = null;
         string? semPix = null;
-        if (situacao == SituacaoDoOrcamentoNoPortal.Aceito && !pago && envio.Total > 0 && await PixLigadoAsync(ct).ConfigureAwait(false))
+        if (situacao == SituacaoDoOrcamentoNoPortal.Aceito && !pago && o.Situacao == SituacaoDoOrcamento.Convertido)
+        {
+            // Convertido em horário ou pacote: o pagamento vai pela conta de lá. Um PIX do orçamento aqui seria cobrança em dobro.
+            semPix = FraseConvertido;
+        }
+        else if (situacao == SituacaoDoOrcamentoNoPortal.Aceito && !pago && o.Situacao == SituacaoDoOrcamento.Aberto && envio.Total > 0
+            && await PixLigadoAsync(ct).ConfigureAwait(false))
         {
             var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoFinanceiro>(), ct).ConfigureAwait(false);
             if (config is null || string.IsNullOrWhiteSpace(config.ChavePix) || string.IsNullOrWhiteSpace(config.NomeDoRecebedor) || string.IsNullOrWhiteSpace(config.CidadeDoRecebedor))
@@ -242,10 +250,16 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
             envio.TextoCongelado, situacao, frase, envio.AceitoEm, envio.RecusadoEm, pago, pixGerado, semPix);
     }
 
+    /// <summary>
+    /// A situação lê o envio E o orçamento: o aceite do paciente só vale enquanto a recepção não resolveu de outro jeito. Recusado pela
+    /// clínica (mesmo depois do aceite) é "resolvido na recepção", sem PIX; convertido segue aceito, mas o PIX do orçamento não aparece.
+    /// </summary>
     private (SituacaoDoOrcamentoNoPortal, string?) Situacao(EnvioDoOrcamento e, OrcamentoDoParticular o)
     {
-        if (e.AceitoEm is not null) return (SituacaoDoOrcamentoNoPortal.Aceito, null);
         if (e.RecusadoEm is not null) return (SituacaoDoOrcamentoNoPortal.Recusado, null);
+        if (o.Situacao == SituacaoDoOrcamento.Recusado) return (SituacaoDoOrcamentoNoPortal.ResolvidoNaRecepcao, FraseResolvido);
+        if (e.AceitoEm is not null) return (SituacaoDoOrcamentoNoPortal.Aceito, null);
+        if (o.Situacao != SituacaoDoOrcamento.Aberto) return (SituacaoDoOrcamentoNoPortal.ResolvidoNaRecepcao, FraseResolvido);
         var recusa = e.PorQueNaoAceita(o, Hoje);
         if (recusa is null) return (SituacaoDoOrcamentoNoPortal.PodeDecidir, null);
         if (e.Revogado) return (SituacaoDoOrcamentoNoPortal.Cancelado, recusa);
@@ -302,6 +316,12 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
             return Resultado.Falha("A clínica acabou de mexer neste orçamento. Recarregue a página e confira.", "orcamento", MotivoDaFalha.Conflito);
         }
     }
+
+    /// <summary>Dois envios ao mesmo tempo: o índice de um link ativo por orçamento segura o segundo (IX_portal_orcamentos_enviados_UmLinkAtivo).</summary>
+    protected override string FraseDeRepetido(string? indice) =>
+        indice?.Contains("UmLinkAtivo", StringComparison.Ordinal) == true ? FraseJaHaLinkAtivo : base.FraseDeRepetido(indice);
+
+    public const string FraseJaHaLinkAtivo = "Já há um link ativo para este orçamento (enviado agora há pouco): recarregue a lista e copie o link de lá.";
 
     private async Task<bool> PixLigadoAsync(CancellationToken ct)
     {

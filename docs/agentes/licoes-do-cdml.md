@@ -80,6 +80,11 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
     que já os tinha, e um "Pede atenção" ao lado de "Precisa de você"). **Regra:** antes de pôr um número ou uma lista num bloco
     novo, procure na MESMA tela quem já responde; o bloco novo mostra só o que faltava, e o que pede ação entra na fila que já existe.
 
+14. **Estado que mora em duas linhas** (06/12: o portal oferecia PIX de orçamento já recusado ou convertido, porque lia só o
+    aceite do envio; o lote de repasses fechava o valor recalculado, não o confirmado na prévia). **Regra:** a tela do
+    paciente lê o envio E o registro de origem; dois atos sobre a mesma coisa mexem na mesma linha versionada (um enxerga o
+    outro); a ação em lote leva o valor que a pessoa viu e recusa a unidade quando o recálculo difere.
+
 ## 4. Erros de processo que custaram horas
 
 ### Testes que travam (v21: cerca de 1h perdida)

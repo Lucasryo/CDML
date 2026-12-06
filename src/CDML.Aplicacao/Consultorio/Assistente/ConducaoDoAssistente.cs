@@ -15,6 +15,9 @@ public static class ConducaoDoAssistente
     /// <summary>O maior rascunho aceito: uma evolução longa cabe com folga; o teto segura o custo de um pedido.</summary>
     public const int TamanhoMaximo = 8000;
 
+    /// <summary>O limite do pseudonimizador, dito na tela: nome de terceiro citado no texto livre não está no cadastro e sai como veio.</summary>
+    public const string AvisoDeNomes = "Nomes de outras pessoas citadas no texto não são trocados: revise antes de enviar.";
+
     public const string FraseSemResposta = "Não consegui uma resposta agora. Seu texto está intacto: tente de novo em instantes ou siga sem o assistente.";
 
     /// <summary>

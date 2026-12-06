@@ -33,6 +33,9 @@ public sealed record IdentificadoresDoPaciente(
 public sealed partial class Pseudonimizador
 {
     private static readonly string[] FormasDaData = ["dd/MM/yyyy", "d/M/yyyy", "dd/MM/yy", "dd-MM-yyyy", "dd.MM.yyyy", "yyyy-MM-dd"];
+    /// <summary>Os meses já dobrados (minúsculas sem acento), como o texto fica depois de <see cref="Dobrar"/>.</summary>
+    private static readonly string[] Meses = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
     private static readonly HashSet<string> Conectivos = new(StringComparer.Ordinal) { "da", "de", "do", "das", "dos", "e", "di", "du", "van", "von", "del", "la" };
 
     private readonly IdentificadoresDoPaciente _ids;
@@ -93,15 +96,10 @@ public sealed partial class Pseudonimizador
         Achar(Cnpj(), "DOCUMENTO", dobrado);
         Achar(Telefone(), "TELEFONE", dobrado);   // antes do CPF: onze dígitos com DDD e 9 na frente são celular
         Achar(Cpf(), "CPF", dobrado);
+        Achar(Rg(), "DOCUMENTO", dobrado);
         Achar(Cep(), "CEP", dobrado);
         Achar(NumeroLongo(), "DOCUMENTO", dobrado);
-        if (_ids.Nascimento is { } n)
-        {
-            foreach (var forma in FormasDaData.Select(f => n.ToString(f, CultureInfo.InvariantCulture)).Distinct())
-            {
-                Achar(new Regex("(?<!\\d)" + Regex.Escape(forma) + "(?!\\d)", RegexOptions.CultureInvariant), "NASCIMENTO", dobrado);
-            }
-        }
+        foreach (var data in DatasDoNascimento()) Achar(data, "NASCIMENTO", dobrado);
 
         // Sobreposição: vence o que começa antes; no empate, o mais longo (o nome inteiro antes da parte, o CPF antes do número).
         var saida = new StringBuilder(texto.Length);
@@ -132,9 +130,28 @@ public sealed partial class Pseudonimizador
         var semMarcadores = MarcadorNoTexto().Replace(texto, " ");
         var dobrado = Dobrar(semMarcadores);
         if (_nomesInteiros.Concat(_partesDosNomes).Any(n => Palavra(n).IsMatch(dobrado))) return true;
-        if (Email().IsMatch(dobrado) || Cpf().IsMatch(dobrado) || Cnpj().IsMatch(dobrado) || Telefone().IsMatch(dobrado) || NumeroLongo().IsMatch(dobrado) || Cep().IsMatch(dobrado)) return true;
+        if (Email().IsMatch(dobrado) || Cpf().IsMatch(dobrado) || Cnpj().IsMatch(dobrado) || Telefone().IsMatch(dobrado) || NumeroLongo().IsMatch(dobrado) || Cep().IsMatch(dobrado)
+            || Rg().IsMatch(dobrado)) return true;
+        if (DatasDoNascimento().Any(d => d.IsMatch(dobrado))) return true;
         var digitos = string.Concat(SequenciaNumerica().Matches(dobrado).Select(m => SoDigitos(m.Value) + "|"));
         return _digitosConhecidos.Any(d => digitos.Contains(d, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A data de nascimento do cadastro em cada forma que aparece num texto clínico: com barra, hífen, ponto, ISO e por extenso
+    /// ("15 de março de 1980", "15/mar/1980", "1º de março de 1980"). Só ESTA data: as outras datas do texto são clínicas e ficam.
+    /// </summary>
+    private List<Regex> DatasDoNascimento()
+    {
+        if (_ids.Nascimento is not { } n) return [];
+        var datas = FormasDaData.Select(f => n.ToString(f, CultureInfo.InvariantCulture)).Distinct()
+            .Select(forma => new Regex("(?<!\\d)" + Regex.Escape(forma) + "(?!\\d)", RegexOptions.CultureInvariant)).ToList();
+        var mes = Meses[n.Month - 1];
+        var dia = n.Day == 1 ? "0?1(?:º|o)?" : "0?" + n.Day.ToString(CultureInfo.InvariantCulture);
+        var ano = "(?:" + n.Year.ToString(CultureInfo.InvariantCulture) + "|" + (n.Year % 100).ToString("00", CultureInfo.InvariantCulture) + ")";
+        datas.Add(new Regex($"(?<!\\d){dia}\\s*(?:de\\s+|/|-|\\.|\\s)\\s*(?:{mes}|{mes[..3]}\\.?)\\s*(?:de\\s+|/|-|\\.|\\s)\\s*{ano}(?!\\d)",
+            RegexOptions.CultureInvariant));
+        return datas;
     }
 
     private string Marcador(string tipo, string original, string dobrado)
@@ -184,13 +201,19 @@ public sealed partial class Pseudonimizador
     [GeneratedRegex(@"[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}", RegexOptions.CultureInvariant)]
     private static partial Regex Email();
 
-    [GeneratedRegex(@"(?<!\d)\d{3}\.?\d{3}\.?\d{3}\s?-?\s?\d{2}(?!\d)", RegexOptions.CultureInvariant)]
+    /// <summary>Com ponto, espaço ou nada entre os grupos ("123.456.789-09", "123 456 789 09", "12345678909").</summary>
+    [GeneratedRegex(@"(?<!\d)\d{3}[.\s]?\d{3}[.\s]?\d{3}\s?-?\s?\d{2}(?!\d)", RegexOptions.CultureInvariant)]
     private static partial Regex Cpf();
+
+    /// <summary>RG com pontuação ("12.345.678-9", "1.234.567-x"): o número longo só pega os dígitos seguidos.</summary>
+    [GeneratedRegex(@"(?<![\d.])\d{1,2}\.\d{3}\.\d{3}-?[\dx](?![\d\p{L}])", RegexOptions.CultureInvariant)]
+    private static partial Regex Rg();
 
     [GeneratedRegex(@"(?<!\d)\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}(?!\d)", RegexOptions.CultureInvariant)]
     private static partial Regex Cnpj();
 
-    [GeneratedRegex(@"(?<!\d)\d{5}-\d{3}(?!\d)", RegexOptions.CultureInvariant)]
+    /// <summary>"01234-567" e "12.345-678".</summary>
+    [GeneratedRegex(@"(?<!\d)\d{2}\.?\d{3}-\d{3}(?!\d)", RegexOptions.CultureInvariant)]
     private static partial Regex Cep();
 
     /// <summary>Celular e fixo, com ou sem +55, DDD entre parênteses, espaço ou hífen: 8 ou 9 dígitos depois do DDD.</summary>

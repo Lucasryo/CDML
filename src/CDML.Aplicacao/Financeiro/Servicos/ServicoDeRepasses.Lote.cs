@@ -95,10 +95,21 @@ public sealed partial class ServicoDeRepasses
 
             // O mesmo pedido repetido (duplo envio, a resposta que se perdeu): o que este lote já fechou volta como fechado, sem gravar de novo.
             var marca = pedido.ChaveDeIdempotencia is { } chave && chave != Guid.Empty ? MarcaDoLote(chave) : null;
-            var doMesmoLote = marca is null
-                ? []
-                : (await Dados.ListarAsync(Dados.Ler<RegistroDeAuditoria>().Where(r => r.Acao == AcaoDoFechamentoEmLote && r.Motivo == marca && r.EntidadeId != null)
-                    .Select(r => r.EntidadeId!.Value), ct).ConfigureAwait(false)).ToHashSet();
+            // A trilha é a maior tabela do banco: primeiro os fechamentos vigentes do mês destes profissionais, depois só as linhas deles
+            // (EntidadeId tem índice), e não a trilha inteira por ação e motivo.
+            HashSet<Guid> doMesmoLote = [];
+            if (marca is not null)
+            {
+                var vigentesDoMes = await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>()
+                    .Where(f => f.Ano == pedido.Ano && f.Mes == pedido.Mes && f.EstornadoEm == null && confirmados.Contains(f.ProfissionalId)).Select(f => (Guid?)f.Id), ct)
+                    .ConfigureAwait(false);
+                if (vigentesDoMes.Count > 0)
+                {
+                    doMesmoLote = (await Dados.ListarAsync(Dados.Ler<RegistroDeAuditoria>()
+                        .Where(r => vigentesDoMes.Contains(r.EntidadeId) && r.Acao == AcaoDoFechamentoEmLote && r.Motivo == marca)
+                        .Select(r => r.EntidadeId!.Value), ct).ConfigureAwait(false)).ToHashSet();
+                }
+            }
             var nomes = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => confirmados.Contains(p.Id)).Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false))
                 .ToDictionary(p => p.Id, p => p.Nome);
             var lote = new LoteEmCurso(confirmados.Count, marca);
@@ -117,9 +128,16 @@ public sealed partial class ServicoDeRepasses
                     continue;
                 }
 
+                // Fecha só o valor que a pessoa confirmou: sem o valor da prévia, recusa (padrão seguro); o recálculo confere de novo abaixo.
+                if (pedido.ValoresDaPrevia is null || !pedido.ValoresDaPrevia.TryGetValue(id, out var daPrevia))
+                {
+                    itens.Add(new RepasseNoLote(id, nome, DesfechoNoLote.Recusado, 0m, null, PedidoDeFechamentoEmLote.FraseValorMudou));
+                    continue;
+                }
+
                 // Cada um pelo fechamento do individual, com as mesmas recusas; a recusa de um não desfaz nem segura os outros.
                 var um = await ExecutarAsync(PermissoesDoFinanceiro.FecharRepasses,
-                    () => FecharUmAsync(new PedidoDeFechamentoDeRepasse(id, pedido.Ano, pedido.Mes, pedido.Vencimento), lote, ct), ct).ConfigureAwait(false);
+                    () => FecharUmAsync(new PedidoDeFechamentoDeRepasse(id, pedido.Ano, pedido.Mes, pedido.Vencimento), lote, ct, daPrevia), ct).ConfigureAwait(false);
                 itens.Add(um.Sucesso
                     ? new RepasseNoLote(id, nome, DesfechoNoLote.Fechado, um.Valor.Total, um.Valor.FechamentoId, FraseDeFechado(um.Valor.Total))
                     : new RepasseNoLote(id, nome, DesfechoNoLote.Recusado, 0m, null, um.Mensagem ?? "Não foi fechado."));
