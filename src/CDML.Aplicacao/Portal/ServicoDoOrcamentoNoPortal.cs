@@ -134,7 +134,15 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
             Auditar("recepcao.orcamento-enviado-ao-portal", nameof(OrcamentoDoParticular), o.Id,
                 $"Orçamento nº {o.Numero} enviado ao portal do paciente: {Moeda(envio.Total)}, válido até {envio.ValidoAte:dd/MM/yyyy}"
                 + (anteriores.Count > 0 ? "; o link anterior foi cancelado" : string.Empty));
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            try
+            {
+                await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            }
+            catch (GravacaoConcorrenteException)
+            {
+                // Duas telas trocaram o mesmo link ao mesmo tempo: a versão do envio anterior segurou esta. Quem perdeu ouve o que fazer.
+                throw new RegraVioladaException(FraseJaHaLinkAtivo, "orcamento");
+            }
             return new LinkDoOrcamento(envio.Id, token, CaminhoDoLink + token, envio.ValidoAte);
         }, ct);
 
