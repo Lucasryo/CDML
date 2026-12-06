@@ -213,7 +213,7 @@ public class AndamentoNoPortalNaoLidoTelaTests : ContextoDasTelas
 {
     private sealed class AndamentoQueFalha : IServicoDoOrcamentoNoPortal
     {
-        public Task<CDML.Aplicacao.Financeiro.Resultado<LinkDoOrcamento>> EnviarAsync(Guid orcamentoId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<CDML.Aplicacao.Financeiro.Resultado<LinkDoOrcamento>> EnviarAsync(Guid orcamentoId, Guid? envioQueSubstitui = null, CancellationToken ct = default) => throw new NotSupportedException();
 
         public Task<CDML.Aplicacao.Financeiro.Resultado> RevogarAsync(Guid orcamentoId, CancellationToken ct = default) => throw new NotSupportedException();
 
