@@ -103,8 +103,6 @@ jobs:
           POSTGRES_USER: cdml
           POSTGRES_PASSWORD: cdml-ci
           POSTGRES_DB: cdml_testes
-          # A ordem dos nomes das listas é a ordinal (docs/decisoes/banco-desempenho-e-indices.md): o banco do teste nasce com C.UTF-8, como o local.
-          POSTGRES_INITDB_ARGS: "--locale=C.UTF-8 --encoding=UTF8"
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U cdml"
@@ -183,8 +181,6 @@ jobs:
           POSTGRES_USER: cdml
           POSTGRES_PASSWORD: cdml-ci
           POSTGRES_DB: cdml_testes
-          # A ordem dos nomes das listas é a ordinal (docs/decisoes/banco-desempenho-e-indices.md): o banco do teste nasce com C.UTF-8, como o local.
-          POSTGRES_INITDB_ARGS: "--locale=C.UTF-8 --encoding=UTF8"
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U cdml"
@@ -267,8 +263,6 @@ jobs:
           POSTGRES_USER: cdml
           POSTGRES_PASSWORD: cdml-ci
           POSTGRES_DB: cdml_testes
-          # A ordem dos nomes das listas é a ordinal (docs/decisoes/banco-desempenho-e-indices.md): o banco do teste nasce com C.UTF-8, como o local.
-          POSTGRES_INITDB_ARGS: "--locale=C.UTF-8 --encoding=UTF8"
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U cdml"
@@ -327,8 +321,6 @@ jobs:
           POSTGRES_USER: cdml
           POSTGRES_PASSWORD: cdml-ci
           POSTGRES_DB: cdml_testes
-          # A ordem dos nomes das listas é a ordinal (docs/decisoes/banco-desempenho-e-indices.md): o banco do teste nasce com C.UTF-8, como o local.
-          POSTGRES_INITDB_ARGS: "--locale=C.UTF-8 --encoding=UTF8"
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U cdml"
@@ -395,8 +387,6 @@ jobs:
           POSTGRES_USER: cdml
           POSTGRES_PASSWORD: cdml-ci
           POSTGRES_DB: cdml_testes
-          # A ordem dos nomes das listas é a ordinal (docs/decisoes/banco-desempenho-e-indices.md): o banco do teste nasce com C.UTF-8, como o local.
-          POSTGRES_INITDB_ARGS: "--locale=C.UTF-8 --encoding=UTF8"
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U cdml"
