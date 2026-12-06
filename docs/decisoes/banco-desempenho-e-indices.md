@@ -174,6 +174,23 @@ passar de um minuto. Para ligá-lo só nas telas, é preciso um papel próprio d
 Conferido: o arquivo sobe num PostgreSQL 16 limpo, os valores são lidos (`postgres -C`) e o `CREATE EXTENSION
 pg_stat_statements` funciona depois do reinício. Os passos estão em `docs/implantacao.md` (seções 2, 3 e 9).
 
+## Consultas alteradas pela revisão (06/12/2026): lote de repasses e sugestão de forma/conta
+
+Medidas com `EXPLAIN (ANALYZE, BUFFERS)` numa cópia do banco de 4 anos acima (`CREATE DATABASE ... TEMPLATE`), com
+**1.579 fechamentos de repasse** acrescentados (30 profissionais × 48 meses, um em cada dez estornado e refeito) e uma linha
+na trilha para cada um (trilha: 349 mil linhas). O SQL segue a forma que o EF/Npgsql gera (`Contains` vira `= ANY (@lista)`;
+`GroupBy` + `First` vira `ROW_NUMBER() OVER (PARTITION BY ...)` com junção às chaves). Vale a segunda execução.
+
+| Consulta | Plano | Tempo |
+|---|---|---|
+| Lote, 1º passo: fechamentos vigentes do mês dos 30 profissionais (`ServicoDeRepasses.Lote.cs`) | Bitmap Index Scan em `IX_FechamentosDeRepasse_Ano_Mes` (31 linhas) | 0,03 ms |
+| Lote, 2º passo: trilha por `EntidadeId = ANY` (30 ids) + ação + motivo | Bitmap Index Scan em `IX_TrilhaDoFinanceiro_EntidadeId` (30 linhas lidas de 349 mil) | 0,06 ms (0,19 ms frio) |
+| Última forma/conta por pessoa, 50 pessoas (`ServicoDasContasSimples.cs`, `FormasEContasAsync`) | Bitmap Index Scan em `IX_Movimentos_ContraparteId_RegistradoEm` (128 linhas), Sort + WindowAgg | 0,74 ms |
+
+**Nenhum Seq Scan, nenhuma passou de 1 ms; nenhum índice novo.** Limite da medida: no semeador cada pessoa tem poucos
+movimentos (cerca de 2,5); um fornecedor com centenas de pagamentos lê todos os dele pelo mesmo índice antes da janela, o
+que continua barato no volume de uma clínica. O roteiro de semeadura e medição ficou fora do repositório (andaime).
+
 ## As quatro lentes
 
 - 🧑‍💻 **UX:** a lista das contas, o detalhe do título e a lista de pacientes deixam de ficar mais lentos a cada mês; nada muda
