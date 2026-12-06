@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace CDML.Infraestrutura.Persistencia.Migracoes
 {
     [DbContext(typeof(BancoCdml))]
-    [Migration("20261206061649_Etapa52RodadaV115")]
+    [Migration("20261206064455_Etapa52RodadaV115")]
     partial class Etapa52RodadaV115
     {
         /// <inheritdoc />
@@ -7390,6 +7390,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.HasIndex("OrcamentoId");
 
                     b.HasIndex("PacienteId");
+
+                    b.HasIndex(new[] { "OrcamentoId" }, "IX_portal_orcamentos_enviados_UmLinkAtivo")
+                        .IsUnique()
+                        .HasFilter("\"RevogadoEm\" IS NULL");
 
                     b.ToTable("portal_orcamentos_enviados", "cdml");
                 });

@@ -128,6 +128,14 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 column: "PacienteId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_portal_orcamentos_enviados_UmLinkAtivo",
+                schema: "cdml",
+                table: "portal_orcamentos_enviados",
+                column: "OrcamentoId",
+                unique: true,
+                filter: "\"RevogadoEm\" IS NULL");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_recepcao_decisoes_sobre_sugestoes_Chave_Em",
                 schema: "cdml",
                 table: "recepcao_decisoes_sobre_sugestoes",

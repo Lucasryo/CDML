@@ -7388,6 +7388,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.HasIndex("PacienteId");
 
+                    b.HasIndex(new[] { "OrcamentoId" }, "IX_portal_orcamentos_enviados_UmLinkAtivo")
+                        .IsUnique()
+                        .HasFilter("\"RevogadoEm\" IS NULL");
+
                     b.ToTable("portal_orcamentos_enviados", "cdml");
                 });
 
