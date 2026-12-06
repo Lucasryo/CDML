@@ -76,6 +76,9 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
     `ConfiguracaoDoFinanceiro`. A prévia semeia a mesma clínica fictícia em todos os lugares.
 12. **Texto de máquina** (B9, B14: "1 exame(s)", tela técnica em inglês). **Regra:** use `Formato.Quantos`. Todo erro chega
     à pessoa em português de clínica.
+13. **Bloco novo que repete o que a tela já mostra** (v115: o "Resumo do dia" trazia "Vencido" e "A pagar hoje" em cima do painel
+    que já os tinha, e um "Pede atenção" ao lado de "Precisa de você"). **Regra:** antes de pôr um número ou uma lista num bloco
+    novo, procure na MESMA tela quem já responde; o bloco novo mostra só o que faltava, e o que pede ação entra na fila que já existe.
 
 ## 4. Erros de processo que custaram horas
 

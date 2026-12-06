@@ -9,8 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CDML.Testes.Telas;
 
 /// <summary>
-/// v115, o resumo do dia da gestão na tela (bUnit): os oito números com o apoio que diz de onde vêm, a tabela por profissional, o que
-/// pede atenção com o botão para a tela que resolve, e os três estados (carregando, falha sem derrubar nada, clínica sem movimento).
+/// v115, o resumo do dia da gestão na tela (bUnit): os quatro números com o apoio que diz de onde vêm, a tabela por profissional (nada do
+/// que o painel e "Precisa de você" já mostram), e os três estados (carregando, falha sem derrubar nada, clínica sem movimento).
 /// Desligado em "O que a clínica usa", ou sem o serviço (a prévia em memória), não desenha nada. Dados fictícios.
 /// </summary>
 public class ResumoDoDiaTelaTests : ContextoDasTelas
@@ -39,15 +39,11 @@ public class ResumoDoDiaTelaTests : ContextoDasTelas
     }
 
     private static ResumoDaGestao Resumo(bool vazio = false) => vazio
-        ? new(Hoje, new ConsultasDeHoje(0, 0, 0, 0, 0), Comparecimento.Nenhum, null, CustoDasFaltas.Nenhum, new ReceitaDoDia(0m, 0, 0m),
-            new ContasDoDia(0m, 0, 0m, 0, null, 0m, 0), null, null, [], [], 0)
+        ? new(Hoje, new ConsultasDeHoje(0, 0, 0, 0, 0), Comparecimento.Nenhum, null, CustoDasFaltas.Nenhum, new ReceitaDoDia(0m, 0, 0m), [])
         : new(Hoje, new ConsultasDeHoje(18, 12, 7, 5, 1), new Comparecimento(184, 16), new ComparecimentoDoDia(Hoje.AddDays(-1), new Comparecimento(22, 2)),
             new CustoDasFaltas(9, 2450m, 1, 2), new ReceitaDoDia(6300m, 1, 2180.5m),
-            new ContasDoDia(890m, 3, 1240m, 4, Hoje.AddDays(-12), 610.2m, 2), new GlosasComPrazo(2, 380m, 1, Hoje.AddDays(3)), new RepassesAFechar(2026, 10, 7420m, 3),
             [new(Guid.NewGuid(), "Dra. Lúcia Exemplo", 9, 3, new Comparecimento(95, 5), 14200m, new CustoDasFaltas(4, 1400m, 0, 0)),
-             new(Guid.NewGuid(), "Dr. Tiago Exemplo", 9, 2, Comparecimento.Nenhum, 0m, CustoDasFaltas.Nenhum)],
-            [new("glosas", "Glosa com prazo de recurso", "o prazo mais perto é 15/11", 1, 230m, "Abrir as glosas", "faturamento/glosas"),
-             new("radar-7-2026-11-12", "Atendido que ainda não pagou", "Bia Exemplo · hoje", 1, 350m, "Receber na Recepção do dia", "recepcao?dia=2026-11-12")], 3);
+             new(Guid.NewGuid(), "Dr. Tiago Exemplo", 9, 2, Comparecimento.Nenhum, 0m, CustoDasFaltas.Nenhum)]);
 
     private IRenderedComponent<ResumoDoDia> Abrir(ResumoFixo servico)
     {
@@ -56,7 +52,7 @@ public class ResumoDoDiaTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Mostra_os_numeros_do_dia_a_tabela_por_profissional_e_o_que_pede_atencao_com_a_tela_que_resolve()
+    public void Mostra_os_numeros_do_dia_e_a_tabela_por_profissional_e_nada_que_o_Inicio_ja_mostra()
     {
         var t = Abrir(new ResumoFixo(() => Resumo()));
         Esperar(t, () => t.FindAll("[data-resumo-profissional]").Count == 2);
@@ -68,30 +64,15 @@ public class ResumoDoDiaTelaTests : ContextoDasTelas
         Texto("comparecimento").Should().Contain("92%").And.Contain("30 dias · ontem: 91,7%");
         Texto("faltas").Should().Contain("Custo das faltas no mês").And.Contain("2.450").And.Contain("9 faltas · 1 sem preço · 2 já pagas");
         Texto("receita").Should().Contain("Receita de hoje").And.Contain("2.180").And.Contain("recebida, de R$ 6.300,00 previstos · 1 horário sem preço");
-        Texto("receber").Should().Contain("Vencido").And.Contain("1.240").And.Contain("R$ 890,00 vence hoje");
-        t.Find("[data-porta-resumo=vencido]").GetAttribute("href").Should().Be(CDML.Web.Telas.Enderecos.Receber(CDML.Web.Contratos.SituacaoDoTitulo.Vencido));
-        Texto("pagar").Should().Contain("A pagar hoje").And.Contain("610").And.Contain("2 contas");
-        Texto("glosas").Should().Contain("Glosas com prazo").And.Contain("380").And.Contain("2 guias · 1 em até 5 dias");
-        Texto("repasses").Should().Contain("Repasses de outubro").And.Contain("7.420").And.Contain("3 profissionais");
+        t.FindAll("[data-resumo]").Select(x => x.GetAttribute("data-resumo")).Should().Equal(["consultas", "comparecimento", "faltas", "receita"],
+            "o vencido, o a pagar, as glosas e os repasses são do painel e de \"Precisa de você\" logo abaixo: uma porta por pergunta");
 
         var lucia = t.FindAll("[data-resumo-profissional]")[0].TextContent.Replace(' ', ' ');
         lucia.Should().Contain("Dra. Lúcia Exemplo").And.Contain("3 de 9").And.Contain("95%").And.Contain("R$ 14.200,00").And.Contain("R$ 1.400,00").And.Contain("4 faltas");
         t.FindAll("[data-resumo-profissional]")[1].TextContent.Should().Contain("—", "sem atendimento nem falta em 30 dias, o comparecimento fica vazio");
 
-        var itens = t.FindAll("[data-resumo-atencao]");
-        itens.Select(i => i.GetAttribute("data-resumo-atencao")).Should().Equal("glosas", "radar-7-2026-11-12");
-        itens[1].QuerySelector("a")!.GetAttribute("href").Should().Be("recepcao?dia=2026-11-12");
-        t.Find("[data-resumo-atencao-mais]").TextContent.Should().Contain("e mais 3 coisas");
-        t.Markup.Should().NotContain("(s)").And.NotContain("radar-7-2026-11-12</", "nenhuma chave técnica como texto");
-    }
-
-    [Fact]
-    public void Sem_permissao_de_faturamento_a_faixa_fica_sem_as_glosas_e_sem_nada_pedindo_atencao_diz_isso()
-    {
-        var t = Abrir(new ResumoFixo(() => Resumo() with { Glosas = null, Atencao = [], AtencaoDeFora = 0 }));
-        Esperar(t, () => t.FindAll("[data-resumo=consultas]").Count == 1);
-        t.FindAll("[data-resumo=glosas]").Should().BeEmpty();
-        t.Find("[data-resumo-atencao-vazio]").TextContent.Should().Be("Nada pede atenção no Radar nem nas glosas.");
+        t.FindAll("[data-resumo-atencao]").Should().BeEmpty("o que pede ação mora em \"Precisa de você\"");
+        t.Markup.Should().NotContain("(s)");
     }
 
     [Fact]

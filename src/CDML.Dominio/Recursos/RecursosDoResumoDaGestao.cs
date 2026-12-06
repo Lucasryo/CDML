@@ -11,7 +11,7 @@ public sealed class RecursosDoResumoDaGestao : IRecursosDaArea
     public IReadOnlyList<DefinicaoDeRecurso> Recursos =>
     [
         new(ResumoDoDia, "Resumo do dia da gestão",
-            "No alto do Início, em dez segundos: as consultas de hoje, o comparecimento, o custo das faltas, a receita prevista e a recebida, as contas e os prazos do dia, a tabela por profissional e até cinco coisas que pedem atenção, cada uma com a tela que resolve. Os números são os do RDO, do Radar e do painel.",
+            "No alto do Início, em dez segundos: as consultas de hoje, o comparecimento, o custo das faltas, a receita prevista e a recebida e a tabela por profissional. Os números são os do relatório Receita prevista e do RDO.",
             "Análise", "Início › Resumo do dia", NovoDesde: "v115"),
     ];
 }

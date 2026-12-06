@@ -8,9 +8,11 @@ namespace CDML.Web.Ligacoes;
 
 /// <summary>
 /// O painel da tela lido de IConsultasDoFinanceiro.ObterPainelAsync. A fila "Precisa de você" ganha, no fim, a meta de receita
-/// que falta (IServicoDeMetas.MetasQueFaltamAsync, pela RegraDoAvisoDeMeta), só para quem pode defini-la.
+/// que falta (IServicoDeMetas.MetasQueFaltamAsync, pela RegraDoAvisoDeMeta), só para quem pode defini-la. Antes dela, v115: a glosa com
+/// prazo de recurso correndo e os repasses do mês que acabou a fechar (IPendenciasDaGestao), cada um para quem vê aquela área.
 /// </summary>
-public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Aplicacao.Analise.IServicoDeMetas? metas = null) : IPainelFinanceiro
+public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Aplicacao.Analise.IServicoDeMetas? metas = null,
+    CDML.Aplicacao.Analise.Resumo.IPendenciasDaGestao? daGestao = null) : IPainelFinanceiro
 {
     public async Task<PainelDoFinanceiro> LerAsync(int ano, int mes, CancellationToken ct = default)
     {
@@ -35,7 +37,8 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Apl
                 p.SaldoNasContas, p.ExtratoConferidoAte, p.AReceberHoje.Valor, p.AReceberHoje.Quantidade),
             p.Passo is { } passo ? new ProximoPasso(passo.Frase, null, passo.RotuloDoBotao, Destino(passo.Tipo).Endereco is { Length: > 0 } e ? e : null)
                 : p.ProximoPasso is null ? null : new ProximoPasso(p.ProximoPasso, null, null, null),
-            [.. p.Pendencias.Select(Pendencia), .. (metas is null ? [] : (await metas.MetasQueFaltamAsync(ct)).Select(PendenciaDeMeta))],
+            [.. p.Pendencias.Select(Pendencia), .. (daGestao is null ? [] : (await daGestao.ListarAsync(ct)).Select(Pendencia)),
+             .. (metas is null ? [] : (await metas.MetasQueFaltamAsync(ct)).Select(PendenciaDeMeta))],
             new(p.EntradasNoMes, p.EntradasPrevistasNoMes, previstoAteHoje, realizado, previsto, p.EntradasNoMes, p.SaidasNoMes, p.ResultadoDeCaixaNoMes),
             p.AReceberDeConvenios.Select(c => new AReceberPorOrigem(c.Nome, c.Valor, c.TemVencido)).ToList(),
             Notou(p.Destaque));
@@ -70,6 +73,8 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Apl
             "caixa-aberto" => ("atencao", "caixa"),
             "fechar-mes" => ("atencao", "fechamento"),
             "configurar-pix" => ("info", "configuracao/a-clinica/recebimentos"),
+            "glosas-com-prazo" => ("atencao", "faturamento/glosas"),
+            "repasses-a-fechar" => ("atencao", "repasses"),
             _ => (string.Empty, string.Empty)
         };
 }

@@ -36,13 +36,19 @@ public static class TiposDePendencia
     /// <summary>Chave PIX não configurada → configuração do financeiro.</summary>
     public const string ConfigurarPix = "configurar-pix";
 
+    /// <summary>v115: glosas na vez da clínica com o prazo de recurso vencendo ou vencido → Glosas (Analise.Resumo.RegrasDasPendenciasDaGestao).</summary>
+    public const string GlosasComPrazo = "glosas-com-prazo";
+
+    /// <summary>v115: repasses do mês que acabou ainda sem fechamento → Repasses (Analise.Resumo.RegrasDasPendenciasDaGestao).</summary>
+    public const string RepassesAFechar = "repasses-a-fechar";
+
     /// <summary>Só no próximo passo: nenhuma conta financeira cadastrada → cadastro de contas.</summary>
     public const string CadastrarContas = "cadastrar-contas";
 
     /// <summary>Só no próximo passo: plano de contas vazio → criar o plano inicial.</summary>
     public const string CriarPlanoDeContas = "criar-plano-de-contas";
 
-    public static IReadOnlyList<string> Todos { get; } = [ReceberVencidas, PagarVencidas, Aprovar, Conciliar, CaixaAberto, FecharMes, ConfigurarPix, CadastrarContas, CriarPlanoDeContas];
+    public static IReadOnlyList<string> Todos { get; } = [ReceberVencidas, PagarVencidas, Aprovar, Conciliar, CaixaAberto, FecharMes, ConfigurarPix, CadastrarContas, CriarPlanoDeContas, GlosasComPrazo, RepassesAFechar];
 }
 
 /// <summary>O próximo passo do painel: frase, botão e a chave que a tela usa para montar o destino.</summary>
