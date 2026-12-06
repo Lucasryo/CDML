@@ -272,8 +272,9 @@
 @media not all and (max-width: 1679px) {
   .app .app__conteudo > .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) { max-width: none; display: grid; column-gap: var(--esp-24);
     grid-template-columns: minmax(0, 1fr); align-content: start; }
-  /* v116: a coluna da direita (alertas da mesa, números das salas) só existe quando há o que pôr nela (320, até 16%); sem ela, o conteúdo vai até a borda. */
-  .app .app__conteudo > .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])):is(:has(> :is(.alertas-da-mesa, .faixa-acao:has([data-alertas-resumo]), [data-mesa-falhou])), :not(:has(> .area-fixa)):has(> [role=group])) {
+  /* v116: a coluna da direita (alertas da mesa, números das salas) só existe quando há o que pôr nela (320, até 16%); sem ela, o conteúdo vai até a borda.
+     :has() dentro de :has() é inválido e o navegador descarta calado: a faixa resumida entra por "> .faixa-acao [data-alertas-resumo]". */
+  .app .app__conteudo > .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])):is(:has(> :is(.alertas-da-mesa, [data-mesa-falhou])), :has(> .faixa-acao [data-alertas-resumo]), :not(:has(> .area-fixa)):has(> [role=group])) {
     grid-template-columns: minmax(0, 1fr) max(var(--larg-320), 16%); }
   .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) > * { grid-column: 1; }
   .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) > .pagina__cab { grid-column: 1 / -1; grid-row: 1; }
