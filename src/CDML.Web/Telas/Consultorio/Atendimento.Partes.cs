@@ -16,6 +16,9 @@ public partial class Atendimento
 
     private string _aba = AbaEvolucao;
 
+    /// <summary>De 1024 a 1279 a coluna do paciente nasce recolhida (Design, v116); o "Paciente" da faixa a abre no lugar.</summary>
+    private bool _pacienteAberto;
+
     /// <summary>O que falta conferir antes de finalizar: o texto do selo e a parte aonde ele leva.</summary>
     private sealed record Pendencia(string Chave, string Texto, string Aba);
 
@@ -58,6 +61,7 @@ public partial class Atendimento
 
     private void AbrirMapa(string? regiao)
     {
+        if (!_mapaLigado) return; // sem o recurso, a aba do mapa não existe: a tela não fica sem parte nem pé (Qualidade, N2)
         _regiaoDoMapa = regiao;
         _historicoNoMapa = null;
         _aba = AbaMapa;
@@ -65,6 +69,7 @@ public partial class Atendimento
 
     private void VerNoMapa(EvolucaoNoMapa e)
     {
+        if (!_mapaLigado) return; // sem o recurso, a aba do mapa não existe: a tela não fica sem parte nem pé (Qualidade, N2)
         _historicoNoMapa = e;
         _regiaoDoMapa = null;
         _aba = AbaMapa;

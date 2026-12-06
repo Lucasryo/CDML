@@ -8,7 +8,7 @@ namespace CDML.Robos.Roteiro;
 /// <summary>
 /// O painel do paciente no atendimento (fase 2 da nova evolução, dono 20/11/2026), em 390, 768, 1024 e 1366: alergias, remédios
 /// em uso e os sinais de hoje com a tendência, inteiros (nada espremido, nada cortado pela janela, nada rolando de lado); em 1024
-/// e acima ao lado da evolução, abaixo de 1024 no topo. Abre o atendimento como o médico (o em curso, ou um já atendido pelo
+/// e acima ao lado da evolução, abaixo de 1024 depois da parte escolhida (v116). Abre o atendimento como o médico (o em curso, ou um já atendido pelo
 /// "Ver", para não gastar paciente da prévia). Com CDML_CAPTURAS, salva painel-do-paciente/&lt;largura&gt;.png.
 /// </summary>
 public sealed class PainelDoPacienteTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
@@ -31,15 +31,19 @@ public sealed class PainelDoPacienteTests(AmbienteDosRobos ambiente) : RoboBase(
                 await Expect(p).ToHaveURLAsync(new Regex("/consultorio/atendimento/"));
                 await s.EsperarAsync();
 
+                // v116 (Design): de 1024 a 1279 a coluna do paciente nasce recolhida; o "Paciente" da faixa a abre.
+                var verPaciente = p.Locator("main [data-acao=ver-paciente]");
+                if (await verPaciente.IsVisibleAsync()) { await verPaciente.ClickAsync(); await Expect(verPaciente).ToHaveAttributeAsync("aria-expanded", "true"); }
                 var painel = p.Locator("[data-painel-do-paciente]");
                 await Expect(painel).ToBeVisibleAsync();
                 await Expect(painel.Locator("[data-sinais-de-hoje]")).ToBeVisibleAsync(); // a prévia tem medida: com medida, o cartão aparece
                 await Expect(painel.Locator("[data-alertas]")).ToHaveCountAsync(0); // v116 (dono): "Remédios em uso" saiu do atendimento
 
-                // Abaixo de 1024 o painel vem antes da evolução; em 1024 e acima, ao lado dela.
+                // v116 (QA de Design, mudou a decisão de 20/11): abaixo de 1024 a parte escolhida vem logo abaixo das abas e o painel
+                // depois dela; em 1024 e acima, ao lado (de 1024 a 1279, depois de abrir pelo "Paciente").
                 var yPainel = (await painel.BoundingBoxAsync())!.Y;
                 var evolucao = await p.Locator("[data-evolucao]").BoundingBoxAsync();
-                if (evolucao is not null && largura < 1024) Assert.True(yPainel < evolucao.Y, $"Em {largura}, o painel deveria vir antes da evolução.");
+                if (evolucao is not null && largura < 1024) Assert.True(yPainel > evolucao.Y, $"Em {largura}, o painel deveria vir depois da evolução.");
                 if (evolucao is not null && largura >= 1024) Assert.True((await painel.BoundingBoxAsync())!.X < evolucao.X, $"Em {largura}, o painel deveria ficar à esquerda da evolução.");
 
                 // A alergia grave, quando há, em selo vermelho ao lado do nome.

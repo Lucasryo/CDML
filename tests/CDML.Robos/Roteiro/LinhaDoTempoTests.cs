@@ -64,6 +64,9 @@ public sealed class LinhaDoTempoTests(AmbienteDosRobos ambiente) : RoboBase(ambi
             s.Passo("Sem o cartão O que mudou no atendimento");
             await Expect(p.Locator("main [data-campo-evolucao]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await Expect(p.Locator("[data-o-que-mudou]")).ToHaveCountAsync(0);
+            // v116 (Design): de 1024 a 1279 a coluna do paciente nasce recolhida; o "Paciente" da faixa a abre.
+            var verPaciente = p.Locator("main [data-acao=ver-paciente]");
+            if (await verPaciente.IsVisibleAsync()) { await verPaciente.ClickAsync(); await Expect(verPaciente).ToHaveAttributeAsync("aria-expanded", "true"); }
             var verTudo = p.Locator("main [data-acao=antes-ver-tudo]");
             if (await verTudo.CountAsync() > 0)
             {

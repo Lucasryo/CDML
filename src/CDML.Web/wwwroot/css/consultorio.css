@@ -47,6 +47,10 @@
 .atendimento-principal { display: flex; flex-direction: column; gap: var(--esp-16); }
 .atendimento-parte { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
 .atendimento-ferramentas { align-items: center; }
+.atendimento-ferramentas > .ditado { margin-top: 0; } /* o Ditar na mesma linha dos vizinhos (QA de Design) */
+/* As abas vêm logo abaixo da faixa do paciente, sem vão (QA de Design, 390). */
+.pagina:has(.atendimento-abas) .atendimento-faixa { margin-bottom: 0; }
+.atendimento-faixa__paciente { display: none; }
 .atendimento-pe { position: sticky; bottom: calc(var(--altura-barra-de-baixo, var(--alt-zero)) + var(--esp-16)); z-index: var(--z-topo); display: flex;
   align-items: center; gap: var(--esp-16); padding: var(--esp-8) var(--esp-8) var(--esp-8) var(--esp-24); background: var(--cor-superficie);
   border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-cartao); box-shadow: var(--sombra-flutua); }
@@ -68,7 +72,7 @@
   .atendimento-grade--partes .atendimento-pe { position: static; flex: none; }
   /* A página não rola, então a faixa do paciente não precisa ficar presa: presa, ela descia a altura da barra do setor e
      cobria as abas. A caixa da evolução fica com o que sobra; o mínimo só vale para janela baixa. */
-  .pagina:has(.atendimento-grade--partes:not([hidden])) .atendimento-faixa { position: relative; top: auto; margin-bottom: 0; }
+  .pagina:has(.atendimento-grade--partes:not([hidden])) .atendimento-faixa { position: relative; top: auto; }
   .pagina:has(.atendimento-grade--partes:not([hidden])) .atendimento-abas { margin-bottom: 0; }
   .atendimento-grade--partes .atendimento-evolucao { padding-block: var(--esp-16); }
   /* A queixa (opcional, uma linha) com o rótulo ao lado: a altura fica para a evolução. */
@@ -90,8 +94,14 @@
 @media (max-width: 1023px) { .atendimento-modelos > .filtro { min-height: var(--controle-48); } }
 .atendimento-doc { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--esp-16); padding: var(--esp-8) 0; border-bottom: var(--traco-1) solid var(--cor-borda); }
 .atendimento-doc__itens { margin: 0; padding-left: var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-4); }
-.atendimento-atestado { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--esp-16); }
-.atendimento-atestado > .campo { flex: 1 1 var(--larg-160); }
+.atendimento-atestado { display: flex; flex-direction: column; gap: var(--esp-16); }
+/* QA de Design (v116, atendimento em partes): Dias e CID com 240 e altura de toque, o rótulo numa linha só com o "opcional" ao
+   lado; a autorização e o Emitir na linha de baixo; Declaração, Folha e Evolução em A4 são botões de 48. */
+.atendimento-atestado__campos { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--esp-16); }
+.atendimento-atestado__campos > .campo { flex: 0 1 var(--larg-240); min-width: min(100%, var(--larg-240)); }
+.atendimento-atestado__campos .rotulo { white-space: nowrap; }
+.atendimento-atestado .entrada, .atendimento-atestado .botao, .atendimento-atestado__folhas .botao { min-height: var(--controle-48); }
+.atendimento-atestado__emitir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-16); }
 .atendimento-envio { display: flex; flex-direction: column; gap: var(--esp-8); }
 .atendimento-envio .soltar { cursor: pointer; }
 .atendimento-envio .soltar:hover, .atendimento-envio .soltar:focus-within { border-color: var(--cor-acao); background: var(--cor-acao-suave); }
@@ -159,6 +169,28 @@
 @media (max-width: 1151px) {
   .atendimento-lado { grid-column: span 5; }
   .atendimento-principal { grid-column: span 7; }
+}
+
+/* De 1024 a 1279 (QA de Design, v116): a coluna do paciente nasce recolhida e a parte usa a largura toda (a evolução chega a
+   ~1.300 caracteres); o "Paciente" da faixa abre a coluna no lugar. */
+@media (max-width: 1279px) {
+  @media not all and (max-width: 1023px) {
+    .atendimento-faixa__paciente { display: inline-flex; }
+    .atendimento-grade--partes:not(.atendimento-grade--com-paciente) > .atendimento-lado { display: none; }
+    .atendimento-grade--partes:not(.atendimento-grade--com-paciente) > .atendimento-principal { grid-column: 1 / -1; }
+  }
+}
+
+/* Abaixo de 1024 (QA de Design, v116): o pé do Finalizar fica preso acima da barra de baixo, sempre à vista, em qualquer aba;
+   a página ganha folga para nada ficar sob ele, e a pilha de avisos nasce acima dele. */
+@media (max-width: 1023px) {
+  .atendimento-pe { position: fixed; left: calc(var(--esp-16) + var(--seguro-esquerda)); right: calc(var(--esp-16) + var(--seguro-direita));
+    bottom: calc(var(--altura-barra-de-baixo, var(--alt-zero)) + var(--esp-8)); z-index: var(--z-menu); padding-left: var(--esp-16); }
+  .app__conteudo:has(.atendimento-pe) { padding-bottom: calc(var(--altura-barra-de-baixo, var(--alt-zero)) + var(--alt-120) + var(--esp-32)); }
+  body:has(.atendimento-pe) .pilha-de-avisos,
+  body:has(.atendimento-pe) .notificacao:not(.pilha-de-avisos > .notificacao) {
+    bottom: calc(var(--altura-barra-de-baixo, var(--alt-zero)) + var(--alt-120) + var(--esp-16));
+  }
 }
 
 @media print {

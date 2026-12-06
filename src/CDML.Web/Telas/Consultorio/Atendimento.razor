@@ -70,6 +70,8 @@ else
         }
         <Selo Texto="@RotulosDoConsultorio.Rotulo(a.Situacao)" Tipo="@(a.Finalizado ? "sucesso" : "info")" data-situacao="@a.Situacao" />
         <span class="cresce"></span>
+        @* v116 (Design): de 1024 a 1279 a coluna do paciente fica recolhida; este botão a abre no lugar, e a parte ganha a largura. *@
+        @if (!ForaDasPartes) {<span class="atendimento-faixa__paciente"><Botao Compacto="true" Icone="@(_pacienteAberto ? "fechar" : "pessoa")" OnClick="() => _pacienteAberto = !_pacienteAberto" aria-expanded="@(_pacienteAberto ? "true" : "false")" data-acao="ver-paciente">Paciente</Botao></span>}
         @* v116 (dono): o Finalizar saiu do topo e foi para a barra fixa no pé da coluna da evolução (com o "salvo às"). *@
         @if (a.Finalizado)
         {
@@ -101,7 +103,7 @@ else
         @PeDaEvolucao(a)
     }
 
-    <div class="atendimento-grade atendimento-grade--partes" hidden="@ForaDasPartes">
+    <div class="atendimento-grade atendimento-grade--partes@(_pacienteAberto ? " atendimento-grade--com-paciente" : null)" hidden="@ForaDasPartes">
         <aside class="atendimento-lado pilha g-16" aria-label="O paciente">
             @* Painel do paciente (fase 2 da nova evolução, dono 20/11/2026): o que o médico precisa à vista o atendimento inteiro.
                Em 1366 e 1024 a coluna fica fixa à esquerda; abaixo de 1024, estes cartões sobem para o topo, inteiros. *@
@@ -279,17 +281,21 @@ else
                 @if (a.PodeEditar)
                 {
                     <form class="atendimento-atestado" @onsubmit="AtestarAsync" @onsubmit:preventDefault>
-                        <CampoTexto Rotulo="Dias de afastamento" Id="at-dias" Numerico="true" @bind-Valor="_dias" Exemplo="1" Classe="larg-campo-curto" Erro="@_rAtestado?.Erro("Dias")" />
-                        <CampoTexto Rotulo="CID no atestado" Id="at-cid-atestado" @bind-Valor="_cidAtestado" Opcional="true" Classe="larg-campo-curto" Erro="@_rAtestado?.Erro("Cid")" />
-                        <label class="marca"><input type="checkbox" checked="@_cidAutorizado" @onchange="e => _cidAutorizado = e.Value is true" /> O paciente autorizou o CID</label>
-                        <Botao Enviar="true" RotuloAoGravar="Emitindo…" data-acao="emitir-atestado">Emitir atestado</Botao>
+                        <div class="atendimento-atestado__campos">
+                            <CampoTexto Rotulo="Dias de afastamento" Id="at-dias" Numerico="true" @bind-Valor="_dias" Exemplo="1" Erro="@_rAtestado?.Erro("Dias")" />
+                            <CampoTexto Rotulo="CID no atestado" Id="at-cid-atestado" @bind-Valor="_cidAtestado" Opcional="true" Erro="@_rAtestado?.Erro("Cid")" />
+                        </div>
+                        <div class="atendimento-atestado__emitir">
+                            <label class="marca"><input type="checkbox" checked="@_cidAutorizado" @onchange="e => _cidAutorizado = e.Value is true" /> O paciente autorizou o CID</label>
+                            <Botao Enviar="true" RotuloAoGravar="Emitindo…" data-acao="emitir-atestado">Emitir atestado</Botao>
+                        </div>
                     </form>
                 }
-                <div class="linha linha--quebra g-8">
-                    <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/imprimir/{a.Id}?doc=declaracao")" data-acao="declaracao">Declaração de comparecimento</Botao>
+                <div class="linha linha--quebra g-8 atendimento-atestado__folhas">
+                    <Botao Icone="arquivo" Href="@($"consultorio/imprimir/{a.Id}?doc=declaracao")" data-acao="declaracao">Declaração de comparecimento</Botao>
                     @* Dono, 20/11/2026: o atendimento inteiro e a evolução (com os adendos) em folha A4, para imprimir ou salvar em PDF. *@
-                    <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/atendimento/{a.Id}/folha")" data-acao="folha-do-atendimento">Folha do atendimento</Botao>
-                    <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/atendimento/{a.Id}/folha/evolucao")" data-acao="folha-da-evolucao">Evolução em A4</Botao>
+                    <Botao Icone="arquivo" Href="@($"consultorio/atendimento/{a.Id}/folha")" data-acao="folha-do-atendimento">Folha do atendimento</Botao>
+                    <Botao Icone="arquivo" Href="@($"consultorio/atendimento/{a.Id}/folha/evolucao")" data-acao="folha-da-evolucao">Evolução em A4</Botao>
                 </div>
             </section>
 

@@ -1,8 +1,8 @@
 /* ================= Painel do paciente no atendimento (fase 2 da nova evolução, dono 20/11/2026) =================
    Alergias (com a gravidade e "Adicionar"), remédios em uso e os sinais de hoje com a tendência: o que o médico precisa à vista
    o atendimento inteiro. Em 1024 e acima, a coluna da esquerda fica fixa (sticky, de consultorio.css), com o painel no alto dela.
-   Abaixo de 1024, os cartões do painel sobem para o topo, inteiros: dois por linha no tablet, um no celular; nada rola de lado.
-   O resto do histórico (sinais no tempo, último atendimento, arquivos) desce para depois do trabalho do médico.
+   Abaixo de 1024, a parte escolhida nas abas vem logo abaixo delas (QA de Design, v116: aba cujo conteúdo fica 400 px abaixo não
+   é aba); o painel vem depois, inteiro: dois cartões por linha no tablet, um no celular; nada rola de lado.
    Tudo de token; a linguagem visual é a do design system (cartão, selo, número). */
 
 .painel-do-paciente { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
@@ -16,12 +16,12 @@
 
 .painel-remedios > li { padding: var(--esp-4) 0; }
 
-/* Tablet e celular: o painel no topo, inteiro; o histórico depois do trabalho do médico. */
+/* Tablet e celular: a parte primeiro; o painel e o histórico depois do trabalho do médico. */
 @media (max-width: 1023px) {
   .atendimento-grade > .atendimento-lado { display: contents; }
   .atendimento-grade > .atendimento-lado > * { grid-column: 1 / -1; }
   .atendimento-grade > .atendimento-principal { grid-column: 1 / -1; order: -1; }
-  .atendimento-grade .painel-do-paciente { grid-column: 1 / -1; order: -2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .atendimento-grade .painel-do-paciente { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .atendimento-grade .painel-do-paciente > [data-sinais-de-hoje] { grid-column: 1 / -1; }
   .sinais-hoje__grade { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

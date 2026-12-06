@@ -33,8 +33,14 @@ Sobre o mockup do Design (`mockup-atendimento-em-partes.pdf`), aprovado pelo don
   dentro, e a caixa da evolução cresce até o pé. Os outros campos de texto (receita, orientações, atestado, laudo,
   encaminhamento, termo, adendo) abrem com 6 a 8 linhas.
   Para caber, nessa largura: a faixa do paciente deixa de ficar presa (a página não rola), a queixa leva o rótulo ao lado e o
-  botão das ferramentas virou "Copiar a última" (o nome inteiro fica no leitor de tela e na dica). Medido na prévia, janela de
-  768 de altura: cerca de 1.390 caracteres de texto corrido à vista em 1366 e 670 em 1024, sem rolar. Quando aparece a linha
+  botão das ferramentas virou "Copiar a última" (o nome inteiro fica no leitor de tela e na dica). De 1024 a 1279 a coluna do
+  paciente nasce recolhida e o botão "Paciente" da faixa a abre no lugar (QA de Design). Medido na prévia, janela de 768 de
+  altura: cerca de 1.390 caracteres de texto corrido à vista em 1366 e 1.270 em 1024, sem rolar.
+- **Abaixo de 1024** (QA de Design, muda a decisão de 20/11 sobre o painel): a parte escolhida vem logo abaixo das abas e o
+  painel do paciente depois dela; o pé do Finalizar fica preso acima da barra de baixo, em toda aba, com folga na página e a
+  pilha de avisos acima dele.
+- **Atestado:** Dias e CID com 240 e altura de toque, o rótulo numa linha; a autorização e o Emitir na linha de baixo;
+  Declaração, Folha do atendimento e Evolução em A4 são botões de 48. Quando aparece a linha
   "Do que você escreveu" (fichas do texto), a caixa perde essa linha.
 - **Saíram:** a trilha "Este atendimento", o botão "Evoluções anteriores" (virou aba) e a ajuda "Salva sozinha a cada pausa".
   A classe `TrilhaDoAtendimento`, que só servia à trilha, saiu junto.

@@ -75,6 +75,15 @@ public class AtendimentoEmPartesTelaTests : ContextoDasTelas
             t.FindAll(".botao--principal").Where(b => b.Closest("[hidden]") is null).Should().ContainSingle($"uma ação cheia por vista, também em {aba}");
         }
 
+        // De 1024 a 1279 a coluna do paciente nasce recolhida (o CSS decide a largura); o "Paciente" da faixa a abre e fecha.
+        NaFila(t, () => t.Find("#aba-evolucao").Click());
+        t.Find(".atendimento-grade--partes").ClassList.Should().NotContain("atendimento-grade--com-paciente");
+        NaFila(t, () => t.Find("[data-faixa] [data-acao=ver-paciente]").Click());
+        t.Find(".atendimento-grade--partes").ClassList.Should().Contain("atendimento-grade--com-paciente");
+        t.Find("[data-acao=ver-paciente]").GetAttribute("aria-expanded").Should().Be("true");
+        NaFila(t, () => t.Find("#aba-anteriores").Click());
+        t.FindAll("[data-acao=ver-paciente]").Should().BeEmpty("fora das partes não há coluna do paciente para abrir");
+
         t.FindAll("[data-salvo]").Should().BeEmpty("\"Salvo às\" só depois de salvar de verdade");
         t.FindAll("[data-trilha]").Should().BeEmpty("v116 (dono): a trilha saiu");
         t.Markup.Should().NotContain("Salva sozinha a cada pausa", "v116 (dono): a ajuda saiu");

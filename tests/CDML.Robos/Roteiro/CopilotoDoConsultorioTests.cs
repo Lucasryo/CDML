@@ -97,6 +97,9 @@ public sealed class CopilotoDoConsultorioTests(AmbienteDosRobos ambiente) : Robo
 
                 var campo = p.Locator("main [data-campo-evolucao]");
                 await Expect(campo).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                // v116 (Design): de 1024 a 1279 a coluna do paciente nasce recolhida; o "Paciente" da faixa a abre.
+                var verPaciente = p.Locator("main [data-acao=ver-paciente]");
+                if (await verPaciente.IsVisibleAsync()) { await verPaciente.ClickAsync(); await Expect(verPaciente).ToHaveAttributeAsync("aria-expanded", "true"); }
                 var resumo = p.Locator("main [data-antes-de-entrar=com-historico], main [data-antes-de-entrar=primeira-vez]");
                 await Expect(resumo).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 await ConferirAsync("atendimento-antes-de-entrar", "main [data-antes-de-entrar]");
