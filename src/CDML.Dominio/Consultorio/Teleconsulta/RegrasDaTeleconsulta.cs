@@ -63,6 +63,26 @@ public static class RegrasDaTeleconsulta
     public static DateTime Termino(DateOnly data, TimeOnly inicio, TimeOnly fim) =>
         (fim < inicio ? data.AddDays(1) : data).ToDateTime(fim).AddMinutes(MinutosDepoisDoFim);
 
+    /// <summary>Quanto antes do horário o médico abre a sala (v115, revisão: abria a qualquer hora, dias antes ou depois do horário).</summary>
+    public const int MinutosAntesDoMedico = 30;
+
+    /// <summary>
+    /// Por que o médico ainda não abre (ou não abre mais) a sala: de <see cref="MinutosAntesDoMedico"/> antes do início até o fim com a
+    /// tolerância. Fora disso o token nasceria vencido (depois) ou valeria dias (antes). Nulo: abre.
+    /// </summary>
+    public static string? PorQueOMedicoNaoAbre(DateOnly data, TimeOnly inicio, TimeOnly fim, DateTime agoraNaClinica)
+    {
+        var abreAs = AbreAs(data, inicio, MinutosAntesDoMedico).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        var dia = data.ToString("dd/MM", System.Globalization.CultureInfo.InvariantCulture);
+        return Janela(data, inicio, fim, agoraNaClinica, MinutosAntesDoMedico) switch
+        {
+            JanelaDaTeleconsulta.Cedo when DateOnly.FromDateTime(agoraNaClinica) == data => $"A sala abre às {abreAs}, {MinutosAntesDoMedico} minutos antes do horário.",
+            JanelaDaTeleconsulta.Cedo => $"A sala abre no dia da consulta ({dia}), às {abreAs}.",
+            JanelaDaTeleconsulta.Encerrada => "O horário desta teleconsulta já passou: a sala não abre mais.",
+            _ => null,
+        };
+    }
+
     /// <summary>Os minutos de antecedência valendo: o configurado, entre 0 e <see cref="MinutosAntesMaximo"/>.</summary>
     public static int MinutosAntes(int? configurado) => Math.Clamp(configurado ?? MinutosAntesPadrao, 0, MinutosAntesMaximo);
 

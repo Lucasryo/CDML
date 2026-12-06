@@ -163,4 +163,32 @@ public partial class ConsultorioNoBancoTests
         a.Relogio.Hora = new TimeOnly(0, 31);
         (await tele.DoPacienteAsync(c.Paciente)).Should().BeEmpty("passou da tolerância");
     }
+
+    [FatoComBanco]
+    public async Task O_medico_nao_abre_a_sala_fora_da_janela_e_o_atendimento_diz_quando_abre()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        await LigarTeleconsultaAsync(a);
+        var ag = await MarcadoEmAsync(c, Hoje, 14);
+        var sala = new SalaQueGuarda();
+        var tele = Tele(a, sala);
+        Recepcao(c);
+        (await tele.MarcarAsync(ag, true)).Sucesso.Should().BeTrue();
+
+        Dra(c);
+        a.Relogio.Hora = new TimeOnly(10, 0);
+        (await tele.DoAtendimentoAsync(ag))!.PorQueNaoAbre.Should().Be("A sala abre às 13:30, 30 minutos antes do horário.");
+        var cedo = await tele.AbrirComoMedicoAsync(ag);
+        (cedo.Sucesso, cedo.Mensagem).Should().Be((false, "A sala abre às 13:30, 30 minutos antes do horário."));
+        sala.Pedidos.Should().BeEmpty("nenhuma sala pedida fora da janela");
+
+        a.Relogio.Hora = new TimeOnly(13, 30);
+        (await tele.DoAtendimentoAsync(ag))!.PodeAbrir.Should().BeTrue();
+        (await tele.AbrirComoMedicoAsync(ag)).Sucesso.Should().BeTrue();
+
+        a.Relogio.Hora = new TimeOnly(15, 31);
+        (await tele.DoAtendimentoAsync(ag))!.PorQueNaoAbre.Should().Be("O horário desta teleconsulta já passou: a sala não abre mais.");
+        (await tele.AbrirComoMedicoAsync(ag)).Sucesso.Should().BeFalse("o token nasceria vencido");
+    }
 }

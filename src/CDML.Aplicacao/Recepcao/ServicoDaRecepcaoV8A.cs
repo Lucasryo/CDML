@@ -131,6 +131,12 @@ public sealed class ServicoDaRecepcaoV8A(IDadosDoFinanceiro dados, IUsuarioAtual
             return o.Id;
         }, ct);
 
+    /// <summary>
+    /// v115, revisão: o orçamento mudou entre a leitura e a gravação (o paciente recusou ou aceitou pelo portal, outra tela converteu).
+    /// A tela recarrega a lista ao receber esta frase.
+    /// </summary>
+    public const string FraseOrcamentoMudou = "Outra pessoa mudou este orçamento agora. Recarreguei a lista: confira e tente de novo.";
+
     public Task<Resultado> ConverterOrcamentoAsync(Guid orcamentoId, Guid agendamentoId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.Agendar, async () =>
         {
@@ -139,7 +145,7 @@ public sealed class ServicoDaRecepcaoV8A(IDadosDoFinanceiro dados, IUsuarioAtual
             if (o.PacienteId is { } p && a.PacienteId != p) throw new RegraVioladaException("O horário é de outro paciente.", "agendamento");
             o.Converter(agendamentoId, Hoje, Agora);
             Auditar("recepcao.orcamento-convertido", nameof(OrcamentoDoParticular), o.Id, $"Orçamento nº {o.Numero} virou horário em {a.Data:dd/MM} às {a.Inicio:HH\\:mm}");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            await SalvarDizendoAsync(FraseOrcamentoMudou, ct).ConfigureAwait(false);
         }, ct);
 
     public Task<Resultado> RecusarOrcamentoAsync(Guid orcamentoId, CancellationToken ct = default) =>
@@ -155,7 +161,7 @@ public sealed class ServicoDaRecepcaoV8A(IDadosDoFinanceiro dados, IUsuarioAtual
             foreach (var e in abertos) e.Revogar(Autor, Agora);
             Auditar("recepcao.orcamento-recusado", nameof(OrcamentoDoParticular), o.Id,
                 $"Orçamento nº {o.Numero} recusado" + (abertos.Count > 0 ? "; o link do portal foi encerrado" : string.Empty));
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            await SalvarDizendoAsync(FraseOrcamentoMudou, ct).ConfigureAwait(false);
         }, ct);
 
     // ───────── Foto e responsável ─────────

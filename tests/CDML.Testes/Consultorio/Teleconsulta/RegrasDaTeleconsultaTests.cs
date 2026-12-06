@@ -145,4 +145,15 @@ public class RegrasDaTeleconsultaTests
         t.Aceitar(Agora.AddHours(1));
         (t.Aceita, t.AceiteEm, t.VersaoDoAceite).Should().Be((true, Agora.AddHours(1), RegrasDaTeleconsulta.VersaoDoAceite));
     }
+
+    [Fact]
+    public void O_medico_abre_a_sala_de_30_minutos_antes_ate_o_fim_com_a_tolerancia()
+    {
+        string? Em(DateOnly dia, int hora, int minuto) => RegrasDaTeleconsulta.PorQueOMedicoNaoAbre(Dia, Inicio, Fim, dia.ToDateTime(new TimeOnly(hora, minuto)));
+        Em(Dia, 13, 29).Should().Be("A sala abre às 13:30, 30 minutos antes do horário.");
+        Em(Dia.AddDays(-2), 13, 40).Should().Be("A sala abre no dia da consulta (12/11), às 13:30.", "dias antes, o token valeria até o horário");
+        Em(Dia, 13, 30).Should().BeNull();
+        Em(Dia, 15, 30).Should().BeNull("o médico atrasou: ainda abre até 60 minutos depois do fim");
+        Em(Dia, 15, 31).Should().Be("O horário desta teleconsulta já passou: a sala não abre mais.", "depois, o token nasceria vencido");
+    }
 }

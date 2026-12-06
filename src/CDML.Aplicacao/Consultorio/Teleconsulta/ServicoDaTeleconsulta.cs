@@ -202,7 +202,8 @@ public sealed class ServicoDaTeleconsulta(IDadosDoFinanceiro dados, IUsuarioAtua
     {
         if (!Usuario.Pode(PermissoesDoConsultorio.Atender) && !Usuario.Pode(PermissoesDoConsultorio.VerTodos)) return null;
         if (!await LigadaAsync(ct).ConfigureAwait(false)) return null;
-        var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId).Select(x => new { x.Id, x.ProfissionalId, x.Situacao }), ct)
+        var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId)
+                .Select(x => new { x.Id, x.ProfissionalId, x.Situacao, x.Data, x.Inicio, x.DuracaoEmMinutos }), ct)
             .ConfigureAwait(false);
         var t = a is null ? null : await Dados.PrimeiroAsync(Dados.Ler<TeleconsultaDoAgendamento>().Where(x => x.AgendamentoId == agendamentoId && x.Ativa), ct)
             .ConfigureAwait(false);
@@ -212,7 +213,7 @@ public sealed class ServicoDaTeleconsulta(IDadosDoFinanceiro dados, IUsuarioAtua
             : a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou ? "O horário não está mais marcado."
             : !sala.Configurada ? sala.Pendencia ?? SemSalaDeVideo.Frase
             : sala.PedeLinkExterno && t.LinkExterno is null ? FraseSemLink
-            : null;
+            : RegrasDaTeleconsulta.PorQueOMedicoNaoAbre(a.Data, a.Inicio, a.Inicio.AddMinutes(a.DuracaoEmMinutos), AgoraNaClinica);
         return new SalaNoAtendimento(a.Id, porQue is null, porQue, t.SalaAberta, t.AceiteValendoEm);
     }
 
@@ -221,6 +222,7 @@ public sealed class ServicoDaTeleconsulta(IDadosDoFinanceiro dados, IUsuarioAtua
         {
             var (a, t, nome) = await DoMeuHorarioAsync(agendamentoId, ct).ConfigureAwait(false);
             if (a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou) throw new RegraVioladaException("O horário não está mais marcado.", "sala");
+            if (RegrasDaTeleconsulta.PorQueOMedicoNaoAbre(a.Data, a.Inicio, a.Fim, AgoraNaClinica) is { } fora) throw new RegraVioladaException(fora, "sala");
             var novaSala = !t.SalaAberta;
             var aberta = await AbrirSalaAsync(a, t, nome, ct).ConfigureAwait(false);
             Auditar("consultorio.teleconsulta.sala", nameof(TeleconsultaDoAgendamento), t.Id,

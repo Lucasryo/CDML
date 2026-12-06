@@ -1,4 +1,6 @@
+using Bunit;
 using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Recepcao;
 using CDML.Dominio.Recursos;
 using CDML.Web.Contratos;
 using CDML.Web.Telas.Recepcao;
@@ -38,7 +40,7 @@ public class EnvioDoOrcamentoDesligadoTelaTests : ContextoDasTelas
         Services.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recursos.IServicoDeRecursos>(_ => new Recursos(chave)));
     }
 
-    private async Task<Bunit.IRenderedComponent<Orcamentos>> DetalheAsync()
+    private async Task<IRenderedComponent<Orcamentos>> DetalheAsync()
     {
         var paciente = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("a"))[0];
         (await Services.GetRequiredService<IAcessoDoPortalNaTela>().GerarAsync(paciente.PacienteId)).Sucesso.Should().BeTrue();

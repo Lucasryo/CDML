@@ -566,7 +566,7 @@
         }
 
         _rPacote = await PacotesDeSessoes.ConverterOrcamentoAsync(o.Id, cat, int.TryParse(_opParcelas, out var n) ? n : 1);
-        if (!_rPacote.Ok) return;
+        if (!_rPacote.Ok) { await RecarregarSeMudouAsync(_rPacote); return; }
         Notificacoes.Sucesso(_rPacote.Mensagem);
         _emPacote = null;
         await CarregarAsync();
@@ -575,10 +575,16 @@
     private async Task ConverterAsync(OrcamentoNaTela o, Guid agendamentoId)
     {
         _rConverter = await Servico.ConverterOrcamentoAsync(o.Id, agendamentoId);
-        if (!_rConverter.Ok) return;
+        if (!_rConverter.Ok) { await RecarregarSeMudouAsync(_rConverter); return; }
         Notificacoes.Sucesso(_rConverter.Mensagem);
         _convertendo = null;
         await CarregarAsync();
+    }
+
+    /// <summary>v115, revisão: outra pessoa mudou o orçamento no meio; a frase diz que a lista foi recarregada, e ela é.</summary>
+    private async Task RecarregarSeMudouAsync(ResultadoDaAcao r)
+    {
+        if (r.Mensagem == CDML.Aplicacao.Recepcao.ServicoDaRecepcaoV8A.FraseOrcamentoMudou) await CarregarAsync();
     }
 
     private async Task RecusarAsync(OrcamentoNaTela o)

@@ -135,15 +135,8 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
             Auditar("recepcao.orcamento-enviado-ao-portal", nameof(OrcamentoDoParticular), o.Id,
                 $"Orçamento nº {o.Numero} enviado ao portal do paciente: {Moeda(envio.Total)}, válido até {envio.ValidoAte:dd/MM/yyyy}"
                 + (anteriores.Count > 0 ? "; o link anterior foi cancelado" : string.Empty));
-            try
-            {
-                await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            }
-            catch (GravacaoConcorrenteException)
-            {
-                // Duas telas trocaram o mesmo link ao mesmo tempo: a versão do envio anterior segurou esta. Quem perdeu ouve o que fazer.
-                throw new RegraVioladaException(FraseJaHaLinkAtivo, "orcamento");
-            }
+            // Duas telas trocaram o mesmo link ao mesmo tempo: a versão do envio anterior segurou esta. Quem perdeu ouve o que fazer.
+            await SalvarDizendoAsync(FraseJaHaLinkAtivo, ct).ConfigureAwait(false);
             return new LinkDoOrcamento(envio.Id, token, CaminhoDoLink + token, envio.ValidoAte);
         }, ct);
 
@@ -155,7 +148,7 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
             if (ativos.Count == 0) throw new RegraVioladaException("Este orçamento não tem link ativo no portal.", "orcamento");
             foreach (var e in ativos) e.Revogar(Autor, Agora);
             Auditar("recepcao.orcamento-link-cancelado", nameof(OrcamentoDoParticular), o.Id, $"Link do orçamento nº {o.Numero} no portal cancelado");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            await SalvarDizendoAsync(ServicoDaRecepcaoV8A.FraseOrcamentoMudou, ct).ConfigureAwait(false);
         }, ct);
 
     public async Task<AndamentosDosOrcamentos> AndamentosAsync(CancellationToken ct = default)
