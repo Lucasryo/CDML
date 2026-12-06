@@ -34,7 +34,6 @@ public static class RotasDosRecursos
         ("recepcao/exames-de-imagem", CatalogoDeRecursos.ExamesDeImagem),
         ("caixa", CatalogoDeRecursos.CaixaDoDia),
         ("pacotes", CatalogoDeRecursos.Pacotes),
-        ("cobranca", CatalogoDeRecursos.ReguaDeCobranca),
         ("receber", CatalogoDeRecursos.ContasAReceber),
         ("pagar", CatalogoDeRecursos.ContasAPagar),
         ("recorrentes", CatalogoDeRecursos.ContasRecorrentes),

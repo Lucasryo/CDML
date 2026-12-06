@@ -48,7 +48,6 @@ public class RecursosV111NoBancoTests
         await using (var escopo = a.Escopos.CreateAsyncScope())
         {
             (await RecursoNoMotor.LigadoNoAmbienteAsync(escopo.ServiceProvider, marcar, default)).Should().BeFalse("desligado para o ambiente: a rotina não age");
-            (await RecursoNoMotor.LigadoNoAmbienteAsync(escopo.ServiceProvider, CatalogoDeRecursos.ReguaDeCobranca, default)).Should().BeTrue("ligado: a rotina age");
         }
 
         // Prova negativa: ligar o portal de volta religa (a regra sai, volta o padrão).

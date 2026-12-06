@@ -1,7 +1,6 @@
 using System.Globalization;
 using CDML.Dominio.Recepcao;
 using CDML.Dominio.Recursos;
-using Cob = CDML.Aplicacao.Cobranca.PermissoesDaCobranca;
 using Pen = CDML.Aplicacao.Recepcao.PermissoesDasPendencias;
 using Rec = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao;
 
@@ -30,15 +29,11 @@ public static class RegrasDoAFazer
     /// <summary>Quantos horários o detalhe do "confirmar" lista.</summary>
     public const int HorariosNoDetalhe = 12;
 
-    /// <summary>Atraso a partir do qual a conta vencida sobe de urgência.</summary>
-    public const int DiasDeAtrasoUrgente = 30;
-
     public static IReadOnlyList<DefinicaoDaSugestao> Tipos { get; } =
     [
         new(TipoDeSugestao.Vaga, "vaga", [Rec.Ver, Rec.ListaDeEspera], CatalogoDeRecursos.Agenda, "Vagas"),
         new(TipoDeSugestao.Falta, "falta", [Rec.Ver, Rec.Agendar], CatalogoDeRecursos.Agenda, "Faltas"),
         new(TipoDeSugestao.Confirmar, "confirmar", [Rec.Ver, Rec.Agendar], CatalogoDeRecursos.Agenda, "Confirmar"),
-        new(TipoDeSugestao.Cobrar, "cobrar", [Cob.EnviarManual], CatalogoDeRecursos.ReguaDeCobranca, "Cobrar"),
         new(TipoDeSugestao.Retorno, "retorno", [Pen.RetornosDevidos, Rec.Agendar], CatalogoDeRecursos.RecadosEPendencias, "Retornos"),
     ];
 
@@ -65,9 +60,6 @@ public static class RegrasDoAFazer
 
     public static string ChaveDoConfirmar(DateOnly dia) => $"confirmar:{dia:yyyyMMdd}";
 
-    /// <summary>Pelo devedor e pela parcela mais antiga: pagou a antiga e sobrou outra vencida, a sugestão é outra (volta à fila).</summary>
-    public static string ChaveDoCobrar(Guid devedorId, DateOnly vencimentoMaisAntigo) => $"cobrar:{devedorId:N}:{vencimentoMaisAntigo:yyyyMMdd}";
-
     public static string ChaveDoRetorno(Guid retornoId) => $"retorno:{retornoId:N}";
 
     /// <summary>O tipo pela chave (o que vem antes do primeiro ":"); nulo se a chave não é de sugestão.</summary>
@@ -84,14 +76,13 @@ public static class RegrasDoAFazer
 
     /// <summary>
     /// A urgência fixa de cada tipo (menor primeiro). A vaga de hoje some se ninguém agir; quem faltou esfria a cada dia; o
-    /// confirmar vence amanhã; a conta muito atrasada pesa mais; o retorno vencido antes do que ainda vence.
+    /// confirmar vence amanhã; o retorno vencido antes do que ainda vence.
     /// </summary>
-    public static int Urgencia(TipoDeSugestao tipo, DateOnly hoje, DateOnly? data = null, int diasDeAtraso = 0, EstadoDoRetorno? retorno = null) => tipo switch
+    public static int Urgencia(TipoDeSugestao tipo, DateOnly hoje, DateOnly? data = null, EstadoDoRetorno? retorno = null) => tipo switch
     {
         TipoDeSugestao.Vaga => data == hoje ? 10 : 30,
         TipoDeSugestao.Falta => 20,
         TipoDeSugestao.Confirmar => 25,
-        TipoDeSugestao.Cobrar => diasDeAtraso > DiasDeAtrasoUrgente ? 35 : 40,
         TipoDeSugestao.Retorno => retorno == EstadoDoRetorno.Vencido ? 45 : 50,
         _ => 90,
     };
@@ -189,13 +180,6 @@ public static class RegrasDoAFazer
 
     public static string QuemConfirmar(int horarios) => Quantos(horarios, "paciente", "pacientes");
 
-    public static string PorQueDoCobrar(int parcelas, int diasDeAtraso, bool pediuParaNaoReceber, string? motivoDaRegua)
-    {
-        var conta = $"{Quantos(parcelas, "parcela vencida", "parcelas vencidas")} há {Quantos(diasDeAtraso, "dia", "dias")}";
-        if (pediuParaNaoReceber) return $"{conta}; pediu para não receber mensagens: cobrar pessoalmente.";
-        return string.IsNullOrWhiteSpace(motivoDaRegua) ? $"{conta} e a régua não tem próximo passo." : $"{conta} e a régua não tem próximo passo ({Minuscula(motivoDaRegua.Trim().TrimEnd('.'))}).";
-    }
-
     public static string PorQueDoRetorno(RetornoNaTela r, DateOnly hoje)
     {
         ArgumentNullException.ThrowIfNull(r);
@@ -213,7 +197,6 @@ public static class RegrasDoAFazer
 
     public const string AcaoDaFalta = "Oferecer novo horário";
     public const string AcaoDoConfirmar = "Confirmar";
-    public const string AcaoDoCobrar = "Cobrar";
     public const string AcaoDoRetorno = "Agendar retorno";
 
     /// <summary>"amanhã" quando o próximo dia de atendimento é o dia seguinte; senão o dia da semana (o mesmo do cartão Agora).</summary>

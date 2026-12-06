@@ -1,4 +1,3 @@
-using CDML.Aplicacao.Cobranca;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Integracoes;
 using CDML.Dominio.Acesso;
@@ -32,14 +31,13 @@ public static class ClassificacaoDasPermissoes
 
     /// <summary>
     /// O que manda mensagem a paciente (envio a terceiro, decisão da direção pela LGPD). Integracoes.Configurar: o e-mail
-    /// de envio e o WhatsApp oficial. Cobranca.ConfigurarRegua: ligar a régua que manda e-mail a paciente. A configuração
+    /// de envio e o WhatsApp oficial. A configuração
     /// do financeiro (Financeiro.Configurar: alçada, PIX, recibo, feriados, plano de contas) saiu daqui em 15/11/2026: é
     /// operação da gerência, e o Gerente a recebe (docs/decisoes/moldura-e-perfis.md).
     /// </summary>
     public static readonly IReadOnlySet<string> ConfiguracaoSensivel = new HashSet<string>(StringComparer.Ordinal)
     {
         PermissoesDasIntegracoes.Configurar,
-        PermissoesDaCobranca.ConfigurarRegua,
         // Emitir documento em nome do profissional (dono, 26/11/2026): do Master; o Gerente não emite.
         Consultorio.PermissoesDoConsultorio.EmitirEmNome,
         // v113: a situação do sistema e a caixa de erros são do suporte: nascem só no Master (o Gerente não recebe de partida).

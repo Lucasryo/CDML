@@ -48,19 +48,17 @@ public sealed class BancoDaPrevia
     public DadosDaClinica Clinica { get; set; } = new(null, "Clínica CDML", "12.ABC.345/01DE-35", "Rua das Amostras, 100 · Centro · Cidade Exemplo", "(00) 0000-0000", "9999999",
         "Cidade Exemplo", "RJ");
 
-    /// <summary>A régua de cobrança da prévia: as classes REAIS da régua sobre portas em memória (PreviaDaRegua.cs).</summary>
-    public MundoDaReguaNaPrevia Regua { get; private set; } = null!;
-
     public const string Usuaria = "Camila Rodrigues";
 
     public Guid ContaMovimento { get; private set; }
     public Guid ContaCaixa { get; private set; }
 
-    public SituacaoDoTitulo SituacaoDe(DateOnly vencimento, decimal valor, decimal recebido)
+    public SituacaoDoTitulo SituacaoDe(DateOnly vencimento, decimal valor, decimal recebido, OrigemDoTitulo origem = OrigemDoTitulo.Convenio)
     {
         if (recebido >= valor) return SituacaoDoTitulo.Recebido;
         if (recebido > 0) return SituacaoDoTitulo.RecebidoEmParte;
-        if (vencimento < Hoje) return SituacaoDoTitulo.Vencido;
+        // v115 (dono, 06/12/2026): o paciente paga no ato; conta de paciente vencida não existe. Só convênio vence.
+        if (vencimento < Hoje && origem != OrigemDoTitulo.Particular) return SituacaoDoTitulo.Vencido;
         return vencimento == Hoje ? SituacaoDoTitulo.VenceHoje : SituacaoDoTitulo.EmAberto;
     }
 
@@ -113,7 +111,7 @@ public sealed class BancoDaPrevia
         void Titulo(int dias, string quem, string desc, OrigemDoTitulo origem, decimal valor, decimal recebido = 0)
         {
             var venc = Hoje.AddDays(dias);
-            var t = new TituloAReceber(Guid.NewGuid(), Guid.NewGuid(), venc, quem, desc, origem, valor, recebido, valor - recebido, SituacaoDe(venc, valor, recebido));
+            var t = new TituloAReceber(Guid.NewGuid(), Guid.NewGuid(), venc, quem, desc, origem, valor, recebido, valor - recebido, SituacaoDe(venc, valor, recebido, origem));
             Titulos.Add(t);
             var h = new List<EventoDoTitulo> { new(Agora.AddDays(-10), $"Lançado · {desc}", Usuaria, true) };
             if (recebido > 0) h.Add(new(Agora.AddDays(-7), $"Recebido {Design.Formato.Dinheiro(recebido)} · Pix", "Banco Pioneiro · conferido no extrato", true));
@@ -178,6 +176,5 @@ public sealed class BancoDaPrevia
             new(Guid.NewGuid(), new DateOnly(Hoje.Year + 1, 4, 23), "Data magna do estado", TipoDeFeriado.Estadual),
         ]);
 
-        Regua = new MundoDaReguaNaPrevia(Hoje, Agora);
     }
 }

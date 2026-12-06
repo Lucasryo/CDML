@@ -1,4 +1,3 @@
-using CDML.Aplicacao.Cobranca;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
@@ -7,7 +6,6 @@ using CDML.Dominio.Cadastros;
 using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
-using OrigemNaCobranca = CDML.Dominio.Cobranca.OrigemDoTitulo;
 
 namespace CDML.Aplicacao.Recepcao.AFazer;
 
@@ -15,13 +13,11 @@ namespace CDML.Aplicacao.Recepcao.AFazer;
 /// <remarks>
 /// Nenhuma regra nova de negócio: cada tipo lê a regra que já existe, no lugar dela. A vaga pergunta à agenda quem combina
 /// (<see cref="IConsultasDaAgenda.QuemCombinaAsync"/>, a mesma do pop-out da agenda); o retorno vem da lista dos retornos devidos
-/// (<see cref="IServicoDasPendencias.RetornosAsync"/>); a conta vencida e o "próximo passo" vêm da régua
-/// (<see cref="ConsultasDaCobranca.InadimplenciaAsync"/>); o "sem confirmação" é a mesma conta do cartão Agora e do sino
-/// (<see cref="SemConfirmacao"/>). Tudo em sequência (um DbContext por escopo). A régua é opcional: sem ela registrada (testes
-/// sem a infraestrutura da cobrança), o tipo "cobrar" não vale.
+/// (<see cref="IServicoDasPendencias.RetornosAsync"/>); o "sem confirmação" é a mesma conta do cartão Agora e do sino
+/// (<see cref="SemConfirmacao"/>). Tudo em sequência (um DbContext por escopo). Cobrança de paciente não é daqui (v115, dono, 06/12/2026).
 /// </remarks>
 public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
-    IConsultasDaAgenda agenda, IServicoDasPendencias pendencias, IServicoDeRecursos? recursos = null, ConsultasDaCobranca? cobranca = null)
+    IConsultasDaAgenda agenda, IServicoDasPendencias pendencias, IServicoDeRecursos? recursos = null)
     : BaseDaRecepcao(dados, usuario, relogio, calendario), IServicoDoAFazer
 {
     /// <summary>
@@ -37,7 +33,7 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
     public async Task<FilaDoAFazer> LerAsync(CancellationToken ct = default)
     {
         var desligados = recursos is null ? (IReadOnlySet<string>)new HashSet<string>() : await recursos.DesligadosAsync(ct).ConfigureAwait(false);
-        var tipos = RegrasDoAFazer.QueValem(Usuario.Pode, desligados).Where(t => t != TipoDeSugestao.Cobrar || cobranca is not null).ToList();
+        var tipos = RegrasDoAFazer.QueValem(Usuario.Pode, desligados).ToList();
         if (tipos.Count == 0) return FilaDoAFazer.Nada;
 
         var hoje = Hoje;
@@ -45,7 +41,6 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
         if (tipos.Contains(TipoDeSugestao.Vaga)) todas.AddRange(await VagasAsync(hoje, ct).ConfigureAwait(false));
         if (tipos.Contains(TipoDeSugestao.Falta)) todas.AddRange(await FaltasAsync(hoje, ct).ConfigureAwait(false));
         if (tipos.Contains(TipoDeSugestao.Confirmar) && await ConfirmarAsync(hoje, ct).ConfigureAwait(false) is { } confirmar) todas.Add(confirmar);
-        if (tipos.Contains(TipoDeSugestao.Cobrar)) todas.AddRange(await CobrarAsync(hoje, ct).ConfigureAwait(false));
         if (tipos.Contains(TipoDeSugestao.Retorno)) todas.AddRange(await RetornosAsync(hoje, ct).ConfigureAwait(false));
 
         var chaves = todas.Select(s => s.Chave).Distinct().ToList();
@@ -65,8 +60,8 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
         DecidirAsync(chave, () => DecisaoSobreSugestao.Reabrir(chave, Autor, Agora), "sugestao.reaberta", _ => $"Sugestão de volta à fila ({chave})", ct, conferirReabrir: true);
 
     /// <summary>
-    /// Grava a decisão e a trilha no mesmo salvamento. A permissão é a do PRÓPRIO ato da sugestão (dispensar a cobrança pede a
-    /// permissão de cobrar; a falta, a de agendar), conferida aqui e não só na tela.
+    /// Grava a decisão e a trilha no mesmo salvamento. A permissão é a do PRÓPRIO ato da sugestão (dispensar a falta pede a
+    /// permissão de agendar), conferida aqui e não só na tela.
     /// </summary>
     private Task<Resultado> DecidirAsync(string chave, Func<DecisaoSobreSugestao> nova, string acao, Func<DecisaoSobreSugestao, string> resumo, CancellationToken ct,
         bool conferirReabrir = false)
@@ -211,33 +206,6 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
         return new SugestaoNaTela(RegrasDoAFazer.ChaveDoConfirmar(proximo), TipoDeSugestao.Confirmar, RegrasDoAFazer.QuemConfirmar(horarios.Count),
             RegrasDoAFazer.PorQueDoConfirmar(proximo, hoje), RegrasDoAFazer.AcaoDoConfirmar, RegrasDoAFazer.Urgencia(TipoDeSugestao.Confirmar, hoje, proximo),
             proximo, Lista: lista);
-    }
-
-    // ───────────── Conta vencida sem cobrança em andamento ─────────────
-
-    /// <summary>
-    /// Os devedores particulares com parcela vencida em que a régua NÃO tem próximo passo (desligada, sem etapa à frente, sem canal) e
-    /// nada em andamento: sem pausa em vigor (promessa, pedido, contestação), sem tarefa de WhatsApp esperando a equipe e sem aviso
-    /// aberto. O que a régua já vai fazer, ou espera alguém fazer na tela dela, não se repete aqui.
-    /// </summary>
-    private async Task<List<SugestaoNaTela>> CobrarAsync(DateOnly hoje, CancellationToken ct)
-    {
-        if (cobranca is null) return [];
-        var painel = await cobranca.InadimplenciaAsync(OrigemNaCobranca.Particular, null, ct).ConfigureAwait(false);
-        var candidatos = painel.PorDevedor.Where(d => !d.ProximaEtapa.Existe && d.PausadaAte is null).ToList();
-        if (candidatos.Count == 0) return [];
-        var tarefas = (await cobranca.TarefasDeWhatsAppPendentesAsync(ct).ConfigureAwait(false)).Select(t => t.DevedorId).ToHashSet();
-        var avisos = (await cobranca.AvisosAbertosAsync(ct).ConfigureAwait(false)).Select(a => a.DevedorId).ToHashSet();
-        var semAndamento = candidatos.Where(d => !tarefas.Contains(d.DevedorId) && !avisos.Contains(d.DevedorId)).ToList();
-        if (semAndamento.Count == 0) return [];
-        var ids = semAndamento.Select(d => d.DevedorId).ToList();
-        var telefones = (await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => ids.Contains(c.Id)).Select(c => new { c.Id, c.Telefone }), ct).ConfigureAwait(false))
-            .ToDictionary(c => c.Id, c => c.Telefone);
-        return semAndamento.Select(d => new SugestaoNaTela(RegrasDoAFazer.ChaveDoCobrar(d.DevedorId, d.VencimentoMaisAntigo), TipoDeSugestao.Cobrar, d.Nome,
-                RegrasDoAFazer.PorQueDoCobrar(d.Parcelas, d.MaiorAtrasoEmDias, d.PediuParaNaoReceber, d.ProximaEtapa.Motivo), RegrasDoAFazer.AcaoDoCobrar,
-                RegrasDoAFazer.Urgencia(TipoDeSugestao.Cobrar, hoje, diasDeAtraso: d.MaiorAtrasoEmDias), d.VencimentoMaisAntigo, Valor: d.Valor, PacienteId: d.DevedorId,
-                Telefone: telefones.GetValueOrDefault(d.DevedorId), DevedorId: d.DevedorId))
-            .ToList();
     }
 
     // ───────────── Retorno vencendo ou vencido sem horário ─────────────

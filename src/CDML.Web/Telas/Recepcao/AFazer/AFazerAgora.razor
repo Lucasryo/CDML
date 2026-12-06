@@ -13,19 +13,19 @@
 @inject ILogger<AFazerAgora> Log
 @* v115, o "A fazer agora" (docs/decisoes/acoes-sugeridas.md; referência de mercado: os "fluxos proativos" de um sistema de gestão,
    sem copiar marca): UMA fila de ações sugeridas, da mais urgente à de mais dinheiro, só dos atos que a pessoa pode fazer. Cada
-   linha traz a ação pronta: aprovar abre o caminho que já existe (o Agendar preenchido, a agenda do dia, a régua no devedor, quem
+   linha traz a ação pronta: aprovar abre o caminho que já existe (o Agendar preenchido, a agenda do dia, quem
    combina com a vaga); adiar e dispensar (com motivo) só tiram da fila. Nada é enviado daqui. As regras são do motor
    (RegrasDoAFazer); a tela desenha e chama. *@
 
 <PageTitle>A fazer agora · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="A fazer agora" Serve="O que pede ação hoje, do mais urgente ao de mais dinheiro: quem faltou, a vaga que abriu, quem confirmar, a conta vencida e o retorno. Cada linha abre o caminho de sempre; nada é enviado sem o seu clique." />
+<CabecalhoDaPagina Titulo="A fazer agora" Serve="O que pede ação hoje, do mais urgente ao de mais dinheiro: quem faltou, a vaga que abriu, quem confirmar e o retorno. Cada linha abre o caminho de sempre; nada é enviado sem o seu clique." />
 <PortaComVisoes Grupo="PortasDaClinica.RecepcaoDoDia" Ativa="a-fazer" />
 
 @switch (_leitura.Estado)
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando o que fazer…</p>
-        <FaixaDeIndicadores Rotulo="Números do que fazer">@foreach (var r in new[] { "A fazer", "A cobrar", "Adiadas e dispensadas" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <FaixaDeIndicadores Rotulo="Números do que fazer">@foreach (var r in new[] { "A fazer", "Adiadas e dispensadas" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
         <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
@@ -35,15 +35,11 @@
         var fila = _leitura.Dado ?? FilaDoAFazer.Nada;
         <FaixaDeIndicadores Rotulo="Números do que fazer">
             <Indicador Rotulo="A fazer" Indice="0" Apoio="@ApoioDoTotal(fila)" data-numero="a-fazer"><span data-conta>@fila.Itens.Count</span></Indicador>
-            @if (fila.Tipos.Contains(TipoDeSugestao.Cobrar))
-            {
-                <Indicador Rotulo="A cobrar" Indice="1" Apoio="@Formato.Quantos(fila.Quantos(TipoDeSugestao.Cobrar), "conta vencida sem cobrança", "contas vencidas sem cobrança")" data-numero="a-cobrar">@Formato.Dinheiro(fila.ACobrar)</Indicador>
-            }
-            <Indicador Rotulo="Adiadas e dispensadas" Indice="2" Apoio="as adiadas voltam no dia marcado" data-numero="deixadas"><span data-conta>@fila.Deixadas.Count</span></Indicador>
+            <Indicador Rotulo="Adiadas e dispensadas" Indice="1" Apoio="as adiadas voltam no dia marcado" data-numero="deixadas"><span data-conta>@fila.Deixadas.Count</span></Indicador>
         </FaixaDeIndicadores>
         if (fila.Tipos.Count == 0)
         {
-            <EstadoVazio Titulo="Nenhuma sugestão para o seu acesso" Texto="As sugestões aparecem para quem pode fazer o ato: agendar, cuidar da lista de espera, cobrar ou marcar retorno." data-estado="sem-tipos" />
+            <EstadoVazio Titulo="Nenhuma sugestão para o seu acesso" Texto="As sugestões aparecem para quem pode fazer o ato: agendar, cuidar da lista de espera ou marcar retorno." data-estado="sem-tipos" />
             break;
         }
         <Abas Itens="AbasDa(fila)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Que sugestões" />
@@ -87,7 +83,7 @@
         var itens = ItensDa(fila);
         if (itens.Count == 0)
         {
-            <EstadoVazio Titulo="Nada pede ação agora" Texto="Quando alguém faltar, uma vaga abrir com gente na espera, amanhã tiver horário sem confirmar, uma conta vencer sem cobrança ou um retorno vencer, aparece aqui." data-estado="vazio" />
+            <EstadoVazio Titulo="Nada pede ação agora" Texto="Quando alguém faltar, uma vaga abrir com gente na espera, amanhã tiver horário sem confirmar ou um retorno vencer, aparece aqui." data-estado="vazio" />
             break;
         }
         <TabelaExtrato DetalheGrande="true" TItem="SugestaoNaTela" Itens="itens" Chave="s => s.Chave" Legenda="Ações sugeridas, da mais urgente à de mais dinheiro" RotuloDoDetalhe="Sugestão escolhida"
@@ -109,7 +105,7 @@
                     <div class="detalhe-grande__bloco" data-coluna="sugestao">
                         <dl class="dados">
                             <dt>Por quê</dt><dd>@s.PorQue</dd>
-                            @if (RotulosDoAFazer.Quando(s, Relogio.Hoje) is { } q) {<dt>@(s.Tipo == TipoDeSugestao.Cobrar ? "Venceu" : "Quando")</dt><dd>@q</dd>}
+                            @if (RotulosDoAFazer.Quando(s, Relogio.Hoje) is { } q) {<dt>Quando</dt><dd>@q</dd>}
                             @if (s.ComQuem is { } com) {<dt>Com quem</dt><dd>@com</dd>}
                             @if (s.Telefone is { } tel) {<dt>Telefone</dt><dd class="num">@tel</dd>}
                             @if (s.Valor is { } v) {<dt>Valor</dt><dd class="num">@Formato.Dinheiro(v)</dd>}

@@ -1,4 +1,3 @@
-using CDML.Aplicacao.Cobranca;
 using CDML.Aplicacao.Portas;
 using CDML.Aplicacao.Recepcao;
 using CDML.Aplicacao.Recepcao.AFazer;
@@ -13,7 +12,7 @@ namespace CDML.Web.Previa;
 
 /// <summary>
 /// v115 na prévia: o "A fazer agora" pelo serviço de verdade sobre os dados fictícios da recepção (faltas, cancelamentos, lista de
-/// espera, amanhã sem confirmar e retornos vêm da semente) e, para o "cobrar", sobre a régua da prévia (BancoDaPrevia.Regua).
+/// espera, amanhã sem confirmar e retornos vêm da semente).
 /// Nenhum serviço falso: só os dados são de mentira.
 /// </summary>
 public sealed partial class RecepcaoDaPrevia
@@ -21,12 +20,10 @@ public sealed partial class RecepcaoDaPrevia
     public IServicoDoAFazer AFazer(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);
-        var regua = sp.GetRequiredService<BancoDaPrevia>().Regua;
-        var cobranca = new ConsultasDaCobranca(regua.Repositorio, regua.Titulos, regua.Clinica, regua.Email, regua.Calendario, relogio);
         return new ServicoDoAFazer(dados, usuario, relogio, _calendario,
             new ConsultasDaRecepcao(dados, usuario, relogio, _calendario),
             new ServicoDasPendencias(dados, usuario, relogio, _calendario),
-            Recursos(sp), cobranca);
+            Recursos(sp));
     }
 
     /// <summary>

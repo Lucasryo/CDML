@@ -27,12 +27,9 @@ public static class PermissoesNaTela
         ["Acessos"] = "Configuração", ["Cadastros"] = "Configuração", ["Integracoes"] = "Configuração", ["Particular"] = "Configuração", ["Treinamento"] = "Configuração",
     };
 
-    /// <summary>A frase das permissões declaradas sem Descricao (Financeiro, Convênios e Cobrança), pelo código.</summary>
+    /// <summary>A frase das permissões declaradas sem Descricao (Financeiro e Convênios), pelo código.</summary>
     private static readonly Dictionary<string, string> Frases = new(StringComparer.Ordinal)
     {
-        ["Cobranca.ConfigurarRegua"] = "Ligar ou desligar a régua e mudar horário, limites, etapas e textos das mensagens.",
-        ["Cobranca.RegistrarPromessa"] = "Pausar a cobrança (promessa, pedido, contestação) e marcar ou tirar o “não me contate”.",
-        ["Cobranca.EnviarManual"] = "Enviar mensagem fora da régua, reenviar e-mail e concluir as tarefas da equipe.",
         ["Faturamento.Ver"] = "Consultar guias, lotes, convênios, glosas, prazos e indicadores, sem alterar.",
         ["Faturamento.Lancar"] = "Criar, editar, marcar pronta e cancelar guias, informar autorização e manter as carteirinhas.",
         ["Faturamento.Baixar"] = "Dar baixa com o número do portal, gerar e entregar lotes, registrar retorno, glosa e recurso.",

@@ -32,7 +32,9 @@ public class AFazerAgoraTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("tr[data-sugestao]").Count > 0);
 
         var tipos = t.FindAll("tr[data-sugestao]").Select(l => l.GetAttribute("data-tipo")).ToList();
-        tipos.Should().Contain(["Vaga", "Falta", "Confirmar", "Cobrar", "Retorno"]);
+        tipos.Should().Contain(["Vaga", "Falta", "Confirmar", "Retorno"]);
+        tipos.Should().NotContain("Cobrar");
+        t.Markup.Should().NotContain("A cobrar").And.NotContainEquivalentOf("régua").And.NotContainEquivalentOf("cobrança");
         tipos[0].Should().Be("Vaga", "a vaga de hoje (o cancelamento das 11h) vem primeiro");
         var falta = t.FindAll("tr[data-sugestao]").First(l => l.GetAttribute("data-tipo") == "Falta");
         falta.TextContent.Should().Contain("Renata Siqueira Exemplo").And.Contain("não tem outro horário marcado");

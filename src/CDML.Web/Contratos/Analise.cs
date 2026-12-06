@@ -20,22 +20,19 @@ public sealed record EntradasDoPeriodo(decimal Entrou, decimal EntrouNoAnterior)
     public decimal? Variacao => EntrouNoAnterior == 0m ? null : Math.Round((Entrou - EntrouNoAnterior) / EntrouNoAnterior * 100m, 1, MidpointRounding.AwayFromZero);
 }
 
-/// <summary>O particular em atraso hoje, pela mesma leitura da Régua de cobrança (os números batem com os dela).</summary>
-public sealed record ParticularEmAtraso(decimal Total, int Devedores, IReadOnlyList<FaixaDeAtraso> Faixas);
-
 /// <summary>
 /// Os Indicadores de um período. Cada bloco é nulo quando quem vê não tem a permissão dele: <see cref="Entradas"/> e
-/// <see cref="Particular"/> pedem o financeiro; <see cref="Convenios"/> pede o faturamento. A tela não mostra número no lugar.
+/// <see cref="VeOParticular"/> (a aba Atendimentos) pedem o financeiro; <see cref="Convenios"/> pede o faturamento. A tela não mostra número no lugar.
 /// </summary>
 /// <param name="GlosaNoAnterior">O percentual de glosa do período anterior inteiro; nulo sem guia com retorno nele.</param>
 /// <param name="Meta">A receita da semana (período Semana) ou do mês (período Mês) contra a meta; nula em Trimestre e Ano e para quem
 /// não vê o financeiro (a receita é dele). Sem meta informada, <c>Meta.Progresso</c> é nulo: a tela diz "Sem meta", nunca um percentual.</param>
 /// <param name="ContraAMeta">A aba "Receita e meta" (semanas do mês, ou meses do trimestre ou do ano); nula para quem não vê o financeiro.</param>
 /// <param name="PodeDefinirMeta">Quem vê pode informar a meta (permissão Analise.DefinirMeta, da gerência).</param>
-public sealed record IndicadoresNaTela(IntervaloDaAnalise Intervalo, EntradasDoPeriodo? Entradas, ParticularEmAtraso? Particular, IndicadoresDosConvenios? Convenios, decimal? GlosaNoAnterior,
+public sealed record IndicadoresNaTela(IntervaloDaAnalise Intervalo, EntradasDoPeriodo? Entradas, bool VeOParticular, IndicadoresDosConvenios? Convenios, decimal? GlosaNoAnterior,
     ReceitaSobreAMeta? Meta = null, IReadOnlyList<FatiaDaMeta>? ContraAMeta = null, bool PodeDefinirMeta = false);
 
-/// <summary>Os Indicadores (Análise). A regra mora no motor (IntervaloDaAnalise, IndicadoresDeConvenios, as leituras do painel e a régua); a ligação só junta.</summary>
+/// <summary>Os Indicadores (Análise). A regra mora no motor (IntervaloDaAnalise, IndicadoresDeConvenios, as leituras do painel); a ligação só junta.</summary>
 public interface IIndicadoresNaTela
 {
     Task<IndicadoresNaTela> LerAsync(PeriodoDaAnalise periodo, CancellationToken ct = default);

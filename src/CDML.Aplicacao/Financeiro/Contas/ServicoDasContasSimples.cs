@@ -114,6 +114,8 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
     /// </summary>
     private sealed class Linha
     {
+        public TipoDeContraparte? TipoDeQuem { get; init; }
+
         public Guid ParcelaId { get; init; }
 
         public Guid TituloId { get; init; }
@@ -164,8 +166,13 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
                 {
                     ParcelaId = p.Id, TituloId = t.Id, ContraparteId = t.ContraparteId, CategoriaId = t.CategoriaId, Descricao = t.Descricao, Documento = t.Documento,
                     Quem = c == null ? null : c.Nome, DocumentoDeQuem = c == null ? null : c.Documento, Numero = p.Numero, Vencimento = p.Vencimento, Valor = p.Valor,
-                    ValorBaixado = p.ValorBaixado, UltimaBaixaEm = p.UltimaBaixaEm,
+                    ValorBaixado = p.ValorBaixado, UltimaBaixaEm = p.UltimaBaixaEm, TipoDeQuem = c == null ? null : c.Tipo,
                 };
+
+        // v115 (dono, 06/12/2026): o paciente paga no ato do atendimento; conta de paciente vencida não existe. Em Contas a receber, a
+        // parcela de paciente que ficou em aberto (a saída sem receber, o "a receber no dia" de ontem) segue em A vencer, sem o rótulo de
+        // vencida: o dinheiro devido não some da lista. Vencidas é de convênio e de fornecedor.
+        var pacienteNaoVence = natureza == NaturezaDoTitulo.Receber;
 
         // Busca única: quem, descrição, documento (o número da nota fica no documento) ou o CNPJ/CPF.
         if (!string.IsNullOrWhiteSpace(filtro.Busca))
@@ -189,7 +196,7 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
 
         // Os números das três abas numa consulta só (agrupada pela aba). Nas pagas soma o valor; nas outras, o que falta.
         var agrupado = await Dados.ListarAsync(q
-            .GroupBy(l => l.ValorBaixado >= l.Valor ? (int)AbaDasContas.Pagas : l.Vencimento < hoje ? (int)AbaDasContas.Vencidas : (int)AbaDasContas.AVencer)
+            .GroupBy(l => l.ValorBaixado >= l.Valor ? (int)AbaDasContas.Pagas : l.Vencimento < hoje && !(pacienteNaoVence && l.TipoDeQuem == TipoDeContraparte.Paciente) ? (int)AbaDasContas.Vencidas : (int)AbaDasContas.AVencer)
             .Select(g => new TotalAgrupado(g.Key, g.Count(), g.Sum(l => l.ValorBaixado >= l.Valor ? l.Valor : l.Valor - l.ValorBaixado))), ct).ConfigureAwait(false);
         var abas = new[] { AbaDasContas.AVencer, AbaDasContas.Vencidas, AbaDasContas.Pagas }
             .Select(a => agrupado.FirstOrDefault(x => x.Aba == (int)a) is { } t ? new TotalDaAba(a, t.Quantidade, t.Soma) : new TotalDaAba(a, 0, 0m))
@@ -198,8 +205,8 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
         var daAba = filtro.Aba switch
         {
             AbaDasContas.Pagas => q.Where(l => l.ValorBaixado >= l.Valor),
-            AbaDasContas.Vencidas => q.Where(l => l.ValorBaixado < l.Valor && l.Vencimento < hoje),
-            _ => q.Where(l => l.ValorBaixado < l.Valor && l.Vencimento >= hoje),
+            AbaDasContas.Vencidas => q.Where(l => l.ValorBaixado < l.Valor && l.Vencimento < hoje && !(pacienteNaoVence && l.TipoDeQuem == TipoDeContraparte.Paciente)),
+            _ => q.Where(l => l.ValorBaixado < l.Valor && (l.Vencimento >= hoje || (pacienteNaoVence && l.TipoDeQuem == TipoDeContraparte.Paciente))),
         };
         // Pagas: o pagamento mais recente primeiro (sem data de baixa, no fim); as outras: o vencimento mais próximo. Depois quem e a parcela.
         var ordenada = filtro.Aba == AbaDasContas.Pagas

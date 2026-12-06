@@ -83,7 +83,7 @@ public class IndicadoresTelaTests : ContextoDasTelas
     private IRenderedComponent<Indicadores> Abrir()
     {
         var t = RenderComponent<Indicadores>();
-        Esperar(t, () => t.FindAll("[data-numero] .indicador__rotulo").Count > 0 && t.FindAll("[data-estado=carregando]").Count == 0);
+        Esperar(t, () => t.FindAll(".indicador__rotulo").Count > 0 && t.FindAll("[data-estado=carregando]").Count == 0);
         return t;
     }
 
@@ -102,12 +102,12 @@ public class IndicadoresTelaTests : ContextoDasTelas
         t.FindAll("[data-ajuda-da-tela]").Should().ContainSingle();
         t.Find("[data-periodo]").TextContent.Should().Be("De 01/11/2026 até hoje, 12/11/2026.");
         t.FindAll(".segmentado:not(.segmentado--abas) [role=tab]").Select(a => a.TextContent).Should().Equal("Semana", "Mês", "Trimestre", "Ano");
-        RotulosDoTopo(t).Should().Equal("Receita sobre a meta", "Prazo real de pagamento", "Glosa", "Particular em atraso");
+        RotulosDoTopo(t).Should().Equal("Receita sobre a meta", "Prazo real de pagamento", "Glosa");
         t.Find("[data-numero=prazo]").TextContent.Should().Contain("31").And.Contain("do registro da guia ao retorno registrado, em 2 guias");
         t.Find("[data-numero=glosa] [data-conta]").TextContent.Should().Be("34,5%");
         t.Find("[data-numero=glosa]").TextContent.Should().Contain($"{Formato.Dinheiro(120.75m)} de {Formato.Dinheiro(350.20m)}");
         t.Find("[data-glosa-anterior]").TextContent.Should().Be("era 54,4% em outubro");
-        t.Find("[data-numero=particular]").TextContent.Should().MatchRegex(@"\d+ pacientes? na régua de cobrança, hoje");
+        t.FindAll("[data-numero=particular]").Should().BeEmpty("v115: não existe particular em atraso (o paciente paga no ato)");
         Abas(t).Take(3).Should().Equal("Atendimentos", "Convênios2", "Receitaemeta");
         Esperar(t, () => t.FindAll("[data-atendimentos-do-particular]").Count == 1);   // o particular primeiro
         AbaConvenios(t);
@@ -125,7 +125,7 @@ public class IndicadoresTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Trocar_o_periodo_rele_e_a_aba_particular_mostra_as_faixas_da_regua()
+    public void Trocar_o_periodo_rele_e_nao_ha_aba_de_particular_em_atraso()
     {
         var t = Abrir();
         NaFila(t, () => t.Find("#aba-Trimestre").Click());
@@ -135,12 +135,7 @@ public class IndicadoresTelaTests : ContextoDasTelas
         t.FindAll("[data-prazo-do-convenio]").Should().HaveCount(4, "no trimestre entram os retornos de outubro");
         t.FindAll("[data-glosa-anterior]").Should().BeEmpty("sem retorno no trimestre anterior não há com o que comparar");
 
-        NaFila(t, () => t.Find("#aba-particular").Click());
-        t.FindAll("[data-faixa]").Should().NotBeEmpty();
-        t.Find("[data-particular-por-faixa]").TextContent.Should().Contain("Não muda com o período");
-        t.Find("[data-acao=abrir-regua]").GetAttribute("href").Should().Be("cobranca");
-        var total = t.Find("[data-faixa-total]").TextContent;
-        total.Should().Contain(t.Find("[data-numero=particular] .valor, [data-numero=particular] .indicador__valor").TextContent.Trim(), "o total das faixas é o número do topo");
+        t.FindAll("#aba-particular, [data-faixa], [data-particular-por-faixa], [data-acao=abrir-regua]").Should().BeEmpty("a clínica não usa régua nem conta de paciente vencida");
     }
 
     [Fact]
@@ -158,14 +153,13 @@ public class IndicadoresTelaTests : ContextoDasTelas
     {
         Services.AddScoped<IUsuarioAtual, SoVeOFinanceiro>();
         var t = Abrir();
-        RotulosDoTopo(t).Should().Equal("Receita sobre a meta", "Particular em atraso");
-        Abas(t).Should().HaveCount(3).And.Contain("Receitaemeta").And.NotContain("Convênios2");
+        RotulosDoTopo(t).Should().Equal("Receita sobre a meta");
+        Abas(t).Should().HaveCount(2).And.Contain("Receitaemeta").And.NotContain("Convênios2");
         Esperar(t, () => t.FindAll("[data-atendimentos-do-particular]").Count == 1);
         NaFila(t, () => t.Find("#aba-meta").Click());
         t.FindAll("[data-receita-e-meta]").Should().ContainSingle();
         t.FindAll("[data-acao^=definir-meta]").Should().BeEmpty("só quem tem a permissão da gerência define a meta");
-        NaFila(t, () => t.Find("#aba-particular").Click());
-        t.FindAll("[data-particular-por-faixa]").Should().ContainSingle();
+        t.FindAll("#aba-particular, [data-particular-por-faixa]").Should().BeEmpty();
         t.FindAll("[data-prazo-do-convenio], [data-glosa-do-convenio]").Should().BeEmpty();
 
         typeof(Indicadores).GetCustomAttribute<ExigePermissaoAttribute>()!.Permissao.Split(ExigePermissaoAttribute.Ou).Should().Equal(Fin.Ver, Fat.Ver);

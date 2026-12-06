@@ -17,7 +17,7 @@ public sealed record DadosDaContraparte(
     string? Observacao,
     int? PrazoDeRecebimentoEmDias);
 
-/// <summary>Consentimento de comunicação (régua de cobrança, recibo). Com algum canal, a origem é obrigatória.</summary>
+/// <summary>Consentimento de comunicação (recibo). Com algum canal, a origem é obrigatória.</summary>
 public sealed record ConsentimentoInformado(bool Email, bool WhatsApp, bool Sms, string? Origem);
 
 public sealed record DadosDaContaFinanceira(

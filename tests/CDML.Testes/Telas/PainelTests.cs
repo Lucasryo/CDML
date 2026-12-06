@@ -57,7 +57,7 @@ public class PainelTests : ContextoDasTelas
         tela.Find("[data-porta-caixa]").GetAttribute("href").Should().Be("recepcao/caixa");
         tela.Find("[data-atendimentos-total]").TextContent.Should().Be($"{dia.Atendimentos.Total} marcados hoje");
         tela.FindAll("[data-agora-linha]").Select(l => l.GetAttribute("data-agora-linha")).Should().Equal("aguardando", "em-atendimento", "atendidos", "faltaram");
-        tela.Find("[data-porta-a-receber]").GetAttribute("href").Should().Contain("receber");
+        tela.FindAll("[data-particular=vencido], [data-porta-a-receber]").Should().BeEmpty("v115: não existe conta de paciente vencida");
         tela.FindAll("[data-saudacao]").Should().BeEmpty("v7: sem saudação; a data vai num chip");
         tela.Find("[data-data-de-hoje]").TextContent.Should().Be("Quinta, 12 de novembro");
 
@@ -66,14 +66,14 @@ public class PainelTests : ContextoDasTelas
         tela.Find("[data-por-convenio] [data-convenios-resumo]").TextContent.Should().Be($"{convenios.Guias} guias baixadas em {convenios.Convenios.Count} convênios");
         tela.Find("[data-por-convenio] [data-porta-convenios]").GetAttribute("href").Should().Be("faturamento");
 
-        tela.FindAll("[data-particular] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Particular vencido", "A receber hoje", "Saiu hoje");
+        tela.FindAll("[data-particular] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("A receber hoje", "Saiu hoje");
         tela.FindAll(".indicador--abre .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Vencido", "Entrou em novembro", "Saldo em contas", "A pagar hoje");
         tela.FindAll(".indicador .quadrado-icone, .indicador [class*=estado-v5__icone]").Should().BeEmpty("a v6 tirou a pastilha de ícone do indicador");
-        tela.Find("[data-indicador-abre=vencido] .indicador__apoio").TextContent.Should().MatchRegex("^\\d+ títulos, o mais antigo há \\d+ dias$");
+        tela.Find("[data-indicador-abre=vencido] .indicador__apoio").TextContent.Should().MatchRegex("^\\d+ títulos?, o mais antigo há \\d+ dias$");
         tela.Find("[data-indicador-abre=entrou] .indicador__apoio").TextContent.Should().StartWith("de R$").And.EndWith("previstos no período");
         tela.Find("[data-indicador-abre=saldo] .indicador__apoio").TextContent.Should().MatchRegex("^\\d+ contas?, conferido até \\d\\d/\\d\\d$");
 
-        tela.Find("[data-notou]").TextContent.Should().Contain("a receber em atraso").And.Contain("O mais antigo venceu há");
+        tela.Find("[data-notou]").TextContent.Should().Contain("a receber em atraso").And.MatchRegex("(O mais antigo venceu|Venceu) há");
         tela.FindAll("[data-notou] mark").Should().HaveCount(3);
 
         tela.Find("#fila-titulo").TextContent.Should().Be("Precisa de você");
@@ -121,8 +121,8 @@ public class PainelTests : ContextoDasTelas
         linhas.Select(l => l.QuerySelector(".fila__n")!.TextContent).Should().Equal(esperado.Select(p => p.Quantidade.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         linhas.Select(l => l.QuerySelector("a.botao")!.GetAttribute("href")).Should().Equal(esperado.Select(p => p.Href));
         linhas[0].QuerySelector(".fila__n")!.ClassList.Should().Contain("fila__n--erro");
-        linhas[0].QuerySelector(".fila__texto .suave")!.TextContent.Should().Contain("venceu em").And.Contain("R$");
-        linhas[0].QuerySelector("a.botao")!.GetAttribute("aria-label").Should().StartWith("Cobrar: ");
+        linhas[0].QuerySelector(".fila__texto .suave")!.TextContent.Should().ContainEquivalentOf("venceu em").And.Contain("R$");
+        linhas[0].QuerySelector("a.botao")!.GetAttribute("aria-label").Should().StartWith("Ver contas: ");
     }
 
     [Fact]
@@ -279,13 +279,13 @@ public class PainelTests : ContextoDasTelas
         Esperar(tela, () => tela.FindAll("[data-popout-detalhe=vencido] .lista-curta__linha").Count > 0);
 
         var pop = tela.Find("[data-popout-detalhe=vencido]");
-        pop.QuerySelectorAll(".lista-curta__linha").Should().HaveCount(2, "os dois títulos vencidos da prévia");
+        pop.QuerySelectorAll(".lista-curta__linha").Should().HaveCount(1, "o único título vencido da prévia: o de convênio (v115: não há conta de paciente vencida)");
         pop.QuerySelector(".popout__total")!.TextContent.Replace(Nbsp, string.Empty, StringComparison.Ordinal)
             .Should().Be(tela.Find("[data-indicador=vencido]").TextContent, "o total do pop-out é o do indicador");
         pop.QuerySelector(".lista-curta__valor")!.TextContent.Should().Contain("R$");
         var porta = pop.QuerySelector("a.popout__link")!;
         porta.GetAttribute("href").Should().Be("receber?situacao=vencido", "a porta abre a lista já filtrada pelos vencidos");
-        porta.TextContent.Should().Be("Abrir os 2 títulos vencidos", "o número da porta é o dos títulos que o pop-out leu, com o mesmo filtro");
+        porta.TextContent.Should().Be("Abrir o título vencido", "o número da porta é o dos títulos que o pop-out leu, com o mesmo filtro");
     }
 
     [Fact]
