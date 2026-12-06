@@ -77,7 +77,7 @@ public sealed class ServicoDoComandoDaAgenda(IDadosDoFinanceiro dados, IUsuarioA
             if (!livres.Contains(hora))
             {
                 var depois = livres.Where(h => h > hora).Take(3).Select(h => h.ToString("HH:mm", PtBr)).ToList();
-                ocupado = $"{hora.ToString("HH:mm", PtBr)} ocupado";
+                ocupado = $"{hora.ToString("HH:mm", PtBr)} ocupado · " + (depois.Count == 0 ? "sem outro livre nesse dia" : $"livres depois: {string.Join(" · ", depois)}");
                 conferir.Add(new($"{hora.ToString("HH:mm", PtBr)} não está livre com {nomeDoProf}",
                     depois.Count == 0 ? "sem outro livre depois nesse dia: escolha outro dia ou encaixe" : $"livres depois: {string.Join(" · ", depois)}", Ok: false));
             }
@@ -91,7 +91,7 @@ public sealed class ServicoDoComandoDaAgenda(IDadosDoFinanceiro dados, IUsuarioA
         if (c.Paciente is null)
         {
             conferir.Insert(0, new("Paciente em branco", "escolha no passo 1", Ok: false));
-            return new ComandoResolvido(c.Intencao, entendido, [new(Rotulo("…"), ocupado, base_)], problemas);
+            return new ComandoResolvido(c.Intencao, entendido, [new(Rotulo("…"), null, base_, ocupado)], problemas);
         }
 
         var achados = SemOsParecidos(await pacientes.BuscarAsync(c.Paciente, 8, ct).ConfigureAwait(false));
@@ -105,7 +105,7 @@ public sealed class ServicoDoComandoDaAgenda(IDadosDoFinanceiro dados, IUsuarioA
             var comPaciente = new List<ConferenciaDoComando> { new($"Paciente: {um.Nome}", $"de “{trecho}”") };
             comPaciente.AddRange(conferir);
             return new ComandoResolvido(c.Intencao, entendido,
-                [new(Rotulo(um.Nome), ocupado ?? Nascimento(um), base_ with { PacienteId = um.PacienteId, Paciente = um.Nome, Conferir = comPaciente })], problemas);
+                [new(Rotulo(um.Nome), Nascimento(um), base_ with { PacienteId = um.PacienteId, Paciente = um.Nome, Conferir = comPaciente }, ocupado)], problemas);
         }
 
         if (achados.Count == 0)
@@ -122,7 +122,7 @@ public sealed class ServicoDoComandoDaAgenda(IDadosDoFinanceiro dados, IUsuarioA
         if (achados.Count > MaximoDeEscolhas) problemas.Add($"Mais de {MaximoDeEscolhas} pacientes com “{trecho}”: digite o sobrenome.");
         return new ComandoResolvido(c.Intencao, entendido,
             achados.Take(MaximoDeEscolhas).Select(x => new OpcaoDoComando(Rotulo(x.Nome), QualDeles(x),
-                base_ with { PacienteId = x.PacienteId, Paciente = x.Nome, Conferir = [ConferirPaciente(x, trecho, achados.Count), .. conferir] })).ToList(),
+                base_ with { PacienteId = x.PacienteId, Paciente = x.Nome, Conferir = [ConferirPaciente(x, trecho, achados.Count), .. conferir] }, ocupado)).ToList(),
             problemas);
     }
 

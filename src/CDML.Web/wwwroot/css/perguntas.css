@@ -12,6 +12,11 @@
 .comando__linhas li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .comando__linhas .suave { flex: none; font-size: var(--texto-12); font-variant-numeric: tabular-nums; }
 .comando__mais { margin: 0; font-size: var(--texto-12); color: var(--cor-texto-suave); }
+/* A hora pedida que não está livre: aviso com ícone e texto na cor de atenção, logo embaixo da escolha (não só cor: o texto diz
+   "ocupado" e os livres de depois). */
+.comando__ocupado { display: flex; align-items: center; gap: var(--esp-8); margin: 0; font-size: var(--texto-12); line-height: var(--linha-12);
+  color: var(--cor-atencao-texto); font-weight: var(--peso-medio); }
+.comando__ocupado .icone { flex: none; }
 .comando__resposta .comando__item { margin-inline: calc(var(--esp-8) * -1); }
 .comando__resposta .comando__item--acao { font-weight: var(--peso-medio); color: var(--cor-acao-texto); }
 .comando__resposta .comando__item--acao .icone { margin-left: auto; order: 2; }

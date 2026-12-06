@@ -13,10 +13,11 @@
   position-try-fallbacks: flip-block; }
 
 /* Pop-out que não cabe onde nasceu: ao lado do gatilho, no lado da variante; vira quando falta espaço e rola por dentro
-   se for mais alto que a janela. A largura medida vem do JS (o "100%" passaria a contar a janela). */
-.popout[data-camada="popout"]:popover-open { position-area: bottom span-right; margin: var(--esp-8) 0;
+   se for mais alto que a janela. A largura medida vem do JS (o "100%" passaria a contar a janela). v115: 8 px de folga do
+   lado para onde ele cresce (antes encostava na borda a 1366); o flip-inline espelha a margem junto com o lado. */
+.popout[data-camada="popout"]:popover-open { position-area: bottom span-right; margin: var(--esp-8) var(--esp-8) var(--esp-8) 0;
   max-height: calc(100dvh - var(--esp-16)); overflow-y: auto;
   position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
-.popout.popout--baixo-esq[data-camada="popout"]:popover-open { position-area: bottom span-left; }
+.popout.popout--baixo-esq[data-camada="popout"]:popover-open { position-area: bottom span-left; margin: var(--esp-8) 0 var(--esp-8) var(--esp-8); }
 .popout.popout--cima[data-camada="popout"]:popover-open { position-area: top span-right; }
-.popout.popout--cima-esq[data-camada="popout"]:popover-open { position-area: top span-left; }
+.popout.popout--cima-esq[data-camada="popout"]:popover-open { position-area: top span-left; margin: var(--esp-8) 0 var(--esp-8) var(--esp-8); }

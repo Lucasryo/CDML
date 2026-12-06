@@ -6,6 +6,15 @@
 <span class="ancora menu-linha" @onkeydown="TeclaAsync" @onclick:stopPropagation="true">
     <button type="button" class="@(Texto is null ? "botao botao--icone botao--compacto menu-linha__botao" : "botao botao--texto menu-linha__botao menu-linha__botao--texto")" @ref="_botao" aria-label="@Rotulo" aria-haspopup="menu"
             aria-expanded="@(_aberto ? "true" : "false")" aria-controls="@(_aberto ? _id : null)" @onclick="AlternarAsync" data-menu-da-linha="@Chave"><Icone Nome="mais-acoes" />@if (Texto is not null) {<span>@Texto</span>}</button>
+    @if (NoRodape)
+    {
+        @* No rodapé de um pop-out, no celular, "Mais ações" já abre a lista: as ações deste menu entram nela, soltas, em vez de um
+           segundo "Mais" dentro do primeiro (revisão de design v115, orçamento a 390). Acima de 767 px ficam escondidas (celular.css). *@
+        @foreach (var a in Acoes)
+        {
+            <button type="button" class="@(a.SemVolta ? "botao botao--texto menu-linha__solto menu-linha__solto--perigo" : "botao botao--texto menu-linha__solto")" @onclick="() => EscolherAsync(a)" data-item-do-menu-solto="@a.Chave">@a.Rotulo</button>
+        }
+    }
     @if (_aberto)
     {
         <button type="button" class="popout-fora" tabindex="-1" aria-hidden="true" @onclick="() => FecharAsync(false)" data-menu-fora></button>
@@ -37,6 +46,9 @@
     /// pouco descobrível). Sem texto, é o botão de reticências da linha.
     /// </summary>
     [Parameter] public string? Texto { get; set; }
+
+    /// <summary>Dentro do rodapé de um pop-out (Flutuante e VistaNoLugar passam em cascata): no celular as ações vão soltas para a lista do "Mais ações".</summary>
+    [CascadingParameter(Name = "NoRodape")] public bool NoRodape { get; set; }
 
     private readonly string _id = "menu-" + Guid.NewGuid().ToString("N")[..8];
     private ElementReference _botao;

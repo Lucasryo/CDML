@@ -8,6 +8,9 @@
    (os robôs de 390 e 768 conferem); nada de esconder o que passa (overflow: clip esconderia ação cortada). */
 html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit-text-size-adjust: 100%; }
 
+/* As ações do "Mais" (MenuDaLinha) soltas na lista do "Mais ações" do rodapé (D014, abaixo de 768): fora dela, não aparecem. */
+.menu-linha__solto { display: none; }
+.menu-linha__solto--perigo { color: var(--cor-erro-texto); }
 
 /* Sem zoom ao tocar num campo: o navegador do celular amplia quando o texto do campo é menor que 16. O zoom da pessoa
    continua livre (o viewport não trava o zoom: acessibilidade). */
@@ -360,6 +363,12 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   /* Aberto: as outras ações em lista, uma por linha, acima; a principal continua embaixo. */
   :is(.flutua__pe, .detalhe__pe):has(> .pe-mais__botao[aria-expanded="true"]) { max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; }
   :is(.flutua__pe, .detalhe__pe):has(> :nth-child(5)):has(> .pe-mais__botao[aria-expanded="true"]) > :not(.pe-mais__botao, .botao--principal, :has(.botao--principal)) { flex: 1 1 100%; order: -1; justify-content: flex-start; }
+  /* Um nível só (revisão de design v115): o "Mais" de um menu no rodapé não abre outro menu dentro do "Mais ações"; as ações
+     dele entram soltas na mesma lista, uma por linha. A ação sem volta continua em vermelho e só abre a confirmação. Só quando
+     o "Mais ações" aparece (5 filhos ou mais); com menos, o menu fica como é. */
+  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(5)) > .menu-linha:has(> .menu-linha__solto) { display: contents; }
+  :is(.flutua__pe, .detalhe__pe):has(> :nth-child(5)) > .menu-linha:has(> .menu-linha__solto) > .menu-linha__botao { display: none; }
+  :is(.flutua__pe, .detalhe__pe):has(> .pe-mais__botao[aria-expanded="true"]) .menu-linha > .menu-linha__solto { display: inline-flex; flex: 1 1 100%; order: -1; justify-content: flex-start; min-height: var(--controle-48); }
 }
 
 /* ── D016 (dossiê, 20/11): no celular, os filtros ficam atrás de "Filtros (n)" ─────────────────────────────────────────

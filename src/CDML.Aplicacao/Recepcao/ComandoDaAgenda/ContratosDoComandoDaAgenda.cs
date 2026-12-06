@@ -78,8 +78,12 @@ public sealed record PreenchimentoDoComando(
     DateOnly? DiaDoAgendamento,
     IReadOnlyList<ConferenciaDoComando> Conferir);
 
-/// <summary>Uma escolha no Ctrl K: "Marcar Ana Souza · amanhã, 07/12, às 14:00 · Dra. Lia". <paramref name="Apoio"/>: o nascimento, "14:00 ocupado".</summary>
-public sealed record OpcaoDoComando(string Rotulo, string? Apoio, PreenchimentoDoComando Preenchimento);
+/// <summary>
+/// Uma escolha no Ctrl K: "Marcar Ana Souza · amanhã, 07/12, às 14:00 · Dra. Lia". <paramref name="Apoio"/>: o nascimento ou "sem cadastro".
+/// <paramref name="Ocupado"/>: a hora pedida que não está livre, dita em texto com os livres de depois ("14:00 ocupado · livres
+/// depois: 14:30 · 15:00"); a tela mostra como aviso, não como apoio em cinza (revisão de design v115: só a cor não avisava).
+/// </summary>
+public sealed record OpcaoDoComando(string Rotulo, string? Apoio, PreenchimentoDoComando Preenchimento, string? Ocupado = null);
 
 /// <summary>
 /// O comando resolvido com o banco: como a frase foi entendida (em pedaços), as escolhas (uma; ou uma por paciente ou horário quando o

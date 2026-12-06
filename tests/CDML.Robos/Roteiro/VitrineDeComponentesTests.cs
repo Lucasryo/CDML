@@ -38,7 +38,7 @@ public sealed class VitrineDeComponentesTests(AmbienteDosRobos ambiente) : RoboB
         await Expect(popout).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await p.WaitForFunctionAsync("() => { const e = document.querySelector('[data-vitrine-popout]:not([data-fantasma])'); return !!e && e.getAnimations().every(a => a.playState !== 'running'); }", null, new() { Timeout = 15_000 });
         var caixa = (await popout.BoundingBoxAsync())!;
-        (caixa.X >= 0 && caixa.X + caixa.Width <= largura + 0.5).Should().BeTrue("o pop-out cabe na largura da janela");
+        (caixa.X >= 8 - 0.5 && caixa.X + caixa.Width <= largura - 8 + 0.5).Should().BeTrue("o pop-out cabe na janela com 8 px de folga de cada lado, sem encostar na borda");
         await CapturarAsync(p, $"{largura}-vitrine-popout");
         await p.Keyboard.PressAsync("Escape");
         await Expect(popout).ToHaveCountAsync(0, new() { Timeout = 10_000 });
