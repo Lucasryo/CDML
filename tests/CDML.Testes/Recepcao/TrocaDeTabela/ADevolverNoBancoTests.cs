@@ -57,6 +57,32 @@ public class ADevolverNoBancoTests
         await PendenteAsync(c, id, 107m);
     }
 
+    /// <summary>2e: o comprovante já devolvido em parte antes da troca: sobra a devolver só o que ainda está com a clínica.</summary>
+    [FatoComBanco]
+    public async Task Troca_com_comprovante_devolvido_em_parte_deve_so_o_que_sobrou()
+    {
+        var c = await CenarioAsync();
+        var id = await MarcarAsync(c, null);
+        await ChegarAsync(c, id);
+        await ReceberAsync(c, id, new ParteInformada(FormaNoBalcao.Pix, 280m));
+        ComoGestora(c.A);
+        var recibo = await c.A.Banco().Set<RecebimentoNoBalcao>().AsNoTracking().SingleAsync(r => r.AgendamentoId == id);
+        var parte = await c.A.Servico<IServicoDoBalcao>().DevolverParteAsync(new DevolucaoParcial(recibo.Id, 50m, FormaNoBalcao.Pix, "Desconto combinado (fictício)", Guid.NewGuid()));
+        parte.Sucesso.Should().BeTrue(parte.Mensagem);
+        (await ContaUnicaAsync(c.A, id)).Should().Be((230m, 230m));
+
+        ComoGestora(c.A);
+        var troca = await c.A.Servico<IServicoDoAtendimento>().TrocarFormaAsync(id, c.Assistencia, Motivo);
+        troca.Sucesso.Should().BeTrue(troca.Mensagem);
+        await PendenteAsync(c, id, 57m);   // 230 que ficaram − 173 da assistência
+
+        ComoGestora(c.A);
+        parte = await c.A.Servico<IServicoDoBalcao>().DevolverParteAsync(new DevolucaoParcial(recibo.Id, 57m, FormaNoBalcao.Pix, "Troca de tabela (fictício)", Guid.NewGuid()));
+        parte.Sucesso.Should().BeTrue(parte.Mensagem);
+        await PendenteAsync(c, id, null);
+        (await ContaUnicaAsync(c.A, id)).Should().Be((173m, 173m));
+    }
+
     [FatoComBanco]
     public async Task A_devolucao_de_parte_do_comprovante_baixa_ate_sumir()
     {
