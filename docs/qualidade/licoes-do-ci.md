@@ -533,3 +533,15 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (v115): a conta de paciente deixou de "vencer" (ficou em A vencer). O robô `Receber_em_1_clique_recebe_uma_vez_e_desfazer_devolve` abria a aba Vencidas de Contas a receber e esperava uma linha de paciente com `[data-acao=pagar-1-clique]`. Sem a linha, esperou 15 s e caiu no CI. Os testes de unidade foram ajustados; o robô não, porque nenhuma busca por "vencido" o achava: ele só clica `#aba-Vencidas`.
 - Regra: ao tirar ou mudar um comportamento visível, procure em `tests/CDML.Robos` por tudo o que o robô usa para chegar ali: o id da aba (`#aba-Vencidas`), o filtro (`situacao=vencido`), o texto e o atributo `data-acao`. Ajuste o robô à regra nova mantendo o que ele prova (aqui: recebe uma vez só e o desfazer devolve).
 - Como provar: rode só esse robô com `CDML_ROBOS=roteiro` e `--logger "console;verbosity=normal"` (lição 22) e mostre os "Passo …" e a duração em segundos.
+
+## 87. Tirar um cartão da tela: o teste do componente faz o papel do pai, e a prova do "vazio" não confia na prévia
+- O que aconteceu (v116, evolução enxuta): a ficha estruturada saiu do atendimento. O teste passou a renderizar `FichasDoAtendimento`
+  sozinho e esperava `[data-ficha-salva]` depois de salvar. Nunca chegava: quem relia os extras e os devolvia ao componente era o
+  atendimento (o `AoSalvar`). Na mesma rodada, a prova de que "Sinais de hoje" some sem medida passou com a tela errada: a prévia
+  inventa uma série de sinais para todo paciente, então "sem medida" não existe nela.
+- Regra: ao testar sozinho um componente que saiu de uma tela, o teste faz o papel do pai: no `AoSalvar`, relê e devolve os
+  parâmetros (`SetParametersAndRender`). Para provar o "vazio" de um cartão alimentado pela prévia, troque só a leitura por um
+  `DispatchProxy` que devolve vazio e repassa o resto. Espere a leitura acontecer (conte as chamadas) antes de afirmar a ausência:
+  antes da leitura, o cartão também não aparece.
+- Como provar: `SinaisSemMedidaNoAtendimentoTests` cai se o `SoComMedida="true"` sair do atendimento (prova negativa feita na v116);
+  `DocumentosTelaTests.FichaAsync` mostra o pai de mentira.

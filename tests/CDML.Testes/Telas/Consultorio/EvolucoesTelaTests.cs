@@ -180,23 +180,28 @@ public class EvolucoesTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task Aplicar_kit_mostra_a_previa_deixa_tirar_parte_e_so_preenche_rascunhos()
+    public async Task O_aplicar_kit_saiu_da_evolucao_e_a_previa_do_kit_ainda_deixa_tirar_parte()
     {
-        var (id, _) = await AtendimentoAbertoAsync();
+        // v116 (dono): o botão "Aplicar kit" saiu da evolução. Os kits ficam no sistema (Meus modelos › Kits); a prévia do kit é
+        // o componente de sempre: escolher, tirar uma parte e aplicar devolve só as partes que ficaram.
+        var (id, pacienteId) = await AtendimentoAbertoAsync();
         var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
-        Esperar(t, () => t.FindAll("[data-acao=aplicar-kit]").Count == 1);
-        NaFila(t, () => t.Find("[data-acao=aplicar-kit]").Click());
-        Esperar(t, () => t.FindAll("[data-lista-de-kits] [data-kit]").Count >= 2);
-        NaFila(t, () => t.FindAll("[data-lista-de-kits] [data-kit]").First(b => b.TextContent.Contains("Hipertensão", StringComparison.Ordinal)).Click());
-        Esperar(t, () => t.FindAll("[data-previa-do-kit] [data-parte-do-kit]").Count == 4);
-        NaFila(t, () => t.Find("[data-marcar-parte=Exames]").Click());
-        t.Find("[data-parte-do-kit=Exames]").ClassList.Should().Contain("kit-parte--fora");
-        NaFila(t, () => t.Find("[data-acao=aplicar-o-kit]").Click());
-        Esperar(t, () => t.FindAll("[data-previa-do-kit]").Count == 0);
-        t.Find("[data-campo-itens]").GetAttribute("value").Should().Contain("Losartana 50 mg");
-        t.Find("[data-campo-evolucao]").GetAttribute("value").Should().Contain("Hipertensão em acompanhamento");
-        t.Find("#at-exame").GetAttribute("value").Should().BeNullOrEmpty("os exames ficaram de fora");
-        t.Find("#at-retorno-dias").GetAttribute("value").Should().Be("90");
+        Esperar(t, () => t.FindAll("[data-ferramentas-da-evolucao] [data-acao=evolucoes-anteriores]").Count == 1);
+        t.FindAll("[data-acao=aplicar-kit]").Should().BeEmpty("v116 (dono): o Aplicar kit saiu da evolução");
+
+        (CDML.Aplicacao.Consultorio.KitNaTela Kit, CDML.Aplicacao.Consultorio.PartesDoKit Partes)? aplicado = null;
+        var kit = RenderComponent<CDML.Web.Telas.Consultorio.Evolucoes.AplicarKit>(p => p.Add(a => a.Aberto, true).Add(a => a.PacienteId, pacienteId)
+            .Add(a => a.OnAplicar, ((CDML.Aplicacao.Consultorio.KitNaTela Kit, CDML.Aplicacao.Consultorio.PartesDoKit Partes) e) => aplicado = e));
+        Esperar(kit, () => kit.FindAll("[data-lista-de-kits] [data-kit]").Count >= 2);
+        NaFila(kit, () => kit.FindAll("[data-lista-de-kits] [data-kit]").First(b => b.TextContent.Contains("Hipertensão", StringComparison.Ordinal)).Click());
+        Esperar(kit, () => kit.FindAll("[data-previa-do-kit] [data-parte-do-kit]").Count == 4);
+        NaFila(kit, () => kit.Find("[data-marcar-parte=Exames]").Click());
+        kit.Find("[data-parte-do-kit=Exames]").ClassList.Should().Contain("kit-parte--fora");
+        NaFila(kit, () => kit.Find("[data-acao=aplicar-o-kit]").Click());
+        kit.WaitForAssertion(() => aplicado.Should().NotBeNull(), Prazo);
+        aplicado!.Value.Kit.Nome.Should().Contain("Hipertensão");
+        aplicado.Value.Partes.HasFlag(CDML.Aplicacao.Consultorio.PartesDoKit.Exames).Should().BeFalse("os exames ficaram de fora");
+        aplicado.Value.Partes.HasFlag(CDML.Aplicacao.Consultorio.PartesDoKit.Receita).Should().BeTrue();
     }
 
     [Fact]

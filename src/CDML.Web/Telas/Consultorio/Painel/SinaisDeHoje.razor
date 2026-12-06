@@ -7,6 +7,9 @@
    a data (nunca um palpite). A mini linha é a das medidas anteriores (do consultório). O que sai da faixa de adulto (FaixasDosSinais, no domínio) fica em cor de erro, com o texto
    "fora da faixa" para o leitor de tela. *@
 
+@* v116 (dono): no atendimento, sem medida nenhuma, o cartão não aparece (nada de caixa vazia). *@
+@if (!SoComMedida || _falhou || Sinais().Count > 0)
+{
 <section class="cartao pilha g-8 sinais-hoje" aria-labelledby="@($"{Id}-sinais")" data-sinais-de-hoje>
     <div class="linha g-8"><h2 id="@($"{Id}-sinais")" class="cartao__titulo cresce">Sinais de hoje</h2></div>
     @if (_falhou)
@@ -32,8 +35,12 @@
         </div>
     }
 </section>
+}
 
 @code {
+    /// <summary>v116 (dono): só aparece com alguma medida (de hoje ou anterior).</summary>
+    [Parameter] public bool SoComMedida { get; set; }
+
     [Parameter, EditorRequired] public Guid PacienteId { get; set; }
 
     [Parameter] public string Id { get; set; } = "painel";

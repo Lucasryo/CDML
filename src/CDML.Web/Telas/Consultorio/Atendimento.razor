@@ -7,7 +7,6 @@
 @using CDML.Web.Telas.Consultorio.Modelos
 @using CDML.Web.Telas.Consultorio.Clinico
 @using CDML.Web.Telas.Consultorio.Evolucoes
-@using CDML.Web.Telas.Consultorio.Calculadoras
 @using CDML.Web.Telas.Consultorio.Ditado
 @implements IDisposable
 @inject IConsultorioNaTela Servico
@@ -71,12 +70,8 @@ else
         }
         <Selo Texto="@RotulosDoConsultorio.Rotulo(a.Situacao)" Tipo="@(a.Finalizado ? "sucesso" : "info")" data-situacao="@a.Situacao" />
         <span class="cresce"></span>
-        @if (_salvoEm is { } s && !a.Finalizado) {<span class="t-12 suave" role="status" data-salvo>salvo @Formato.Hora(s)</span>}
-        @if (a.PodeEditar)
-        {
-            <Botao Tipo="principal" Icone="check" OnClick="FinalizarAsync" RotuloAoGravar="Finalizando…" data-acao="finalizar">Finalizar atendimento</Botao>
-        }
-        else if (a.Finalizado)
+        @* v116 (dono): o Finalizar saiu do topo e foi para a barra fixa no pé da coluna da evolução (com o "salvo às"). *@
+        @if (a.Finalizado)
         {
             <Botao Href="consultorio" data-acao="voltar">Voltar ao Meu dia</Botao>
         }
@@ -97,10 +92,12 @@ else
         @* @key: o mapa de hoje e o de uma evolução antiga são dois mapas (o 3D monta de novo com as cores daquele dia). *@
         <ParteSegura Nome="O mapa do corpo" Chave="@(_historicoNoMapa?.AtendimentoId ?? a.Id)"><MapaDoCorpo @key="@(_historicoNoMapa?.AtendimentoId ?? a.Id)" Atendimento="a" RegiaoInicial="@_regiaoDoMapa" OnMudou="CarregarAsync"
                      Historico="_historicoNoMapa" OnVoltarAoDeHoje="() => _historicoNoMapa = null" /></ParteSegura>
+        @PeDaEvolucao(a)
     }
     else if (_mapaLigado && _aba == AbaEvolucoes)
     {
         <ParteSegura Nome="A lista das evoluções"><EvolucoesNoMapa AtendimentoId="a.Id" OnVerNoMapa="VerNoMapa" /></ParteSegura>
+        @PeDaEvolucao(a)
     }
     else
     {
@@ -121,47 +118,10 @@ else
                Em 1366 e 1024 a coluna fica fixa à esquerda; abaixo de 1024, estes cartões sobem para o topo, inteiros. *@
             <div class="painel-do-paciente" data-painel-do-paciente>
                 <CDML.Web.Telas.Consultorio.Clinico.AlergiasEProblemas PacienteId="a.PacienteId" PodeEditar="a.PodeEditar" Id="at-cl" AoMudar="LerAlergiasAsync" />
-                <section class="cartao pilha g-8" aria-labelledby="at-alertas" data-alertas>
-                    <div class="linha g-8"><h2 id="at-alertas" class="cartao__titulo cresce">Remédios em uso</h2>
-                        @if (a.PodeEditar)
-                        {
-                            <span class="ancora"><Botao Tipo="texto" Compacto="true" OnClick="AbrirResumo" data-acao="atualizar-resumo">Atualizar</Botao>
-                                <PopOut Aberto="_resumo is not null" OnFechar="() => _resumo = null" Rotulo="Alergias e remédios em uso" Lado="baixo-esq">
-                                    @if (_resumo is { } r)
-                                    {
-                                        <form class="pilha g-16" @onsubmit="SalvarResumoAsync" @onsubmit:preventDefault>
-                                            <CampoTexto Rotulo="Alergias" Id="at-alergias" @bind-Valor="r.Alergias" Opcional="true" Exemplo="Dipirona (urticária)" Erro="@_rResumo?.Erro("Alergias")" />
-                                            <CampoTexto Rotulo="Remédios em uso" Id="at-remedios" @bind-Valor="r.Remedios" Opcional="true" Exemplo="Losartana 50 mg, 1 vez ao dia" Erro="@_rResumo?.Erro("MedicamentosEmUso")" />
-                                            <Botao Tipo="principal" Enviar="true" RotuloAoGravar="Salvando…">Salvar</Botao>
-                                        </form>
-                                    }
-                                </PopOut></span>
-                        }
-                    </div>
-                    @* D031 (dossiê, 20/11): a alergia aparecia 4 vezes. Com a lista de alergias e problemas acima (a que tem gravidade e
-                       quem registrou), esta linha sai; a faixa do topo continua com o selo. Sem a lista, a linha fica. Sem ela, nada de
-                       lista vazia (deixava um vão sob o título do cartão). *@
-                    @if (_alergiasAtivas.Count == 0)
-                    {
-                        <dl class="dados">
-                            <dt>Alergias</dt><dd class="@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "suave" : "cor-erro forte")">@(string.IsNullOrWhiteSpace(resumo?.Alergias) ? "Nenhuma informada" : resumo.Alergias)</dd>
-                        </dl>
-                    }
-                    @* Um remédio por linha, como foi anotado (dose e frequência no texto de quem anotou; nada se deduz). *@
-                    @if (RemediosEmUso(resumo?.MedicamentosEmUso) is { Count: > 0 } remedios)
-                    {
-                        <ul class="lista-simples lista-simples--quebra painel-remedios" aria-label="Remédios em uso" data-remedios>
-                            @foreach (var rm in remedios) {<li>@rm</li>}
-                        </ul>
-                    }
-                    else
-                    {
-                        <p class="t-12 suave" data-sem-remedios>Nenhum remédio informado.@(a.PodeEditar ? " Use Atualizar para anotar." : null)</p>
-                    }
-                </section>
-                <CDML.Web.Telas.Consultorio.Painel.SinaisDeHoje PacienteId="a.PacienteId" Id="at-painel" Hoje="_sinaisGravados" HojeEm="_salvoEm" />
+                @* v116 (dono): "Remédios em uso" saiu da evolução; os remédios seguem na ficha do paciente e no "Antes de entrar". *@
+                <CDML.Web.Telas.Consultorio.Painel.SinaisDeHoje PacienteId="a.PacienteId" Id="at-painel" Hoje="_sinaisGravados" HojeEm="_salvoEm" SoComMedida="true" />
             </div>
-            <SinaisNoTempoDoPaciente PacienteId="a.PacienteId" AtendimentoId="@(a.PodeEditar ? a.Id : null)" PodeRegistrar="a.PodeEditar" Id="atendimento" />
+            <SinaisNoTempoDoPaciente PacienteId="a.PacienteId" AtendimentoId="@(a.PodeEditar ? a.Id : null)" PodeRegistrar="a.PodeEditar" SoComMedida="true" Id="atendimento" />
             <section class="cartao pilha g-8" aria-labelledby="at-ultimo" data-ultimo>
                 <h2 id="at-ultimo" class="cartao__titulo">Último atendimento</h2>
                 @if (UltimaEvolucao() is { } u)
@@ -204,27 +164,22 @@ else
             @if (_historico is { Prontuario: true } hist)
             {
                 <CDML.Web.Telas.Consultorio.Copiloto.AntesDeEntrarDoPaciente PacienteId="a.PacienteId" AtendimentoId="a.Id" AgendamentoId="a.AgendamentoId" Tipo="@a.Tipo" Historico="hist" Id="at-antes"
-                    NoAtendimento="true" Mostrar="!a.Finalizado" OQueMudouLigado="_oQueMudouLigado" MostrarVerTudo="_linhaLigada" OnVerTudo="() => _linhaAberta = true" />
+                    NoAtendimento="true" Mostrar="!a.Finalizado" OQueMudouLigado="false" MostrarVerTudo="_linhaLigada" OnVerTudo="() => _linhaAberta = true" />
             }
             <div class="cartao"><Trilha Estado="TrilhaDoAtendimento.De(a)" /></div>
 
-            @* v8: a ficha estruturada (anamnese e evolução pelo modelo do profissional ou da especialidade). *@
-            <FichasDoAtendimento @ref="_fichas" AtendimentoId="a.Id" PodeEditar="a.PodeEditar" Extras="_extras" AoSalvar="CarregarExtrasAsync" Revisao="_revisaoDaFicha" />
+            @* v116 (dono): a ficha estruturada (anamnese/evolução por modelo) saiu da evolução; os modelos de ficha seguem em Meus modelos. *@
 
             <section class="cartao pilha g-16" aria-labelledby="at-evolucao" data-evolucao>
                 <div class="linha linha--quebra g-8"><h2 id="at-evolucao" class="cartao__titulo cresce">Evolução</h2>
-                    @* Ponto de extensão (22/11/2026): as calculadoras inserem o resultado na evolução; v115: "Abrir a sala" da teleconsulta. *@
-                    @if (a.PodeEditar) {<Calculadoras Alvo="at-texto" Ligado="_calculadorasLigadas" Peso="@(_ev.Peso ?? a.Sinais.Peso?.ToString(Formato.PtBr))" AlturaCm="a.Sinais.Altura" Idade="a.Idade" Sexo="a.Sexo" Hoje="Relogio.Hoje" />}@if (!a.Finalizado) {<CDML.Web.Telas.Consultorio.Teleconsulta.SalaDaTeleconsulta AgendamentoId="a.AgendamentoId" />}</div>
+                    @* v115: "Abrir a sala" da teleconsulta. v116 (dono): as calculadoras saíram daqui. *@
+                    @if (!a.Finalizado) {<CDML.Web.Telas.Consultorio.Teleconsulta.SalaDaTeleconsulta AgendamentoId="a.AgendamentoId" />}</div>
                 @* Dono, 22/11/2026: as evoluções anteriores (ver, comparar, imprimir), copiar a última e os modelos do médico. *@
                 <div class="linha linha--quebra g-8" data-ferramentas-da-evolucao>
                     <Botao Tipo="texto" Compacto="true" Icone="arquivo" OnClick="() => _anteriores = true" data-acao="evolucoes-anteriores">Evoluções anteriores</Botao>
                     @if (a.PodeEditar && _copiarLigado)
                     {
                         <Botao Tipo="texto" Compacto="true" Icone="relogio" OnClick="CopiarUltimaAsync" RotuloAoGravar="Copiando…" data-acao="copiar-ultima">Copiar a última evolução</Botao>
-                    }
-                    @if (a.PodeEditar && _kitsLigado)
-                    {
-                        <Botao Tipo="texto" Compacto="true" Icone="lote" OnClick="() => _aplicandoKit = true" data-acao="aplicar-kit">Aplicar kit</Botao>
                     }
                     @if (a.PodeEditar && _modelosLigado && OpcoesDeModelo() is { Count: > 0 } opcoes)
                     {
@@ -233,40 +188,26 @@ else
                     }
                 </div>
                 @if (_avisoDaCopia is { } avisoCopia) {<p class="t-12 suave" role="status" data-aviso-da-copia>@avisoCopia</p>}
-                @if (a.PodeEditar && _kitsLigado)
-                {
-                    <AplicarKit Aberto="_aplicandoKit" OnFechar="() => _aplicandoKit = false" PacienteId="a.PacienteId" CidSugerido="@_ev.Cid" OnAplicar="AplicarKitAsync" />
-                }
                 <EvolucoesAnteriores Aberto="_anteriores" OnFechar="() => _anteriores = false" PacienteId="a.PacienteId"
                                      TextoDeHoje="@(a.PodeEditar ? (_ev.Texto ?? string.Empty) : a.Evolucao ?? string.Empty)" />
                 @if (a.PodeEditar)
                 {
                     <CampoTexto Rotulo="Queixa principal" Id="at-queixa" Valor="@_ev.Queixa" ValorChanged="v => Mudou(() => _ev.Queixa = v)" Opcional="true" Erro="@_rEvolucao?.Erro("Queixa")" />
-                    <fieldset class="atendimento-sinais">
-                        <legend class="t-12 suave">Sinais vitais (só o que mediu)</legend>
-                        <CampoTexto Rotulo="PA máx." Id="at-pas" Numerico="true" Valor="@_ev.Pas" ValorChanged="v => Mudou(() => _ev.Pas = v)" Opcional="true" Exemplo="120" Erro="@_rEvolucao?.Erro("PressaoSistolica")" />
-                        <CampoTexto Rotulo="PA mín." Id="at-pad" Numerico="true" Valor="@_ev.Pad" ValorChanged="v => Mudou(() => _ev.Pad = v)" Opcional="true" Exemplo="80" Erro="@_rEvolucao?.Erro("PressaoDiastolica")" />
-                        <CampoTexto Rotulo="Pulso" Id="at-fc" Numerico="true" Valor="@_ev.Fc" ValorChanged="v => Mudou(() => _ev.Fc = v)" Opcional="true" Exemplo="72" Erro="@_rEvolucao?.Erro("FrequenciaCardiaca")" />
-                        <CampoTexto Rotulo="Temp. °C" Id="at-temp" Numerico="true" Valor="@_ev.Temp" ValorChanged="v => Mudou(() => _ev.Temp = v)" Opcional="true" Exemplo="36,5" Erro="@_rEvolucao?.Erro("Temperatura")" />
-                        <CampoTexto Rotulo="Sat. %" Id="at-sat" Numerico="true" Valor="@_ev.Sat" ValorChanged="v => Mudou(() => _ev.Sat = v)" Opcional="true" Exemplo="98" Erro="@_rEvolucao?.Erro("Saturacao")" />
-                        <CampoTexto Rotulo="Peso kg" Id="at-peso" Numerico="true" Valor="@_ev.Peso" ValorChanged="v => Mudou(() => _ev.Peso = v)" Opcional="true" Exemplo="70,5" Erro="@_rEvolucao?.Erro("Peso")" />
-                    </fieldset>
+                    @* v116 (dono): os campos de sinais vitais saíram; o que já foi medido continua gravado e aparece em "Sinais de hoje". *@
                     <Campo Rotulo="Evolução" Id="at-texto" Erro="@ErroDaEvolucao" Dica="Salva sozinha a cada pausa. Depois de finalizar, a correção entra como adendo.">
                         <textarea class="entrada atendimento-texto" id="at-texto" rows="8" value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
                                   aria-invalid="@(ErroDaEvolucao is not null ? "true" : null)" @ref="_campoDaEvolucao" data-campo-evolucao></textarea>
                     </Campo>
                     <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-texto" /><CDML.Web.Telas.Consultorio.Assistente.AssistenteDaConsulta AtendimentoId="a.Id" Texto="@_ev.Texto" AoUsar="t => Mudou(() => _ev.Texto = t)" />@* v115: o assistente (IA), desligado por padrão *@
                     <ModeloDaEvolucaoNoCampo @ref="_modeloNoCampo" AtendimentoId="a.Id" Texto="@_ev.Texto" Alvo="at-texto" PodeSalvar="_modelosLigado" OnSalvo="RelerModelosDaEvolucaoAsync" />
-                    <CDML.Web.Telas.Consultorio.Copiloto.AcoesDoQueEscreveu Atendimento="a" Texto="@_ev.Texto" Extras="_extras" AoFazer="async () => { _revisaoDoRetorno++; await CarregarAsync(); }" />
+                    <CDML.Web.Telas.Consultorio.Copiloto.AcoesDoQueEscreveu Atendimento="a" Texto="@_ev.Texto" Extras="_extras" AoFazer="CarregarAsync" />
                     @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
                     {
                         <span data-frases><CampoEscolha ComoAcao="true" IconeDaAcao="mais" Rotulo="Frases prontas" Id="at-frases" Escolha="Frase pronta" Procurar="Nome ou trecho da frase"
                                       Opcoes="@(frases.Select(f => new OpcaoDeEscolha(f.Id.ToString(), f.Nome, Apoio: Resumo(f.Texto))).ToList())"
                                       ValorChanged="v => UsarFrase(frases.First(f => f.Id.ToString() == v))" /></span>
                     }
-                    <CampoTexto Rotulo="CID" Id="at-cid" Valor="@_ev.Cid" ValorChanged="v => Mudou(() => _ev.Cid = v)" Opcional="true" Exemplo="M54.5" Maximo="8" Classe="larg-campo-curto" Erro="@_rEvolucao?.Erro("Cid")" />
-                    <CidsFavoritos Favoritos="_extras?.Cids" Atual="@_ev.Cid" AoUsar="c => Mudou(() => _ev.Cid = c)" AoMudar="CarregarExtrasAsync" />
-                    @ExamePorRegiao(a)
+                    @* v116 (dono): CID, CIDs favoritos e o exame por região saíram da escrita; o CID do atestado fica no atestado. *@
                 }
                 else
                 {
@@ -382,8 +323,7 @@ else
                 }
             </section>
 
-            <ProcedimentosDoAtendimento Atendimento="a" />
-            <RetornoDoAtendimento Atendimento="a" DiasSugeridos="_retornoDoKit" Revisao="_revisaoDoRetorno" />
+            @* v116 (dono): "Procedimentos" e "Retorno" saíram do atendimento (a recepção acrescenta procedimento; o retorno se pede pela Minha agenda). *@
             @* v8: laudo, encaminhamento, termo de consentimento e receita de controle especial. *@
             <DocumentosDoAtendimento AtendimentoId="a.Id" PacienteId="a.PacienteId" Paciente="@a.Paciente" Profissional="@a.Profissional" PodeEditar="a.PodeEditar" Extras="_extras" AoEmitir="CarregarExtrasAsync" />
 
@@ -412,6 +352,7 @@ else
                     </div>
                 }
             </section>
+            @PeDaEvolucao(a)
         </div>
     </div>
     }
@@ -446,9 +387,9 @@ else
     private string _aba = AbaAtendimento;
     private string? _regiaoDoMapa;
     private bool _mapaLigado = true;
-    // Configuração › Recursos: "ditado-por-voz" e "calculadoras-clinicas", lidos junto com o mapa (uma leitura de cada vez).
-    private bool _ditadoLigado = true, _calculadorasLigadas = true;
-    private bool _oQueMudouLigado = true, _linhaLigada = true, _linhaAberta;
+    // Configuração › Recursos: "ditado-por-voz", lido junto com o mapa (uma leitura de cada vez).
+    private bool _ditadoLigado = true;
+    private bool _linhaLigada = true, _linhaAberta;
 
     private static IReadOnlyList<Aba> AbasDoAtendimento(AtendimentoNaTela a) =>
         [new(AbaAtendimento, "Atendimento"), new(AbaMapa, "Mapa do corpo", a.ExameAtualPorRegiao.Count > 0 ? a.ExameAtualPorRegiao.Count : null), new(AbaEvolucoes, "Evoluções")];
@@ -467,20 +408,30 @@ else
         _aba = AbaMapa;
     }
 
+    /// <summary>
+    /// v116 (dono): o Finalizar numa barra presa ao pé da coluna, sempre à vista enquanto rola, com o "salvo às". Nas abas do mapa e
+    /// das evoluções a mesma barra fica no pé (a ação não some em outra aba).
+    /// </summary>
+    private RenderFragment PeDaEvolucao(AtendimentoNaTela a) => __builder =>
+    {
+        if (!a.PodeEditar) return;
+        <div class="atendimento-pe" data-pe-da-evolucao>
+            @* data-salvo só existe depois de gravar: robôs e testes esperam por ele como prova do salvamento. *@
+            @if (_salvoEm is { } salvo) {<span class="cresce t-12 suave" role="status" data-salvo>salvo às @Formato.Hora(salvo)</span>}
+            else {<span class="cresce t-12 suave" role="status">A evolução salva sozinha a cada pausa.</span>}
+            <Botao Tipo="principal" Icone="check" OnClick="FinalizarAsync" RotuloAoGravar="Finalizando…" data-acao="finalizar">Finalizar atendimento</Botao>
+        </div>
+    };
+
     /// <summary>O exame físico por região na evolução, na ordem do corpo; "Editar" abre a região no mapa.</summary>
     private RenderFragment ExamePorRegiao(AtendimentoNaTela a) => __builder =>
     {
-        if (!_mapaLigado || (a.ExamePorRegiao.Count == 0 && !a.PodeEditar && !a.PodeAdendar)) return;
+        if (!_mapaLigado || a.ExamePorRegiao.Count == 0) return; // v116 (dono): na escrita saiu; na leitura, só com o que foi avaliado
         <div class="pilha g-8" data-exame-por-regiao>
             <div class="linha g-8"><h3 class="t-14 forte cresce">Exame por região</h3>
                 @if (a.PodeEditar || a.PodeAdendar) {<Botao Tipo="texto" Compacto="true" Icone="direita" OnClick="() => AbrirMapa(null)" data-acao="abrir-mapa">@(a.PodeAdendar ? "Adendo pelo mapa do corpo" : "Abrir o mapa do corpo")</Botao>}
             </div>
-            @if (a.ExamePorRegiao.Count == 0)
-            {
-                <p class="t-12 suave">Nenhuma região avaliada. No mapa do corpo, toque no órgão e avalie.</p>
-            }
-            else
-            {
+            @{
                 @* Item 7 do QA do Design: o mesmo mapa pequeno numerado da folha A4, ao lado da lista. *@
                 <div class="folha-exame exame-regioes__com-mapa">
                 <MapaParado Classe="folha-exame__mapa" Achados="a.ExameAtualPorRegiao" />
@@ -520,84 +471,29 @@ else
     private Evolucao _ev = new();
     private CancellationTokenSource? _pausa;
     /// <summary>Há mudança na evolução ainda não gravada (entre a tecla e a gravação da pausa).</summary>
-    private bool _pendente; private int _revisaoDoRetorno;
+    private bool _pendente;
     private string? _itens, _orientacoes, _novoModelo, _dias = "1", _cidAtestado, _exame, _indicacao, _adendo, _tipoAnexo = nameof(TipoDeAnexo.ResultadoDeExame);
     private IReadOnlySet<Guid> _pdfsDosExames = new HashSet<Guid>();
-    private FormularioDoResumo? _resumo;
-    private ResultadoDaAcao? _rEvolucao, _rReceita, _rModelo, _rAtestado, _rExame, _rAnexo, _rAdendo, _rResumo;
+    private ResultadoDaAcao? _rEvolucao, _rReceita, _rModelo, _rAtestado, _rExame, _rAnexo, _rAdendo;
     private VisorDeArquivo.ArquivoAberto? _visto;
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 
     // ───────── As evoluções anteriores, copiar a última e os modelos do médico (dono, 22/11/2026). ─────────
-    private FichasDoAtendimento? _fichas;
-    private int _revisaoDaFicha;
-    private bool _anteriores, _copiarLigado = true, _modelosLigado = true, _kitsLigado = true, _aplicandoKit;
-    private int? _retornoDoKit;
+    private bool _anteriores, _copiarLigado = true, _modelosLigado = true;
 
-    [Inject] private IKitsNaTela Kits { get; set; } = default!;
-
-    /// <summary>
-    /// Aplicar kit (dono, 22/11/2026): só preenche rascunhos, tudo editável. O texto do kit vai DEPOIS do que já foi escrito (nada se
-    /// perde); a receita e as orientações entram no formulário da receita (a alergia avisa ao emitir); os exames, no pedido de exame;
-    /// o retorno, no "Em quantos dias". Nada é emitido nem assinado; a aplicação fica na trilha.
-    /// </summary>
-    private async Task AplicarKitAsync((CDML.Aplicacao.Consultorio.KitNaTela Kit, CDML.Aplicacao.Consultorio.PartesDoKit Partes) escolha)
-    {
-        var (k, partes) = escolha;
-        var r = await Kits.RegistrarAplicacaoAsync(Id, k.Id, partes);
-        if (!r.Ok)
-        {
-            Notificacoes.Erro(r.FraseSemCampo);
-            return;
-        }
-
-        if (partes.HasFlag(CDML.Aplicacao.Consultorio.PartesDoKit.Evolucao) && k.TextoDaEvolucao is { } texto)
-        {
-            Mudou(() => _ev.Texto = string.IsNullOrWhiteSpace(_ev.Texto) ? texto : $"{_ev.Texto.TrimEnd()}\n{texto}");
-        }
-
-        if (partes.HasFlag(CDML.Aplicacao.Consultorio.PartesDoKit.Receita))
-        {
-            _itens = string.Join('\n', new[] { _itens?.TrimEnd() }.Where(x => !string.IsNullOrEmpty(x)).Concat(k.ItensDaReceita));
-            if (k.Orientacoes is { } o) _orientacoes = string.IsNullOrWhiteSpace(_orientacoes) ? o : $"{_orientacoes.TrimEnd()} {o}";
-            _itensMudou = true;
-            _alertas = [];
-        }
-
-        if (partes.HasFlag(CDML.Aplicacao.Consultorio.PartesDoKit.Exames) && k.Exames.Count > 0)
-        {
-            var exames = string.Join("; ", k.Exames);
-            _exame = string.IsNullOrWhiteSpace(_exame) ? exames : $"{_exame.TrimEnd()}; {exames}";
-            _indicacao ??= k.Cids.Count > 0 ? $"{k.Nome} ({string.Join(", ", k.Cids)})" : k.Nome;
-        }
-
-        if (partes.HasFlag(CDML.Aplicacao.Consultorio.PartesDoKit.Retorno) && k.RetornoEmDias is { } dias) _retornoDoKit = dias;
-        _aplicandoKit = false;
-        Notificacoes.Sucesso($"Kit \"{k.Nome}\" aplicado como rascunho: confira e ajuste. Nada foi emitido.");
-    }
     private string? _avisoDaCopia;
     private IReadOnlyList<CDML.Aplicacao.Consultorio.ModeloDaEvolucaoNaTela> _modelosDaEvolucao = [];
 
-    /// <summary>"Usar modelo": os do médico, depois os compartilhados com a clínica, depois os modelos de ficha da especialidade.</summary>
-    private List<OpcaoDeEscolha> OpcoesDeModelo()
-    {
-        var lista = _modelosDaEvolucao.Select(m => new OpcaoDeEscolha($"texto:{m.Id}", m.Nome, Apoio: Resumo(m.Texto),
+    /// <summary>"Usar modelo": os do médico, depois os compartilhados com a clínica (v116: os modelos de ficha saíram da evolução).</summary>
+    private List<OpcaoDeEscolha> OpcoesDeModelo() =>
+        _modelosDaEvolucao.Select(m => new OpcaoDeEscolha($"texto:{m.Id}", m.Nome, Apoio: Resumo(m.Texto),
             Selo: m.Meu ? null : m.Autor, Grupo: m.Meu ? "Seus modelos" : "Da clínica")).ToList();
-        lista.AddRange((_extras?.ModelosDe(UsoDoModeloDeFicha.Evolucao) ?? []).Select(m => new OpcaoDeEscolha($"ficha:{m.Id}", m.Nome,
-            Apoio: string.Join(", ", m.Campos.Take(4).Select(c => c.Rotulo)), Grupo: "Do catálogo")));
-        return lista;
-    }
 
     private async Task UsarModeloAsync(string? valor)
     {
         var partes = (valor ?? string.Empty).Split(':', 2);
-        if (partes.Length != 2 || !Guid.TryParse(partes[1], out var id)) return;
-        if (partes[0] == "ficha")
-        {
-            _fichas?.UsarModelo(id);
-            return;
-        }
+        if (partes.Length != 2 || partes[0] != "texto" || !Guid.TryParse(partes[1], out var id)) return;
 
         if (_modelosDaEvolucao.FirstOrDefault(m => m.Id == id) is not { } modelo) return;
         if (!string.IsNullOrWhiteSpace(_ev.Texto)
@@ -608,7 +504,7 @@ else
     /// <summary>
     /// Copiar a última evolução (dono, 22/11/2026): o texto da última evolução FINALIZADA do paciente (do mesmo profissional, senão
     /// de qualquer um, com o aviso de quem) e os campos do modelo, se tiver. Com texto já escrito, pergunta antes. Tudo fica
-    /// editável; a cópia fica na trilha (no motor).
+    /// editável; a cópia fica na trilha (no motor). v116: a ficha estruturada saiu da evolução; copia-se o texto e a queixa.
     /// </summary>
     private async Task CopiarUltimaAsync()
     {
@@ -628,27 +524,9 @@ else
             _ev.Texto = e.Texto;
             if (string.IsNullOrWhiteSpace(_ev.Queixa)) _ev.Queixa = e.Queixa;
         });
-        if (e.ModeloId is { } modeloId && e.Campos.Count > 0)
-        {
-            var rf = await Documentos.PreencherFichaAsync(Id, modeloId, e.Campos.ToDictionary(c => c.Rotulo, c => (string?)c.Valor, StringComparer.OrdinalIgnoreCase));
-            if (rf.Ok)
-            {
-                await CarregarExtrasAsync();
-                _revisaoDaFicha++;
-            }
-            else
-            {
-                Notificacoes.Erro($"O texto foi copiado; os campos do modelo não: {rf.FraseSemCampo}");
-            }
-        }
-
         _avisoDaCopia = u.Aviso;
         Notificacoes.Sucesso(u.Aviso);
     }
-
-    /// <summary>Os remédios em uso, um por linha (quebra de linha ou ponto e vírgula), como foram anotados.</summary>
-    private static List<string> RemediosEmUso(string? texto) =>
-        (texto ?? string.Empty).Split(['\n', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
     private async Task CarregarAsync()
     {
@@ -662,20 +540,17 @@ else
             {
                 _mapaLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.MapaDoCorpo);
                 _ditadoLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.DitadoPorVoz);
-                _calculadorasLigadas = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.CalculadorasClinicas);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: recurso do mapa do corpo não lido"); }
             try
             {
                 _copiarLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.CopiarUltimaEvolucao);
                 _modelosLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.ModelosDoMedico);
-                _kitsLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.KitsPorDiagnostico);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: recursos da evolução não lidos"); }
             // O que mudou e a linha do tempo (22/11/2026): recursos que nascem ligados; desligados, a tela é a de sempre.
             try
             {
-                _oQueMudouLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.OQueMudou);
                 _linhaLigada = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.LinhaDoTempo);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: recursos do O que mudou e da linha do tempo não lidos"); }
@@ -936,19 +811,6 @@ else
     }
 
     private async Task VerAsync(AnexoNaTela x) => _visto = await VisorDeArquivo.AbrirAsync(Servico, x);
-
-    private void AbrirResumo() => _resumo = new FormularioDoResumo { Alergias = _historico?.Resumo?.Alergias, Remedios = _historico?.Resumo?.MedicamentosEmUso };
-
-    private async Task SalvarResumoAsync()
-    {
-        if (_a is not { } a || _resumo is not { } r) return;
-        _rResumo = await Servico.SalvarResumoClinicoAsync(a.PacienteId, new ResumoClinicoInformado(Vazio(r.Alergias), Vazio(r.Remedios)));
-        if (!_rResumo.Ok) return;
-        Notificacoes.Sucesso(_rResumo.Mensagem);
-        _resumo = null;
-        _rResumo = null;
-        _historico = await Servico.HistoricoAsync(a.PacienteId);
-    }
 
     private static string Sinais(SinaisVitais s) =>
         string.Join(" · ", new[]

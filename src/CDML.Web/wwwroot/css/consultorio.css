@@ -41,11 +41,12 @@
 .atendimento-lado { max-height: calc(var(--alt-tela) - var(--alt-120) - var(--esp-16)); overflow-y: auto; overscroll-behavior: contain;
   scrollbar-gutter: stable; }
 .atendimento-principal { grid-column: span 8; min-width: 0; }
+/* v116 (dono): o Finalizar fica numa barra presa ao pé da coluna da evolução, sempre à vista enquanto a coluna rola. Fio, sem sombra. */
+.atendimento-pe { position: sticky; bottom: 0; z-index: var(--z-topo); display: flex; align-items: center; gap: var(--esp-16);
+  padding: var(--esp-16) var(--esp-24); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-cartao); }
 .atendimento-lado__evolucao, .atendimento-evolucao-lida, .ficha-tempo__texto { white-space: pre-line; }
 .corta-3 { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .corta-1 { display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-.atendimento-sinais { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--esp-8) var(--esp-16); margin: 0; padding: 0; border: 0; }
-.atendimento-sinais > legend { grid-column: 1 / -1; margin-bottom: var(--esp-8); }
 .atendimento-texto { min-height: var(--alt-160); resize: vertical; }
 .larg-campo-curto { max-width: var(--larg-160); }
 .larg-campo-medio { max-width: var(--larg-240); }
@@ -111,7 +112,6 @@
 
 /* Abaixo de 1440: três cartões por linha no resumo e o cadastro numa coluna de pares (direção v7 §b e §d). */
 @media (max-width: 1439px) {
-  .atendimento-sinais { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ficha-resumo > .cartao { grid-column: span 4; }
   .dados--duas { grid-template-columns: max-content minmax(0, 1fr); }
 }

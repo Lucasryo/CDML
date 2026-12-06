@@ -33,8 +33,8 @@ public sealed class PainelDoPacienteTests(AmbienteDosRobos ambiente) : RoboBase(
 
                 var painel = p.Locator("[data-painel-do-paciente]");
                 await Expect(painel).ToBeVisibleAsync();
-                await Expect(painel.Locator("[data-sinais-de-hoje]")).ToBeVisibleAsync();
-                await Expect(painel.Locator("[data-alertas]")).ToBeVisibleAsync();
+                await Expect(painel.Locator("[data-sinais-de-hoje]")).ToBeVisibleAsync(); // a prévia tem medida: com medida, o cartão aparece
+                await Expect(painel.Locator("[data-alertas]")).ToHaveCountAsync(0); // v116 (dono): "Remédios em uso" saiu do atendimento
 
                 // Abaixo de 1024 o painel vem antes da evolução; em 1024 e acima, ao lado dela.
                 var yPainel = (await painel.BoundingBoxAsync())!.Y;

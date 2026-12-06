@@ -16,7 +16,8 @@ namespace CDML.Testes.Consultorio.v8;
 /// <summary>
 /// Consultório v8 na tela, sobre a prévia (dados fictícios; hoje é 12/11/2026, 10h; a pessoa da prévia é a Dra. Lívia Moraes):
 /// os documentos novos saem do atendimento e imprimem em página limpa, a receita de controle especial em 2 vias, a ficha
-/// estruturada já vem com o modelo, os atalhos (repetir receita, frase pronta, CID favorito) e o Reimprimir na ficha.
+/// estruturada já vem com o modelo, os atalhos (repetir receita, frase pronta) e o Reimprimir na ficha. v116 (dono): a ficha
+/// estruturada, o CID e os CIDs favoritos saíram da tela do atendimento; a ficha se testa no próprio componente (o recurso fica).
 /// </summary>
 public class DocumentosTelaTests : ContextoDasTelas
 {
@@ -47,7 +48,36 @@ public class DocumentosTelaTests : ContextoDasTelas
     }
 
     private IRenderedComponent<Atendimento> Atendimento(Guid id) =>
-        Abrir<Atendimento>(x => x.FindAll("[data-documentos-v8]").Count > 0 && x.FindAll("[data-ficha-estruturada]").Count > 0, p => p.Add(a => a.Id, id));
+        Abrir<Atendimento>(x => x.FindAll("[data-documentos-v8]").Count > 0 && x.FindAll("[data-campo-evolucao]").Count > 0, p => p.Add(a => a.Id, id));
+
+    /// <summary>A ficha estruturada (o componente, que fica no sistema) sobre o atendimento aberto. Faz o papel de quem a
+    /// hospeda: ao salvar, relê os extras e os devolve, como a tela fazia.</summary>
+    private async Task<IRenderedComponent<FichasDoAtendimento>> FichaAsync(Guid id)
+    {
+        var extras = await Documentos.ExtrasAsync(id);
+        IRenderedComponent<FichasDoAtendimento>? t = null;
+        t = Abrir<FichasDoAtendimento>(x => x.FindAll("[data-ficha-estruturada]").Count > 0,
+            p => p.Add(a => a.AtendimentoId, id).Add(a => a.PodeEditar, true).Add(a => a.Extras, extras)
+                .Add(a => a.AoSalvar, async () =>
+                {
+                    var relidos = await Documentos.ExtrasAsync(id);
+                    var tela = t ?? throw new InvalidOperationException("A ficha ainda não abriu.");
+                    tela.SetParametersAndRender(q => q.Add(a => a.Extras, relidos));
+                }));
+        return t;
+    }
+
+    [Fact]
+    public async Task A_ficha_estruturada_o_cid_e_os_cids_favoritos_nao_estao_mais_na_evolucao()
+    {
+        var (id, _) = await AtendimentoAbertoAsync();
+        var t = Atendimento(id);
+        t.FindAll("[data-ficha-estruturada]").Should().BeEmpty("v116 (dono): a ficha estruturada saiu da evolução");
+        t.FindAll("#at-cid").Should().BeEmpty("v116 (dono): o CID saiu da evolução");
+        t.FindAll("[data-cids-favoritos]").Should().BeEmpty();
+        t.FindAll("#at-cid-atestado").Should().ContainSingle("o atestado continua com o CID dele");
+        t.FindAll("[data-opcao^='ficha:']").Should().BeEmpty("o \"Usar modelo\" não oferece mais os modelos de ficha");
+    }
 
     [Fact]
     public async Task O_laudo_sai_do_modelo_fica_na_lista_e_imprime_em_pagina_limpa()
@@ -134,7 +164,7 @@ public class DocumentosTelaTests : ContextoDasTelas
     public async Task A_ficha_estruturada_ja_vem_com_o_modelo_e_grava_as_respostas()
     {
         var (id, _) = await AtendimentoAbertoAsync();
-        var t = Atendimento(id);
+        var t = await FichaAsync(id);
         // Fase 2: o cartão abre na evolução (modelo da especialidade); a anamnese fica a um clique, e a lista atrás de "Trocar modelo".
         NaFila(t, () => t.Find("[data-uso=Anamnese]").Click());
         t.Find("[data-modelo-atual]").GetAttribute("data-modelo-atual").Should().Be("Primeira consulta", "o modelo da profissional vem escolhido");
@@ -153,7 +183,7 @@ public class DocumentosTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task Os_atalhos_repetem_a_receita_poem_a_frase_e_o_cid_favorito()
+    public async Task Os_atalhos_repetem_a_receita_e_poem_a_frase()
     {
         var (id, _) = await AtendimentoAbertoAsync();
         var t = Atendimento(id);
@@ -166,15 +196,6 @@ public class DocumentosTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#at-frases").Click());
         NaFila(t, () => t.FindAll("[data-escolha-popout=at-frases] [role=option]").First(o => o.TextContent.Contains("Exame físico sem alterações.", StringComparison.Ordinal)).Click());
         t.Find("[data-campo-evolucao]").GetAttribute("value").Should().Be("Dor lombar melhor.\nExame físico sem alterações.");
-
-        NaFila(t, () => t.Find("[data-cid='M54.5']").Click());
-        t.Find("#at-cid").GetAttribute("value").Should().Be("M54.5");
-        t.Find("[data-cid='M54.5']").GetAttribute("aria-pressed").Should().Be("true");
-
-        NaFila(t, () => t.Find("#at-cid").Input("K29.7"));
-        Esperar(t, () => t.FindAll("[data-acao=favoritar-cid]").Count == 1);
-        NaFila(t, () => t.Find("[data-acao=favoritar-cid]").Click());
-        Esperar(t, () => t.FindAll("[data-cid='K29.7']").Count == 1);
     }
 
     [Fact]
@@ -242,7 +263,7 @@ public class DocumentosTelaTests : ContextoDasTelas
     {
         // Fase 2 da nova evolução: o catálogo das 12 especialidades; a profissional da prévia é de Clínica geral.
         var (id, _) = await AtendimentoAbertoAsync();
-        var t = Atendimento(id);
+        var t = await FichaAsync(id);
         t.Find("[data-uso=Evolucao]").GetAttribute("aria-pressed").Should().Be("true", "o cartão abre na evolução");
         t.Find("[data-modelo-atual]").GetAttribute("data-modelo-atual").Should().Be("Retorno de lombalgia", "o modelo próprio da profissional continua mandando");
 
@@ -265,7 +286,7 @@ public class DocumentosTelaTests : ContextoDasTelas
         ficha.Modelo.Should().Be("Evolução · Pediatria");
         ficha.Resumo.Should().Contain("Perímetro cefálico: 51 cm").And.Contain("Vacinas em dia?: sim");
 
-        t.Find("[data-acao=folha-da-evolucao]").GetAttribute("href").Should().EndWith($"consultorio/atendimento/{id}/folha/evolucao", "uma porta só: a folha A4 que já existe");
+        Atendimento(id).Find("[data-acao=folha-da-evolucao]").GetAttribute("href").Should().EndWith($"consultorio/atendimento/{id}/folha/evolucao", "uma porta só: a folha A4 que já existe");
         Nav.NavigateTo($"consultorio/atendimento/{id}/folha/evolucao");
         var folha = Abrir<FolhaDoAtendimento>(x => x.FindAll("[data-campos-do-modelo]").Count == 1, p => p.Add(a => a.Id, id).Add(a => a.Parte, "evolucao"));
         folha.Find("[data-modelo-na-folha]").TextContent.Should().Be("Evolução · Pediatria");

@@ -124,18 +124,31 @@ public class ConsultorioTelaTests : ContextoDasTelas
     /// <summary>Teste de uso, 24/11/2026 (M2): o "Sinais de hoje" seguia "Nenhum sinal medido" até recarregar e não mostrava pulso,
     /// temperatura nem saturação. Gravada a evolução (a pausa de 1,2 s), o painel mostra os sinais de hoje, com o fora da faixa marcado.</summary>
     [Fact]
-    public async Task O_painel_sinais_de_hoje_acompanha_o_que_se_grava_na_evolucao()
+    public async Task O_painel_sinais_de_hoje_mostra_o_gravado_e_escrever_a_evolucao_nao_apaga_os_sinais()
     {
+        // v116 (dono): os campos de sinais saíram da evolução. O que já foi medido (gravado por outro caminho) aparece no painel, e
+        // a evolução, que salva sozinha, não apaga esses sinais ao gravar o texto.
         var (id, _) = await AtendimentoAbertoAsync();
-        var t = Abrir<Atendimento>(x => x.FindAll("[data-sinais-de-hoje]").Count > 0, p => p.Add(a => a.Id, id));
-        NaFila(t, () => t.Find("#at-fc").Input("112"));
-        NaFila(t, () => t.Find("#at-temp").Input("38,2"));
-        NaFila(t, () => t.Find("#at-sat").Input("97"));
-        Esperar(t, () => t.FindAll("[data-sinais-de-hoje] [data-sinal=saturacao]").Count == 1);
+        var consultorio = Services.GetRequiredService<IConsultorioNaTela>();
+        (await consultorio.SalvarEvolucaoAsync(id, new EvolucaoInformada(null, null, new SinaisVitais(null, null, 112, 38.2m, 97, null), null, null))).Ok.Should().BeTrue();
+        var t = Abrir<Atendimento>(x => x.FindAll("[data-sinais-de-hoje] [data-sinal=saturacao]").Count > 0, p => p.Add(a => a.Id, id));
+        t.FindAll("#at-pas, #at-pad, #at-fc, #at-temp, #at-sat, #at-peso").Should().BeEmpty("v116 (dono): os campos de sinais saíram da evolução");
         t.Find("[data-sinal=pulso]").TextContent.Should().Contain("112 bpm");
         t.Find("[data-sinal=pulso]").GetAttribute("data-fora").Should().Be("sim", "112 bpm passa de 100");
         t.Find("[data-sinal=temperatura]").TextContent.Should().Contain("38,2 °C");
         t.Find("[data-sinal=saturacao]").GetAttribute("data-fora").Should().Be("nao");
+
+        NaFila(t, () => t.Find("[data-campo-evolucao]").Input("Febre há dois dias; orientada hidratação."));
+        // A pausa de 1,2 s grava sozinha; espera o texto chegar ao serviço (o rótulo da tela pode vir da gravação anterior).
+        var gravado = (await consultorio.AtendimentoAsync(id))!;
+        for (var ate = DateTime.UtcNow + Prazo; gravado.Evolucao != "Febre há dois dias; orientada hidratação." && DateTime.UtcNow < ate;)
+        {
+            await Task.Delay(100);
+            gravado = (await consultorio.AtendimentoAsync(id))!;
+        }
+
+        gravado.Evolucao.Should().Be("Febre há dois dias; orientada hidratação.");
+        (gravado.Sinais.FrequenciaCardiaca, gravado.Sinais.Temperatura, gravado.Sinais.Saturacao).Should().Be((112, 38.2m, 97), "salvar o texto não apaga os sinais medidos");
     }
 
     /// <summary>Achado do robô "o dia da clínica" (defeitos.md D2): a evolução digitada sumia ao gerar a receita antes da pausa de 1,2 s.</summary>

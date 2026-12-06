@@ -5,9 +5,9 @@ using static Microsoft.Playwright.Assertions;
 namespace CDML.Robos.Roteiro;
 
 /// <summary>
-/// O que mudou e a linha do tempo (dono, 22/11/2026) pelo caminho do médico, em 390, 1024 e 1366: Consultório › Meu dia, Atender, o
-/// cartão "O que mudou" no topo (quando há novidade), "Ver tudo" no pop-out grande, um item aberto no lugar, e a ficha › Linha do
-/// tempo com um item no pop-out grande. Mede o que sai da janela ou é espremido. Com CDML_CAPTURAS, guarda cada passo.
+/// A linha do tempo (dono, 22/11/2026) pelo caminho do médico, em 390, 1024 e 1366: Consultório › Meu dia, Atender, sem o cartão
+/// "O que mudou" (saiu do atendimento na v116, dono), "Linha do tempo" do Antes de entrar no pop-out grande, um item aberto no lugar,
+/// e a ficha › Linha do tempo com um item no pop-out grande. Mede o que sai da janela ou é espremido. Com CDML_CAPTURAS, guarda cada passo.
 /// </summary>
 public sealed class LinhaDoTempoTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
@@ -36,9 +36,8 @@ public sealed class LinhaDoTempoTests(AmbienteDosRobos ambiente) : RoboBase(ambi
                 {
                     var dir = Path.Combine(pasta, largura.ToString(System.Globalization.CultureInfo.InvariantCulture));
                     Directory.CreateDirectory(dir);
-                    // Do tamanho da TELA, sem avisos de passos anteriores, com o cartão "O que mudou" na vista (QA de Design, 23/11/2026).
+                    // Do tamanho da TELA, sem avisos de passos anteriores (QA de Design, 23/11/2026).
                     await p.EvaluateAsync("() => document.querySelectorAll('[data-pilha-de-avisos] .notificacao button').forEach(b => { if (b.textContent.trim() === 'Fechar') b.click(); })");
-                    if (onde == "atendimento o que mudou") await p.EvaluateAsync("() => { const c = document.querySelector('[data-o-que-mudou]'); if (c) { c.scrollIntoView({ block: 'start' }); window.scrollBy(0, -96); } }");
                     await p.WaitForTimeoutAsync(300);
                     await p.ScreenshotAsync(new() { Path = Path.Combine(dir, $"{string.Concat(onde.Where(char.IsLetterOrDigit))}.png"), FullPage = false });
                 }
@@ -60,25 +59,24 @@ public sealed class LinhaDoTempoTests(AmbienteDosRobos ambiente) : RoboBase(ambi
             await atender.First.ClickAsync();
             await Expect(p.Locator("[data-faixa]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
 
-            var cartao = p.Locator("[data-o-que-mudou]");
-            if (await cartao.CountAsync() > 0)
+            // v116 (dono): o cartão "O que mudou desde a última consulta" saiu do atendimento; a linha do tempo continua no
+            // "Linha do tempo" do Antes de entrar.
+            s.Passo("Sem o cartão O que mudou no atendimento");
+            await Expect(p.Locator("main [data-campo-evolucao]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Expect(p.Locator("[data-o-que-mudou]")).ToHaveCountAsync(0);
+            var verTudo = p.Locator("main [data-acao=antes-ver-tudo]");
+            if (await verTudo.CountAsync() > 0)
             {
-                s.Passo("O que mudou desde a última consulta");
-                await cartao.ScrollIntoViewIfNeededAsync();
-                await ConferirAsync("atendimento o que mudou");
-                if (await cartao.Locator("[data-acao=ver-tudo]").CountAsync() > 0)
-                {
-                    s.Passo("Ver tudo: a linha do tempo no pop-out grande");
-                    await cartao.Locator("[data-acao=ver-tudo]").ClickAsync();
-                    var janela = p.Locator("[data-linha-no-atendimento]");
-                    await Expect(janela.Locator("[data-item-linha]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
-                    await ConferirAsync("atendimento linha do tempo");
-                    await janela.Locator("[data-item-linha] button").First.ClickAsync();
-                    await Expect(janela.Locator("[data-acao=voltar-a-linha]")).ToBeVisibleAsync();
-                    await ConferirAsync("atendimento item da linha");
-                    await p.Keyboard.PressAsync("Escape");
-                    await Expect(janela).ToHaveCountAsync(0);
-                }
+                s.Passo("Linha do tempo: o pop-out grande, pelo Antes de entrar");
+                await verTudo.First.ClickAsync();
+                var janela = p.Locator("[data-linha-no-atendimento]");
+                await Expect(janela.Locator("[data-item-linha]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                await ConferirAsync("atendimento linha do tempo");
+                await janela.Locator("[data-item-linha] button").First.ClickAsync();
+                await Expect(janela.Locator("[data-acao=voltar-a-linha]")).ToBeVisibleAsync();
+                await ConferirAsync("atendimento item da linha");
+                await p.Keyboard.PressAsync("Escape");
+                await Expect(janela).ToHaveCountAsync(0);
             }
 
             s.Passo("Ficha › Linha do tempo");

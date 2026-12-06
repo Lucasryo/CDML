@@ -11,7 +11,8 @@ namespace CDML.Testes.Telas.Consultorio;
 
 /// <summary>
 /// Modelos de evolução no fluxo REAL do médico (pedido do dono, 06/12; revisão do PR #24), na tela do Atendimento sobre a prévia (o
-/// motor de verdade sobre dados fictícios): mede a PA e o pulso, usa o modelo "Consulta de rotina", os sinais de hoje entram nas
+/// motor de verdade sobre dados fictícios): com a PA e o pulso de hoje já gravados (v116: os campos de sinais saíram da
+/// evolução; a medida chega gravada), usa o modelo "Consulta de rotina", os sinais de hoje entram nas
 /// lacunas deles, o F2 vai à primeira lacuna que sobrou, finalizar com lacuna em aberto abre "Conferir antes de assinar", e com o
 /// texto completo finaliza direto. Prova negativa (feita): sem os sinais de hoje no uso, ou sem a lacuna na conferência, cai.
 /// </summary>
@@ -29,13 +30,11 @@ public class ModeloDaEvolucaoNoFluxoDoMedicoTests : ContextoDasTelas
         var linha = (await consultorio.FilaAsync()).Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
         var iniciado = await consultorio.IniciarAsync(linha.AgendamentoId);
         iniciado.Ok.Should().BeTrue(iniciado.Mensagem);
+        // 1. A medida de hoje (PA 130×84 e pulso 72) já está gravada neste atendimento; o painel "Sinais de hoje" a mostra.
+        (await consultorio.SalvarEvolucaoAsync(iniciado.Id!.Value, new CDML.Aplicacao.Consultorio.EvolucaoInformada(null, null,
+            new CDML.Aplicacao.Consultorio.SinaisVitais(130, 84, 72, null, null, null), null, null))).Ok.Should().BeTrue();
         var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, iniciado.Id!.Value));
         Esperar(t, () => t.FindAll("[data-usar-modelo]").Count == 1);
-
-        // 1. Mede: PA 130×84 e pulso 72. A evolução salva sozinha; o painel "Sinais de hoje" mostra o que gravou.
-        NaFila(t, () => t.Find("#at-pas").Input("130"));
-        NaFila(t, () => t.Find("#at-pad").Input("84"));
-        NaFila(t, () => t.Find("#at-fc").Input("72"));
         Esperar(t, () => t.FindAll("[data-sinais-de-hoje] [data-sinal]").Count >= 2);
 
         // 2. Usa o modelo da própria médica: os sinais de hoje entram nas lacunas deles; o resto fica lacuna e o cursor vai à primeira.

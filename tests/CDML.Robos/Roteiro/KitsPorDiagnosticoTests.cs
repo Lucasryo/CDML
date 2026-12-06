@@ -6,8 +6,8 @@ namespace CDML.Robos.Roteiro;
 
 /// <summary>
 /// Os kits por diagnóstico (dono, 22/11/2026), pelo MENU real, em 1366, 1024 e 390, na prévia (dados fictícios): o médico cria um
-/// kit em Meus modelos › Kits e o aplica no atendimento pela busca do CID (prévia, tirar uma parte, aplicar). Nada é emitido: a
-/// receita e o pedido ficam como rascunho. Mede rolagem lateral e o que é cortado. Com CDML_CAPTURAS, guarda as capturas.
+/// kit em Meus modelos › Kits. Desde a v116 (dono) o "Aplicar kit" não está na evolução: o robô confere que o atendimento abre
+/// sem ele. Nada é emitido. Mede rolagem lateral e o que é cortado. Com CDML_CAPTURAS, guarda as capturas.
 /// </summary>
 public sealed class KitsPorDiagnosticoTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
@@ -40,7 +40,7 @@ public sealed class KitsPorDiagnosticoTests(AmbienteDosRobos ambiente) : RoboBas
                     Directory.CreateDirectory(pasta);
                     // Do tamanho da TELA, sem os avisos de passos anteriores; com o que o passo mostra na vista (QA de Design, 23/11/2026).
                     await p.EvaluateAsync("() => document.querySelectorAll('[data-pilha-de-avisos] .notificacao button').forEach(b => { if (b.textContent.trim() === 'Fechar') b.click(); })");
-                    var foco = onde switch { "kit-aplicado" => "main [data-campo-evolucao]", "kit-novo" => "#kit-nome", _ => null };
+                    var foco = onde switch { "atendimento-sem-kit" => "main [data-campo-evolucao]", "kit-novo" => "#kit-nome", _ => null };
                     if (foco is not null) await p.EvaluateAsync($"() => document.querySelector('{foco}')?.scrollIntoView({{ block: 'center' }})");
                     await p.WaitForTimeoutAsync(300);
                     await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"{largura}-{onde}.png"), FullPage = false });
@@ -80,44 +80,22 @@ public sealed class KitsPorDiagnosticoTests(AmbienteDosRobos ambiente) : RoboBas
             await Expect(p.Locator("main [data-grupo-kits=meus]")).ToContainTextAsync($"Lombalgia do robô {largura}");
             await ConferirAsync("meus-modelos-kits");
 
-            s.Passo("Aplicar o kit no atendimento");
+            // v116 (dono): o "Aplicar kit" saiu da evolução. O kit continua em Meus modelos (acima); a prévia do kit (tirar uma
+            // parte, aplicar) fica no teste de tela do componente (EvolucoesTelaTests). Aqui o atendimento abre sem o botão.
+            s.Passo("Atendimento: o Aplicar kit não está mais na evolução");
             await PeloMenuAsync("Consultório > Meu dia");
             await Ajuda.MeuDiaLidoAsync(p);
-            // v111: o retorno é um por atendimento, e a prévia é uma só para todos os robôs (o do Copiloto pede o retorno no primeiro
-            // paciente pela ficha do que o médico escreveu). O kit entra no primeiro atendimento que ainda tem o "Em quantos dias".
-            for (var tentativa = 0; ; tentativa++)
+            var daVez = p.Locator("main [data-acao=continuar], main [data-acao=atender]:not([disabled]), main [data-acao=atender-sem-chegada]:not([disabled])");
+            if (await daVez.CountAsync() == 0)
             {
-                // Todos os que dá para atender, na ordem da lista: quem chegou e quem ainda não chegou (na 2ª CI o único com chegada
-                // já tinha o retorno pedido por outro robô, e os sem chegada nem eram tentados).
-                var daVez = p.Locator("main [data-acao=atender]:not([disabled]), main [data-acao=atender-sem-chegada]:not([disabled])");
-                var quantos = await daVez.CountAsync();
-                if (quantos == 0)
-                {
-                    falhas.Add("Meu dia sem paciente para atender na prévia");
-                    return;
-                }
-
-                Assert.True(tentativa < quantos, "todos os atendimentos da prévia já têm o retorno pedido: o robô não tem onde conferir o retorno do kit");
-                await daVez.Nth(tentativa).ClickAsync();
-                await Expect(p.Locator("main [data-acao=aplicar-kit]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
-                await Expect(p.Locator("main [data-retorno-pedido], main #at-retorno-dias").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
-                if (await p.Locator("main [data-retorno-pedido]").CountAsync() == 0) break;
-                await PeloMenuAsync("Consultório > Meu dia");
-                await Ajuda.MeuDiaLidoAsync(p);
+                falhas.Add("Meu dia sem paciente para atender na prévia");
+                return;
             }
 
-            await p.Locator("main [data-acao=aplicar-kit]").ClickAsync();
-            await p.Locator("#kit-busca").FillAsync(cid);
-            await Expect(p.Locator("[data-previa-do-kit]")).ToBeVisibleAsync();
-            await p.Locator("[data-marcar-parte=Exames]").ClickAsync();
-            await ConferirAsync("kit-previa");
-            await p.Locator("[data-acao=aplicar-o-kit]").ClickAsync();
-            await Expect(p.Locator("[data-previa-do-kit]")).ToHaveCountAsync(0);
-            await Expect(p.Locator("main [data-campo-itens]")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("Dipirona 500 mg"));
-            await Expect(p.Locator("main #at-retorno-dias")).ToHaveValueAsync("15");
-            if (await p.Locator("main [data-campo-evolucao]").InputValueAsync() is not { } ev || !ev.Contains("Dor lombar", StringComparison.Ordinal))
-                falhas.Add("O texto do kit não entrou na evolução");
-            await ConferirAsync("kit-aplicado");
+            await daVez.First.ClickAsync();
+            await Expect(p.Locator("main [data-campo-evolucao]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Expect(p.Locator("main [data-acao=aplicar-kit], [data-previa-do-kit]")).ToHaveCountAsync(0);
+            await ConferirAsync("atendimento-sem-kit");
             await p.GotoAsync("/previa/ver-como?perfil=master");
         }, largura, altura, toque);
 

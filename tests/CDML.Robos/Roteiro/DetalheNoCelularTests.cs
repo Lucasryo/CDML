@@ -111,7 +111,10 @@ public sealed partial class DetalheNoCelularTests(AmbienteDosRobos ambiente) : R
                 await Expect(p.Locator(".sobreposto .modal")).ToHaveCountAsync(0);
                 await Expect(p.Locator("main [data-regiao-escolhida=coracao] [data-achado]")).ToBeVisibleAsync();
                 await p.Locator("main [data-abas-do-atendimento] [role=tab]").First.ClickAsync();
-                await Expect(p.Locator("main [data-achado-regiao=coracao]")).ToBeVisibleAsync();
+                // v116 (dono): o exame por região fica no mapa, não na escrita da evolução; a aba conta a região avaliada.
+                await Expect(p.Locator("main [data-campo-evolucao]")).ToBeVisibleAsync();
+                await Expect(p.Locator("main [data-achado-regiao=coracao]")).ToHaveCountAsync(0);
+                await Expect(abaDoMapa).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"\d"));
             }
 
             // O atendimento finalizado (o vídeo do dono, 20/11): lido como resumo, com sinais, receita e retorno.

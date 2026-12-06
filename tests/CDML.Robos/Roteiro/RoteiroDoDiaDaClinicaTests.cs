@@ -248,13 +248,17 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await p.Locator("[data-acao=emitir-atestado]").ClickAsync();
             await ConfirmarSePerguntarAsync(s);
             await s.EsperarAsync();
-            if (await p.Locator("[data-dias='30']").CountAsync() > 0)
-            {
-                s.Passo("retorno em 30 dias");
-                await p.Locator("[data-dias='30']").ClickAsync();
-                await p.Locator("[data-acao=pedir-retorno]").ClickAsync();
-                await Expect(p.Locator("[data-retorno-pedido]")).ToBeVisibleAsync();
-            }
+            // v116 (dono): o cartão Retorno saiu da evolução; o médico pede o retorno escrevendo-o, pela ficha "Pedir retorno".
+            s.Passo("retorno em 30 dias, pela ficha do que foi escrito");
+            await p.Locator("#at-texto").FillAsync("Cefaleia tensional. Orientada hidratação e pausa nas telas. Retorno em 30 dias.");
+            var fichaDoRetorno = p.Locator("main [data-ficha=Retorno] [data-acao=abrir-ficha]");
+            await Expect(fichaDoRetorno).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await fichaDoRetorno.ClickAsync();
+            var retorno = p.Locator("[data-ficha-aberta=Retorno]");
+            await Expect(retorno.Locator("#ficha-dias")).ToHaveValueAsync("30");
+            await retorno.Locator("[data-acao=confirmar-ficha]").ClickAsync();
+            await Expect(p.Locator("[data-ficha-aberta]")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+            await Expect(p.Locator("main [data-ficha=Retorno]")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
 
             s.Passo("Finalizar atendimento");
             await p.Locator("[data-acao=finalizar]").ClickAsync();

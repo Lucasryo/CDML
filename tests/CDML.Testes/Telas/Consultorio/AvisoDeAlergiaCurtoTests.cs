@@ -48,10 +48,8 @@ public class AvisoDeAlergiaCurtoTests : ContextoDasTelas
     {
         var fila = await Services.GetRequiredService<IConsultorioNaTela>().FilaAsync();
         var linha = fila.Linhas.First(l => l.Situacao == SituacaoDoAtendimentoClinico.Aguardando);
-        var r = await Services.GetRequiredService<IConsultorioNaTela>().IniciarAsync(linha.AgendamentoId);
-        var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, r.Id!.Value));
-        Esperar(t, () => t.FindAll("[data-acao=aplicar-kit]").Count == 1);
-        NaFila(t, () => t.Find("[data-acao=aplicar-kit]").Click());
+        // v116 (dono): o "Aplicar kit" saiu da evolução; a prévia do kit (o componente, que fica no sistema) mostra o mesmo aviso.
+        var t = RenderComponent<CDML.Web.Telas.Consultorio.Evolucoes.AplicarKit>(p => p.Add(a => a.Aberto, true).Add(a => a.PacienteId, linha.PacienteId));
         Esperar(t, () => t.FindAll("[data-lista-de-kits] [data-kit]").Count >= 1);
         NaFila(t, () => t.FindAll("[data-lista-de-kits] [data-kit]").First(b => b.TextContent.Contains("IVAS", StringComparison.Ordinal)).Click());
         Esperar(t, () => t.FindAll("[data-alerta-do-kit]").Count == 1);

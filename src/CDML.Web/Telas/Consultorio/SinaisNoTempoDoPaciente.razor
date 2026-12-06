@@ -6,9 +6,9 @@
    desenha a sistólica cheia e a diastólica tracejada. Prontuário (LGPD): quem não lê recebe nulo e o bloco não aparece. Com o
    atendimento aberto, a glicemia capilar se registra aqui. *@
 
-@if (_lido && _sinais is null)
+@if ((_lido && _sinais is null) || (SoComMedida && !_falhou && (_sinais is null || AbasDosSinais(_sinais).Sum(a => a.Medidas) == 0)))
 {
-    @* sem leitura do prontuário: nada *@
+    @* sem leitura do prontuário: nada. No atendimento (v116, dono): sem medida nenhuma, nada de caixa vazia. *@
 }
 else
 {
@@ -69,6 +69,9 @@ else
     /// <summary>O atendimento aberto: com ele, a glicemia se registra aqui.</summary>
     [Parameter] public Guid? AtendimentoId { get; set; }
     [Parameter] public bool PodeRegistrar { get; set; }
+
+    /// <summary>v116 (dono): o cartão só aparece com alguma medida; sem medida (ou lendo), nada.</summary>
+    [Parameter] public bool SoComMedida { get; set; }
     /// <summary>Para os ids dos campos, quando o bloco aparece duas vezes na mesma página.</summary>
     [Parameter] public string Id { get; set; } = "ficha";
 

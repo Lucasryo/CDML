@@ -11,12 +11,6 @@ public partial class Atendimento
         public string? Queixa, Pas, Pad, Fc, Temp, Sat, Peso, Texto, Cid;
     }
 
-    private sealed class FormularioDoResumo
-    {
-        public string? Alergias { get; set; }
-        public string? Remedios { get; set; }
-    }
-
     // ───────── v113 (.NET 10): o que está digitado e ainda não foi emitido volta depois da queda da conexão (GuardaDoDigitado). ─────────
     // A evolução não entra: ela se grava sozinha a cada pausa. Entram a receita, o atestado, o pedido de exame, o adendo e a aba.
 
