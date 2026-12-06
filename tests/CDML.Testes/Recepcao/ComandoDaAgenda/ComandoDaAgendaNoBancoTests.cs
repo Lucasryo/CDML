@@ -68,7 +68,9 @@ public class ComandoDaAgendaNoBancoTests
         // A hora ocupada (amanhã às 9h já é da Bruna) vai dita, com os livres de depois: os mesmos do Agendar.
         var livres = (await a.Servico<IConsultasDaAgenda>().LivresDoDiaAsync(c.Profissional, Amanha)).Horarios;
         var ocupado = (await ResolverAsync(a, "marcar paciente exemplo amanhã 9h com dra exemplo"))!.Opcoes.Single();
-        ocupado.Apoio.Should().Be("09:00 ocupado");
+        var depoisDas9 = string.Join(" · ", livres.Where(h => h > new TimeOnly(9, 0)).Take(3).Select(h => h.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)));
+        ocupado.Ocupado.Should().Be($"09:00 ocupado · livres depois: {depoisDas9}", "a hora ocupada é aviso em texto, com a saída ao lado");
+        ocupado.Apoio.Should().NotContain("ocupado", "o apoio cinza fica com o nascimento");
         ocupado.Preenchimento.Hora.Should().Be(new TimeOnly(9, 0), "a hora fica: o pop-out diz que não cabe e oferece os livres");
         ocupado.Preenchimento.Conferir.Should().ContainEquivalentOf(new ConferenciaDoComando("09:00 não está livre com Dra. Exemplo Balcão",
             $"livres depois: {string.Join(" · ", livres.Where(h => h > new TimeOnly(9, 0)).Take(3).Select(h => h.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)))}", false));

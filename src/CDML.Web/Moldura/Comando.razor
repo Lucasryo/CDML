@@ -25,7 +25,7 @@
 @* v94 (lição 38): a caixa é o Flutuante livre, que prende o Tab e devolve o foco a quem abriu, como todo pop-out. *@
 <Flutuante Aberto="Aberto" OnFechar="FecharAsync" Livre="true" Titulo="Ir para ou fazer" Id="comando" Tipo="comando__caixa" ClasseDaCamada="comando" Movimento="paleta" OnTecla="TeclaAsync">
     <div class="comando__busca"><Icone Nome="busca" /><input type="text" aria-label="Digite o que procura" placeholder="@(BuscaPacientes ? "Paciente, tela ou ação…" : "Ir para uma tela ou fazer uma ação…")"
-        value="@_termo" @oninput="e => DigitarAsync(e.Value?.ToString())" data-foco /><kbd>Esc</kbd>@* D024: no celular a busca é tela cheia, sem Esc nem fora para tocar; o "Fechar" aparece só lá. *@<button type="button" class="comando__fechar botao botao--texto" @onclick="FecharAsync" data-acao="fechar-busca">Fechar</button></div>
+        value="@_posto" @oninput="e => DigitarAsync(e.Value?.ToString())" data-foco /><kbd>Esc</kbd>@* D024: no celular a busca é tela cheia, sem Esc nem fora para tocar; o "Fechar" aparece só lá. *@<button type="button" class="comando__fechar botao botao--texto" @onclick="FecharAsync" data-acao="fechar-busca">Fechar</button></div>
     @* A região da agenda existe sempre (fora do @if): só o texto muda, e o leitor de tela lê cada troca. *@
     <p class="so-leitor" role="status" data-status-da-agenda>@FalaDaAgenda</p>
     <div class="comando__lista" role="listbox" aria-label="Resultados">
@@ -36,6 +36,8 @@
                     @foreach (var item in _visiveis.Where(v => v.Grupo == GrupoDaAgenda))
                     {
                         @Item(item)
+                        @* A hora ocupada é aviso: ícone e texto na cor de atenção, com os livres de depois (nunca só o cinza do apoio). *@
+                        @if (item.Ocupado is not null) {<p class="comando__ocupado" data-ocupado aria-hidden="true"><Icone Nome="atencao" /><span>@item.Ocupado</span></p>}
                     }
                 </Itens>
             </RespostaDaAgenda>
@@ -80,7 +82,7 @@
     /// <summary>Com <paramref name="Pergunta"/> (a pergunta pronta) ou <paramref name="Correcao"/> (a escolha do cartão), o item é um botão: não leva a tela.</summary>
     /// <summary>Com <paramref name="Comando"/> (a escolha do comando da agenda), o item leva à Agenda e guarda o que é para conferir lá.</summary>
     private sealed record Entrada(string Grupo, string Href, string Rotulo, string Icone, string? Apoio = null, string? Pergunta = null,
-        CDML.Aplicacao.Perguntas.CorrecaoDaPergunta? Correcao = null, CDML.Aplicacao.Recepcao.ComandoDaAgenda.PreenchimentoDoComando? Comando = null)
+        CDML.Aplicacao.Perguntas.CorrecaoDaPergunta? Correcao = null, CDML.Aplicacao.Recepcao.ComandoDaAgenda.PreenchimentoDoComando? Comando = null, string? Ocupado = null)
     {
         public bool Botao => Pergunta is not null || Correcao is not null;
     }
@@ -90,7 +92,7 @@
     private const string GrupoDaAgenda = "Agenda";
 
     private RenderFragment Item(Entrada item) => item.Comando is not null
-        ? @<a class="comando__item comando__item--acao" href="@item.Href" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="() => IrParaAgendaAsync(item)" @onclick:preventDefault data-comando-item="@item.Grupo"><Icone Nome="calendario" /><span>@item.Rotulo</span>@if (item.Apoio is not null) {<span class="suave t-12">@item.Apoio</span>}</a>
+        ? @<a class="comando__item comando__item--acao" href="@item.Href" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="() => IrParaAgendaAsync(item)" @onclick:preventDefault data-comando-item="@item.Grupo"><Icone Nome="calendario" /><span>@item.Rotulo</span>@if (item.Apoio is not null) {<span class="suave t-12">@item.Apoio</span>}@if (item.Ocupado is not null) {<span class="so-leitor">. Atenção: @item.Ocupado</span>}</a>
         : item.Botao
         ? @<button type="button" class="comando__item" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="() => AgirAsync(item)" data-comando-item="@item.Grupo" data-pergunta-pronta="@(item.Pergunta is null ? null : "sim")"><Icone Nome="@item.Icone" /><span>@item.Rotulo</span>@if (item.Apoio is not null) {<span class="suave t-12">@item.Apoio</span>}</button>
         : @<a class="@(item.Grupo == GrupoDaResposta ? "comando__item comando__item--acao" : "comando__item")" href="@item.Href" role="option" aria-selected="@(item == Atual ? "true" : "false")" @onclick="FecharAsync" data-comando-item="@item.Grupo"><Icone Nome="@item.Icone" /><span>@item.Rotulo</span>@if (item.Apoio is not null) {<span class="suave t-12">@item.Apoio</span>}</a>;
@@ -107,6 +109,17 @@
 
     private IReadOnlyList<Entrada> _tudo = [];
     private string _termo = string.Empty;
+
+    /// <summary>
+    /// O texto que o SERVIDOR põe no campo: só quando é ele que escreve (a pergunta pronta). O que a pessoa digita fica no
+    /// navegador: o campo ligado a <see cref="_termo"/> era redesenhado com a versão de uma tecla atrás quando a resposta
+    /// demorava, e a letra digitada nesse meio tempo sumia ("Bianca Furtado Reis" virava "Biacureis" com o servidor carregado).
+    /// </summary>
+    private string _posto = string.Empty;
+
+    /// <summary>A espera curta depois da última tecla antes de perguntar ao servidor (agenda, pergunta, pacientes): digitando
+    /// rápido, só a última versão do texto vai ao banco. As telas e ações filtram na hora, sem esperar.</summary>
+    public static readonly TimeSpan EsperaDaDigitacao = TimeSpan.FromMilliseconds(150);
     private List<Entrada> _visiveis = [];
     private int _indice;
     private List<Entrada> _pacientes = [];
@@ -163,7 +176,7 @@
 
     /// <summary>As escolhas do comando da agenda, no alto da lista (o Enter abre a primeira).</summary>
     private List<Entrada> DaAgenda() => _daAgenda is not { } a ? []
-        : a.Escolhas.Select(e => new Entrada(GrupoDaAgenda, e.Href, e.Opcao.Rotulo, "calendario", e.Opcao.Apoio, Comando: e.Opcao.Preenchimento)).ToList();
+        : a.Escolhas.Select(e => new Entrada(GrupoDaAgenda, e.Href, e.Opcao.Rotulo, "calendario", e.Opcao.Apoio, Comando: e.Opcao.Preenchimento, Ocupado: e.Opcao.Ocupado)).ToList();
 
     /// <summary>A frase de marcar, encaixar, remarcar ou desmarcar: o cartão da agenda. Verdadeiro: respondeu (ou a pessoa já digitou outra coisa).</summary>
     private async Task<bool> ComandarAsync(int minha)
@@ -242,7 +255,17 @@
         await PerguntarAsync(++_geracao);
     }
 
-    private Task AgirAsync(Entrada item) => item.Pergunta is { } pergunta ? DigitarAsync(pergunta) : item.Correcao is { } c ? CorrigirAsync(c) : Task.CompletedTask;
+    private Task AgirAsync(Entrada item) => item.Pergunta is { } pergunta ? UsarPerguntaAsync(pergunta) : item.Correcao is { } c ? CorrigirAsync(c) : Task.CompletedTask;
+
+    /// <summary>A pergunta pronta vai para o campo pelo servidor: zera e põe de novo, para valer mesmo se for a mesma da última vez.</summary>
+    private async Task UsarPerguntaAsync(string pergunta)
+    {
+        _posto = string.Empty;
+        StateHasChanged();
+        await Task.Yield();
+        _posto = pergunta;
+        await DigitarAsync(pergunta);
+    }
 
     private void TeclaNaTroca(KeyboardEventArgs e) => _teclaNaTroca = e.Key is "Enter" or " ";
 
@@ -262,6 +285,16 @@
         _pacientes = [];
         _falhaPacientes = false;
         var minha = ++_geracao;
+        // O que vai ao servidor espera a pessoa parar de digitar; o "Lendo…" já aparece, para não piscar "Nada encontrado".
+        _lendoAgenda = CDML.Aplicacao.Recepcao.ComandoDaAgenda.InterpretadorDoComandoDaAgenda.EhComando(_termo);
+        _respondendo = !_lendoAgenda && CDML.Aplicacao.Perguntas.InterpretadorDePerguntas.Interpretar(_termo, Relogio.Hoje) is not null;
+        _buscandoPacientes = !_lendoAgenda && !_respondendo && BuscaPacientes && BuscaDePaciente(_termo);
+        if (_lendoAgenda || _respondendo || _buscandoPacientes)
+        {
+            await Task.Delay(EsperaDaDigitacao);
+            if (minha != _geracao) return;
+        }
+
         if (CDML.Aplicacao.Recepcao.ComandoDaAgenda.InterpretadorDoComandoDaAgenda.EhComando(_termo))
         {
             (_buscandoPacientes, _respondendo) = (false, false);

@@ -51,6 +51,30 @@ public class AgendaPorComandoTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public async Task Hora_ocupada_vem_como_aviso_em_texto_com_icone_e_os_livres_de_depois()
+    {
+        // Revisão de design v115: "14:00 ocupado" era o apoio cinza da escolha, só cor. Agora é aviso com ícone, dito também ao leitor de tela.
+        var servico = Services.GetRequiredService<IComandoDaAgendaNaTela>();
+        string? frase = null, ocupado = null;
+        for (var h = 8; h <= 17 && frase is null; h++)
+        {
+            var tentativa = $"marcar Marta Coelho amanhã {h}h com Dra. Lívia";
+            if ((await servico.ResolverAsync(tentativa))?.Escolhas is [var primeira, ..] && primeira.Opcao.Ocupado is { } o) (frase, ocupado) = (tentativa, o);
+        }
+
+        frase.Should().NotBeNull("a prévia tem horário tomado amanhã com a Dra. Lívia");
+        ocupado.Should().MatchRegex(@"^\d{2}:00 ocupado · (livres depois: .+|sem outro livre nesse dia)$");
+        var c = Digitar(frase!);
+        var aviso = c.Find("[data-comando-da-agenda] [data-ocupado]");
+        aviso.TextContent.Should().Be(ocupado, "o texto diz \"ocupado\" e a saída: não depende da cor");
+        aviso.QuerySelector("svg, .icone").Should().NotBeNull("com o ícone de atenção ao lado");
+        var item = c.Find("[data-comando-item=Agenda]");
+        item.QuerySelector(".suave")?.TextContent.Should().NotContain("ocupado", "o apoio cinza fica com o nascimento");
+        item.TextContent.Should().Contain($"Atenção: {ocupado}", "quem navega pela lista com leitor de tela ouve o aviso na própria escolha");
+        c.Find("[data-status-da-agenda]").TextContent.Should().Contain($"Atenção: {ocupado}.");
+    }
+
+    [Fact]
     public async Task A_frase_de_marcar_traz_a_escolha_no_alto_e_o_Enter_leva_a_Agenda_guardando_o_que_conferir()
     {
         var marta = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Marta Coelho"))[0];
