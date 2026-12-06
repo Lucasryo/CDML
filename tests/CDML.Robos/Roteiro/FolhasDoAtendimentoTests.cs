@@ -31,6 +31,7 @@ public sealed class FolhasDoAtendimentoTests(AmbienteDosRobos ambiente) : RoboBa
                 await s.EsperarAsync();
 
                 s.Passo("Folha do atendimento");
+                await p.Locator("#aba-atestado").ClickAsync(); // v116 (dono): as folhas ficam na parte Atestado e declaração
                 await p.Locator("[data-acao=folha-do-atendimento]").ClickAsync();
                 await p.WaitForURLAsync("**/folha");
                 await Expect(p.Locator("[data-folha=atendimento]")).ToBeVisibleAsync();
@@ -38,6 +39,7 @@ public sealed class FolhasDoAtendimentoTests(AmbienteDosRobos ambiente) : RoboBa
 
                 s.Passo("Evolução em A4");
                 await p.GoBackAsync();
+                await p.Locator("#aba-atestado").ClickAsync();
                 await p.Locator("[data-acao=folha-da-evolucao]").ClickAsync();
                 await p.WaitForURLAsync("**/folha/evolucao");
                 await Expect(p.Locator("[data-folha=evolucao]")).ToBeVisibleAsync();

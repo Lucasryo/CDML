@@ -42,6 +42,7 @@ public sealed class ModelosPorEspecialidadeTests(AmbienteDosRobos ambiente) : Ro
                 await Medir(s, "evolucao");
 
                 s.Passo("A folha A4 da evolução continua");
+                await p.Locator("#aba-atestado").ClickAsync(); // v116 (dono): a folha fica na parte Atestado e declaração
                 await p.Locator("[data-acao=folha-da-evolucao]").ClickAsync();
                 await s.EsperarAsync();
                 await p.Locator("[data-folha=evolucao]").WaitForAsync();

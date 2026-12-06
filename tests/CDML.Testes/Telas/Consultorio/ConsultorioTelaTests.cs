@@ -106,15 +106,16 @@ public class ConsultorioTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task O_atendimento_tem_a_faixa_do_paciente_a_trilha_viva_e_uma_acao_principal()
+    public async Task O_atendimento_tem_a_faixa_do_paciente_as_partes_em_abas_e_uma_acao_principal()
     {
         var (id, linha) = await AtendimentoAbertoAsync();
         var t = Abrir<Atendimento>(x => x.FindAll("[data-faixa]").Count > 0, p => p.Add(a => a.Id, id));
         t.Find(".atendimento-faixa__nome").TextContent.Should().Be(linha.Paciente);
         t.FindAll("[data-alergia]").Should().ContainSingle("a alergia aparece em coral na faixa").Which.TextContent.Should().Contain("Dipirona");
         t.FindAll(".botao--principal").Should().ContainSingle().Which.TextContent.Should().Contain("Finalizar atendimento");
-        t.FindAll("[data-trilha]").Should().ContainSingle("a Trilha viva mostra as etapas do atendimento");
-        t.Find("[data-trilha]").TextContent.Should().Contain("Em atendimento").And.Contain("Finalizado");
+        t.FindAll("[data-pe-da-evolucao] [data-acao=finalizar]").Should().ContainSingle("o Finalizar mora no pé, um só");
+        t.FindAll("[data-trilha]").Should().BeEmpty("v116 (dono): a trilha \"Este atendimento\" saiu; as partes viraram abas");
+        t.FindAll("[data-abas-do-atendimento] [role=tab]").Select(a => a.GetAttribute("id")).Should().Equal("aba-evolucao", "aba-receita", "aba-atestado", "aba-exames", "aba-arquivos", "aba-mapa", "aba-anteriores");
         t.FindAll("[data-ultima-evolucao]").Should().ContainSingle("o lado mostra a evolução do último atendimento");
         NaFila(t, () => t.Find("#at-modelos").Click());
         t.FindAll("[data-escolha-popout=at-modelos] .campo-escolha__rotulo").Select(m => m.TextContent).Should().Contain("Lombalgia", "os modelos de receita abrem num pop-out de escolha");
@@ -249,22 +250,6 @@ public class ConsultorioTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-atestado]").Count == 1);
         t.Find("[data-atestado]").TextContent.Should().Contain("2 dias").And.NotContain("M54.5", "sem a autorização do paciente o CID não vai no atestado");
         perguntas.Should().ContainSingle("o atestado numerado não se desfaz: pergunta antes").Which.Should().StartWith("Emitir atestado de 2 dias");
-    }
-
-    [Fact]
-    public void A_trilha_do_atendimento_gira_so_em_atendimento_e_acende_tudo_ao_finalizar()
-    {
-        var agora = new DateTimeOffset(2026, 11, 12, 10, 0, 0, TimeSpan.FromHours(-3));
-        var aberto = new AtendimentoNaTela(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Paciente Fictício", 40, "Dra. Exemplo", new DateOnly(2026, 11, 12), "Consulta", true, null,
-            SituacaoDoAtendimentoClinico.EmAtendimento, agora.AddMinutes(-5), agora.AddMinutes(-3), null, null, null, SinaisVitais.Nenhum, null, null, null, [], [], [], [], [], true);
-        var trilha = TrilhaDoAtendimento.De(aberto);
-        trilha.Etapas.Select(e => e.Id).Should().Equal("chegou", "chamado", "atendimento", "evolucao", "documentos", "finalizado");
-        trilha.Etapas.Count(e => e.Estado == EstadoDaEtapa.Atual).Should().Be(1);
-        trilha.Etapas.Single(e => e.Estado == EstadoDaEtapa.Atual).Id.Should().Be("atendimento");
-        trilha.Etapas.Single(e => e.Id == "finalizado").Detalhe.Should().Be("o que faltar se recebe na saída");
-
-        var fim = aberto with { Situacao = SituacaoDoAtendimentoClinico.Finalizado, FinalizadoEm = agora.AddMinutes(12), Evolucao = "Escrita." };
-        TrilhaDoAtendimento.De(fim).Etapas.Where(e => e.Id != "documentos").Should().OnlyContain(e => e.Estado == EstadoDaEtapa.Feita);
     }
 
     [Fact]

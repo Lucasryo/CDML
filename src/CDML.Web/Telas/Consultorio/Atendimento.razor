@@ -77,16 +77,14 @@ else
         }
     </header>
 
-    @* O mapa do corpo (dono, 20/11/2026): uma aba ao lado do atendimento. O 3D só carrega quando ela abre. Com o recurso
-       "mapa-do-corpo" desligado, a aba não aparece e a tela é a de sempre. *@
-    @if (_mapaLigado)
-    {
-        <div class="atendimento-abas" data-abas-do-atendimento>
-            <Abas Itens="@AbasDoAtendimento(a)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Partes do atendimento" />
-        </div>
-    }
+    @* v116 (dono): o atendimento em partes, uma de cada vez (Evolução · Receita · Atestado · Exames e laudos · Arquivos), mais o
+       mapa do corpo e as evoluções anteriores, só de leitura. Todas as partes ficam montadas (só a da aba aparece): o que se
+       digita numa parte não se perde ao trocar de aba. O Finalizar fica no pé, igual em todas. *@
+    <div class="atendimento-abas" data-abas-do-atendimento>
+        <Abas Itens="@AbasDoAtendimento(a)" Ativa="@_aba" AtivaChanged="TrocarAba" Rotulo="Partes do atendimento" />
+    </div>
 
-    <CDML.Web.Telas.Consultorio.Escrita.ConferirAntesDeAssinar @ref="_conferir" Alvo="at-texto" RotuloDeSeguir="Finalizar assim" OnSeguir="FinalizarAsync" OnIrAoTrecho="@(_ => TrocarAba(AbaAtendimento))" />
+    <CDML.Web.Telas.Consultorio.Escrita.ConferirAntesDeAssinar @ref="_conferir" Alvo="at-texto" RotuloDeSeguir="Finalizar assim" OnSeguir="FinalizarAsync" OnIrAoTrecho="@(_ => TrocarAba(AbaEvolucao))" />
     @if (_mapaLigado && _aba == AbaMapa)
     {
         @* @key: o mapa de hoje e o de uma evolução antiga são dois mapas (o 3D monta de novo com as cores daquele dia). *@
@@ -94,28 +92,25 @@ else
                      Historico="_historicoNoMapa" OnVoltarAoDeHoje="() => _historicoNoMapa = null" /></ParteSegura>
         @PeDaEvolucao(a)
     }
-    else if (_mapaLigado && _aba == AbaEvolucoes)
+    else if (_aba == AbaAnteriores)
     {
-        <ParteSegura Nome="A lista das evoluções"><EvolucoesNoMapa AtendimentoId="a.Id" OnVerNoMapa="VerNoMapa" /></ParteSegura>
+        <div class="pilha g-16" data-parte="anteriores">
+            <EvolucoesAnteriores NoLugar="true" PacienteId="a.PacienteId" TextoDeHoje="@(a.PodeEditar ? (_ev.Texto ?? string.Empty) : a.Evolucao ?? string.Empty)" />
+            @if (_mapaLigado) {<ParteSegura Nome="A lista das evoluções"><EvolucoesNoMapa AtendimentoId="a.Id" OnVerNoMapa="VerNoMapa" /></ParteSegura>}
+        </div>
         @PeDaEvolucao(a)
     }
-    else
-    {
-    @* No celular (dossiê/QA, 20/11): a página do atendimento tem uns 6.000 px. O índice leva direto a cada parte, e o
-       histórico do paciente (alergias, sinais, último atendimento) fica no fim, a um toque. Acima de 767 não aparece. *@
-    <nav class="atendimento-indice" aria-label="Partes do atendimento">
-        <a href="@Ancora("at-evolucao")">Evolução</a>
-        <a href="@Ancora("at-receita")">Receita</a>
-        <a href="@Ancora("at-documentos")">Atestado</a>
-        <a href="@Ancora("at-exames")">Exame</a>
-        <a href="@Ancora("at-anexos")">Arquivos</a>
-        <a href="@Ancora("at-ultimo")">Histórico</a>
-    </nav>
 
-    <div class="atendimento-grade">
+    <div class="atendimento-grade atendimento-grade--partes" hidden="@ForaDasPartes">
         <aside class="atendimento-lado pilha g-16" aria-label="O paciente">
             @* Painel do paciente (fase 2 da nova evolução, dono 20/11/2026): o que o médico precisa à vista o atendimento inteiro.
                Em 1366 e 1024 a coluna fica fixa à esquerda; abaixo de 1024, estes cartões sobem para o topo, inteiros. *@
+            @* v116 (dono): o "Antes de entrar" sobe para o alto da coluna do paciente; a trilha "Este atendimento" saiu (as abas contam). *@
+            @if (_historico is { Prontuario: true } hist)
+            {
+                <CDML.Web.Telas.Consultorio.Copiloto.AntesDeEntrarDoPaciente PacienteId="a.PacienteId" AtendimentoId="a.Id" AgendamentoId="a.AgendamentoId" Tipo="@a.Tipo" Historico="hist" Id="at-antes"
+                    NoAtendimento="true" Mostrar="!a.Finalizado" OQueMudouLigado="false" MostrarVerTudo="_linhaLigada" OnVerTudo="() => _linhaAberta = true" />
+            }
             <div class="painel-do-paciente" data-painel-do-paciente>
                 <CDML.Web.Telas.Consultorio.Clinico.AlergiasEProblemas PacienteId="a.PacienteId" PodeEditar="a.PodeEditar" Id="at-cl" AoMudar="LerAlergiasAsync" />
                 @* v116 (dono): "Remédios em uso" saiu da evolução; os remédios seguem na ficha do paciente e no "Antes de entrar". *@
@@ -159,55 +154,46 @@ else
             <Botao Tipo="texto" Icone="direita" Href="@($"pacientes/{a.PacienteId}")" data-acao="ficha-completa">Ver ficha completa</Botao>
         </aside>
 
-        <div class="atendimento-principal pilha g-16">
-            @* v111: "Antes de entrar" e, logo abaixo, o "O que mudou" (dono, 22/11/2026), com uma leitura só. "Ver tudo" abre a linha do tempo. *@
-            @if (_historico is { Prontuario: true } hist)
-            {
-                <CDML.Web.Telas.Consultorio.Copiloto.AntesDeEntrarDoPaciente PacienteId="a.PacienteId" AtendimentoId="a.Id" AgendamentoId="a.AgendamentoId" Tipo="@a.Tipo" Historico="hist" Id="at-antes"
-                    NoAtendimento="true" Mostrar="!a.Finalizado" OQueMudouLigado="false" MostrarVerTudo="_linhaLigada" OnVerTudo="() => _linhaAberta = true" />
-            }
-            <div class="cartao"><Trilha Estado="TrilhaDoAtendimento.De(a)" /></div>
-
-            @* v116 (dono): a ficha estruturada (anamnese/evolução por modelo) saiu da evolução; os modelos de ficha seguem em Meus modelos. *@
-
-            <section class="cartao pilha g-16" aria-labelledby="at-evolucao" data-evolucao>
-                <div class="linha linha--quebra g-8"><h2 id="at-evolucao" class="cartao__titulo cresce">Evolução</h2>
-                    @* v115: "Abrir a sala" da teleconsulta. v116 (dono): as calculadoras saíram daqui. *@
-                    @if (!a.Finalizado) {<CDML.Web.Telas.Consultorio.Teleconsulta.SalaDaTeleconsulta AgendamentoId="a.AgendamentoId" />}</div>
-                @* Dono, 22/11/2026: as evoluções anteriores (ver, comparar, imprimir), copiar a última e os modelos do médico. *@
-                <div class="linha linha--quebra g-8" data-ferramentas-da-evolucao>
-                    <Botao Tipo="texto" Compacto="true" Icone="arquivo" OnClick="() => _anteriores = true" data-acao="evolucoes-anteriores">Evoluções anteriores</Botao>
+        <div class="atendimento-principal">
+            <div class="atendimento-parte" role="tabpanel" aria-labelledby="aba-@ParteVisivel">
+            <section class="cartao pilha g-16 atendimento-evolucao" aria-labelledby="at-evolucao" data-evolucao data-parte="evolucao" hidden="@(_aba != AbaEvolucao)">
+                <h2 id="at-evolucao" class="so-leitor">Evolução</h2>
+                @* v116 (dono): as ferramentas numa linha só, acima do texto; "Evoluções anteriores" virou aba. *@
+                <div class="linha linha--quebra g-8 atendimento-ferramentas" data-ferramentas-da-evolucao>
                     @if (a.PodeEditar && _copiarLigado)
                     {
-                        <Botao Tipo="texto" Compacto="true" Icone="relogio" OnClick="CopiarUltimaAsync" RotuloAoGravar="Copiando…" data-acao="copiar-ultima">Copiar a última evolução</Botao>
+                        <Botao Tipo="texto" Compacto="true" Icone="relogio" OnClick="CopiarUltimaAsync" RotuloAoGravar="Copiando…" RotuloAcessivel="Copiar a última evolução" Dica="Copiar a última evolução" data-acao="copiar-ultima">Copiar a última</Botao>
                     }
                     @if (a.PodeEditar && _modelosLigado && OpcoesDeModelo() is { Count: > 0 } opcoes)
                     {
                         <span data-usar-modelo><CampoEscolha ComoAcao="true" IconeDaAcao="arquivo" Rotulo="Modelos da evolução" Id="at-modelo-evolucao" Escolha="Usar modelo"
                                       Procurar="Nome do modelo" Opcoes="opcoes" ValorChanged="UsarModeloAsync" /></span>
                     }
+                    @if (a.PodeEditar)
+                    {
+                        <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-texto" />
+                        <ModeloDaEvolucaoNoCampo @ref="_modeloNoCampo" AtendimentoId="a.Id" Texto="@_ev.Texto" Alvo="at-texto" PodeSalvar="_modelosLigado" OnSalvo="RelerModelosDaEvolucaoAsync" />
+                        @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
+                        {
+                            <span data-frases><CampoEscolha ComoAcao="true" IconeDaAcao="mais" Rotulo="Frases prontas" Id="at-frases" Escolha="Frase pronta" Procurar="Nome ou trecho da frase"
+                                          Opcoes="@(frases.Select(f => new OpcaoDeEscolha(f.Id.ToString(), f.Nome, Apoio: Resumo(f.Texto))).ToList())"
+                                          ValorChanged="v => UsarFrase(frases.First(f => f.Id.ToString() == v))" /></span>
+                        }
+                        <CDML.Web.Telas.Consultorio.Assistente.AssistenteDaConsulta AtendimentoId="a.Id" Texto="@_ev.Texto" AoUsar="t => Mudou(() => _ev.Texto = t)" />@* v115: o assistente (IA), desligado por padrão *@
+                    }
+                    @* v115: "Abrir a sala" da teleconsulta. *@
+                    @if (!a.Finalizado) {<CDML.Web.Telas.Consultorio.Teleconsulta.SalaDaTeleconsulta AgendamentoId="a.AgendamentoId" />}
                 </div>
                 @if (_avisoDaCopia is { } avisoCopia) {<p class="t-12 suave" role="status" data-aviso-da-copia>@avisoCopia</p>}
-                <EvolucoesAnteriores Aberto="_anteriores" OnFechar="() => _anteriores = false" PacienteId="a.PacienteId"
-                                     TextoDeHoje="@(a.PodeEditar ? (_ev.Texto ?? string.Empty) : a.Evolucao ?? string.Empty)" />
                 @if (a.PodeEditar)
                 {
+                    <CDML.Web.Telas.Consultorio.Copiloto.AcoesDoQueEscreveu Atendimento="a" Texto="@_ev.Texto" Extras="_extras" AoFazer="CarregarAsync" />
                     <CampoTexto Rotulo="Queixa principal" Id="at-queixa" Valor="@_ev.Queixa" ValorChanged="v => Mudou(() => _ev.Queixa = v)" Opcional="true" Erro="@_rEvolucao?.Erro("Queixa")" />
-                    @* v116 (dono): os campos de sinais vitais saíram; o que já foi medido continua gravado e aparece em "Sinais de hoje". *@
-                    <Campo Rotulo="Evolução" Id="at-texto" Erro="@ErroDaEvolucao" Dica="Salva sozinha a cada pausa. Depois de finalizar, a correção entra como adendo.">
-                        <textarea class="entrada atendimento-texto" id="at-texto" rows="8" value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
+                    @* v116 (dono): a caixa do texto ocupa toda a altura que sobra na aba (a página não rola em 1024 e acima). *@
+                    <Campo Rotulo="Evolução" Id="at-texto" Erro="@ErroDaEvolucao" Classe="atendimento-evolucao__campo">
+                        <textarea class="entrada atendimento-texto" id="at-texto" rows="16" value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
                                   aria-invalid="@(ErroDaEvolucao is not null ? "true" : null)" @ref="_campoDaEvolucao" data-campo-evolucao></textarea>
                     </Campo>
-                    <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-texto" /><CDML.Web.Telas.Consultorio.Assistente.AssistenteDaConsulta AtendimentoId="a.Id" Texto="@_ev.Texto" AoUsar="t => Mudou(() => _ev.Texto = t)" />@* v115: o assistente (IA), desligado por padrão *@
-                    <ModeloDaEvolucaoNoCampo @ref="_modeloNoCampo" AtendimentoId="a.Id" Texto="@_ev.Texto" Alvo="at-texto" PodeSalvar="_modelosLigado" OnSalvo="RelerModelosDaEvolucaoAsync" />
-                    <CDML.Web.Telas.Consultorio.Copiloto.AcoesDoQueEscreveu Atendimento="a" Texto="@_ev.Texto" Extras="_extras" AoFazer="CarregarAsync" />
-                    @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
-                    {
-                        <span data-frases><CampoEscolha ComoAcao="true" IconeDaAcao="mais" Rotulo="Frases prontas" Id="at-frases" Escolha="Frase pronta" Procurar="Nome ou trecho da frase"
-                                      Opcoes="@(frases.Select(f => new OpcaoDeEscolha(f.Id.ToString(), f.Nome, Apoio: Resumo(f.Texto))).ToList())"
-                                      ValorChanged="v => UsarFrase(frases.First(f => f.Id.ToString() == v))" /></span>
-                    }
-                    @* v116 (dono): CID, CIDs favoritos e o exame por região saíram da escrita; o CID do atestado fica no atestado. *@
                 }
                 else
                 {
@@ -224,7 +210,7 @@ else
                     {
                         <form class="pilha g-8" @onsubmit="AdendoAsync" @onsubmit:preventDefault data-form-adendo>
                             <Campo Rotulo="Adendo" Id="at-adendo" Opcional="true" Erro="@_rAdendo?.Erro("Texto")" Dica="Corrige ou completa sem apagar o que estava escrito; fica com o seu nome e a hora.">
-                                <textarea class="entrada" id="at-adendo" rows="3" value="@_adendo" @oninput="e => _adendo = e.Value?.ToString()"></textarea>
+                                <textarea class="entrada" id="at-adendo" rows="6" value="@_adendo" @oninput="e => _adendo = e.Value?.ToString()"></textarea>
                             </Campo>
                             <BotaoDeDitado Alvo="at-adendo" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-adendo" />
                             <div><Botao Enviar="true" RotuloAoGravar="Gravando…" data-acao="adendo">Gravar adendo</Botao></div>
@@ -233,7 +219,7 @@ else
                 }
             </section>
 
-            <section class="cartao pilha g-16" aria-labelledby="at-receita" data-receita>
+            <section class="cartao pilha g-16" data-parte="receita" hidden="@(_aba != AbaReceita)" aria-labelledby="at-receita" data-receita>
                 <div class="linha g-8"><h2 id="at-receita" class="cartao__titulo cresce">Receita</h2>
                     @if (a.PodeEditar && _extras?.UltimaReceita is { } ultima)
                     {
@@ -258,10 +244,12 @@ else
                 {
                     <CDML.Web.Telas.Consultorio.Clinico.BuscaDeMedicamento Id="at-busca-med" AoEscolher="AcrescentarItem" />
                     <Campo Rotulo="Medicamentos (um por linha)" Id="at-itens" Erro="@(_itensMudou ? null : _rReceita?.Erro("Itens"))" Opcional="@(a.Prescricoes.Count > 0)">
-                        <textarea class="entrada" id="at-itens" @ref="_campoDosItens" rows="3" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; _alertas = []; }" placeholder="Medicamento, dose, como tomar e por quantos dias" data-campo-itens></textarea>
+                        <textarea class="entrada" id="at-itens" @ref="_campoDosItens" rows="8" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; _alertas = []; }" placeholder="Medicamento, dose, como tomar e por quantos dias" data-campo-itens></textarea>
                     </Campo>
                     <CDML.Web.Telas.Consultorio.Clinico.AvisoDeNotificacao Itens="@_itens" />
-                    <CampoTexto Rotulo="Orientações" Id="at-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
+                    <Campo Rotulo="Orientações" Id="at-orientacoes" Opcional="true">
+                        <textarea class="entrada" id="at-orientacoes" rows="6" value="@_orientacoes" @oninput="e => _orientacoes = e.Value?.ToString()"></textarea>
+                    </Campo>
                     @* C38: o aviso vale para o texto conferido; mudar a receita apaga o aviso (o "Emitir mesmo assim" nunca emite um texto que não foi conferido). *@
                     <CDML.Web.Telas.Consultorio.Clinico.AlertaDeAlergiaNaReceita Alertas="_alertas" AoConfirmar="() => PrescreverAsync(true)" AoRevisar="() => _alertas = []" />
                     <div class="linha g-8">
@@ -281,7 +269,7 @@ else
                 }
             </section>
 
-            <section class="cartao pilha g-16" aria-labelledby="at-documentos" data-documentos>
+            <section class="cartao pilha g-16" data-parte="atestado" hidden="@(_aba != AbaAtestado)" aria-labelledby="at-documentos" data-documentos>
                 <h2 id="at-documentos" class="cartao__titulo">Atestado e declaração</h2>
                 @foreach (var at in a.Atestados)
                 {
@@ -305,6 +293,7 @@ else
                 </div>
             </section>
 
+            <div class="pilha g-16" data-parte="exames" hidden="@(_aba != AbaExames)">
             <section class="cartao pilha g-16" aria-labelledby="at-exames" data-exames>
                 <h2 id="at-exames" class="cartao__titulo">Pedido de exame</h2>
                 @foreach (var e in a.Exames)
@@ -327,7 +316,8 @@ else
             @* v8: laudo, encaminhamento, termo de consentimento e receita de controle especial. *@
             <DocumentosDoAtendimento AtendimentoId="a.Id" PacienteId="a.PacienteId" Paciente="@a.Paciente" Profissional="@a.Profissional" PodeEditar="a.PodeEditar" Extras="_extras" AoEmitir="CarregarExtrasAsync" />
 
-            <section class="cartao pilha g-16" aria-labelledby="at-anexos" data-anexos>
+            </div>
+            <section class="cartao pilha g-16" data-parte="arquivos" hidden="@(_aba != AbaArquivos)" aria-labelledby="at-anexos" data-anexos>
                 <h2 id="at-anexos" class="cartao__titulo">Arquivos deste atendimento</h2>
                 @* Rodada v84: o exame de imagem (zip DICOM) importado daqui fica ligado a este atendimento. *@
                 <CDML.Web.Telas.Consultorio.Dicom.ExamesDicomDaFicha PacienteId="a.PacienteId" Paciente="@a.Paciente" AtendimentoId="a.Id" Id="at" AoLer="v => _pdfsDosExames = v" />
@@ -352,10 +342,10 @@ else
                     </div>
                 }
             </section>
-            @PeDaEvolucao(a)
+            </div>
+            @if (!ForaDasPartes) {@PeDaEvolucao(a)}
         </div>
     </div>
-    }
 }
 
 @* A linha do tempo no atendimento: pop-out GRANDE (sem painel lateral estreito), a mesma da ficha. *@
@@ -373,40 +363,13 @@ else
 <VisorDeArquivo Arquivo="_visto" OnFechar="() => _visto = null" />
 
 @code {
-    private const string AbaAtendimento = "atendimento", AbaMapa = "mapa", AbaEvolucoes = "evolucoes";
-
-    /// <summary>A evolução antiga aberta no mapa 3D (aba Evoluções › "Ver no mapa 3D"); nula: o mapa de hoje.</summary>
+    /// <summary>A evolução antiga aberta no mapa 3D (aba Evoluções anteriores › "Ver no mapa 3D"); nula: o mapa de hoje.</summary>
     private EvolucaoNoMapa? _historicoNoMapa;
-
-    private void VerNoMapa(EvolucaoNoMapa e)
-    {
-        _historicoNoMapa = e;
-        _regiaoDoMapa = null;
-        _aba = AbaMapa;
-    }
-    private string _aba = AbaAtendimento;
     private string? _regiaoDoMapa;
     private bool _mapaLigado = true;
     // Configuração › Recursos: "ditado-por-voz", lido junto com o mapa (uma leitura de cada vez).
     private bool _ditadoLigado = true;
     private bool _linhaLigada = true, _linhaAberta;
-
-    private static IReadOnlyList<Aba> AbasDoAtendimento(AtendimentoNaTela a) =>
-        [new(AbaAtendimento, "Atendimento"), new(AbaMapa, "Mapa do corpo", a.ExameAtualPorRegiao.Count > 0 ? a.ExameAtualPorRegiao.Count : null), new(AbaEvolucoes, "Evoluções")];
-
-    private void TrocarAba(string aba)
-    {
-        _aba = aba;
-        _historicoNoMapa = null;
-        if (aba == AbaAtendimento) _regiaoDoMapa = null;
-    }
-
-    private void AbrirMapa(string? regiao)
-    {
-        _regiaoDoMapa = regiao;
-        _historicoNoMapa = null;
-        _aba = AbaMapa;
-    }
 
     /// <summary>
     /// v116 (dono): o Finalizar numa barra presa ao pé da coluna, sempre à vista enquanto rola, com o "salvo às". Nas abas do mapa e
@@ -416,9 +379,15 @@ else
     {
         if (!a.PodeEditar) return;
         <div class="atendimento-pe" data-pe-da-evolucao>
-            @* data-salvo só existe depois de gravar: robôs e testes esperam por ele como prova do salvamento. *@
-            @if (_salvoEm is { } salvo) {<span class="cresce t-12 suave" role="status" data-salvo>salvo às @Formato.Hora(salvo)</span>}
-            else {<span class="cresce t-12 suave" role="status">A evolução salva sozinha a cada pausa.</span>}
+            <div class="atendimento-pe__estado">
+                @* data-salvo só existe depois de gravar: robôs e testes esperam por ele como prova do salvamento. *@
+                @if (_salvoEm is { } salvo) {<span class="t-12 suave" role="status" data-salvo>Salvo às @Formato.Hora(salvo)</span>}
+                @foreach (var p in Pendencias())
+                {
+                    @* O que falta conferir antes de finalizar: um clique leva à parte. *@
+                    <button type="button" class="selo selo--atencao atendimento-pe__falta" @onclick="() => TrocarAba(p.Aba)" data-falta="@p.Chave">@p.Texto</button>
+                }
+            </div>
             <Botao Tipo="principal" Icone="check" OnClick="FinalizarAsync" RotuloAoGravar="Finalizando…" data-acao="finalizar">Finalizar atendimento</Botao>
         </div>
     };
@@ -479,8 +448,8 @@ else
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 
-    // ───────── As evoluções anteriores, copiar a última e os modelos do médico (dono, 22/11/2026). ─────────
-    private bool _anteriores, _copiarLigado = true, _modelosLigado = true;
+    // ───────── Copiar a última e os modelos do médico (dono, 22/11/2026). As evoluções anteriores viraram aba (v116). ─────────
+    private bool _copiarLigado = true, _modelosLigado = true;
 
     private string? _avisoDaCopia;
     private IReadOnlyList<CDML.Aplicacao.Consultorio.ModeloDaEvolucaoNaTela> _modelosDaEvolucao = [];

@@ -545,3 +545,16 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   antes da leitura, o cartão também não aparece.
 - Como provar: `SinaisSemMedidaNoAtendimentoTests` cai se o `SoComMedida="true"` sair do atendimento (prova negativa feita na v116);
   `DocumentosTelaTests.FichaAsync` mostra o pai de mentira.
+
+## 88. Tela que não rola: o que era `sticky` passa a grudar no contêiner, e o bUnit acha o que o `hidden` esconde
+- O que aconteceu (v116, atendimento em partes): em 1024 e acima a `.pagina` virou o contêiner que rola (altura da tela). A faixa do
+  paciente seguia `position: sticky; top: var(--alt-barra-presa)`: o `top` passou a contar a partir da `.pagina`, a faixa desceu a
+  altura da barra do setor e cobriu as abas. Os testes de tela (bUnit) passaram; os robôs caíram com "a faixa intercepta o clique".
+  Na mesma rodada, as partes escondidas com `hidden` continuam no DOM: no bUnit `Count == 0` de um campo da parte escondida nunca
+  acontece, e no navegador o `FillAsync` espera o campo ficar visível.
+- Regra: ao prender a página na altura da tela (`.pagina:has(...) { height: var(--alt-tela) }`), desligue o `sticky` dos filhos
+  (`position: relative; top: auto`) e meça no navegador a posição do que vinha logo abaixo. Em tela com abas que só escondem, o
+  teste prova a parte à vista pelo atributo (`hidden` dela e dos pais, `aria-selected` da aba), não pela contagem; o robô clica a
+  aba (`#aba-...`) antes de preencher.
+- Como provar: `AtendimentoEmPartesTelaTests.PartesAVista` (uma parte à vista por vez) e o script de medida da prévia (faixa acima
+  das abas, página sem rolagem em 1366 e 1024).

@@ -42,7 +42,7 @@ public partial class Atendimento
         (_itens, _orientacoes, _cidAtestado, _exame, _indicacao, _adendo) = (d.Itens, d.Orientacoes, d.CidAtestado, d.Exame, d.Indicacao, d.Adendo);
         if (!string.IsNullOrWhiteSpace(d.Dias)) _dias = d.Dias;
         _itensMudou = !string.IsNullOrWhiteSpace(d.Itens);
-        if (d.Aba is AbaAtendimento or AbaEvolucoes || (d.Aba == AbaMapa && _mapaLigado)) _aba = d.Aba!;
+        if (d.Aba is { } aba && AbaValida(aba)) _aba = aba;
         Notificacoes.Sucesso("A conexão voltou. O que você estava digitando continua aqui.");
     }
 }

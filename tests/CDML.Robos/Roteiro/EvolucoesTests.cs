@@ -105,14 +105,15 @@ public sealed class EvolucoesTests(AmbienteDosRobos ambiente) : RoboBase(ambient
 
             s.Passo("Evoluções anteriores: comparar lado a lado");
             await p.Locator("main [data-campo-evolucao]").FillAsync("Hoje: dor lombar melhor, sem irradiação (robô, fictício).");
-            await p.Locator("main [data-acao=evolucoes-anteriores]").ClickAsync();
-            await Expect(p.Locator("[data-evolucao-anterior]")).ToBeVisibleAsync();
+            await p.Locator("main #aba-anteriores").ClickAsync(); // v116 (dono): as anteriores viraram aba do atendimento
+            await Expect(p.Locator("main [data-evolucoes-anteriores][data-no-lugar] [data-evolucao-anterior]")).ToBeVisibleAsync();
             await p.Locator("[data-acao=comparar]").ClickAsync();
             await Expect(p.Locator("[data-evolucao-de-hoje]")).ToBeVisibleAsync();
             await ConferirAsync("comparar-lado-a-lado");
             await FecharTudoAsync();
 
             s.Passo("Copiar a última evolução");
+            await p.Locator("main #aba-evolucao").ClickAsync();
             await p.Locator("main [data-acao=copiar-ultima]").ClickAsync();
             var sim = p.Locator("[data-sim]");
             try { await sim.WaitForAsync(new() { Timeout = 3_000 }); await sim.ClickAsync(); }

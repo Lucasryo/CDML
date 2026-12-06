@@ -41,9 +41,43 @@
 .atendimento-lado { max-height: calc(var(--alt-tela) - var(--alt-120) - var(--esp-16)); overflow-y: auto; overscroll-behavior: contain;
   scrollbar-gutter: stable; }
 .atendimento-principal { grid-column: span 8; min-width: 0; }
-/* v116 (dono): o Finalizar fica numa barra presa ao pé da coluna da evolução, sempre à vista enquanto a coluna rola. Fio, sem sombra. */
-.atendimento-pe { position: sticky; bottom: 0; z-index: var(--z-topo); display: flex; align-items: center; gap: var(--esp-16);
-  padding: var(--esp-16) var(--esp-24); background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-cartao); }
+/* v116 (dono): o atendimento em partes, uma de cada vez, e o Finalizar numa barra no pé da coluna, igual em todas as abas: o
+   "Salvo às", o que falta conferir (selos que levam à parte) e a ação principal à direita. A barra flutua sobre o que rola:
+   sombra de peça que flutua e 16 da borda da janela (QA de Design). */
+.atendimento-principal { display: flex; flex-direction: column; gap: var(--esp-16); }
+.atendimento-parte { display: flex; flex-direction: column; gap: var(--esp-16); min-width: 0; }
+.atendimento-ferramentas { align-items: center; }
+.atendimento-pe { position: sticky; bottom: calc(var(--altura-barra-de-baixo, var(--alt-zero)) + var(--esp-16)); z-index: var(--z-topo); display: flex;
+  align-items: center; gap: var(--esp-16); padding: var(--esp-8) var(--esp-8) var(--esp-8) var(--esp-24); background: var(--cor-superficie);
+  border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-cartao); box-shadow: var(--sombra-flutua); }
+.atendimento-pe__estado { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); }
+.atendimento-pe__falta { border: 0; cursor: pointer; }
+.atendimento-pe__falta:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+/* A caixa do texto da evolução cresce até o pé (dono): no mínimo uma evolução típica (~1.300 caracteres) sem rolar. */
+.atendimento-evolucao__campo { display: flex; flex-direction: column; flex: 1 1 auto; }
+.atendimento-evolucao__campo > .atendimento-texto { flex: 1 1 auto; min-height: var(--alt-320); resize: none; }
+/* Em 1024 e acima a tela cabe na janela: a página não rola; a coluna do paciente e a parte rolam por dentro, se precisar. */
+@media not all and (max-width: 1023px) {
+  .pagina:has(.atendimento-grade--partes:not([hidden])) { height: var(--alt-tela); overflow-y: auto; padding-bottom: var(--esp-16); }
+  .pagina:has(.atendimento-grade--partes:not([hidden])) :has(.atendimento-grade--partes) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  .atendimento-grade--partes { flex: 1 1 auto; min-height: var(--alt-480); grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .atendimento-grade--partes > .atendimento-lado { position: static; max-height: none; min-height: 0; }
+  .atendimento-grade--partes > .atendimento-principal { min-height: 0; }
+  .atendimento-grade--partes .atendimento-parte { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .atendimento-grade--partes .atendimento-evolucao:not([hidden]) { flex: 1 0 auto; }
+  .atendimento-grade--partes .atendimento-pe { position: static; flex: none; }
+  /* A página não rola, então a faixa do paciente não precisa ficar presa: presa, ela descia a altura da barra do setor e
+     cobria as abas. A caixa da evolução fica com o que sobra; o mínimo só vale para janela baixa. */
+  .pagina:has(.atendimento-grade--partes:not([hidden])) .atendimento-faixa { position: relative; top: auto; margin-bottom: 0; }
+  .pagina:has(.atendimento-grade--partes:not([hidden])) .atendimento-abas { margin-bottom: 0; }
+  .atendimento-grade--partes .atendimento-evolucao { padding-block: var(--esp-16); }
+  /* A queixa (opcional, uma linha) com o rótulo ao lado: a altura fica para a evolução. */
+  .atendimento-grade--partes .atendimento-evolucao .campo:has(> #at-queixa) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--esp-16); }
+  .atendimento-grade--partes .atendimento-evolucao .campo:has(> #at-queixa) > :not(.rotulo, .entrada) { grid-column: 1 / -1; }
+  .atendimento-grade--partes .atendimento-evolucao__campo { flex: 1 0 auto; }
+  /* Altura zero de partida: a caixa não parte das linhas do rows, só do mínimo, e cresce com o que sobra. */
+  .atendimento-grade--partes .atendimento-evolucao__campo > .atendimento-texto { flex: 1 1 0; height: var(--alt-zero); min-height: var(--alt-160); }
+}
 .atendimento-lado__evolucao, .atendimento-evolucao-lida, .ficha-tempo__texto { white-space: pre-line; }
 .corta-3 { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .corta-1 { display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
@@ -173,38 +207,27 @@
    2) Um índice logo abaixo da faixa do paciente leva a cada parte (Evolução, Receita, Atestado, Exame, Arquivos) e ao
       histórico, que fica no fim. O índice rola de lado se não couber.
    3) Todo campo em uma coluna: os sinais (antes em 2 e 3) e os pares lado a lado. Tablet e computador não mudam. */
-.atendimento-indice { display: none; }
 @media (max-width: 767px) {
-  .atendimento-indice { display: flex; gap: var(--esp-8); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
-    padding: var(--esp-8) 0; margin-bottom: var(--esp-8); }
-  .atendimento-indice::-webkit-scrollbar { display: none; }
-  .atendimento-indice > a { flex: none; display: inline-flex; align-items: center; min-height: var(--controle-48); padding: 0 var(--esp-16);
-    border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-pilula); background: var(--cor-superficie); color: var(--cor-texto); text-decoration: none; }
-  .atendimento-indice > a:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
-  .atendimento-grade h2[id] { scroll-margin-top: var(--alt-160); }
 
-  .atendimento-faixa [data-acao=finalizar], .atendimento-faixa [data-acao=voltar] {
+  .atendimento-faixa [data-acao=voltar] {
     position: fixed; left: calc(var(--esp-16) + var(--seguro-esquerda)); right: calc(var(--esp-16) + var(--seguro-direita));
     bottom: calc(var(--altura-barra-de-baixo) + var(--esp-8)); z-index: var(--z-menu); min-height: var(--controle-48); justify-content: center;
   }
-  .app__conteudo:has(.atendimento-faixa [data-acao=finalizar]), .app__conteudo:has(.atendimento-faixa [data-acao=voltar]) {
+  .app__conteudo:has(.atendimento-faixa [data-acao=voltar]) {
     padding-bottom: calc(var(--altura-barra-de-baixo) + var(--controle-48) + var(--esp-32));
   }
   /* QA de Design (mapa 3D, v46): o aviso que sobe ("Coração: acompanhar") cobria o "Finalizar atendimento" preso embaixo.
      Com a ação presa, a pilha de avisos nasce acima dela (a mesma regra da ação flutuante do celular.css). */
-  body:has(.atendimento-faixa :is([data-acao=finalizar], [data-acao=voltar])) .pilha-de-avisos,
-  body:has(.atendimento-faixa :is([data-acao=finalizar], [data-acao=voltar])) .notificacao:not(.pilha-de-avisos > .notificacao) {
+  body:has(.atendimento-faixa [data-acao=voltar]) .pilha-de-avisos,
+  body:has(.atendimento-faixa [data-acao=voltar]) .notificacao:not(.pilha-de-avisos > .notificacao) {
     bottom: calc(var(--altura-barra-de-baixo) + var(--controle-48) + var(--esp-32));
   }
 
-  .atendimento-grade .atendimento-sinais, .atendimento-grade .atendimento-principal .grade { grid-template-columns: minmax(0, 1fr); }
+  .atendimento-grade .atendimento-principal .grade { grid-template-columns: minmax(0, 1fr); }
   .atendimento-principal .linha:has(> .campo) { flex-wrap: wrap; }
   .atendimento-principal .linha > .campo { flex: 1 1 100%; }
 }
 
-/* D031 (dossiê, 20/11): na trilha do atendimento o nome da etapa sai inteiro ("Documentos", não "Document…"); quem encolhe e
-   quebra é a frase de apoio ao lado ("receita, atestado, exame"). */
-.atendimento-grade .trilha-viva .etapa__rot { flex: none; overflow: visible; text-overflow: clip; }
 
 /* Ficha › Atendimentos: o selo do pagamento (o mesmo da Agenda) fica inteiro, nunca cortado nem com reticências. */
 .ficha-lista__linha > [data-pagamento] { flex: none; min-width: max-content; }
@@ -466,8 +489,8 @@
    Só as medidas do alvo; o arranjo de cada tela continua abaixo de 768. */
 @media (pointer: coarse), (max-width: 1023px) {
   .consultorio-acoes .botao { min-height: var(--controle-48); }
-  .atendimento-indice > a { min-height: var(--controle-48); }
-  .atendimento-faixa [data-acao=finalizar], .atendimento-faixa [data-acao=voltar] { min-height: var(--controle-48); }
+  .atendimento-pe [data-acao=finalizar], .atendimento-pe__falta { min-height: var(--controle-48); }
+  .atendimento-faixa [data-acao=voltar] { min-height: var(--controle-48); }
   .evolucoes-mapa__lista .regiao { min-height: var(--controle-48); }
   .mapa-exame [data-acao], .mapa-exames [data-acao] { min-height: var(--controle-48); }
   .linha-do-tempo__linha { min-height: var(--controle-48); }

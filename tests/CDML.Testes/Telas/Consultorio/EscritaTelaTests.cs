@@ -103,8 +103,9 @@ public class EscritaTelaTests : ContextoDasTelas
         var perguntas = ResponderSimATudo();
         var (id, _, _) = await AtendimentoAbertoAsync();
         var t = NoAtendimento(id, "Paciente bem.\nPA hoje: ____ mmHg.");
-        NaFila(t, () => t.Find("#aba-evolucoes").Click());
-        Esperar(t, () => t.FindAll("[data-campo-evolucao]").Count == 0);
+        NaFila(t, () => t.Find("#aba-anteriores").Click());
+        Esperar(t, () => t.FindAll("[data-evolucoes-anteriores][data-no-lugar]").Count == 1);
+        t.Find(".atendimento-grade--partes").HasAttribute("hidden").Should().BeTrue("fora das partes, a evolução não está à vista");
         NaFila(t, () => t.Find("[data-acao=finalizar]").Click());
         Esperar(t, () => t.FindAll("[data-aviso=ModeloSemPreencher]").Count == 1);
         (perguntas.Count, Previa.Conferencias.Count).Should().Be((0, 0), "a lista aparece na aba em que a pessoa está, antes da pergunta e sem trilha");
@@ -123,12 +124,14 @@ public class EscritaTelaTests : ContextoDasTelas
         ResponderSimATudo();
         var (id, _, _) = await AtendimentoAbertoAsync();
         var t = NoAtendimento(id, "Paciente bem.\nPA hoje: ____ mmHg.");
-        NaFila(t, () => t.Find("#aba-evolucoes").Click());
-        Esperar(t, () => t.FindAll("[data-campo-evolucao]").Count == 0);
+        NaFila(t, () => t.Find("#aba-anteriores").Click());
+        Esperar(t, () => t.FindAll("[data-evolucoes-anteriores][data-no-lugar]").Count == 1);
+        t.Find(".atendimento-grade--partes").HasAttribute("hidden").Should().BeTrue("fora das partes, a evolução não está à vista");
         NaFila(t, () => t.Find("[data-acao=finalizar]").Click());
         Esperar(t, () => t.FindAll("[data-aviso=ModeloSemPreencher]").Count == 1);
         NaFila(t, () => t.Find("[data-aviso] [data-acao=ir-ao-trecho]").Click());
-        Esperar(t, () => t.FindAll("[data-campo-evolucao]").Count == 1);
+        Esperar(t, () => t.Find("#aba-evolucao").GetAttribute("aria-selected") == "true");
+        t.Find("[data-parte=evolucao]").HasAttribute("hidden").Should().BeFalse("o ir ao trecho volta à parte Evolução");
         JSInterop.Invocations["cdmlEscrita.irAoTrecho"].Should().ContainSingle();
         Previa.Conferencias.Should().BeEmpty("voltar ao trecho não finaliza nem grava trilha");
     }

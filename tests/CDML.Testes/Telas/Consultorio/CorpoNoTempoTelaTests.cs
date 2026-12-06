@@ -150,8 +150,8 @@ public class CorpoNoTempoTelaTests : ContextoDasTelas
     private IRenderedComponent<Atendimento> AbrirOMapa(Guid id)
     {
         var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
-        Esperar(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]").Count == 3);
-        NaFila(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]")[1].Click());
+        Esperar(t, () => t.FindAll("#aba-mapa").Count == 1);
+        NaFila(t, () => t.Find("#aba-mapa").Click());
         Esperar(t, () => t.FindAll("[data-mapa-do-corpo]").Count == 1);
         return t;
     }

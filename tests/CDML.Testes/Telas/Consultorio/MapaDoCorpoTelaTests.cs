@@ -31,8 +31,8 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
     private IRenderedComponent<Atendimento> AbrirOMapa(Guid id)
     {
         var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
-        Esperar(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]").Count == 3);
-        NaFila(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]")[1].Click());
+        Esperar(t, () => t.FindAll("#aba-mapa").Count == 1);
+        NaFila(t, () => t.Find("#aba-mapa").Click());
         Esperar(t, () => t.FindAll("[data-mapa-do-corpo]").Count == 1);
         return t;
     }
@@ -70,11 +70,11 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
 
         // v116 (dono): o "Exame por região / Abrir o mapa do corpo" saiu da escrita da evolução; o avaliado fica no mapa (a aba
         // conta as regiões) e aparece na leitura do atendimento finalizado e na folha.
-        NaFila(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]")[0].Click());
+        NaFila(t, () => t.Find("#aba-evolucao").Click());
         Esperar(t, () => t.FindAll("[data-campo-evolucao]").Count == 1);
         t.FindAll("[data-exame-por-regiao]").Should().BeEmpty("v116 (dono): fora da escrita da evolução");
         t.FindAll("[data-acao=abrir-mapa]").Should().BeEmpty();
-        t.FindAll("[data-abas-do-atendimento] [role=tab]")[1].TextContent.Should().Contain("1", "a aba do mapa conta a região avaliada");
+        t.Find("#aba-mapa").TextContent.Should().Contain("1", "a aba do mapa conta a região avaliada");
     }
 
     [Fact]
@@ -125,7 +125,8 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
         VerComoProfissional();
         var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
         Esperar(t, () => t.FindAll("[data-evolucao]").Count == 1);
-        t.FindAll("[data-abas-do-atendimento]").Should().BeEmpty();
+        t.FindAll("#aba-mapa").Should().BeEmpty("sem o recurso, a aba do mapa some; as outras partes ficam");
+        t.FindAll("[data-abas-do-atendimento] [role=tab]").Should().NotBeEmpty("controle: as abas das partes continuam");
         t.FindAll("[data-exame-por-regiao]").Should().BeEmpty();
     }
     [Fact]
@@ -167,8 +168,8 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
     {
         var id = await AtendimentoAbertoAsync();
         var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
-        Esperar(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]").Count == 3);
-        NaFila(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]")[2].Click());
+        Esperar(t, () => t.FindAll("#aba-mapa").Count == 1);
+        NaFila(t, () => t.Find("#aba-anteriores").Click());
         Esperar(t, () => t.FindAll("[data-evolucao-antiga]").Count == 2);
         NaFila(t, () => t.FindAll("[data-evolucao-antiga]")[1].Click());
         Esperar(t, () => t.FindAll("[data-dia-escolhido]").Count == 1);

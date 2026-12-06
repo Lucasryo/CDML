@@ -40,8 +40,8 @@ public class EvolucoesTelaTests : ContextoDasTelas
         var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
         Esperar(t, () => t.FindAll("[data-ferramentas-da-evolucao]").Count == 1);
         NaFila(t, () => t.Find("[data-campo-evolucao]").Input("Hoje: dor lombar melhor."));
-        NaFila(t, () => t.Find("[data-acao=evolucoes-anteriores]").Click());
-        Esperar(t, () => t.FindAll("[data-evolucao-anterior]").Count == 1);
+        NaFila(t, () => t.Find("#aba-anteriores").Click());
+        Esperar(t, () => t.FindAll("[data-evolucoes-anteriores][data-no-lugar] [data-evolucao-anterior]").Count == 1);
         t.Find("[data-posicao]").TextContent.Should().StartWith("1 de 3");
         NaFila(t, () => t.Find("[data-acao=evolucao-anterior]").Click());
         t.Find("[data-posicao]").TextContent.Should().StartWith("2 de 3");
@@ -186,7 +186,8 @@ public class EvolucoesTelaTests : ContextoDasTelas
         // o componente de sempre: escolher, tirar uma parte e aplicar devolve só as partes que ficaram.
         var (id, pacienteId) = await AtendimentoAbertoAsync();
         var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
-        Esperar(t, () => t.FindAll("[data-ferramentas-da-evolucao] [data-acao=evolucoes-anteriores]").Count == 1);
+        Esperar(t, () => t.FindAll("[data-ferramentas-da-evolucao]").Count == 1);
+        t.FindAll("[data-acao=evolucoes-anteriores]").Should().BeEmpty("v116 (dono): as anteriores viraram a aba Evoluções anteriores");
         t.FindAll("[data-acao=aplicar-kit]").Should().BeEmpty("v116 (dono): o Aplicar kit saiu da evolução");
 
         (CDML.Aplicacao.Consultorio.KitNaTela Kit, CDML.Aplicacao.Consultorio.PartesDoKit Partes)? aplicado = null;

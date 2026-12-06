@@ -44,7 +44,9 @@ public static partial class CatalogoDeRecursos
     public const string LeituraDoBoleto = "leitura-do-boleto";
     public const string MapaDoCorpo = "mapa-do-corpo";
     public const string DitadoPorVoz = "ditado-por-voz";
+    // v116 (Chefe): saiu da lista de Recursos (o botão saiu da evolução e o recurso não fazia mais nada). A chave fica para as regras gravadas.
     public const string CalculadorasClinicas = "calculadoras-clinicas";
+    // v116 (Chefe): saiu da lista de Recursos (o cartão saiu do atendimento). A chave fica para as regras gravadas.
     public const string OQueMudou = "o-que-mudou";
     public const string LinhaDoTempo = "linha-do-tempo";
     public const string Crm = "crm";
@@ -125,12 +127,6 @@ public static partial class CatalogoDeRecursos
         new(DitadoPorVoz, "Ditado por voz",
             "No atendimento, o microfone ao lado da evolução e do adendo escreve o que o profissional fala. O reconhecimento é do navegador (no Chrome, o Google processa o áudio); o sistema não grava nem envia áudio. Sem suporte no navegador, o botão não aparece.",
             "Consultório", "Consultório › Atendimento › Evolução"),
-        new(CalculadorasClinicas, "Calculadoras clínicas",
-            "IMC, dose por peso, clearance de creatinina, idade gestacional e superfície corporal. O botão saiu da evolução do atendimento (decisão do dono, v116): hoje não aparece em nenhuma tela.",
-            "Consultório", "Sem lugar na tela (saiu da evolução na v116)"),
-        new(OQueMudou, "O que mudou desde a última consulta",
-            "O cartão do que aconteceu desde a última consulta (exames, documentos, remédios, alergias, medidas, retornos e faltas) saiu do atendimento (decisão do dono, v116): hoje não aparece em nenhuma tela.",
-            "Consultório", "Sem lugar na tela (saiu do atendimento na v116)"),
         new(LinhaDoTempo, "Linha do tempo do paciente",
             "Um fio só com consultas, evoluções, documentos, arquivos, procedimentos, mapa do corpo e faltas, com filtros.",
             "Consultório", "Consultório › Atendimento › Ver tudo e ficha do paciente › Linha do tempo"),

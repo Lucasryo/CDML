@@ -182,9 +182,11 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             var atendimento = p.Url;
 
             s.Passo("receita, atestado e pedido de exame");
+            await p.Locator("#aba-receita").ClickAsync(); // v116 (dono): o atendimento em partes, uma aba por parte
             await p.Locator("#at-itens").FillAsync("Paracetamol 750 mg, 1 comprimido de 8 em 8 horas se dor\nOmeprazol 20 mg, 1 cápsula em jejum, por 14 dias");
             await p.Locator("[data-acao=gerar-receita]").ClickAsync();
             await ConfirmarSePerguntarAsync(p);
+            await p.Locator("#aba-atestado").ClickAsync();
             await p.Locator("#at-dias").FillAsync("2");
             await p.Locator("[data-acao=emitir-atestado]").ClickAsync();
             await ConfirmarSePerguntarAsync(p);
@@ -196,6 +198,7 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             {
                 await p.GotoAsync(atendimento);
                 await s.EsperarAsync();
+                await p.Locator(acao == "imprimir-receita" ? "#aba-receita" : "#aba-atestado").ClickAsync(); // v116: a parte do documento
                 var botao = p.Locator($"[data-acao={acao}]").First;
                 if (await botao.CountAsync() == 0) { _falhas.Add($"{nome}: o botão [data-acao={acao}] não apareceu no atendimento"); continue; }
                 await AbrirAsync(s, botao, nome);
@@ -206,6 +209,7 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             s.Passo("atestado com nome e convênio longos");
             await p.GotoAsync(atendimento);
             await s.EsperarAsync();
+            await p.Locator("#aba-atestado").ClickAsync();
             var atestado = p.Locator("[data-acao=imprimir-atestado]").First;
             if (await atestado.CountAsync() > 0)
             {
