@@ -19,6 +19,8 @@ public static class RegistroDoConsultorio
         servicos.AddScoped<IServicoDosExamesTrazidos, ServicoDosExamesTrazidos>();
         // v111, Copiloto do consultório: o "Antes de entrar" sobre as leituras que já existem (nenhuma tabela nova).
         servicos.AddScoped<Copiloto.IServicoDoAntesDeEntrar, Copiloto.ServicoDoAntesDeEntrar>();
+        // v115: o assistente da consulta (IA). Sem adaptador ligado nas Integrações, nunca aparece (padrão desligado).
+        servicos.AddScoped<Assistente.IServicoDoAssistenteDaConsulta, Assistente.ServicoDoAssistenteDaConsulta>();
         // v111: a pré-consulta do portal (o paciente responde, o médico lê no atendimento, a recepção só vê o selo).
         servicos.AddScoped<Portal.IServicoDaPreConsulta, Portal.ServicoDaPreConsulta>();
         // v115: a teleconsulta (desligada por padrão). Sem servidor de vídeo configurado (AddIntegracoes), a sala que não chama ninguém.

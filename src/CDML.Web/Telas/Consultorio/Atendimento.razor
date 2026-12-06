@@ -255,7 +255,7 @@ else
                         <textarea class="entrada atendimento-texto" id="at-texto" rows="8" value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
                                   aria-invalid="@(ErroDaEvolucao is not null ? "true" : null)" @ref="_campoDaEvolucao" data-campo-evolucao></textarea>
                     </Campo>
-                    <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-texto" />
+                    <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-texto" /><CDML.Web.Telas.Consultorio.Assistente.AssistenteDaConsulta AtendimentoId="a.Id" Texto="@_ev.Texto" AoUsar="t => Mudou(() => _ev.Texto = t)" />@* v115: o assistente (IA), desligado por padrão *@
                     <ModeloDaEvolucaoNoCampo @ref="_modeloNoCampo" AtendimentoId="a.Id" Texto="@_ev.Texto" Alvo="at-texto" PodeSalvar="_modelosLigado" OnSalvo="RelerModelosDaEvolucaoAsync" />
                     <CDML.Web.Telas.Consultorio.Copiloto.AcoesDoQueEscreveu Atendimento="a" Texto="@_ev.Texto" Extras="_extras" AoFazer="async () => { _revisaoDoRetorno++; await CarregarAsync(); }" />
                     @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)

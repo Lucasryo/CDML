@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using CDML.Aplicacao.Portas;
+using CDML.Integracoes.Assistente;
 using CDML.Integracoes.Calendario;
 using CDML.Integracoes.Cnpj;
 using CDML.Integracoes.Email;
@@ -48,6 +49,7 @@ public static class RegistroDasIntegracoes
         RegistrarWhatsApp(servicos, configuracao);
         // v115: a sala de vídeo da teleconsulta (sem Teleconsulta__Adaptador, nenhuma: não chama ninguém).
         CDML.Integracoes.Teleconsulta.RegistroDaTeleconsulta.AddTeleconsulta(servicos, configuracao);
+        RegistrarAssistente(servicos, configuracao);
 
         // E-mail de teste e estado do e-mail: gravam na trilha do financeiro, então só existem com a
         // persistência do financeiro registrada (AddInfraestrutura vem antes no Program.cs).
@@ -147,6 +149,39 @@ public static class RegistroDasIntegracoes
                 break;
             default:
                 servicos.AddSingleton<IEnvioDeWhatsApp, WhatsAppDesligado>();
+                break;
+        }
+    }
+
+    /// <summary>
+    /// v115, assistente da consulta (IA): desligado por padrão; Falso nos testes e na prévia; Anthropic só com a chave por variável de
+    /// ambiente (Assistente__ChaveApi). Modo Anthropic sem chave vale desligado: a instalação parte, e as ações não aparecem.
+    /// </summary>
+    private static void RegistrarAssistente(IServiceCollection servicos, IConfiguration configuracao)
+    {
+        var secao = configuracao.GetSection(OpcoesDoAssistente.Secao);
+        OpcoesDoAssistente opcoes;
+        try
+        {
+            opcoes = secao.Get<OpcoesDoAssistente>() ?? new OpcoesDoAssistente();
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidOperationException("Assistente:Modo (variável Assistente__Modo) só aceita Desligado, Falso ou Anthropic.", ex);
+        }
+
+        servicos.Configure<OpcoesDoAssistente>(secao);
+        servicos.AddHttpClient(AssistentePelaAnthropic.NomeDoCliente, cliente => cliente.Timeout = TimeSpan.FromSeconds(opcoes.TempoLimiteEmSegundos + 5));
+        switch (opcoes.Modo)
+        {
+            case ModoDoAssistente.Falso:
+                servicos.TryAddSingleton<IAssistenteClinico, AssistenteFalso>();
+                break;
+            case ModoDoAssistente.Anthropic when opcoes.ComChave:
+                servicos.TryAddSingleton<IAssistenteClinico, AssistentePelaAnthropic>();
+                break;
+            default:
+                servicos.TryAddSingleton<IAssistenteClinico, AssistenteDesligado>();
                 break;
         }
     }

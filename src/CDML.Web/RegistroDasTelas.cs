@@ -183,6 +183,7 @@ public static class RegistroDasTelas
         PelaOperacao<CDML.Aplicacao.Consultorio.IMedidasDosLaudos, CDML.Aplicacao.Consultorio.MedidasDosLaudos>(servicos);
         PelaOperacao<CDML.Aplicacao.Consultorio.IServicoDosExamesTrazidos, CDML.Aplicacao.Consultorio.ServicoDosExamesTrazidos>(servicos);
         PelaOperacao<CDML.Aplicacao.Consultorio.Copiloto.IServicoDoAntesDeEntrar, CDML.Aplicacao.Consultorio.Copiloto.ServicoDoAntesDeEntrar>(servicos);
+        PelaOperacao<CDML.Aplicacao.Consultorio.Assistente.IServicoDoAssistenteDaConsulta, CDML.Aplicacao.Consultorio.Assistente.ServicoDoAssistenteDaConsulta>(servicos); // v115
         PelaOperacao<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal, CDML.Aplicacao.Portal.ServicoDosPedidosDoPortal>(servicos);
         PelaOperacao<CDML.Aplicacao.Portal.IServicoDosAvisosDoPaciente, CDML.Aplicacao.Portal.ServicoDosAvisosDoPaciente>(servicos);
         PelaOperacao<CDML.Aplicacao.Portal.IServicoDoOrcamentoNoPortal, CDML.Aplicacao.Portal.ServicoDoOrcamentoNoPortal>(servicos);   // orçamento aceito no portal
@@ -393,6 +394,9 @@ public static class RegistroDasTelas
         servicos.AddScoped<IClinicoNaTela>(sp => sp.GetRequiredService<ClinicoDaPrevia>().Servico(sp));
         // v111: o "Antes de entrar" na prévia é a MESMA leitura e a mesma regra do motor, sobre os contratos das telas da prévia.
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.Copiloto.IServicoDoAntesDeEntrar, AntesDeEntrarDaPrevia>());
+        // v115: o assistente da consulta na prévia: a regra do motor com o adaptador falso (proposta fictícia, nada sai para a rede).
+        servicos.Replace(ServiceDescriptor.Singleton<CDML.Aplicacao.Portas.IAssistenteClinico, CDML.Integracoes.Assistente.AssistenteFalso>());
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.Assistente.IServicoDoAssistenteDaConsulta, Previa.Assistente.AssistenteDaPrevia>());
         servicos.AddSingleton<EvolucoesDaPrevia>();
         servicos.AddScoped<CDML.Web.Telas.Consultorio.Evolucoes.IEvolucoesNaTela>(sp => sp.GetRequiredService<EvolucoesDaPrevia>().Servico(sp));
         servicos.AddSingleton<KitsDaPrevia>();

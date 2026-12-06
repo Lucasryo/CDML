@@ -208,6 +208,13 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 - **Também:** entidade nova muda o modelo, e a prévia (`tools/previa.sh`) recusa subir com "pending model changes" enquanto a
   migração não existe. Numa frente sem migração, a tela se confere pelo bUnit com os serviços da prévia (`ContextoDasTelas`) e as
   capturas ficam para depois da integração.
+### Assistente da consulta, IA (06/12/2026)
+- O SDK oficial `Anthropic` 13 manda a chave em `Authorization: Bearer`, não em `x-api-key`. **Regra:** teste de adaptador confere
+  o pedido que saiu de verdade (`HttpMessageHandler` falso), não o cabeçalho que a documentação antiga mostra.
+- Script de captura que clica logo depois do `goto` perde o clique: a página veio pré-renderizada e o circuito do Blazor ainda não
+  ligou. **Regra:** espere a rede assentar antes do primeiro clique.
+- O `tools/postgres-local.sh` precisa baixar o `pgserver`; sem rede para o PyPI, a prévia não sobe. **Saída:** com um PostgreSQL
+  já de pé, rode os passos do `tools/previa.sh` à mão com a conexão dele.
 
 ## 5. Antes de abrir o PR
 
