@@ -61,7 +61,7 @@ gravações nessas três tabelas esperam e as leituras seguem. Numa clínica, ac
 |---|---|---|---|
 | `ServicoDasContasSimples.ListarAsync` (Contas a receber, aba A vencer) | **119 consultas**, 264 ms no banco | **45 consultas**, 67 ms | As contas e formas ativas eram relidas para cada pessoa da página (3 consultas por pessoa): agora uma vez por pedido. A consulta que sobra por pessoa usa o índice novo |
 | Idem, Contas a pagar, aba Vencidas | 29 consultas, 65 ms | 15 consultas, 11 ms | Idem |
-| `AtendidosSemConta.ListarAsync` | **210 consultas**, 110 ms | **108 consultas**, 72 ms | Nome do paciente e do profissional lidos de uma vez (antes, 2 consultas por linha) |
+| `ServicoDosAtendidosSemConta.ListarAsync` | **210 consultas**, 110 ms | **108 consultas**, 72 ms | Nome do paciente e do profissional lidos de uma vez (antes, 2 consultas por linha) |
 | Lista de pacientes (página 1) | 33 ms no banco | 13 ms | Índice novo |
 
 Cobertos pelos testes que já existiam: `ContasFiltradasNoBancoTests`, `NotasEContasNoBancoTests`, `ContasSimples*`,
@@ -79,7 +79,7 @@ Cobertos pelos testes que já existiam: `ContasFiltradasNoBancoTests`, `NotasECo
    números das abas, cada um juntando títulos e parcelas inteiros (30–75 ms cada). Um `GROUP BY` com `FILTER` faz os quatro de
    uma vez.
 4. **P2 · Uma consulta por linha que ficou:** o preço de cada atendimento em `AtendidosSemConta` (`ContaDoAgendamento.PrecoAsync`
-   e `ValorDaTabelaAsync`, 2 por linha); `DevolucoesPendentes` (nome, recibos e devoluções por título — poucos títulos,
+   e `ValorDaTabelaAsync`, 2 por linha); `ServicoDasDevolucoesPendentes` (nome, recibos e devoluções por título — poucos títulos,
    hoje 11 ms); `ServicoDoCrm` (um agendamento por convite), `RelatoriosDoFinanceiro` e `ServicoDeRecorrencias` (os títulos
    de cada recorrência), `ServicoDeRecibos` (um recibo por movimento). Achados pela busca de `await` de consulta dentro de
    laço; nenhum passou de 15 ms com este volume.

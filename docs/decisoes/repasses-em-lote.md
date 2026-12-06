@@ -8,8 +8,8 @@ Onde mora: `src/CDML.Aplicacao/Financeiro/Servicos/ServicoDeRepasses.Lote.cs` (`
 (`ServicoDeRepasses.cs`, o mesmo do individual), a tela em `src/CDML.Web/Telas/Financeiro/Repasses.razor` (botão "Fechar o mês
 em lote" e o pop-out `fechar-em-lote`).
 
-Testes: `tests/CDML.Testes/Financeiro/Banco/RepassesEmLoteTests.cs` (PostgreSQL de verdade) e
-`tests/CDML.Testes/Telas/RepassesEmLoteTelaTests.cs` (tela).
+Testes: `tests/CDML.Testes/Financeiro/Banco/Repasses/RepassesEmLoteTests.cs` (PostgreSQL de verdade) e
+`tests/CDML.Testes/Telas/Repasses/RepassesEmLoteTelaTests.cs` (tela).
 
 ## O problema
 

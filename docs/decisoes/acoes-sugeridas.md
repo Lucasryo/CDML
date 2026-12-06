@@ -66,7 +66,7 @@ Cada decisão é uma linha nova (nada se apaga; vale a mais recente) e grava a t
 cobrança pede a de cobrar; a falta, a de agendar), não só a da tela (lição B19). A sugestão resolvida (marcou, pagou, confirmou)
 some sozinha porque é recalculada a cada leitura; a decisão antiga fica só na trilha.
 
-**Tabela nova** (a migração fica para a integração): `recepcao_decisoes_sobre_sugestoes` — `Id` (uuid), `Chave` (varchar 160),
+**Tabela nova** (a migração fica para a integração): `DecisoesSobreSugestoes` — `Id` (uuid), `Chave` (varchar 160),
 `Decisao` (int: 1 adiada, 2 dispensada, 3 reaberta), `Ate` (date, nula), `Motivo` (varchar 200, nulo), `Em` (timestamptz),
 `PorUsuarioId` (uuid, nulo), `PorNome` (varchar 200); índice (`Chave`, `Em`). Nenhuma coluna nova em tabela existente.
 

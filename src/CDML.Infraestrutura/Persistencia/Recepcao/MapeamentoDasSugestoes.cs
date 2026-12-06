@@ -11,7 +11,7 @@ internal sealed class MapeamentoDaDecisaoSobreSugestao : IEntityTypeConfiguratio
 {
     public void Configure(EntityTypeBuilder<DecisaoSobreSugestao> e)
     {
-        e.ToTable("recepcao_decisoes_sobre_sugestoes");
+        e.ToTable("DecisoesSobreSugestoes"); // a Recepção usa PascalCase, como Agendamentos e OrcamentosDoParticular
         e.HasKey(d => d.Id);
         e.Property(d => d.Chave).HasMaxLength(DecisaoSobreSugestao.ChaveMaxima).IsRequired();
         e.Property(d => d.Motivo).HasMaxLength(DecisaoSobreSugestao.MotivoMaximo);

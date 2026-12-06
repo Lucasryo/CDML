@@ -146,7 +146,8 @@ public static partial class LimitesDaBorda
         var log = http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger(typeof(LimitesDaBorda).FullName!);
         if (log is not null)
         {
-            Freado(log, http.Request.Method, http.Request.Path.Value ?? string.Empty, segundos);
+            // Só o molde da rota (DX 14): o caminho bruto leva o token da redefinição de senha e o id do exame do portal.
+            Freado(log, http.Request.Method, CDML.Web.Situacao.Medidores.TelaDe(http.Request.Path.Value), segundos);
         }
 
         if (HttpMethods.IsPost(http.Request.Method) && VoltaDoFormulario(http.Request.Path) is { } volta)
@@ -164,8 +165,8 @@ public static partial class LimitesDaBorda
     }
 
     // Sem o endereço de quem pediu: o registro do Nginx já o tem, e aqui ele seria dado pessoal sem finalidade nova (LGPD).
-    [LoggerMessage(EventId = 8402, Level = LogLevel.Warning, Message = "Freio da borda: {Metodo} {Caminho} recusado; tente de novo em {Segundos} s.")]
-    private static partial void Freado(ILogger log, string metodo, string caminho, int segundos);
+    [LoggerMessage(EventId = 8402, Level = LogLevel.Warning, Message = "Freio da borda: {Metodo} {Rota} recusado; tente de novo em {Segundos} s.")]
+    private static partial void Freado(ILogger log, string metodo, string rota, int segundos);
 }
 
 /// <summary>
