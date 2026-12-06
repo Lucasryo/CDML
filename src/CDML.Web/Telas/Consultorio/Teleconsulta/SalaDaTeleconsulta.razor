@@ -58,7 +58,7 @@ else if (_falhou)
         }
     }
 
-    /// <summary>O link deixa de abrir; quem já está na chamada continua até desligar (o sistema não derruba a chamada). Abrir de novo cria outra sala.</summary>
+    /// <summary>O portal deixa de entregar o link ao paciente; o link já entregue e quem já está na chamada seguem até desligar (o sistema não derruba a chamada no servidor de vídeo). Abrir de novo cria outra sala.</summary>
     private async Task EncerrarAsync()
     {
         var r = await Teleconsulta.EncerrarAsync(AgendamentoId);
@@ -68,7 +68,7 @@ else if (_falhou)
             return;
         }
 
-        Notificacoes.Sucesso("Sala encerrada: o link do paciente não abre mais. Quem já está na chamada continua nela até desligar.");
+        Notificacoes.Sucesso("Sala encerrada: o paciente não entra mais pelo portal. Quem já está na chamada continua nela até desligar.");
         await LerAsync();
     }
 }
