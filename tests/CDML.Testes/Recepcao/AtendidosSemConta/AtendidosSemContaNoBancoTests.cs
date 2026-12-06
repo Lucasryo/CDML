@@ -1,4 +1,6 @@
+using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Recepcao;
 using CDML.Dominio.Financeiro;
 using CDML.Testes.Financeiro.Apoio;
 using FluentAssertions;
@@ -61,5 +63,61 @@ public class AtendidosSemContaNoBancoTests
 
         await TirarAContaAsync(a, id, soltarAChave: false);
         (await a.Servico<IAtendidosSemConta>().ListarAsync()).Should().BeEmpty("a conta cancelada à mão é decisão de quem cancelou");
+    }
+
+    /// <summary>
+    /// DX 11: a lista lê a tabela de preços e os procedimentos UMA vez. O resultado tem de ser o mesmo do caminho do atendimento
+    /// sozinho (PrecoDoAgendamentoAsync + ValorDaTabelaAsync), com vários tipos, vigências (a vigente no dia vence a antiga e a futura
+    /// não vale) e a tabela de um convênio sem ANS.
+    /// </summary>
+    [FatoComBanco]
+    public async Task A_lista_le_os_precos_de_uma_vez_e_da_o_mesmo_valor_do_atendimento_sozinho()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        ComoGestora(a);
+        var tabela = a.Servico<IServicoDaTabelaDoParticular>();
+        foreach (var p in new[]
+                 {
+                     new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta em consultório (reajuste)", 310m, Hoje.AddDays(-10)),
+                     new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta em consultório (futuro)", 999m, Hoje.AddDays(30)),
+                     new NovoPrecoDoParticular(TipoDeAgendamento.Retorno, null, null, "Retorno em consultório", 120m, new DateOnly(2026, 1, 1)),
+                 })
+        {
+            var r = await tabela.IncluirPrecoAsync(p);
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+        }
+
+        ComoRecepcao(a);
+        async Task<Guid> AtenderAsync(TipoDeAgendamento tipo, Guid? convenio, int hora)
+        {
+            var r = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(hora, 0), tipo, convenio));
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+            var id = r.Valor!.AgendamentoId;
+            await ChegarAsync(c, id);
+            var feito = await a.Servico<IServicoDoAtendimento>().MarcarAtendidoAsync(id);
+            feito.Sucesso.Should().BeTrue(feito.Mensagem);
+            await TirarAContaAsync(a, id);
+            return id;
+        }
+
+        var consulta = await AtenderAsync(TipoDeAgendamento.Consulta, null, 9);
+        var retorno = await AtenderAsync(TipoDeAgendamento.Retorno, null, 10);
+        var assistencia = await AtenderAsync(TipoDeAgendamento.Consulta, c.Assistencia, 11);
+
+        ComoGestora(a);
+        var lista = await a.Servico<IAtendidosSemConta>().ListarAsync();
+        lista.Select(x => x.AgendamentoId).Should().Equal(consulta, retorno, assistencia);
+        lista.Single(x => x.AgendamentoId == consulta).Valor.Should().Be(310m, "a vigência mais recente até o dia vence; a futura não vale");
+        lista.Single(x => x.AgendamentoId == retorno).Valor.Should().Be(120m);
+
+        var dados = a.Servico<IDadosDoFinanceiro>();
+        foreach (var item in lista)
+        {
+            var ag = await LerAsync(a, item.AgendamentoId);
+            var preco = await ContaDoAgendamento.PrecoDoAgendamentoAsync(dados, ag);
+            item.Valor.Should().Be(await ContaDoAgendamento.ValorDaTabelaAsync(dados, ag, preco, default), "a lista e o atendimento sozinho dão o mesmo valor");
+            item.Atendimento.Should().Be(preco?.Descricao ?? Agendamento.Rotulo(ag.Tipo));
+        }
     }
 }

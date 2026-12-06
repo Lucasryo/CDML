@@ -63,10 +63,17 @@ public sealed class ServicoDosAtendidosSemConta(IDadosDoFinanceiro dados, IUsuar
             .ToDictionary(c => c.Id, c => c.Nome);
         var profissionais = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => profissionaisIds.Contains(p.Id)).Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false))
             .ToDictionary(p => p.Id, p => p.Nome);
+        // A tabela e os procedimentos também de uma vez (DX 11; antes, duas consultas por linha). A escolha do preço é a mesma do
+        // atendimento sozinho (ContaDoAgendamento.PrecoNaLista).
+        var tipos = atendidos.Select(a => a.Tipo).Distinct().ToList();
+        var precos = tipos.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<PrecoDoParticular>().Where(p => tipos.Contains(p.Tipo)), ct).ConfigureAwait(false);
+        var ids = atendidos.Select(a => a.Id).ToList();
+        var procedimentos = (ids.Count == 0 ? [] : await Dados.ListarAsync(ContaDoAgendamento.ProcedimentosQueSomam(Dados).Where(p => ids.Contains(p.AgendamentoId)), ct)
+            .ConfigureAwait(false)).ToLookup(p => p.AgendamentoId);
         foreach (var a in atendidos.OrderBy(a => a.Data).ThenBy(a => a.Inicio))
         {
-            var preco = await ContaDoAgendamento.PrecoAsync(Dados, a, ct).ConfigureAwait(false);
-            var valor = await ContaDoAgendamento.ValorDaTabelaAsync(Dados, a, preco, ct).ConfigureAwait(false);
+            var preco = ContaDoAgendamento.PrecoNaLista(precos, a);
+            var valor = Dominio.Consultorio.RegrasDosProcedimentos.ValorNoBalcao(preco?.Valor, procedimentos[a.Id]);
             if (valor == 0m) continue; // preço zero na tabela: não há o que cobrar
             lista.Add(new AtendidoSemConta(a.Id, a.Data, a.Inicio, pacientes.GetValueOrDefault(a.PacienteId) ?? "Paciente",
                 profissionais.GetValueOrDefault(a.ProfissionalId) ?? ContaDoAgendamento.ProfissionalSemNome, preco?.Descricao ?? Agendamento.Rotulo(a.Tipo), valor));
