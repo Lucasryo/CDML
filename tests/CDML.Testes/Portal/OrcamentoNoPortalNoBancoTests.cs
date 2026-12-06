@@ -290,8 +290,10 @@ public partial class OrcamentoNoPortalNoBancoTests
         (await gravar.Should().ThrowAsync<DbUpdateException>()).Which.InnerException!.Message.Should().Contain("IX_portal_orcamentos_enviados_UmLinkAtivo");
 
         // Três envios juntos (uma "tela" por envio): no fim, um link só valendo; quem perdeu ouve uma frase que diz o que fazer.
+        // Cada "tela" viu o mesmo link e pede "Gerar link novo" sobre ele: o primeiro troca, os outros recebem a frase.
+        var visto = (await a.Banco().Set<EnvioDoOrcamento>().AsNoTracking().SingleAsync(e => e.OrcamentoId == orcamento && e.RevogadoEm == null)).Id;
         var servicos = Enumerable.Range(0, 3).Select(_ => a.Servico<IServicoDoOrcamentoNoPortal>()).ToList();
-        var respostas = await Task.WhenAll(servicos.Select(s => Task.Run(() => s.EnviarAsync(orcamento))));
+        var respostas = await Task.WhenAll(servicos.Select(s => Task.Run(() => s.EnviarAsync(orcamento, visto))));
         respostas.Should().Contain(r => r.Sucesso);
         respostas.Where(r => !r.Sucesso).Select(r => r.Mensagem).Should().OnlyContain(m => m == ServicoDoOrcamentoNoPortal.FraseJaHaLinkAtivo);
         (await a.Banco().Set<EnvioDoOrcamento>().CountAsync(e => e.OrcamentoId == orcamento && e.RevogadoEm == null)).Should().Be(1);

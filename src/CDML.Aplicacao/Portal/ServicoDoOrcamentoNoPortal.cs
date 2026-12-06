@@ -119,6 +119,9 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
 
             var anteriores = await Dados.ListarAsync(Dados.Consultar<EnvioDoOrcamento>().Where(e => e.OrcamentoId == orcamentoId && e.RevogadoEm == null), ct).ConfigureAwait(false);
             if (anteriores.FirstOrDefault(e => e.AceitoEm is not null) is not null) throw new RegraVioladaException("O paciente já aceitou este orçamento pelo portal.", "orcamento");
+            // Orçamento vencido não se envia (a regra do domínio diz "venceu"): vem antes da conferência de link, que mandaria "outro link ativo".
+            var token = EnvioDoOrcamento.GerarToken();
+            var envio = EnvioDoOrcamento.Enviar(o, EnvioDoOrcamento.Hash(token), Hoje, Autor, Agora);
             // Duas abas: só se revoga o link que a pessoa viu na tela; o que outra recepcionista acabou de gerar não some em silêncio.
             if (anteriores.Count > 0 && (envioQueSubstitui is not { } visto || anteriores.All(e => e.Id != visto)))
             {
@@ -127,8 +130,6 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
 
             foreach (var e in anteriores) e.Revogar(Autor, Agora);
 
-            var token = EnvioDoOrcamento.GerarToken();
-            var envio = EnvioDoOrcamento.Enviar(o, EnvioDoOrcamento.Hash(token), Hoje, Autor, Agora);
             Dados.Adicionar(envio);
             Auditar("recepcao.orcamento-enviado-ao-portal", nameof(OrcamentoDoParticular), o.Id,
                 $"Orçamento nº {o.Numero} enviado ao portal do paciente: {Moeda(envio.Total)}, válido até {envio.ValidoAte:dd/MM/yyyy}"

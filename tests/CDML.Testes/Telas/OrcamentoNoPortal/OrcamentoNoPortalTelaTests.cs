@@ -122,9 +122,19 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         noEnvio.Find("form").HasAttribute("hidden").Should().BeTrue();
     }
 
+    /// <summary>Orçamentos nasce desligado: a clínica destes testes o ligou (sem isso o envio diz "desligado nesta clínica").</summary>
+    private async Task LigarOrcamentosAsync()
+    {
+        var recursos = Services.GetRequiredService<CDML.Web.Previa.RecepcaoDaPrevia>().Recursos(Services);
+        var r = await recursos.MudarAsync(new CDML.Aplicacao.Recursos.MudancaPedida(CDML.Dominio.Recursos.CatalogoDeRecursos.Orcamentos,
+            CDML.Dominio.Recursos.EscopoDoRecurso.Ambiente, "Production", true, "teste com o recurso ligado"));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+    }
+
     [Fact]
     public async Task A_recepcao_envia_o_orcamento_copia_o_link_e_a_linha_ganha_a_barra_de_passos()
     {
+        await LigarOrcamentosAsync();
         var pacientes = Services.GetRequiredService<IPacientesNaTela>();
         var achados = await pacientes.BuscarAsync("a");
         var comPortal = achados[0];
@@ -183,6 +193,7 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
     public async Task O_ip_do_aceite_nao_aparece_na_recepcao_so_fica_no_envio_como_prova()
     {
         // LGPD: o endereço de rede do aceite prova a concordância; quem tem só Recepcao.Ver vê quando o paciente aceitou, não de onde.
+        await LigarOrcamentosAsync();
         var paciente = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("a"))[0];
         (await Services.GetRequiredService<IAcessoDoPortalNaTela>().GerarAsync(paciente.PacienteId)).Sucesso.Should().BeTrue();
         var itens = new List<ItemInformado> { new(null, "Consulta fictícia do aceite", 1, 150m) };
