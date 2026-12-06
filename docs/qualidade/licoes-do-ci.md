@@ -486,3 +486,13 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (v114, Bloco 3i): `GroupBy(r => r.Dia).Select(g => new RecusasNoDia(g.Key, g.Sum(...), g.Count()))` compilou e passou no teste de memória, e só caiu no PostgreSQL ("could not be translated").
 - Regra: depois de `GroupBy`, projete para tipo anônimo no banco e monte o record na memória. Consulta só se prova rodando no banco.
 - Como provar: `RecusasNoBancoTests.A_lista_traz_o_total_por_dia_as_mais_frequentes_primeiro_e_so_o_master_le`.
+
+## 81. Endereço de script (POST sem formulário) e as reexecuções de página: erro sem corpo vira 400 vazio
+- O que aconteceu (v114, uso real, 28/11 e 01/12): o envio do exame DICOM voltou 400 com 0 bytes, sem frase e sem nada no registro. Fora do desenvolvimento, `UseStatusCodePagesWithReExecute("/nao-encontrada")` (e a página de erro) reexecuta toda resposta de erro SEM corpo numa página Razor, com o mesmo POST; a página confere o antiforgery do formulário, que o pedido de script não tem, e devolve 400 vazio. O id torto no endereço (vínculo do endpoint mínimo) e o 404 do recurso desligado caíam aí.
+- Regra: endereço chamado por script responde SEMPRE com corpo (JSON com a frase), nunca `Results.NotFound()`/`BadRequest()` vazio; use o filtro `ComRespostaParaATela()` (desliga a reexecução, troca o erro sem corpo pela frase, registra a recusa e o tipo da falha). Id do endereço se lê à mão (`Guid.TryParse`), não pelo vínculo. Dado de pessoa (nome do arquivo) nunca no endereço: vai no cabeçalho ou no corpo, porque o endereço fica no registro de acesso do Nginx.
+- Como provar: `EnvioDoExamePeloNavegadorTests` monta o hospedeiro "como na produção" (`HospedeiroDeTeste.ChaveComoNaProducao`); o endereço `/teste/sem-corpo/{status}` mostra a armadilha (400, 0 bytes).
+
+## 82. Página de etapa da entrada enviada sem a etapa: o desvio no meio do POST sai 400
+- O que aconteceu (v114, uso real, 23/11 e 05/12): a nova senha enviada depois que a entrada pela metade acabou (sessão vencida; segundo toque depois da troca aceita). O token ainda valia, a página chamava `NavigateTo("/entrar?venceu=1")` no `OnInitializedAsync` de um POST e a resposta saía 400 com `Location` e 0 bytes: tela em branco.
+- Regra: o POST das etapas (`RegistroDoAcesso.EtapasDaEntrada`) sem a entrada pela metade é desviado no `UseEntradaVencida`, antes da página. Página nova de etapa entra nessa lista.
+- Como provar: `EnvioDoExamePeloNavegadorTests.A_nova_senha_enviada_depois_da_entrada_acabar_volta_a_entrada_com_a_frase` (sem o desvio, 400).
