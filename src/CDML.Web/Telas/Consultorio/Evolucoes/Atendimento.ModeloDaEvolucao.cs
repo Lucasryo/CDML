@@ -15,6 +15,8 @@ public partial class Atendimento
 
     private async Task UsarModeloDaEvolucaoAsync(ModeloDaEvolucaoNaTela modelo)
     {
+        // O sinal digitado há pouco ainda pode estar na pausa do salvamento: grava antes, para o modelo o encontrar.
+        if (_pendente) await SalvarEvolucaoAsync();
         var r = await Evolucoes.UsarModeloAsync(Id, modelo.Id);
         if (!r.Resultado.Ok || r.Pronto is not { } pronto)
         {
@@ -24,8 +26,8 @@ public partial class Atendimento
 
         Mudou(() => _ev.Texto = pronto.Texto);
         _veioDeModelo = true;
-        var faltam = ModelosDaEvolucao.FraseDasLacunas(pronto.Lacunas);
-        Notificacoes.Sucesso(faltam is null ? $"Modelo \"{pronto.Nome}\" no texto." : $"Modelo \"{pronto.Nome}\" no texto: {faltam}. F2 vai à próxima.");
+        var uso = ModelosDaEvolucao.FraseDoUso(pronto.PreenchidasComSinais, pronto.Lacunas);
+        Notificacoes.Sucesso(uso is null ? $"Modelo \"{pronto.Nome}\" no texto." : $"Modelo \"{pronto.Nome}\" no texto: {uso}.{(pronto.Lacunas > 0 ? " F2 vai à próxima." : null)}");
         if (pronto.Lacunas > 0) _modeloNoCampo?.IrAPrimeiraLacuna();
     }
 
