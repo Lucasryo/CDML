@@ -70,6 +70,15 @@ some sozinha porque é recalculada a cada leitura; a decisão antiga fica só na
 `Decisao` (int: 1 adiada, 2 dispensada, 3 reaberta), `Ate` (date, nula), `Motivo` (varchar 200, nulo), `Em` (timestamptz),
 `PorUsuarioId` (uuid, nulo), `PorNome` (varchar 200); índice (`Chave`, `Em`). Nenhuma coluna nova em tabela existente.
 
+### Proteção de dados
+
+- **`Chave`:** leva o Id do alvo (agendamento, devedor, retorno), nunca nome ou CPF; liga a decisão a uma pessoa só por dentro do
+  banco.
+- **`Motivo`:** texto livre e curto (200), para a equipe entender por que a sugestão saiu da fila. Pode receber o que a pessoa
+  digitar: a orientação é não escrever dado de saúde ali (a tela ainda não avisa; pendência). Não vai para terceiro nem para o endereço.
+- **`PorUsuarioId`, `PorNome`:** quem decidiu, para prestar contas.
+- **Retenção:** as linhas ficam como trilha (nada se apaga); o prazo segue a política de retenção da trilha, a decidir pela direção.
+
 ## Recurso
 
 `a-fazer-agora` (Recepção › Recepção do dia › A fazer), **ligado** por padrão desde a v115 (regra da v111: função nova nasce

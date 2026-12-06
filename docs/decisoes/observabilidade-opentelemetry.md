@@ -51,6 +51,10 @@ O banco não tem rastro próprio nesta etapa: o rastro do Npgsql leva o texto do
 (que pode trazer o valor de uma chave duplicada). O tempo do banco aparece como parte do pedido; a medição do banco lento
 fica nos medidores `CDML.*`.
 
+**Também sai, em todo rastro e medidor:** o nome e a versão do serviço (`service.name`, `service.version`) e um Id de instância
+aleatório; nas chamadas para fora, o nome do host chamado (o servidor de vídeo, a API da IA, a consulta de CNPJ). Na opção (C) isso
+revela a um terceiro quais integrações a clínica usa: a direção decide sabendo disso.
+
 ## As opções
 
 | | (A) Só o que existe hoje | (B) Pilha própria na mesma VPS | (C) Serviço gerenciado |

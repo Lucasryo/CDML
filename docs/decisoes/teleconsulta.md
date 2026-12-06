@@ -121,6 +121,28 @@ Tabela nova **`TeleconsultasDosAgendamentos`** (uma linha por horário que já f
 | `SalaAbertaEm`, `SalaEncerradaEm` | timestamptz, nulo | |
 | `xmin` | (sistema) | concorrência otimista |
 
+## Proteção de dados (LGPD)
+
+Saber que um atendimento foi por vídeo já é dado de saúde ligado ao paciente: a linha tem o mesmo acesso do agendamento.
+
+| Coluna | Finalidade |
+|---|---|
+| `Ativa`, `MarcadaEm` | Saber se o horário é por vídeo e desde quando; a linha fica para a história quando volta a presencial |
+| `AceiteEm`, `VersaoDoAceite` | Provar que o paciente leu e aceitou o texto daquela versão antes de entrar. Não se apaga |
+| `Sala` | Reabrir a mesma sala se alguém cair e encerrá-la. É aleatório (128 bits) e não identifica ninguém |
+| `SalaAbertaEm`, `SalaEncerradaEm` | Saber se a sala foi aberta e impedir que o paciente reabra a encerrada; não medem duração para cobrança |
+| `LinkExterno` | Entregar o link da ferramenta contratada. Pode conter a senha da reunião: não entra na trilha nem no registro. Apagar depois do horário fica **para a direção decidir** |
+
+**O que sai para o servidor de vídeo (Jitsi):** o nome aleatório da sala; no token, que vai no endereço e fica nos registros de
+acesso do servidor, o **nome do profissional**, o papel (moderador) e a validade; o nome de exibição vai só no fragmento (#), que o
+navegador não manda; o IP de quem entra; imagem e som (P2P quando possível, senão pelo servidor). **Para onde:** o servidor da
+clínica (operador: a hospedagem) ou, no serviço público, a 8x8 (EUA, transferência internacional).
+
+**Link externo:** sai imagem, som e IP do paciente e do médico, e o que a ferramenta exigir para entrar (nome, e-mail, conta), para o
+fornecedor escolhido, no país dele. A direção registra aqui qual ferramenta, se há contrato com cláusula de proteção de dados e onde o
+dado fica, **antes** de `Teleconsulta__Adaptador=link-externo`. Hoje não há trava em código para isso (há para o serviço público do
+Jitsi): fica como pendência.
+
 ## Configuração
 
 `deploy/config/teleconsulta.env.exemplo` (comentado, sem endereço real): `Teleconsulta__Adaptador` (vazio, `jitsi`,

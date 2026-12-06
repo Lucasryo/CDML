@@ -102,6 +102,14 @@ de gasto mensal no painel do fornecedor.
 - **Dependência de terceiro:** fora do ar, o médico segue sem o assistente; o texto nunca se perde.
 - **Custo descontrolado:** sem repetição automática, limite de 8.000 caracteres por pedido e teto no painel do fornecedor.
 
+## Para onde vai
+
+`api.anthropic.com`, processado nos EUA (a região se confirma com o fornecedor no dia da decisão): é **transferência internacional**
+de texto clínico pseudonimizado (LGPD, art. 33), que pede contrato com cláusulas de transferência. A pseudonimização reduz, não zera: o
+texto que sai continua sendo dado sensível. Por pedido sai o texto da evolução com marcadores (até 8.000 caracteres), o nome do modelo
+e as instruções fixas; nunca Id, nome, CPF ou carteira. A resposta volta pela mesma conexão e só entra no prontuário com o clique do
+médico. Item a acrescentar no checklist abaixo: **base legal da transferência internacional registrada**.
+
 ## Checklist da direção, antes de ligar
 
 1. [ ] **DPA** (acordo de tratamento de dados, LGPD) assinado com o fornecedor, com o papel de operador.
