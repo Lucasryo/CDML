@@ -351,8 +351,6 @@
         return partes.Count == 0 ? null : string.Join(" · ", partes);
     }
 
-    /// <summary>A entrada que casa com o termo: pelo rótulo, como está; só pelo sinônimo (MenuDoSistema.Sinonimos), com a
-    /// palavra achada ao lado ("receita" mostra Documentos com "receita"). Nulo: não casa.</summary>
     /// <summary>Os exemplos do "Nada encontrado" são só o que esta pessoa acha (v115: "receita" era sugerida a quem não abre Documentos).</summary>
     private string Exemplos
     {
@@ -367,6 +365,8 @@
         }
     }
 
+    /// <summary>A entrada que casa com o termo: pelo rótulo, como está; só pelo sinônimo (MenuDoSistema.Sinonimos), com a
+    /// palavra achada ao lado ("receita" mostra Documentos com "receita"). Nulo: não casa.</summary>
     private static Entrada? Casa(Entrada e, string termo)
     {
         if (Normalizar(e.Rotulo).Contains(termo, StringComparison.Ordinal)) return e;
