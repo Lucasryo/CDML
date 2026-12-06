@@ -168,9 +168,11 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
                 .Select(m => new { ParcelaId = m.ParcelaId!.Value, m.Id, m.RegistradoEm, m.RegistradoPorId }), ct).ConfigureAwait(false))
             .GroupBy(m => m.ParcelaId).ToDictionary(g => g.Key, g => g.OrderByDescending(m => m.RegistradoEm).First());
         var sugestoes = new Dictionary<Guid, SugestaoDaConta>();
+        var ativas = await ContasEFormasAtivasAsync(ct).ConfigureAwait(false);
         foreach (var cp in pagina.Select(l => l.ContraparteId).Distinct())
         {
-            sugestoes[cp] = await FormaEContaAsync(natureza, cp, ct).ConfigureAwait(false);
+            // Uma consulta por quem está na página (o último pagamento dele), pelo índice Movimentos(ContraparteId, RegistradoEm).
+            sugestoes[cp] = await FormaEContaAsync(natureza, cp, ativas, ct).ConfigureAwait(false);
         }
 
         var eu = Usuario.Id;
@@ -197,12 +199,26 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
         return forma with { CategoriaId = categoria?.Id, Categoria = categoria?.Nome };
     }
 
+    private sealed record ContaAtiva(Guid Id, string Nome, TipoDeContaFinanceira Tipo, DateTimeOffset CriadaEm);
+
+    private sealed record FormaAtiva(Guid Id, string Nome, TipoDeFormaDePagamento Tipo);
+
+    /// <summary>As contas e as formas ativas, lidas UMA vez por pedido (a lista sugere para cada linha da página: antes eram 3 consultas por linha).</summary>
+    private async Task<(List<ContaAtiva> Contas, List<FormaAtiva> Formas)> ContasEFormasAtivasAsync(CancellationToken ct)
+    {
+        var contas = await Dados.ListarAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Ativa).Select(c => new ContaAtiva(c.Id, c.Nome, c.Tipo, c.CriadaEm)), ct).ConfigureAwait(false);
+        var formas = await Dados.ListarAsync(Dados.Ler<FormaDePagamento>().Where(f => f.Ativa).Select(f => new FormaAtiva(f.Id, f.Nome, f.Tipo)), ct).ConfigureAwait(false);
+        return (contas, formas);
+    }
+
     /// <summary>A forma e a conta do último pagamento/recebimento de quem; senão a primeira conta bancária ativa e o PIX.</summary>
-    private async Task<SugestaoDaConta> FormaEContaAsync(NaturezaDoTitulo natureza, Guid? contraparteId, CancellationToken ct)
+    private async Task<SugestaoDaConta> FormaEContaAsync(NaturezaDoTitulo natureza, Guid? contraparteId, CancellationToken ct) =>
+        await FormaEContaAsync(natureza, contraparteId, await ContasEFormasAtivasAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+
+    private async Task<SugestaoDaConta> FormaEContaAsync(NaturezaDoTitulo natureza, Guid? contraparteId, (List<ContaAtiva> Contas, List<FormaAtiva> Formas) ativas, CancellationToken ct)
     {
         var tipo = natureza == NaturezaDoTitulo.Pagar ? TipoDeMovimento.Pagamento : TipoDeMovimento.Recebimento;
-        var contas = await Dados.ListarAsync(Dados.Ler<ContaFinanceira>().Where(c => c.Ativa).Select(c => new { c.Id, c.Nome, c.Tipo, c.CriadaEm }), ct).ConfigureAwait(false);
-        var formas = await Dados.ListarAsync(Dados.Ler<FormaDePagamento>().Where(f => f.Ativa).Select(f => new { f.Id, f.Nome, f.Tipo }), ct).ConfigureAwait(false);
+        var (contas, formas) = ativas;
         Guid? contaId = null, formaId = null;
         if (contraparteId is { } cp)
         {

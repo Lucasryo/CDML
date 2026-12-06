@@ -569,6 +569,8 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.HasIndex("Documento");
 
+                    b.HasIndex("Tipo", "CriadaEm");
+
                     b.HasIndex("Tipo", "Nome");
 
                     b.ToTable("Contrapartes", "cdml", t =>
@@ -4820,6 +4822,8 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.HasIndex("ContaFinanceiraId", "Data");
 
+                    b.HasIndex("ContraparteId", "RegistradoEm");
+
                     b.ToTable("Movimentos", "cdml");
                 });
 
@@ -5486,6 +5490,8 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasColumnType("character varying(200)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EntidadeId");
 
                     b.HasIndex("Momento");
 
