@@ -35,7 +35,10 @@ internal sealed class MapeamentoDoOrcamentoDoParticular : IEntityTypeConfigurati
         b.Property(o => o.Telefone).HasMaxLength(20);
         b.Property(o => o.Observacao).HasMaxLength(OrcamentoDoParticular.ObservacaoMaxima);
         b.Property(o => o.CriadoPorNome).HasMaxLength(200).IsRequired();
-        b.Property(o => o.Situacao).HasConversion<int>();
+        // v115 (revisão de concorrência): a situação é a marca de versão. O orçamento só muda ao sair de Aberto (converter em
+        // horário ou pacote, recusar no balcão ou no portal), e cada saída grava "UPDATE ... WHERE Situacao = Aberto": a segunda
+        // a chegar não acha a linha e volta como gravação concorrente, em vez de gravar por cima. Sem coluna nova, sem migração.
+        b.Property(o => o.Situacao).HasConversion<int>().IsConcurrencyToken();
         b.HasOne<Contraparte>().WithMany().HasForeignKey(o => o.PacienteId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Agendamento>().WithMany().HasForeignKey(o => o.AgendamentoId).OnDelete(DeleteBehavior.Restrict);
         b.HasMany(o => o.Itens).WithOne().HasForeignKey(i => i.OrcamentoId).OnDelete(DeleteBehavior.Cascade);

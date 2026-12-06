@@ -182,6 +182,7 @@ public sealed class ServicoDaTeleconsulta(IDadosDoFinanceiro dados, IUsuarioAtua
 
             var nome = await NomeDoProfissionalAsync(a.ProfissionalId, ct).ConfigureAwait(false);
             var aberta = await AbrirSalaAsync(a, t, nome, ct).ConfigureAwait(false);
+            await ConferirQueNaoEncerrouAsync(t, ct).ConfigureAwait(false);
             Dados.Adicionar(RegistroDeAuditoria.Novo("portal.teleconsulta.entrou", nameof(TeleconsultaDoAgendamento), t.Id,
                 $"Paciente entrou pelo portal na teleconsulta de {Formatar(a.Data, a.Inicio)}", null, DoPortal, Agora));
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -306,6 +307,20 @@ public sealed class ServicoDaTeleconsulta(IDadosDoFinanceiro dados, IUsuarioAtua
             { Resposta: RespostaDaSalaDeVideo.Recusada } => throw new RegraVioladaException(r.Motivo ?? FraseSalaNaoPronta, "sala"),
             _ => throw new RegraVioladaException(FraseNaoSei, "sala"),
         };
+    }
+
+    /// <summary>
+    /// v115 (revisão de concorrência): o servidor de vídeo pode demorar, e o médico pode encerrar a sala nesse meio-tempo. Quando a
+    /// sala já estava aberta, entrar nela não muda a linha, e a versão (xmin) não seguraria nada: o link sairia para uma sala
+    /// encerrada. Por isso a linha é relida do banco depois do servidor responder; encerrada nesse meio-tempo, o link não sai. Sala
+    /// nova (outro nome) muda a linha: aí quem segura é a versão, no salvar.
+    /// </summary>
+    private async Task ConferirQueNaoEncerrouAsync(TeleconsultaDoAgendamento t, CancellationToken ct)
+    {
+        var noBanco = await Dados.PrimeiroAsync(Dados.Ler<TeleconsultaDoAgendamento>().Where(x => x.Id == t.Id).Select(x => new { x.Ativa, x.Sala, x.SalaEncerradaEm }), ct)
+            .ConfigureAwait(false);
+        if (noBanco is null || !noBanco.Ativa) throw new RegraVioladaException(FraseNaoETeleconsulta, "consulta");
+        if (noBanco.SalaEncerradaEm is not null && noBanco.Sala == t.Sala) throw new RegraVioladaException(FraseEncerradaPeloProfissional, "consulta");
     }
 
     private SalaDeVideo Guardar(TeleconsultaDoAgendamento t, SalaDeVideo pronta)

@@ -81,13 +81,19 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
                 throw new RegraVioladaException("Esta sugestão não foi reconhecida. Recarregue a lista e tente de novo.", "chave");
             }
 
+            // A decisão vale contra o estado de AGORA, não o da lista que a pessoa abriu: outra pessoa pode ter decidido no meio.
+            var ultima = await Dados.PrimeiroAsync(Dados.Ler<DecisaoSobreSugestao>().Where(d => d.Chave == chave).OrderByDescending(d => d.Em), ct).ConfigureAwait(false);
             if (conferirReabrir)
             {
-                var ultima = await Dados.PrimeiroAsync(Dados.Ler<DecisaoSobreSugestao>().Where(d => d.Chave == chave).OrderByDescending(d => d.Em), ct).ConfigureAwait(false);
                 if (ultima is null || !ultima.TiraDaFila(Hoje))
                 {
                     throw new RegraVioladaException("Esta sugestão já está na fila.", "chave");
                 }
+            }
+            else if (ultima is not null && ultima.TiraDaFila(Hoje))
+            {
+                // Sem campo: a frase aparece em cima, também no passo de adiar ou dispensar.
+                throw new RegraVioladaException(FraseJaDecidida(ultima), campo: null);
             }
 
             var decisao = nova();
@@ -95,6 +101,14 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
             Auditar(acao, nameof(DecisaoSobreSugestao), decisao.Id, resumo(decisao), decisao.Motivo);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
+    }
+
+    /// <summary>A lista estava velha: outra pessoa já tirou a sugestão da fila. A frase diz quem e o que fez, e o que fazer agora.</summary>
+    public static string FraseJaDecidida(DecisaoSobreSugestao ultima)
+    {
+        ArgumentNullException.ThrowIfNull(ultima);
+        var feito = ultima.Decisao == DecisaoDaSugestao.Adiada ? $"adiou esta sugestão até {ultima.Ate:dd/MM}" : "dispensou esta sugestão";
+        return $"{ultima.PorNome} já {feito}. Recarregue a lista; para trazê-la de volta, use \"Voltar para a fila\" em Adiadas e dispensadas.";
     }
 
     // ───────────── Vaga liberada com gente na espera ─────────────

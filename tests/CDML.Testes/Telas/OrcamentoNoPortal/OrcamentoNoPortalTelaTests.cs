@@ -8,6 +8,7 @@ using CDML.Web.Telas.Recepcao;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CDML.Testes.Telas;
 
@@ -23,9 +24,20 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         public override AntiforgeryRequestToken? GetAntiforgeryToken() => null;
     }
 
+    /// <summary>Orçamentos e o portal nascem desligados; a clínica destes testes os ligou (sem isso, gerar o link recusa).</summary>
+    private sealed class TudoLigado : CDML.Aplicacao.Recursos.IServicoDeRecursos
+    {
+        public Task<bool> EstaLigadoAsync(string chave, CancellationToken ct = default) => Task.FromResult(true);
+
+        public Task<bool> EstaLigadoParaAsync(string chave, Guid? usuarioId, CancellationToken ct = default) => Task.FromResult(true);
+
+        public Task<IReadOnlySet<string>> DesligadosAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
+    }
+
     public OrcamentoNoPortalTelaTests()
     {
         Services.AddSingleton<AntiforgeryStateProvider>(new SemToken());
+        Services.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recursos.IServicoDeRecursos, TudoLigado>());
     }
 
     private static readonly DateTimeOffset Aceito = new(2026, 11, 12, 11, 30, 0, TimeSpan.FromHours(-3));
