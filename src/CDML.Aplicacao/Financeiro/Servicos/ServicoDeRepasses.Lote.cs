@@ -19,9 +19,16 @@ public sealed partial class ServicoDeRepasses
     /// <summary>"lote:{chave}": o que a trilha guarda para reconhecer o mesmo pedido repetido.</summary>
     internal static string MarcaDoLote(Guid chave) => $"lote:{chave:N}";
 
+    /// <summary>O recurso "Fechar o mês em lote" desligado: a prévia mostra o impedimento e o lote recusa, sem gravar.</summary>
+    public const string FraseLoteDesligado = "O fechamento em lote está desligado nesta clínica: feche um profissional por vez, ou peça ao gestor para ligar em Configuração › Recursos.";
+
+    private Task<bool> LoteLigadoAsync(CancellationToken ct) =>
+        CDML.Aplicacao.Recursos.RecursoNoMotor.LigadoAsync(recursos, CDML.Dominio.Recursos.RecursosDoFinanceiro.RepassesEmLote, ct);
+
     public async Task<PreviaDoLoteDeRepasse> PreverLoteAsync(int ano, int mes, CancellationToken ct = default)
     {
         ExigirVer();
+        if (!await LoteLigadoAsync(ct).ConfigureAwait(false)) return new PreviaDoLoteDeRepasse(ano, mes, FraseLoteDesligado, [], []);
         var resumo = await ResumirAsync(ano, mes, ct).ConfigureAwait(false);
         if (FechamentoDeRepasse.ImpedimentoDeData(ano, mes, Hoje) is { } cedo)
         {
@@ -79,6 +86,7 @@ public sealed partial class ServicoDeRepasses
         ExecutarAsync(PermissoesDoFinanceiro.FecharRepasses, async () =>
         {
             ArgumentNullException.ThrowIfNull(pedido);
+            if (!await LoteLigadoAsync(ct).ConfigureAwait(false)) throw new RegraVioladaException(FraseLoteDesligado, (string?)null);
             var confirmados = (pedido.Profissionais ?? []).Distinct().ToList();
             if (confirmados.Count == 0)
             {

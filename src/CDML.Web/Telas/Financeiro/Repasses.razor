@@ -12,6 +12,7 @@
 @inject Dialogos Dialogos
 @inject ILogger<Repasses> Log
 @inject NavigationManager Nav
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* Repasses: a competência (indicadores e profissionais), o detalhe do profissional escolhido com de onde veio cada valor e
    a ação "Fechar e gerar conta a pagar". v93 (adendo C): as regras de repasse saíram daqui para a aba "Valores e repasse" de cada profissional. A tela só desenha: o cálculo, a escolha da
    regra, as frases e as recusas vêm do serviço (docs/decisoes/financeiro-repasses.md). Ler pede Financeiro.Ver; regra e
@@ -21,7 +22,10 @@
 <CabecalhoDaPagina Titulo="Repasses" Serve="O fechamento do mês: o repasse de cada profissional, com de onde veio cada valor. Fechar gera a conta a pagar, um a um ou o mês em lote. As regras ficam no cadastro de cada profissional.">
     <Acoes>
         @* Repasses em lote (docs/decisoes/repasses-em-lote.md): a ação principal da lista abre a prévia do lote; nada grava sem ela. *@
-        <Botao Tipo="principal" Icone="check" OnClick="AbrirLoteAsync" Desabilitado="@(!PodeFechar)" Dica="@(PodeFechar ? null : "Só a gestora fecha o repasse")" data-acao="abrir-lote">Fechar o mês em lote</Botao>
+        @if (_loteLigado)
+        {
+            <Botao Tipo="principal" Icone="check" OnClick="AbrirLoteAsync" Desabilitado="@(!PodeFechar)" Dica="@(PodeFechar ? null : "Só a gestora fecha o repasse")" data-acao="abrir-lote">Fechar o mês em lote</Botao>
+        }
     </Acoes>
 </CabecalhoDaPagina>
 
@@ -446,6 +450,8 @@
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
 
     private bool PodeFechar => Usuario.Pode(P.FecharRepasses);
+    /// <summary>Recurso "repasses-em-lote" (v115): desligado, o botão some; o serviço confere de novo. Na dúvida (leitura falhou), fica.</summary>
+    private bool _loteLigado = true;
     private string ChaveDoMes => _periodo.Chave;
     private string NomeDoMes => _periodo.Rotulo.ToLower(Formato.PtBr);
 
@@ -457,6 +463,8 @@
         _meses = Enumerable.Range(0, 13).Select(i => Relogio.Hoje.AddMonths(-i)).Select(m => Periodo.DoMes(m.Year, m.Month)).Select(p => new Opcao(p.Chave, p.Rotulo)).ToList();
         if (!_meses.Any(o => o.Valor == ChaveDoMes)) _meses.Insert(0, new(ChaveDoMes, _periodo.Rotulo));
         if (AbaNaUrl == "regras") { Nav.NavigateTo("configuracao/equipe", replace: true); return; }
+        try { _loteLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoFinanceiro.RepassesEmLote); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Repasses: recurso do lote não lido"); }
         await CarregarMesAsync();
     }
 

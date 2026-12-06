@@ -5,6 +5,7 @@ public sealed class RecursosDoFinanceiro : IRecursosDaArea
 {
     public const string RadarDoDia = "radar-do-dia";
     public const string OMesQueVem = "o-mes-que-vem";
+    public const string RepassesEmLote = "repasses-em-lote";
 
     public IReadOnlyList<DefinicaoDeRecurso> Recursos =>
     [
@@ -14,5 +15,8 @@ public sealed class RecursosDoFinanceiro : IRecursosDaArea
         new(OMesQueVem, "O mês que vem aí",
             "Mostra quanto deve entrar e sair nos próximos 30 dias, em faixa: os horários já marcados, o preço, de cada 100 marcados quantos costumam vir, e as contas a receber e a pagar. Só regras e o histórico da própria clínica.",
             "Financeiro", "Financeiro › Fluxo de caixa › O mês que vem aí", NovoDesde: "v111", Rotas: ["o-mes-que-vem"]),
+        new(RepassesEmLote, "Fechar o mês em lote",
+            "Fecha os repasses do mês de vários profissionais de uma vez: a prévia mostra quem entra e quem fica de fora, e cada um fecha pelo mesmo fechamento do individual. Desligado, fecha-se um a um.",
+            "Financeiro", "Financeiro › Repasses › Fechar o mês em lote", NovoDesde: "v115", DependeDe: CatalogoDeRecursos.Repasses),
     ];
 }

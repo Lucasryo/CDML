@@ -76,6 +76,25 @@ public class RepassesEmLoteTests
     }
 
     [FatoComBanco]
+    public async Task Lote_desligado_a_previa_diz_o_impedimento_e_o_lote_recusa_sem_gravar()
+    {
+        // Recurso "repasses-em-lote" (v115): a tela esconde o botão; o motor confere de novo, sem gravar nada.
+        var c = await OutubroAsync();
+        await using var a = c.A;
+        await a.Usuario.ComAsync(CDML.Dominio.Acesso.PermissoesDoAcesso.ConfigurarRecursos, async () =>
+            (await a.Servico<CDML.Aplicacao.Recursos.IAdministracaoDeRecursos>().MudarAsync(new CDML.Aplicacao.Recursos.MudancaPedida(
+                CDML.Dominio.Recursos.RecursosDoFinanceiro.RepassesEmLote, CDML.Dominio.Recursos.EscopoDoRecurso.Ambiente, "Production", false, "Teste do lote"))).Sucesso
+                .Should().BeTrue());
+        var fechamentosAntes = await a.Banco().Set<FechamentoDeRepasse>().CountAsync();
+
+        var previa = await a.Servico<IServicoDeRepasses>().PreverLoteAsync(2026, 10);
+        (previa.Impedimento, previa.Prontos.Count).Should().Be((CDML.Aplicacao.Financeiro.Servicos.ServicoDeRepasses.FraseLoteDesligado, 0));
+        var r = await a.Servico<IServicoDeRepasses>().FecharEmLoteAsync(new PedidoDeFechamentoEmLote(2026, 10, Vencimento, [c.Ana], Guid.NewGuid()));
+        (r.Sucesso, r.Mensagem).Should().Be((false, CDML.Aplicacao.Financeiro.Servicos.ServicoDeRepasses.FraseLoteDesligado));
+        (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(fechamentosAntes, "desligado, nada é gravado");
+    }
+
+    [FatoComBanco]
     public async Task Previa_diz_quem_entra_com_o_valor_e_quem_fica_de_fora_com_o_motivo_antes_de_gravar()
     {
         var c = await OutubroAsync();
