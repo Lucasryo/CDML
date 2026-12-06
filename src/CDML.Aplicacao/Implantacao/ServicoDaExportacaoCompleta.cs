@@ -43,12 +43,19 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
     /// <summary>Namespaces que não saem: acesso (credenciais) e prontuário (conteúdo clínico).</summary>
     public static readonly string[] Fora = ["CDML.Dominio.Acesso", "CDML.Dominio.Consultorio"];
 
+    /// <summary>
+    /// Entidades dentro de um namespace protegido que NÃO são prontuário e saem mesmo assim (CX 3). A teleconsulta do agendamento
+    /// só diz se o horário é por vídeo, quando foi marcado e o aceite do paciente; sem dado clínico (docs/decisoes/teleconsulta.md).
+    /// O nome da sala e o link externo saem vazios: dão entrada na sala (<see cref="Segredo(Type, string)"/>).
+    /// </summary>
+    public static readonly Type[] DentroMesmoProtegidas = [typeof(Dominio.Consultorio.Teleconsulta.TeleconsultaDoAgendamento)];
+
     private static readonly MethodInfo LerTabela = typeof(ServicoDaExportacaoCompleta).GetMethod(nameof(LerAsync), BindingFlags.NonPublic | BindingFlags.Instance)!;
 
     /// <summary>As entidades exportadas: classes do domínio com Id (Guid ou número), fora dos namespaces protegidos.</summary>
     public static IReadOnlyList<Type> Entidades { get; } = typeof(Dominio.Financeiro.Titulo).Assembly.GetTypes()
         .Where(t => t is { IsClass: true, IsAbstract: false, IsPublic: true } && !t.IsGenericType && t.Namespace is { } ns
-            && !Fora.Any(f => ns.StartsWith(f, StringComparison.Ordinal))
+            && (!Fora.Any(f => ns.StartsWith(f, StringComparison.Ordinal)) || DentroMesmoProtegidas.Contains(t))
             && t.GetProperty("Id") is { } id && (id.PropertyType == typeof(Guid) || id.PropertyType == typeof(long) || id.PropertyType == typeof(int))
             && t.GetConstructors().Length == 0) // entidade: só fábricas estáticas, o EF usa o construtor privado
         .OrderBy(t => t.Namespace, StringComparer.Ordinal).ThenBy(t => t.Name, StringComparer.Ordinal)
@@ -111,6 +118,14 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
     public static bool Segredo(Type tipo, string coluna)
     {
         ArgumentNullException.ThrowIfNull(tipo);
+        if (tipo == typeof(Dominio.Consultorio.Teleconsulta.TeleconsultaDoAgendamento)
+            && coluna is nameof(Dominio.Consultorio.Teleconsulta.TeleconsultaDoAgendamento.Sala) or nameof(Dominio.Consultorio.Teleconsulta.TeleconsultaDoAgendamento.LinkExterno))
+        {
+            return true;
+        }
+
+        // A chave do "A fazer" é o endereço estável da sugestão ("falta:{agendamento}"), não segredo: sai como está.
+        if (tipo == typeof(Dominio.Recepcao.DecisaoSobreSugestao) && coluna == nameof(Dominio.Recepcao.DecisaoSobreSugestao.Chave)) return false;
         return Segredo(coluna) && !(tipo == typeof(Dominio.Recepcao.AutorizacaoDoAgendamento) && coluna == nameof(Dominio.Recepcao.AutorizacaoDoAgendamento.Senha));
     }
 
@@ -188,7 +203,8 @@ public sealed partial class ServicoDaExportacaoCompleta(IDadosDoFinanceiro dados
         t.Append("- usuários, senhas e sessões (acesso);\r\n");
         t.Append("- o conteúdo do prontuário (evolução, prescrição, atestado, exames, anexos): é dado de saúde (LGPD) e sai pelo\r\n");
         t.Append("  profissional responsável, não por esta exportação;\r\n");
-        t.Append("- toda coluna com nome de senha, hash, token, chave, carimbo ou segredo sai vazia;\r\n");
+        t.Append("- toda coluna com nome de senha, hash, token, chave, carimbo ou segredo sai vazia (o hash do link do orçamento\r\n");
+        t.Append("  no portal também); da teleconsulta saem o aceite e as datas, sem o nome da sala nem o link externo;\r\n");
         t.Append("- o recado marcado como assunto de saúde sai com o assunto trocado e sem o texto (nem o dos andamentos), e as ações\r\n");
         t.Append("  clínicas da trilha de auditoria (consultório, sala e a antiga triagem) saem sem o resumo e o motivo.\r\n");
         t.Append("Texto que começa com = + - @ ganha um apóstrofo na frente, para a planilha não o executar como fórmula.\r\n\r\n");

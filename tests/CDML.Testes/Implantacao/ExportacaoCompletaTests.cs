@@ -17,7 +17,27 @@ public class ExportacaoCompletaTests
         var nomes = ServicoDaExportacaoCompleta.Entidades.Select(t => t.FullName!).ToList();
         nomes.Should().Contain(["CDML.Dominio.Cadastros.Contraparte", "CDML.Dominio.Financeiro.Titulo", "CDML.Dominio.Recepcao.Agendamento", "CDML.Dominio.Recepcao.Paciente"]);
         nomes.Should().NotContain(n => n.StartsWith("CDML.Dominio.Acesso", StringComparison.Ordinal), "usuário, senha e sessão nunca saem");
-        nomes.Should().NotContain(n => n.StartsWith("CDML.Dominio.Consultorio", StringComparison.Ordinal), "o prontuário é dado de saúde (LGPD)");
+        nomes.Where(n => n.StartsWith("CDML.Dominio.Consultorio", StringComparison.Ordinal)).Should()
+            .Equal(["CDML.Dominio.Consultorio.Teleconsulta.TeleconsultaDoAgendamento"], "o prontuário é dado de saúde (LGPD); só a teleconsulta, que não é prontuário, sai");
+    }
+
+    /// <summary>CX 3: as tabelas da Etapa 52 entram, com o que é segredo vazio.</summary>
+    [Fact]
+    public void Tabelas_da_etapa_52_entram_sem_o_segredo()
+    {
+        ServicoDaExportacaoCompleta.Entidades.Should().Contain([
+            typeof(CDML.Dominio.Recepcao.EnvioDoOrcamento),
+            typeof(CDML.Dominio.Recepcao.DecisaoSobreSugestao),
+            typeof(CDML.Dominio.Consultorio.Teleconsulta.TeleconsultaDoAgendamento)]);
+
+        ServicoDaExportacaoCompleta.Segredo(typeof(CDML.Dominio.Recepcao.EnvioDoOrcamento), "HashDoToken").Should().BeTrue("o hash do link do portal é segredo");
+        ServicoDaExportacaoCompleta.Segredo(typeof(CDML.Dominio.Recepcao.EnvioDoOrcamento), "Total").Should().BeFalse();
+        ServicoDaExportacaoCompleta.Segredo(typeof(CDML.Dominio.Recepcao.DecisaoSobreSugestao), "Chave").Should().BeFalse("a chave da sugestão é endereço, não segredo");
+        var tele = typeof(CDML.Dominio.Consultorio.Teleconsulta.TeleconsultaDoAgendamento);
+        ServicoDaExportacaoCompleta.Segredo(tele, "Sala").Should().BeTrue("o nome da sala dá entrada na sala");
+        ServicoDaExportacaoCompleta.Segredo(tele, "LinkExterno").Should().BeTrue();
+        ServicoDaExportacaoCompleta.Segredo(tele, "AceiteEm").Should().BeFalse();
+        ServicoDaExportacaoCompleta.CaminhoDoCsv(tele).Should().Be("teleconsulta/teleconsulta-do-agendamento.csv");
     }
 
     [Theory]
@@ -83,7 +103,8 @@ public class ExportacaoCompletaTests
 
         using var zip = new ZipArchive(new MemoryStream(r.Valor!.Conteudo));
         var nomes = zip.Entries.Select(e => e.FullName).ToList();
-        nomes.Should().Contain(["LEIA-ME.txt", "cadastros/contraparte.csv", "financeiro/titulo.csv", "recepcao/agendamento.csv"]);
+        nomes.Should().Contain(["LEIA-ME.txt", "cadastros/contraparte.csv", "financeiro/titulo.csv", "recepcao/agendamento.csv",
+            "recepcao/envio-do-orcamento.csv", "recepcao/decisao-sobre-sugestao.csv", "teleconsulta/teleconsulta-do-agendamento.csv"]);
         nomes.Should().NotContain(n => n.StartsWith("acesso/", StringComparison.Ordinal) || n.StartsWith("consultorio/", StringComparison.Ordinal));
         using var leitor = new StreamReader(zip.GetEntry("cadastros/contraparte.csv")!.Open(), Encoding.UTF8);
         (await leitor.ReadToEndAsync()).Should().Contain("Paciente Exemplo da Exportação");
