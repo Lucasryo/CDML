@@ -109,9 +109,10 @@ public sealed class ProcedimentoNoAtendimento
         ArgumentNullException.ThrowIfNull(agendamento);
         ArgumentNullException.ThrowIfNull(preco);
         ArgumentNullException.ThrowIfNull(autor);
-        if (agendamento.Situacao is not (SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido))
+        // v114 (dono, 05/12/2026): em qualquer situação viva e em qualquer dia.
+        if (!agendamento.Vivo)
         {
-            throw new RegraVioladaException("Só se acrescenta procedimento a quem chegou, está em atendimento ou foi atendido hoje.", "procedimento");
+            throw new RegraVioladaException("Horário cancelado ou com falta: não há procedimento a acrescentar.", "procedimento");
         }
 
         if (string.IsNullOrWhiteSpace(descricao) || descricao.Trim().Length > PrecoDoParticular.DescricaoMaxima)

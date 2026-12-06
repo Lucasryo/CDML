@@ -143,13 +143,28 @@ public class AcrescentarProcedimentoNoBancoTests
         (await a.Banco().Set<RecebimentoNoBalcao>().CountAsync(r => r.AgendamentoId == ag)).Should().Be(2, "o recibo da consulta e o do extra, separados");
         (await LinhaAsync(a, ag)).ExtraAReceber.Should().BeFalse();
 
-        // Recebido: não se acrescenta outro nem se tira (só por estorno).
-        (await Acrescimos(a).PrepararAsync(ag))!.Bloqueio.Should().Be("O extra deste atendimento já foi recebido: o procedimento novo se lança em Contas a receber.");
+        // v114: recebido, ainda se acrescenta (a diferença fica a receber); tirar o já pago segue pelo estorno.
+        (await Acrescimos(a).PrepararAsync(ag))!.Bloqueio.Should().BeNull();
         var feito = (await Acrescimos(a).PrepararAsync(ag))!.Feitos[0];
         feito.PodeTirar.Should().BeFalse();
         var tirar = await Acrescimos(a).TirarAsync(ag, feito.Id, "O paciente desistiu");
         (tirar.Sucesso, tirar.Campo).Should().Be((false, "procedimento"));
         tirar.Mensagem.Should().StartWith("O extra já foi recebido: para desfazer, devolva o pagamento pelo recibo");
+
+        (await AcrescentarAsync(a, ag, Curativo)).Should().Be(60m, "o extra pago ganha o procedimento novo e fica só a diferença a receber");
+        (await ExtrasAsync(a, ag)).Should().ContainSingle().Which.ValorTotal.Should().Be(360m);
+    }
+
+    /// <summary>v114: depois da saída e noutro dia ainda se acrescenta.</summary>
+    [FatoComBanco]
+    public async Task Noutro_dia_ainda_se_acrescenta_procedimento()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await ChegouAsync(c, 11);
+        a.Relogio.Hoje = Hoje.AddDays(2);
+        (await Acrescimos(a).PrepararAsync(ag))!.Bloqueio.Should().BeNull();
+        (await AcrescentarAsync(a, ag, Curativo)).Should().Be(60m);
     }
 
     [FatoComBanco]
@@ -252,9 +267,10 @@ public class AcrescentarProcedimentoNoBancoTests
         await ReceberAsync(a, ag, 300m);
         (await a.Servico<IServicoDoBalcao>().CobrancaAsync(ag))!.EmAberto.Should().Be(45m, "depois, o extra");
 
-        // Marcado e não chegou: não acrescenta.
+        // v114: marcado e ainda não chegou também acrescenta.
         var m = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(15, 0), TipoDeAgendamento.Consulta, null));
-        (await Acrescimos(a).PrepararAsync(m.Valor!.AgendamentoId))!.Bloqueio.Should().Be("Registre a chegada antes de acrescentar procedimento.");
-        (await Acrescimos(a).AcrescentarAsync(new AcrescimoInformado(m.Valor.AgendamentoId, preco, 1))).Campo.Should().Be("procedimento");
+        (await Acrescimos(a).PrepararAsync(m.Valor!.AgendamentoId))!.Bloqueio.Should().BeNull();
+        var marcado = await Acrescimos(a).AcrescentarAsync(new AcrescimoInformado(m.Valor.AgendamentoId, preco, 1));
+        marcado.Sucesso.Should().BeTrue(marcado.Mensagem);
     }
 }

@@ -25,9 +25,8 @@ public partial class RecepcaoDoDia
     // v109 (dono, 03/12/2026: "precisa acrescentar procedimento"): o pop-out AcrescentarProcedimento, também daqui (a .razor não cresce).
     private Guid? _acrescentando;
 
-    /// <summary>A linha de hoje de quem chegou, está em atendimento ou foi atendido, antes da saída; com a permissão de receber no balcão.</summary>
-    private bool PodeAcrescentar(AgendamentoNaTela a) => a.Data == Relogio.Hoje && a.SaiuEm is null && Usuario.Pode(P.ReceberNoBalcao)
-        && a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido;
+    /// <summary>v114: qualquer linha que não foi cancelada nem teve falta, com a permissão de receber no balcão.</summary>
+    private bool PodeAcrescentar(AgendamentoNaTela a) => Usuario.Pode(P.ReceberNoBalcao) && a.Situacao is not (SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou);
 
     /// <summary>O extra acrescentado na chegada se recebe sem dar saída (o paciente ainda vai ser atendido).</summary>
     private static bool AntesDoAtendimento(AgendamentoNaTela a) => a.Situacao == SituacaoDoAgendamento.Chegou;
