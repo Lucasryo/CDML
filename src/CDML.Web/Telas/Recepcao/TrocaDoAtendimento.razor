@@ -12,6 +12,7 @@
 <Flutuante Aberto="AgendamentoId is not null" OnFechar="FecharAsync" Id="@(SoValor ? "ajustar-valor" : "trocar-atendimento")" Tipo="modal modal--acao"
            Titulo="@(SoValor ? "Ajustar valor" : "Trocar atendimento")" Subtitulo="@Subtitulo" data-troca-do-atendimento="@(SoValor ? "valor" : "tipo")">
     <ChildContent>
+        @if (SoValor && AgendamentoId is { } alvo) {<UsoDoPacoteNaTela AgendamentoId="alvo" OnFeito="RelerAsync" />}
         @if (_falhou)
         {
             <Aviso Tipo="erro" data-troca-falhou>Não consegui ler este horário. Feche e abra de novo.</Aviso>
@@ -132,6 +133,13 @@
     private IReadOnlyList<OpcaoDeEscolha> Opcoes => _tela is { } t
         ? [.. t.Opcoes.Select(o => new OpcaoDeEscolha(o.TipoId.ToString(), o.Nome, o.Preco is { } preco ? Formato.Dinheiro(preco) : "Sem preço", $"{o.DuracaoEmMinutos} min"))]
         : [];
+
+    private async Task RelerAsync()
+    {
+        _aberto = null;
+        await OnParametersSetAsync();
+        await OnFeito.InvokeAsync();
+    }
 
     protected override async Task OnParametersSetAsync()
     {

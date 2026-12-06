@@ -1,0 +1,68 @@
+@namespace CDML.Web.Telas.Recepcao
+@using CDML.Aplicacao.Recepcao
+@inject IUsoDoPacoteNoAtendimento Servico
+@inject ILogger<UsoDoPacoteNaTela> Log
+@* v114: o pacote cobre o atendimento e a clínica quer cobrar à parte (ou voltar atrás enquanto nada foi recebido). *@
+
+@if (_estado.Cobre is { } pacote)
+{
+    <div class="pilha g-8" data-uso-do-pacote>
+        <CampoTexto Rotulo="Motivo para não usar o pacote" Id="up-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_erro"
+                    Dica="@($"O pacote {pacote} deixa de cobrir este horário, a sessão não baixa e a conta nasce pelo preço da tabela.")" />
+        <div><Botao OnClick="NaoUsarAsync" RotuloAoGravar="Gravando…" data-acao="nao-usar-o-pacote">Não usar o pacote neste atendimento</Botao></div>
+    </div>
+}
+else if (_estado.PodeVoltar)
+{
+    <div class="pilha g-8" data-uso-do-pacote>
+        <p class="t-14">Este atendimento está sem o pacote.</p>
+        <div><Botao OnClick="VoltarAsync" RotuloAoGravar="Gravando…" data-acao="usar-o-pacote-de-novo">Usar o pacote de novo</Botao></div>
+        @if (_erro is not null) {<Aviso Tipo="erro" Compacto="true">@_erro</Aviso>}
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid AgendamentoId { get; set; }
+    [Parameter] public EventCallback OnFeito { get; set; }
+
+    private UsoDoPacote _estado = new(null, false);
+    private Guid? _lido;
+    private string? _motivo, _erro;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == AgendamentoId) return;
+        _lido = AgendamentoId;
+        await LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
+        (_motivo, _erro) = (null, null);
+        try
+        {
+            _estado = await Servico.EstadoAsync(AgendamentoId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Uso do pacote não lido");
+            _estado = new(null, false);
+        }
+    }
+
+    private async Task NaoUsarAsync() => await DepoisAsync(await Servico.NaoUsarAsync(AgendamentoId, _motivo));
+
+    private async Task VoltarAsync() => await DepoisAsync(await Servico.UsarDeNovoAsync(AgendamentoId));
+
+    private async Task DepoisAsync(CDML.Aplicacao.Financeiro.Resultado r)
+    {
+        if (!r.Sucesso)
+        {
+            _erro = r.Mensagem;
+            return;
+        }
+
+        await LerAsync();
+        await OnFeito.InvokeAsync();
+    }
+}
