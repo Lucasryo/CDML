@@ -79,9 +79,11 @@ public sealed class ServicoDaNfse(IDadosDoFinanceiro dados, IUsuarioAtual usuari
                 where m.Tipo == TipoDeMovimento.Recebimento && m.EstornadoPorId == null && m.EstornoDeId == null && m.Data >= de && m.Data <= ate
                     && c.Tipo == TipoDeContraparte.Paciente
                 orderby m.Data, m.RegistradoEm
-                select new { m.Id, m.TituloId, m.Data, m.Valor, m.Descricao, Paciente = c.Id, c.Nome, c.Documento }, ct).ConfigureAwait(false);
+                select new { m.Id, m.TituloId, m.Data, m.Valor, m.Descricao, m.Observacao, Paciente = c.Id, c.Nome, c.Documento }, ct).ConfigureAwait(false);
             var recebidos = lidos
                 .Where(m => !movimentosComNota.Contains(m.Id) && !(m.TituloId is { } t && gruposComNota.Contains((t, m.Data))))
+                // v114: o lançamento refeito pela troca de forma não é receita nova; a conta que já tem nota não ganha outra.
+                .Where(m => !(m.Observacao == Movimento.ObservacaoDoAjusteDeForma && comNota.Any(x => x.TituloId == m.TituloId)))
                 .GroupBy(m => (Chave: m.TituloId ?? m.Id, m.Data, m.Paciente))
                 .Select(g => new { g.First().Id, g.Key.Data, Valor = g.Sum(x => x.Valor), g.First().Descricao, g.Key.Paciente, g.First().Nome, g.First().Documento })
                 .ToList();

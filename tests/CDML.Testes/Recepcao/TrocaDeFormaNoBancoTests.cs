@@ -220,9 +220,33 @@ public class TrocaDeFormaNoBancoTests
         depois.Observacao.Should().Contain("Forma trocada");
     }
 
-    /// <summary>Decisão do Chefe: caixa do dia já fechado não troca de dinheiro nem para dinheiro; entre PIX e cartões, troca.</summary>
     [FatoComBanco]
-    public async Task Caixa_ja_fechado_nao_troca_de_nem_para_dinheiro_mas_troca_entre_pix_e_cartao()
+    public async Task Dinheiro_de_caixa_fechado_vira_pix_saindo_da_gaveta_de_hoje()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var balcao = a.Servico<IServicoDoBalcao>();
+        var recebido = (await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Dinheiro, 350m, 350m)))).Valor!;
+        Financeiro(a);
+        var r = await RecebimentoAsync(a, recebido.RecebimentoId);
+        var banco = a.Banco();
+        (await banco.Set<SessaoDeCaixa>().SingleAsync(s => s.Id == r.SessaoDeCaixaId))
+            .FecharAutomaticamente(450m, new DateTimeOffset(2026, 11, 13, 0, 5, 0, TimeSpan.FromHours(-3)));
+        await banco.SaveChangesAsync();
+        a.Relogio.Hoje = r.Data.AddDays(2);
+
+        var feita = await balcao.TrocarFormaAsync(new TrocaDeForma(recebido.RecebimentoId, FormaNoBalcao.Dinheiro, FormaNoBalcao.Pix, "Era PIX (fictício)"));
+        feita.Sucesso.Should().BeTrue(feita.Mensagem);
+        (await MovimentadoAsync(a, c.Banco), await MovimentadoAsync(a, c.Gaveta)).Should().Be((350m, 0m));
+        var hoje = a.Relogio.Hoje;
+        var anulacao = await a.Banco().Set<Movimento>().AsNoTracking().SingleAsync(m => m.Valor == -350m);
+        (anulacao.Data, anulacao.SessaoDeCaixaId == r.SessaoDeCaixaId).Should().Be((hoje, false));
+        (await RecebimentoAsync(a, recebido.RecebimentoId)).Partes.Single().Forma.Should().Be(FormaNoBalcao.Pix);
+    }
+
+    /// <summary>v114: caixa do dia fechado não recusa; o fechamento fica como está e o ajuste entra com a data de hoje.</summary>
+    [FatoComBanco]
+    public async Task Caixa_ja_fechado_troca_com_ajuste_na_data_de_hoje_e_o_dia_do_recebimento_conta_uma_vez()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
@@ -234,15 +258,26 @@ public class TrocaDeFormaNoBancoTests
         var sessao = await banco.Set<SessaoDeCaixa>().SingleAsync(s => s.Id == r.SessaoDeCaixaId);
         sessao.FecharAutomaticamente(100m, new DateTimeOffset(2026, 11, 13, 0, 5, 0, TimeSpan.FromHours(-3))).Should().BeTrue();
         await banco.SaveChangesAsync();
+        a.Relogio.Hoje = r.Data.AddDays(2);
 
-        var recusada = await balcao.TrocarFormaAsync(new TrocaDeForma(recebido.RecebimentoId, FormaNoBalcao.Pix, FormaNoBalcao.Dinheiro, "Era dinheiro (fictício)"));
-        (recusada.Sucesso, recusada.Campo).Should().Be((false, "forma"));
-        recusada.Mensagem.Should().Be("O caixa desse dia já foi fechado. Para corrigir, devolva e receba de novo.");
-        (await RecebimentoAsync(a, recebido.RecebimentoId)).Partes.Single().Forma.Should().Be(FormaNoBalcao.Pix);
-        (await MovimentadoAsync(a, c.Banco), await MovimentadoAsync(a, c.Gaveta)).Should().Be((350m, 0m));
-
-        var feita = await balcao.TrocarFormaAsync(new TrocaDeForma(recebido.RecebimentoId, FormaNoBalcao.Pix, FormaNoBalcao.CartaoDeDebito, "Era débito (fictício)"));
+        var feita = await balcao.TrocarFormaAsync(new TrocaDeForma(recebido.RecebimentoId, FormaNoBalcao.Pix, FormaNoBalcao.Dinheiro, "Era dinheiro (fictício)"));
         feita.Sucesso.Should().BeTrue(feita.Mensagem);
-        (await RecebimentoAsync(a, recebido.RecebimentoId)).Partes.Single().Forma.Should().Be(FormaNoBalcao.CartaoDeDebito);
+        var depois = await RecebimentoAsync(a, recebido.RecebimentoId);
+        depois.Partes.Single().Forma.Should().Be(FormaNoBalcao.Dinheiro);
+        (await MovimentadoAsync(a, c.Banco), await MovimentadoAsync(a, c.Gaveta)).Should().Be((0m, 350m));
+        var movimentos = await a.Banco().Set<Movimento>().AsNoTracking().ToListAsync();
+        movimentos.Should().HaveCount(3).And.OnlyContain(m => m.Observacao == Movimento.ObservacaoDoAjusteDeForma);
+        movimentos.Single(m => m.Id == depois.Partes.Single().MovimentoId).SessaoDeCaixaId.Should().NotBe(r.SessaoDeCaixaId);
+
+        // O RDO do dia do recebimento segue com os R$ 350, agora em dinheiro; o do dia do ajuste não ganha entrada.
+        async Task<object?> RecebidoAsync(DateOnly dia) => (await a.Servico<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios>()
+                .GerarAsync(new CDML.Aplicacao.Analise.Relatorios.PedidoDeRelatorio(CDML.Aplicacao.Analise.Relatorios.TipoDeRelatorio.Rdo, dia, dia)))
+            .Tabelas.Single(x => x.Titulo == "Recebimentos por forma").Total![1];
+        (await RecebidoAsync(r.Data), await RecebidoAsync(a.Relogio.Hoje)).Should().Be(((object?)350m, (object?)0m));
+
+        // Devolver depois continua funcionando: o dinheiro sai da gaveta, onde ele passou a estar.
+        var devolvida = await balcao.EstornarAsync(recebido.RecebimentoId, "Desistiu (fictício)");
+        devolvida.Sucesso.Should().BeTrue(devolvida.Mensagem);
+        (await MovimentadoAsync(a, c.Banco), await MovimentadoAsync(a, c.Gaveta)).Should().Be((0m, 0m));
     }
 }

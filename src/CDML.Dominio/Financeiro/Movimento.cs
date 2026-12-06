@@ -125,6 +125,11 @@ public sealed class Movimento
         else if (!Observacao.Contains(Marca, StringComparison.Ordinal) && Observacao.Length + Marca.Length + 2 <= 500) Observacao = $"{Observacao}. {Marca}";
     }
 
+    /// <summary>Marca as três pernas da troca de forma com o caixa do dia fechado (o original, a anulação e o novo): o RDO e a NFS-e as reconhecem.</summary>
+    public const string ObservacaoDoAjusteDeForma = "Ajuste de forma com o caixa do dia fechado";
+
+    public void MarcarComoAjusteDeForma() => Observacao = ObservacaoDoAjusteDeForma;
+
     /// <summary>A conferência da correção de forma, sem mudar nada: recusa o devolvido e o conciliado com o extrato.</summary>
     public void ConferirCorrecaoDeForma()
     {

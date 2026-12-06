@@ -8,6 +8,8 @@ namespace CDML.Dominio.Recepcao;
 /// </summary>
 public sealed partial class ParteDoRecebimento
 {
+    internal void PassarParaOLancamento(Guid movimentoId) => MovimentoId = movimentoId;
+
     /// <summary>v112: a parte passa para outra forma; o que era só da forma antiga (entregue, troco, parcelas, autorização) sai.</summary>
     internal void TrocarForma(FormaNoBalcao para)
     {
@@ -34,6 +36,13 @@ public sealed partial class RecebimentoNoBalcao
     /// A conferência da troca, SEM mudar nada: devolve a parte que seria trocada. Cada forma entra uma vez no comprovante (a regra
     /// de quando ele nasce): o comprovante dividido que já tem a forma de destino não troca (seriam duas partes na mesma forma).
     /// </summary>
+    /// <summary>A parte passa a apontar para o lançamento do ajuste (caixa do dia fechado: o original é anulado e outro entra).</summary>
+    public void PassarParaOLancamento(ParteDoRecebimento parte, Guid movimentoId)
+    {
+        if (!_partes.Contains(parte)) throw new RegraVioladaException("Essa forma não é deste comprovante: recarregue a lista.", "forma");
+        parte.PassarParaOLancamento(movimentoId);
+    }
+
     public ParteDoRecebimento ParteParaTrocarForma(FormaNoBalcao de, FormaNoBalcao para)
     {
         if (Estornado) throw new RegraVioladaException("Este comprovante foi devolvido inteiro: não há forma para trocar.", "forma");
