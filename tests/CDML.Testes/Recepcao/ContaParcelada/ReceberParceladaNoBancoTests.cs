@@ -43,5 +43,12 @@ public class ReceberParceladaNoBancoTests
         await ReceberAsync(c, id, new ParteInformada(FormaNoBalcao.Pix, 80m), new ParteInformada(FormaNoBalcao.CartaoDeDebito, 100m));
         (await PagaNaLinhaAsync()).Should().BeTrue();
         (await ContaUnicaAsync(a, id)).Should().Be((280m, 280m));
+
+        // Revisão da Qualidade: a parcelada também devolve parte, de uma parcela por vez.
+        ComoGestora(a);
+        var ultimo = await a.Banco().Set<RecebimentoNoBalcao>().AsNoTracking().OrderByDescending(r => r.Numero).FirstAsync();
+        var devolvida = await a.Servico<IServicoDoBalcao>().DevolverParteAsync(new DevolucaoParcial(ultimo.Id, 80m, FormaNoBalcao.Pix, "Troca de tabela (fictício)", Guid.NewGuid()));
+        devolvida.Sucesso.Should().BeTrue(devolvida.Mensagem);
+        (await ContaUnicaAsync(a, id)).Should().Be((200m, 200m));
     }
 }

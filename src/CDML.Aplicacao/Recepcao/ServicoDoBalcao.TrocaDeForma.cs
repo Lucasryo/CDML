@@ -62,7 +62,7 @@ public sealed partial class ServicoDoBalcao
             if (t.Para == FormaNoBalcao.Dinheiro)
             {
                 var gaveta = !fechado ? sessao! : await SessaoDoDiaAsync(ct).ConfigureAwait(false)
-                    ?? throw new RegraVioladaException("A gaveta da recepção está desativada: reative em Configuração › Cadastros › Contas financeiras.", "forma");
+                    ?? throw new RegraVioladaException("O caixa de hoje já foi fechado (ou a gaveta está desativada): faça a troca amanhã ou reabra o caixa de hoje.", "forma");
                 (contaId, sessaoId) = (gaveta.ContaFinanceiraId, gaveta.Id);
             }
             else

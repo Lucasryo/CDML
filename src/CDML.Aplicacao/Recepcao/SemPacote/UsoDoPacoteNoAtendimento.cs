@@ -32,7 +32,12 @@ public sealed class ServicoDoUsoDoPacote(IDadosDoFinanceiro dados, IUsuarioAtual
     {
         var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), ct).ConfigureAwait(false);
         if (a is null || !a.Vivo || a.ConvenioId is not null || !Usuario.Pode(PermissoesDaRecepcao.AjustarValorDoAtendimento)) return new UsoDoPacote(null, false);
-        if (a.SemPacote) return new UsoDoPacote(null, !await RecebidaAsync(agendamentoId, ct).ConfigureAwait(false));
+        if (a.SemPacote)
+        {
+            a.UsarOPacote(true); // leitura sem rastreio: só para perguntar se o pacote ainda cobriria
+            return new UsoDoPacote(null, !await RecebidaAsync(agendamentoId, ct).ConfigureAwait(false)
+                && await PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false) is not null);
+        }
         return new UsoDoPacote((await PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false))?.Nome, false);
     }
 
@@ -45,6 +50,7 @@ public sealed class ServicoDoUsoDoPacote(IDadosDoFinanceiro dados, IUsuarioAtual
             var pacote = await PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false)
                 ?? throw new RegraVioladaException("Nenhum pacote cobre este atendimento: recarregue a tela.", "pacote");
             a.UsarOPacote(false);
+            await AbaterORepasseDaSessaoAsync(a, ct).ConfigureAwait(false);
             await SessaoNoAtendimento.DevolverSemSalvarAsync(Dados, a.Id, porque, Autor, Agora, Trilha, ct).ConfigureAwait(false);
             await ContaDoAgendamento.LancarPrevistaSemSalvarAsync(Dados, a, Autor, Agora, Trilha, ct, "sem o pacote", motivo: porque, liberarCancelada: true).ConfigureAwait(false);
             Auditar("recepcao.pacote-nao-usado", nameof(Agendamento), a.Id, $"O pacote {pacote.Nome} não é usado neste atendimento", porque);
@@ -57,6 +63,10 @@ public sealed class ServicoDoUsoDoPacote(IDadosDoFinanceiro dados, IUsuarioAtual
             var a = await AtendimentoAsync(agendamentoId, ct).ConfigureAwait(false);
             if (!a.SemPacote) throw new RegraVioladaException("Este atendimento já usa o pacote: recarregue a tela.", "pacote");
             if (await RecebidaAsync(agendamentoId, ct).ConfigureAwait(false)) throw new RegraVioladaException(JaRecebida, "pacote");
+            // Pacote vencido, esgotado ou cancelado desde o "Não usar": nada sai (senão o atendimento ficava sem conta e sem sessão).
+            a.UsarOPacote(true);
+            if (await PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false) is null)
+                throw new RegraVioladaException("Nenhum pacote do paciente cobre mais este atendimento (vencido, esgotado ou cancelado): a conta continua.", "pacote");
             var chave = ServicoDoBalcao.ChaveDoAtendimento(a.Id);
             if (await Dados.PrimeiroAsync(Dados.Consultar<Titulo>().Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null), ct).ConfigureAwait(false) is { } conta)
             {
@@ -65,13 +75,30 @@ public sealed class ServicoDoUsoDoPacote(IDadosDoFinanceiro dados, IUsuarioAtual
                 Auditar("titulo.cancelado", nameof(Titulo), conta.Id, $"Conta a receber do atendimento cancelada: {conta.Descricao}", "O atendimento voltou a usar o pacote");
             }
 
-            a.UsarOPacote(true);
             // O já atendido não passa de novo pela baixa: a sessão sai aqui, no mesmo salvar.
             if (a.Situacao == SituacaoDoAgendamento.Atendido)
                 await SessaoNoAtendimento.BaixarSemSalvarAsync(Dados, a, Hoje, Autor, Agora, Trilha, ct).ConfigureAwait(false);
             Auditar("recepcao.pacote-usado-de-novo", nameof(Agendamento), a.Id, "O atendimento voltou a usar o pacote");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
+
+    /// <summary>A sessão que já entrou num repasse fechado sai no próximo: a cobrança avulsa vai gerar o repasse dela.</summary>
+    private async Task AbaterORepasseDaSessaoAsync(Agendamento a, CancellationToken ct)
+    {
+        var id = a.Id;
+        var vivas = (await Dados.ListarAsync(Dados.Ler<ConsumoDePacote>().Where(c => c.AgendamentoId == id && c.DevolvidoEm == null).Select(c => c.Id), ct).ConfigureAwait(false))
+            .Select(c => $"pacote:{c:N}").ToList();
+        if (vivas.Count == 0) return;
+        var repassado = (await Dados.ListarAsync(
+            from item in Dados.Ler<ItemDaProducaoNoFechamento>()
+            join f in Dados.Ler<FechamentoDeRepasse>() on item.FechamentoId equals f.Id
+            where vivas.Contains(item.ChaveDeOrigem) && item.EstornadoEm == null && f.EstornadoEm == null
+            select item.Valor, ct).ConfigureAwait(false)).Sum();
+        if (repassado == 0) return;
+        var ajuste = await RepasseDaTroca.AjustarAsync(Dados, a.ProfissionalId, -repassado,
+            $"Atendimento de {a.Data:dd/MM/yyyy} sem o pacote: a sessão já repassada sai", Hoje, Autor, Agora, ct).ConfigureAwait(false);
+        Auditar("repasse.ajuste.pacote", nameof(AjusteDeRepasse), ajuste.Id, $"Ajuste de {Moeda(-repassado)}: a sessão do pacote já repassada saiu do atendimento", null);
+    }
 
     private async Task<Agendamento> AtendimentoAsync(Guid id, CancellationToken ct)
     {

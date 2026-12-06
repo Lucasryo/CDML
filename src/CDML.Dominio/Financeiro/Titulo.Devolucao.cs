@@ -22,7 +22,7 @@ public sealed partial class Titulo
             throw new RegraVioladaException("Diga o motivo da devolução: ele fica na trilha.", "motivo");
         }
 
-        var p = ParcelaUnicaParaAjuste(valor);
+        var p = ParcelaParaDevolver(valor);
         if (valor > p.ValorBaixado)
         {
             throw new RegraVioladaException(
@@ -33,6 +33,42 @@ public sealed partial class Titulo
         p.DesfazerBaixa(valor);
         p.AjustarValor(p.Valor - valor);
         return (devolucao, AjusteDeValorDoTitulo.Novo(this, p, -valor, data, competencia, origem, referenciaId, motivo, autor, agora));
+    }
+
+    /// <summary>
+    /// v114: "Lançar saída" ligada ao atendimento tira o valor desta conta: o próprio movimento da saída passa a ser da parcela
+    /// (deixa de contar como despesa), e o recebido e o valor da conta descem juntos, como na devolução de parte.
+    /// </summary>
+    public AjusteDeValorDoTitulo AbaterPelaSaida(Movimento saida, DateOnly competencia, string origem, Guid? referenciaId, string motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(saida);
+        var valor = -saida.Valor;
+        var p = ParcelaParaDevolver(valor);
+        if (valor > p.ValorBaixado) throw new RegraVioladaException("A saída passa do que foi recebido nesta conta.", "valor");
+        saida.LigarAParcela(this, p, -valor);
+        p.DesfazerBaixa(valor);
+        p.AjustarValor(p.Valor - valor);
+        return AjusteDeValorDoTitulo.Novo(this, p, -valor, saida.Data, competencia, origem, referenciaId, motivo, autor, agora);
+    }
+
+    /// <summary>v114: a saída ligada foi desfeita: o valor e o recebido voltam à parcela (o estorno traz o principal com o sinal contrário).</summary>
+    public AjusteDeValorDoTitulo RefazerDaSaida(Movimento estorno, DateOnly competencia, string origem, Guid? referenciaId, string motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(estorno);
+        var p = ObterParcela(estorno.ParcelaId!.Value);
+        var valor = estorno.ValorPrincipal;
+        p.AjustarValor(p.Valor + valor);
+        p.DesfazerBaixa(-valor);
+        return AjusteDeValorDoTitulo.Novo(this, p, valor, estorno.Data, competencia, origem, referenciaId, motivo, autor, agora);
+    }
+
+    /// <summary>A parcela de onde a devolução sai: a única; na conta parcelada, a última que recebeu pelo menos esse valor.</summary>
+    private Parcela ParcelaParaDevolver(decimal valor)
+    {
+        if (_parcelas.Count == 1 || Cancelado || valor <= 0 || !Dinheiro.TemDuasCasas(valor)) return ParcelaUnicaParaAjuste(valor);
+        return _parcelas.OrderByDescending(p => p.Numero).FirstOrDefault(p => p.ValorBaixado >= valor)
+            ?? throw new RegraVioladaException(
+                $"Esta conta é parcelada: devolva até o recebido de uma parcela por vez ({Dinheiro.Formatar(_parcelas.Max(p => p.ValorBaixado))}).", "valor");
     }
 
     /// <summary>

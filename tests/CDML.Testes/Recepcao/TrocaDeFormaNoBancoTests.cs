@@ -244,6 +244,30 @@ public class TrocaDeFormaNoBancoTests
         (await RecebimentoAsync(a, recebido.RecebimentoId)).Partes.Single().Forma.Should().Be(FormaNoBalcao.Pix);
     }
 
+    /// <summary>Revisão da Qualidade: o ajuste feito no ano seguinte não leva o pagamento para a DMED do ano seguinte.</summary>
+    [FatoComBanco]
+    public async Task Troca_com_caixa_fechado_no_ano_seguinte_mantem_a_dmed_no_ano_do_pagamento()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var balcao = a.Servico<IServicoDoBalcao>();
+        var recebido = (await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Pix, 350m)))).Valor!;
+        Financeiro(a);
+        var r = await RecebimentoAsync(a, recebido.RecebimentoId);
+        var banco = a.Banco();
+        (await banco.Set<SessaoDeCaixa>().SingleAsync(s => s.Id == r.SessaoDeCaixaId))
+            .FecharAutomaticamente(100m, new DateTimeOffset(2026, 11, 13, 0, 5, 0, TimeSpan.FromHours(-3)));
+        await banco.SaveChangesAsync();
+        a.Relogio.Hoje = new DateOnly(2027, 1, 5);
+
+        var feita = await balcao.TrocarFormaAsync(new TrocaDeForma(recebido.RecebimentoId, FormaNoBalcao.Pix, FormaNoBalcao.Dinheiro, "Era dinheiro (fictício)"));
+        feita.Sucesso.Should().BeTrue(feita.Mensagem);
+
+        a.Usuario.Entrar("Fernanda Financeiro", [.. UsuarioFalso.TodasAsPermissoes], Guid.NewGuid());
+        var dmed = a.Servico<CDML.Aplicacao.Financeiro.Dmed.IServicoDaDmed>();
+        ((await dmed.ConferirAsync(2026)).Total, (await dmed.ConferirAsync(2027)).Total).Should().Be((350m, 0m));
+    }
+
     /// <summary>v114: caixa do dia fechado não recusa; o fechamento fica como está e o ajuste entra com a data de hoje.</summary>
     [FatoComBanco]
     public async Task Caixa_ja_fechado_troca_com_ajuste_na_data_de_hoje_e_o_dia_do_recebimento_conta_uma_vez()
@@ -266,7 +290,7 @@ public class TrocaDeFormaNoBancoTests
         depois.Partes.Single().Forma.Should().Be(FormaNoBalcao.Dinheiro);
         (await MovimentadoAsync(a, c.Banco), await MovimentadoAsync(a, c.Gaveta)).Should().Be((0m, 350m));
         var movimentos = await a.Banco().Set<Movimento>().AsNoTracking().ToListAsync();
-        movimentos.Should().HaveCount(3).And.OnlyContain(m => m.Observacao == Movimento.ObservacaoDoAjusteDeForma);
+        movimentos.Should().HaveCount(3).And.OnlyContain(m => m.Observacao!.StartsWith(Movimento.ObservacaoDoAjusteDeForma));
         movimentos.Single(m => m.Id == depois.Partes.Single().MovimentoId).SessaoDeCaixaId.Should().NotBe(r.SessaoDeCaixaId);
 
         // O RDO do dia do recebimento segue com os R$ 350, agora em dinheiro; o do dia do ajuste não ganha entrada.

@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Particular;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Financeiro;
@@ -19,7 +20,7 @@ public class SemPacoteNoBancoTests
         var pacotes = c.A.Servico<IServicoDePacotes>();
         var noCatalogo = await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas · 5", TipoDeAgendamento.Consulta, null, 5, 900m, 90));
         noCatalogo.Sucesso.Should().BeTrue(noCatalogo.Mensagem);
-        var venda = await pacotes.VenderAsync(new VendaDePacote(c.Paciente, noCatalogo.Valor));
+        var venda = await pacotes.VenderAsync(new VendaDePacote(c.Paciente, noCatalogo.Valor, Recebimento: new RecebimentoNaVenda(FormaNoBalcao.Dinheiro)));
         venda.Sucesso.Should().BeTrue(venda.Mensagem);
         ComoRecepcao(c.A);
         var id = await MarcarAsync(c, null);
@@ -51,6 +52,46 @@ public class SemPacoteNoBancoTests
         volta.Sucesso.Should().BeTrue(volta.Mensagem);
         (await SessoesVivasAsync(c, id)).Should().Be(1);
         (await ContasAsync(a, id)).Should().BeEmpty();
+    }
+
+    [FatoComBanco]
+    public async Task Com_o_pacote_vencido_usar_de_novo_recusa_e_a_conta_fica()
+    {
+        var (c, id) = await AtendidoNoPacoteAsync();
+        await using var a = c.A;
+        var uso = a.Servico<IUsoDoPacoteNoAtendimento>();
+        (await uso.NaoUsarAsync(id, "Cobrar à parte (fictício)")).Sucesso.Should().BeTrue();
+        a.Relogio.Hoje = new DateOnly(2026, 11, 18).AddDays(200);
+
+        (await uso.EstadoAsync(id)).PodeVoltar.Should().BeFalse();
+        var volta = await uso.UsarDeNovoAsync(id);
+        volta.Sucesso.Should().BeFalse();
+        volta.Mensagem.Should().Contain("cobre mais");
+        (await ContaUnicaAsync(a, id)).Should().Be((280m, 0m));
+    }
+
+    [FatoComBanco]
+    public async Task Sessao_ja_repassada_sai_como_ajuste_ao_nao_usar_o_pacote()
+    {
+        var (c, id) = await AtendidoNoPacoteAsync();
+        await using var a = c.A;
+        ComoGestora(a);
+        var repasses = a.Servico<IServicoDeRepasses>();
+        var regra = await repasses.IncluirRegraAsync(new NovaRegraDeRepasse(c.Profissional, null, null, TipoDeRepasse.ValorFixo, 40m, BaseDoRepasse.Recebido,
+            new DateOnly(2026, 1, 1), OrigemDaRegra.Particular));
+        regra.Sucesso.Should().BeTrue(regra.Mensagem);
+        a.Relogio.Hoje = new DateOnly(2026, 12, 2);
+        var quemRecebe = await a.ContraparteAsync("Dra. Exemplo Delta", CDML.Dominio.Cadastros.TipoDeContraparte.Profissional);
+        var fechou = await repasses.FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 11, new DateOnly(2026, 12, 10), quemRecebe));
+        fechou.Sucesso.Should().BeTrue(fechou.Mensagem);
+        var repassado = await a.Banco().Set<ItemDaProducaoNoFechamento>().AsNoTracking().Where(i => i.AgendamentoId == id).SumAsync(i => i.Valor);
+        repassado.Should().Be(40m);
+        // Novembro segue aberto no financeiro: só o repasse fechou.
+        ComoRecepcao(a);
+        var r = await a.Servico<IUsoDoPacoteNoAtendimento>().NaoUsarAsync(id, "Cobrar à parte (fictício)");
+
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (await a.Banco().Set<AjusteDeRepasse>().AsNoTracking().SingleAsync()).Valor.Should().Be(-40m);
     }
 
     [FatoComBanco]

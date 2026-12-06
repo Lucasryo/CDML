@@ -223,7 +223,7 @@
 <DevolverParte RecebimentoId="_devolvendoParte?.RecebimentoId" FormaSugerida="@(_devolvendoParte?.Forma ?? FormaNoBalcao.Dinheiro)" OnFechar="() => _devolvendoParte = null"
                OnDevolvido="DevolveuParteAsync" />
 <TrocarForma RecebimentoId="_trocandoForma?.RecebimentoId" De="@(_trocandoForma?.Forma ?? FormaNoBalcao.Dinheiro)" Valor="@(_trocandoForma?.Valor ?? 0m)"
-             OnFechar="() => _trocandoForma = null" OnTrocada="TrocouAFormaAsync" />
+             CaixaFechado="_leitura.Dado?.Fechado == true" OnFechar="() => _trocandoForma = null" OnTrocada="TrocouAFormaAsync" />
 
 @code {
     [SupplyParameterFromQuery(Name = "dia")] public string? DiaNaUrl { get; set; }

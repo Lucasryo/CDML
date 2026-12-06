@@ -50,11 +50,17 @@ public class ADevolverNoBancoTests
         var saida = await balcao.LancarSaidaAsync(new SaidaInformada(100m, FormaNoBalcao.Dinheiro, "Devolução fictícia", categoria, Guid.NewGuid(), ConfirmouNegativo: true, AgendamentoId: id));
         saida.Sucesso.Should().BeTrue(saida.Mensagem);
         await PendenteAsync(c, id, 7m);
+        // A saída desce o recebido e o valor da conta; o movimento passa a ser dela (não conta como despesa).
+        (await ContaUnicaAsync(c.A, id)).Should().Be((180m, 180m));
+        var movimento = await c.A.Banco().Set<Movimento>().AsNoTracking().SingleAsync(m => m.Id == saida.Valor);
+        movimento.TituloId.Should().NotBeNull();
+        movimento.ValorPrincipal.Should().Be(-100m);
 
         c.A.Usuario.Entrar("Renata Gestora", [PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDoFinanceiro.Estornar]);
         var desfeita = await balcao.EstornarSaidaAsync(saida.Valor, "Lançada por engano (fictício)");
         desfeita.Sucesso.Should().BeTrue(desfeita.Mensagem);
         await PendenteAsync(c, id, 107m);
+        (await ContaUnicaAsync(c.A, id)).Should().Be((280m, 280m));
     }
 
     /// <summary>2e: o comprovante já devolvido em parte antes da troca: sobra a devolver só o que ainda está com a clínica.</summary>
@@ -81,6 +87,24 @@ public class ADevolverNoBancoTests
         parte.Sucesso.Should().BeTrue(parte.Mensagem);
         await PendenteAsync(c, id, null);
         (await ContaUnicaAsync(c.A, id)).Should().Be((173m, 173m));
+    }
+
+    [FatoComBanco]
+    public async Task Depois_da_saida_a_volta_ao_particular_cobra_de_novo_o_que_voltou()
+    {
+        var (c, id) = await PagoETrocadoAsync();
+        c.A.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDoFinanceiro.DevolverAoPaciente]);
+        var balcao = c.A.Servico<IServicoDasEntradasESaidas>();
+        var categoria = (await balcao.CategoriasDeSaidaAsync())[0].Id;
+        var saida = await balcao.LancarSaidaAsync(new SaidaInformada(107m, FormaNoBalcao.Dinheiro, "Devolução fictícia", categoria, Guid.NewGuid(), ConfirmouNegativo: true, AgendamentoId: id));
+        saida.Sucesso.Should().BeTrue(saida.Mensagem);
+        await PendenteAsync(c, id, null);
+        (await ContaUnicaAsync(c.A, id)).Should().Be((173m, 173m));
+
+        ComoRecepcao(c.A);
+        var volta = await c.A.Servico<IServicoDoAtendimento>().TrocarFormaAsync(id, null, Motivo);
+        volta.Sucesso.Should().BeTrue(volta.Mensagem);
+        (await ContaUnicaAsync(c.A, id)).Should().Be((280m, 173m));
     }
 
     [FatoComBanco]

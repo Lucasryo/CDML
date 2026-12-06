@@ -24,7 +24,9 @@
             <LinhaDoResumo Rotulo="Passa para">@(FormaEscolhida is { } f ? EntradasESaidas.Rotulo(f) : "—")</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Valor (não muda)" Forte="true">@Formato.Dinheiro(Valor)</LinhaDoResumo>
         </ResumoDaAcao>
-        <p class="t-12 suave" data-explica>O comprovante e a conta do atendimento continuam os mesmos. Muda só a forma e a conta onde o dinheiro entrou. Fica registrado quem trocou e por quê. Com dinheiro de um caixa já fechado, o fechamento não muda: o ajuste entra com a data de hoje.</p>
+        <p class="t-12 suave" data-explica>Muda só a forma e a conta onde o dinheiro entrou; o comprovante é o mesmo.</p>
+        @if (CaixaFechado && (De == FormaNoBalcao.Dinheiro || FormaEscolhida == FormaNoBalcao.Dinheiro))
+        {<Aviso Tipo="info" Compacto="true">Caixa já fechado: o fechamento não muda e o ajuste entra com a data de hoje.</Aviso>}
     </ChildContent>
     <Rodape>
         <Botao OnClick="FecharAsync">Voltar</Botao>
@@ -41,6 +43,9 @@
 
     /// <summary>O valor recebido nessa forma.</summary>
     [Parameter] public decimal Valor { get; set; }
+
+    /// <summary>O caixa do dia do recebimento já foi fechado.</summary>
+    [Parameter] public bool CaixaFechado { get; set; }
 
     [Parameter] public EventCallback OnFechar { get; set; }
 
