@@ -1,0 +1,13 @@
+@namespace CDML.Web.Telas.Recepcao
+@* Agenda por comando escrito (docs/decisoes/agenda-por-comando.md): o que veio da frase, para conferir no pop-out de sempre (o visto
+   ou o alerta, com o texto: estado nunca só por cor; o que não se soube fica em branco e marcado). Um desenho só para o agendar, o
+   remarcar e o cancelar. Robôs: data-do-comando. *@
+@if (Itens is { Count: > 0 } itens)
+{
+    <div class="pilha g-8" data-do-comando><p class="t-12 suave">Do comando · confira</p><ConferidosDoFluxo Itens="CDML.Web.Ligacoes.ConferirDoComando.Itens(itens)" Vivo="false" RotuloAcessivel="Do comando: confira" /></div>
+}
+
+@code {
+    /// <summary>Nulo ou vazio: não veio do comando, nada aparece.</summary>
+    [Parameter] public IReadOnlyList<CDML.Aplicacao.Recepcao.ComandoDaAgenda.ConferenciaDoComando>? Itens { get; set; }
+}

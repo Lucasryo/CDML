@@ -51,6 +51,7 @@
             <LinhaDoResumo Rotulo="Pagamento" Forte="true">@Pagamento()</LinhaDoResumo>
         </ResumoDaAcao>
         @if (!_umaColuna && !_concluido && _passo == 2) {<CampoVaiPor Id="fa-convenio" Convenios="_convenios" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" PacienteId="_pacienteId" Sugerir="true" />}
+        @if (!_concluido) {<ConferidosDoComando Itens="DoComando" />}
         @if (Conferidos().Count > 0) {<ConferidosDoFluxo Itens="Conferidos()" />}
     </Lado>
 </FluxoGuiado>
@@ -274,8 +275,7 @@
             }
             else
             {
-                <EscolhaDePaciente PacienteId="_pacienteId" PacienteIdChanged="v => (_pacienteId, _convenio) = (v, VaiPorNaTela.Particular)" Nome="@_paciente" NomeChanged="v => _paciente = v"
-                                   AoPreCadastrar="v => _preCadastro = v ?? string.Empty" />
+                <EscolhaDePaciente PacienteId="_pacienteId" PacienteIdChanged="v => (_pacienteId, _convenio) = (v, VaiPorNaTela.Particular)" Nome="@_paciente" NomeChanged="v => _paciente = v" AoPreCadastrar="v => _preCadastro = v ?? string.Empty" BuscaInicial="@BuscaDoPaciente" />
             }
         </div>
     };

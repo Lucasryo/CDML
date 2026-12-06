@@ -50,7 +50,6 @@ public sealed class ServicoDePerguntas(IDadosDoFinanceiro dados, IUsuarioAtual u
             IntencaoDaPergunta.HorariosLivres => await LivresAsync(p, correcao, ct).ConfigureAwait(false),
             IntencaoDaPergunta.PacientesDoProfissional => await PacientesDoProfissionalAsync(p, correcao, ct).ConfigureAwait(false),
             IntencaoDaPergunta.ProximoHorarioDoPaciente => await ProximoHorarioAsync(p, correcao, ct).ConfigureAwait(false),
-            IntencaoDaPergunta.Marcar => await MarcarAsync(p, correcao, ct).ConfigureAwait(false),
             IntencaoDaPergunta.AbrirFicha => await FichaAsync(p, correcao, ct).ConfigureAwait(false),
             IntencaoDaPergunta.Documento => await DocumentoAsync(p, correcao, ct).ConfigureAwait(false),
             IntencaoDaPergunta.Recurso => await RecursoAsync(p, ct).ConfigureAwait(false),
@@ -205,37 +204,6 @@ public sealed class ServicoDePerguntas(IDadosDoFinanceiro dados, IUsuarioAtual u
             Numero: primeiro.SemHorario ? DiaPorExtenso(primeiro.Data) : $"{DiaPorExtenso(primeiro.Data)} às {primeiro.Inicio.ToString("HH:mm", PtBr)}",
             Linhas: [new LinhaDaResposta(primeiro.Profissional), .. proximos.Skip(1).Select(a => new LinhaDaResposta($"Depois: {Quando(a.Data, a.Inicio, false)}", a.Profissional))],
             Destino: new(TelaDaResposta.Agenda, $"Abrir a Agenda de {primeiro.Data.ToString("dd/MM", PtBr)}", primeiro.Data));
-    }
-
-    private async Task<RespostaDaPergunta?> MarcarAsync(PerguntaEntendida p, CorrecaoDaPergunta c, CancellationToken ct)
-    {
-        if (!VeARecepcao || !Usuario.Pode(PermissoesDaRecepcao.Agendar)) return null;
-        var entendido = new List<string> { "Marcar" };
-        if (p.Periodo is not null) entendido.Add(p.Periodo.Rotulo);
-        var (pac, duvida) = await PacienteAsync(p, c, entendido, ct).ConfigureAwait(false);
-        if (duvida is not null) return duvida;
-        if (pac is null) return null;
-        entendido.Insert(1, pac.Nome);
-        ProfissionalDaClinica? prof = null;
-        IReadOnlyList<OpcaoDaPergunta>? outros = null;
-        if (p.Profissional is not null)
-        {
-            (prof, duvida, outros) = await ProfissionalAsync(p, c, entendido, ct).ConfigureAwait(false);
-            if (duvida is not null) return duvida;
-            if (prof is null) return null;
-            entendido.Add(prof.Nome);
-        }
-
-        string? numero = null;
-        if (prof is not null && p.Periodo is { } periodo)
-        {
-            var livres = periodo.De < Hoje ? [] : (await agenda.LivresDoDiaAsync(prof.Id, periodo.De, null, ct).ConfigureAwait(false)).Horarios;
-            numero = livres.Count == 0 ? "Sem horário livre nesse dia" : Plural.Contagem(livres.Count, "horário livre", "horários livres");
-        }
-
-        return new RespostaDaPergunta(p.Intencao, entendido, Numero: numero,
-            Destino: new(TelaDaResposta.Agendar, $"Agendar para {pac.Nome}", p.Periodo?.De, prof?.Id, pac.PacienteId),
-            Periodos: p.Periodo is null ? null : Periodos(PeriodosFuturos, p.Periodo), Profissionais: outros);
     }
 
     private async Task<RespostaDaPergunta?> FichaAsync(PerguntaEntendida p, CorrecaoDaPergunta c, CancellationToken ct)

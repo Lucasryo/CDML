@@ -99,9 +99,7 @@ public class PerguntasNoBancoTests
         (proximo.Numero, proximo.Destino!.Dia).Should().Be(("Sexta-feira, 13/11 às 09:00", Hoje.AddDays(1)));
         (await PerguntarAsync(a, "próximo horário de paciente exemplo balcão"))!.Numero.Should().Be("Sem horário marcado", "quem já chegou hoje não tem horário à frente");
 
-        var marcar = (await PerguntarAsync(a, "marcar bruna paciente com dra exemplo amanhã"))!;
-        marcar.Destino.Should().Be(new DestinoDaResposta(TelaDaResposta.Agendar, "Agendar para Bruna Paciente Fictícia", Hoje.AddDays(1), c.Profissional, outra));
-        marcar.Numero.Should().Be($"{doAgendar.Count} horários livres");
+        (await PerguntarAsync(a, "marcar bruna paciente com dra exemplo amanhã")).Should().BeNull("marcar é da agenda por comando escrito (ComandoDaAgendaNoBancoTests)");
         (await PerguntarAsync(a, "abrir ficha de bruna paciente"))!.Destino.Should().Be(new DestinoDaResposta(TelaDaResposta.Ficha, "Abrir a ficha de Bruna Paciente Fictícia", PacienteId: outra));
 
         // Nome que não existe: sem resposta (a busca normal segue). Nome que casa com dois: o cartão pergunta qual.

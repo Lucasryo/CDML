@@ -93,6 +93,7 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IUsoDoPacoteNoAtendimento, ServicoDoUsoDoPacote>();
         servicos.AddScoped<IServicoDosProcedimentosNoBalcao, ServicoDosProcedimentosNoBalcao>(); // v109
         servicos.AddScoped<CDML.Aplicacao.Perguntas.IServicoDePerguntas, CDML.Aplicacao.Perguntas.ServicoDePerguntas>(); // v111: Pergunte ao CDML
+        servicos.AddScoped<ComandoDaAgenda.IServicoDoComandoDaAgenda, ComandoDaAgenda.ServicoDoComandoDaAgenda>(); // agenda por comando escrito
         servicos.AddScoped<IConsultasDaAgenda, ConsultasDaRecepcao>();
         // O aviso de vaga da lista de espera sai pelo WhatsApp oficial; sem o envio configurado no servidor, fica desligado (Ligado falso).
         servicos.AddScoped<IAvisoDeVagaAoPaciente, WhatsApp.AvisoDeVagaPeloWhatsApp>();
