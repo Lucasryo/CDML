@@ -1,0 +1,99 @@
+# Coletor OpenTelemetry da PRÓPRIA máquina (exemplo mínimo). Decisão: docs/decisoes/observabilidade-opentelemetry.md.
+#
+# Para que serve: o CDML (com Telemetria__Ligada=true) manda rastros e medidores para cá, pela interface local. O coletor é a
+# segunda trava da LGPD (apaga de novo o que não pode sair) e o ÚNICO lugar de decidir para onde os dados vão.
+#
+# Como está, NADA sai da máquina: o único destino é o "debug", que escreve um resumo no registro do próprio coletor
+# (journald). Mandar para fora (uma pilha própria ou um serviço gerenciado) pede EDIÇÃO EXPLÍCITA deste arquivo, com a
+# decisão da direção registrada antes (CLAUDE.md, CX 4 e 5). Endereços e chaves de verdade nunca entram no repositório:
+# vêm de variável de ambiente na máquina (${env:...}).
+#
+# Programa: a distribuição "contrib" do OpenTelemetry Collector (otelcol-contrib), que traz o processador "attributes".
+# Rodar como serviço do systemd com usuário próprio, sem rede de entrada pública:
+#   otelcol-contrib --config /etc/cdml/coletor.yaml
+# Memória: cerca de 50 a 100 MB com este volume (uma clínica). Disco: nenhum, sem destino que grave.
+
+receivers:
+  otlp:
+    protocols:
+      # Só a interface local: ninguém de fora da máquina fala com o coletor.
+      grpc:
+        endpoint: 127.0.0.1:4317
+      http:
+        endpoint: 127.0.0.1:4318
+
+processors:
+  # Protege a máquina da clínica: o coletor nunca come a memória do sistema.
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 128
+    spike_limit_mib: 32
+
+  # Segunda trava da LGPD. O CDML já sai limpo (LimpezaDosRastros, por lista de permitidos); isto apaga de novo, por nome,
+  # o que nunca pode sair, caso alguém ligue uma biblioteca nova sem passar pela limpeza.
+  attributes/lgpd:
+    actions:
+      - { key: url.query, action: delete }
+      - { key: url.full, action: delete }
+      - { key: http.url, action: delete }
+      - { key: http.target, action: delete }
+      - { key: db.query.text, action: delete }
+      - { key: db.statement, action: delete }
+      - { key: db.npgsql.data_source, action: delete }
+      - { key: db.connection_string, action: delete }
+      - { key: client.address, action: delete }
+      - { key: network.peer.address, action: delete }
+      - { key: user_agent.original, action: delete }
+      - { key: enduser.id, action: delete }
+      - { key: http.request.header.authorization, action: delete }
+      - { key: http.request.header.cookie, action: delete }
+      - { key: exception.message, action: delete }
+      - { key: exception.stacktrace, action: delete }
+
+  # O mesmo para os atributos do recurso (a "etiqueta" do processo): nome da máquina e IP não saem.
+  resource/lgpd:
+    attributes:
+      - { key: host.name, action: delete }
+      - { key: host.ip, action: delete }
+      - { key: process.command_line, action: delete }
+      - { key: process.owner, action: delete }
+
+  batch:
+    timeout: 10s
+
+exporters:
+  # Resumo no registro do próprio coletor (journalctl -u <unidade do coletor>). Não guarda nem envia nada.
+  debug:
+    verbosity: basic
+
+  # --- Destinos: TODOS comentados. Descomentar um é decisão da direção, registrada antes. ---
+  #
+  # (B) Pilha própria na mesma máquina, sem sair dela (Tempo para rastros, Prometheus para medidores):
+  # otlp/tempo:
+  #   endpoint: 127.0.0.1:4417
+  #   tls:
+  #     insecure: true
+  # prometheusremotewrite:
+  #   endpoint: http://127.0.0.1:9090/api/v1/write
+  #
+  # (C) Serviço gerenciado (sai da máquina: só metadado técnico, já limpo). Endereço e chave pela variável de ambiente
+  # da unidade do coletor, nunca aqui:
+  # otlphttp/gerenciado:
+  #   endpoint: ${env:CDML_COLETOR_DESTINO}
+  #   headers:
+  #     authorization: ${env:CDML_COLETOR_CHAVE}
+
+service:
+  telemetry:
+    # O próprio coletor não manda telemetria sobre si para lugar nenhum.
+    metrics:
+      level: none
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/lgpd, resource/lgpd, batch]
+      exporters: [debug]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/lgpd, resource/lgpd, batch]
+      exporters: [debug]
