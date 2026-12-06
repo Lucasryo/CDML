@@ -228,6 +228,11 @@ public class RepassesEmLoteTests
         (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(0);
         (await a.Banco().Set<Titulo>().CountAsync(t => t.Origem == OrigemDoTitulo.Repasse)).Should().Be(0);
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync()).Should().Be(trilhaAntes, "recusa não deixa trilha de ato que não houve");
+
+        // Sem Financeiro.Ver, nem a prévia: a leitura é recusada (a tela já escondia o lote).
+        a.Usuario.Entrar("Pessoa Sem Financeiro", []);
+        await FluentActions.Awaiting(() => repasses().PreverLoteAsync(2026, 10)).Should().ThrowAsync<UnauthorizedAccessException>();
+        (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(0);
     }
 
     [FatoComBanco]
