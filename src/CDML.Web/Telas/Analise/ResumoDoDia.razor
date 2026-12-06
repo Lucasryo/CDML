@@ -50,8 +50,8 @@
                 <Indicador Rotulo="Custo das faltas no mês" Indice="3" data-resumo="faltas" Apoio="@ApoioDasFaltas(r.FaltasDoMes)">
                     <span class="@(r.FaltasDoMes.Valor > 0 ? "indicador--vencido" : null)"><Valor Quantia="r.FaltasDoMes.Valor" Chave="resumo-faltas" /></span>
                 </Indicador>
-                <Indicador Rotulo="Receita de hoje" Indice="4" data-resumo="receita" Apoio="@ApoioDaReceita(r.Receita)">
-                    <Valor Quantia="r.Receita.Recebida" Chave="resumo-recebido" />
+                <Indicador Rotulo="Receita prevista hoje" Indice="4" data-resumo="receita" Apoio="@ApoioDaReceita(r.Receita)">
+                    <Valor Quantia="r.Receita.Prevista" Chave="resumo-prevista" />
                 </Indicador>
             </FaixaDeIndicadores>
 
@@ -94,7 +94,7 @@
     [
         new("Comparecimento", "Atendidos divididos por atendidos mais faltas, nos 30 dias antes de hoje. Cancelado não entra."),
         new("Custo das faltas", "Do dia 1º até hoje, o preço de cada horário em que o paciente faltou, menos o que ele já tinha pago. Falta sem preço na tabela fica de fora."),
-        new("Receita de hoje", "O que entrou hoje, no balcão e nas contas, menos as devoluções: o Recebido do RDO. A prevista é a agenda de hoje vezes o preço."),
+        new("Receita prevista hoje", "A agenda de hoje vezes o preço de cada horário. O que já entrou está no Recebido hoje, logo abaixo, e no RDO."),
     ];
 
     private readonly Leitura<ResumoDaGestao> _leitura = new();
@@ -127,5 +127,5 @@
     }
 
     internal static string ApoioDaReceita(ReceitaDoDia r) =>
-        $"recebida, de {Formato.Dinheiro(r.Prevista)} previstos{(r.SemPreco > 0 ? $" · {Formato.Quantos(r.SemPreco, "horário sem preço", "horários sem preço")}" : string.Empty)}";
+        r.SemPreco > 0 ? $"pela agenda · {Formato.Quantos(r.SemPreco, "horário sem preço", "horários sem preço")}" : "pela agenda de hoje";
 }

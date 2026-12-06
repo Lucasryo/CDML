@@ -63,7 +63,7 @@ public class ResumoDoDiaTelaTests : ContextoDasTelas
         Texto("consultas").Should().Contain("Consultas hoje").And.Contain("18").And.Contain("12 confirmadas · 7 chegaram");
         Texto("comparecimento").Should().Contain("92%").And.Contain("30 dias · ontem: 91,7%");
         Texto("faltas").Should().Contain("Custo das faltas no mês").And.Contain("2.450").And.Contain("9 faltas · 1 sem preço · 2 já pagas");
-        Texto("receita").Should().Contain("Receita de hoje").And.Contain("2.180").And.Contain("recebida, de R$ 6.300,00 previstos · 1 horário sem preço");
+        Texto("receita").Should().Contain("Receita prevista hoje").And.Contain("6.300").And.Contain("pela agenda · 1 horário sem preço").And.NotContain("2.180");
         t.FindAll("[data-resumo]").Select(x => x.GetAttribute("data-resumo")).Should().Equal(["consultas", "comparecimento", "faltas", "receita"],
             "o vencido, o a pagar, as glosas e os repasses são do painel e de \"Precisa de você\" logo abaixo: uma porta por pergunta");
 

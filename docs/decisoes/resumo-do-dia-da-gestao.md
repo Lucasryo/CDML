@@ -38,7 +38,7 @@ Ficou assim:
 
 | Pergunta | Onde mora |
 |---|---|
-| Como está o dia da agenda e da receita, e cada profissional | **Resumo do dia** (novo): Consultas hoje, Comparecimento, Custo das faltas no mês, Receita de hoje (recebida e prevista) e a tabela Por profissional |
+| Como está o dia da agenda e da receita, e cada profissional | **Resumo do dia** (novo): Consultas hoje, Comparecimento, Custo das faltas no mês, Receita prevista hoje e a tabela Por profissional |
 | Quanto está vencido, quanto pago hoje | Painel do Início (já existia), sem mudança |
 | O que pede ação | **"Precisa de você"** (já existia), que ganhou duas linhas: glosa com prazo de recurso e repasses do mês que acabou a fechar |
 | O que não fecha no dia | Radar do dia (já existia); o resumo não repete os achados dele |
@@ -63,7 +63,7 @@ teste de banco confere cada um contra a fonte.
 | Consultas hoje | Horários de hoje não cancelados; apoio: confirmadas (confirmado, chegou, em atendimento, atendido) e chegaram (chegou, em atendimento, atendido) | Agenda |
 | Comparecimento | Atendidos ÷ (atendidos + faltas) nos **30 dias fechados antes de hoje**; apoio: o último dia com atendimento ("ontem: 91,7%") | `RegraDosAtendimentos` (D070), a base da taxa de faltas dos Indicadores e do Radar |
 | Custo das faltas no mês | Ver abaixo | Preço do relatório Receita prevista |
-| Receita de hoje | Recebida até agora; apoio: a prevista do dia | Recebido do RDO e do Radar; prevista do relatório Receita prevista |
+| Receita prevista hoje | A agenda de hoje vezes o preço; apoio: horários sem preço | relatório Receita prevista (o recebido fica no "Recebido hoje" do painel) |
 | Por profissional | Hoje (atendidos de marcados), comparecimento 30 dias, receita do mês (o faturado: atendidos × preço, o "Faturado" do RDO) e custo das faltas do mês | As mesmas leituras acima |
 
 ### O custo das faltas: a regra exata
@@ -120,7 +120,7 @@ horário novo é outro agendamento: se o paciente voltar e pagar, a receita entr
 
 1. O resumo deve aparecer também para o perfil **Financeiro**, ou só para Gerente e Master? Hoje aparece para quem vê o financeiro; o
    Master desliga para o perfil em "O que a clínica usa".
-2. "Receita de hoje" (o Recebido do RDO: balcão e contas, menos devoluções) e "Recebido hoje" do painel (só o particular no balcão) têm
-   escopos diferentes e podem dar números diferentes no mesmo dia. Manter os dois com nomes distintos, ou o resumo mostrar só a prevista
-   e deixar o recebido para o painel?
+2. ~~"Receita de hoje" x "Recebido hoje"~~ **Resolvido na integração (06/12):** dois números de escopos diferentes com nomes
+   parecidos é o defeito B4. O resumo mostra só a **Receita prevista hoje**; o recebido fica no "Recebido hoje" do painel
+   (CLAUDE.md, UX 13: resumo junta, não repete).
 3. O resumo por e-mail às 7h vale o agendador novo?
