@@ -116,6 +116,7 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
 
         var app = construtor.Build();
         var comoNaProducao = construtor.Configuration.GetValue<bool>(ChaveComoNaProducao);
+        CDML.Web.Situacao.MedidorDosPedidos.UseMedidorDosPedidos(app); // primeiro da cadeia, como no Program.cs (metas de serviço)
         if (comoNaProducao)
         {
             // v114 (uso real): as reexecuções do Program.cs fora do desenvolvimento (página de erro e "não encontrada").
