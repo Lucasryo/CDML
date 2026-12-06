@@ -3,6 +3,8 @@ using CDML.Aplicacao.Portal;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
+using CDML.Dominio.Recursos;
+using CDML.Aplicacao.Recursos;
 using CDML.Testes.Financeiro.Apoio;
 using CDML.Testes.Recepcao;
 using FluentAssertions;
@@ -27,6 +29,10 @@ public class OrcamentoNoPortalNoBancoTests
     {
         var a = await AmbienteComBanco.CriarAsync(Hoje);
         await a.PlanoInicialAsync();
+        // Orçamentos nasce desligado: a clínica destes testes o ligou.
+        var b = a.Banco();
+        b.Add(RegraDeRecurso.Criar(CatalogoDeRecursos.Orcamentos, EscopoDoRecurso.Ambiente, "Production", true, CDML.Dominio.Financeiro.Autor.Sistema, a.Relogio.Agora));
+        await b.SaveChangesAsync();
         a.Usuario.Entrar("Joana Recepção", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular,
             PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar]);
         var preco = await a.Servico<IServicoDaTabelaDoParticular>().IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta", 180m, new DateOnly(2026, 1, 1)));
@@ -131,7 +137,9 @@ public class OrcamentoNoPortalNoBancoTests
         var orcamento = await OrcamentoAsync(c, c.Ana);
 
         var primeiro = (await servico.EnviarAsync(orcamento)).Valor!;
-        var segundo = (await servico.EnviarAsync(orcamento)).Valor!;
+        var semVer = await servico.EnviarAsync(orcamento);
+        (semVer.Sucesso, semVer.Mensagem).Should().Be((false, ServicoDoOrcamentoNoPortal.FraseJaHaLinkAtivo), "duas abas: sem o envio que a pessoa viu, nada é revogado");
+        var segundo = (await servico.EnviarAsync(orcamento, primeiro.EnvioId)).Valor!;
         segundo.Token.Should().NotBe(primeiro.Token);
         (await servico.AbrirAsync(c.Ana, primeiro.Token))!.Situacao.Should().Be(SituacaoDoOrcamentoNoPortal.Cancelado);
         var velho = await servico.AceitarAsync(c.Ana, primeiro.Token, null);
@@ -285,7 +293,7 @@ public class OrcamentoNoPortalNoBancoTests
         var servicos = Enumerable.Range(0, 3).Select(_ => a.Servico<IServicoDoOrcamentoNoPortal>()).ToList();
         var respostas = await Task.WhenAll(servicos.Select(s => Task.Run(() => s.EnviarAsync(orcamento))));
         respostas.Should().Contain(r => r.Sucesso);
-        respostas.Where(r => !r.Sucesso).Select(r => r.Motivo).Should().OnlyContain(m => m == MotivoDaFalha.Conflito);
+        respostas.Where(r => !r.Sucesso).Select(r => r.Mensagem).Should().OnlyContain(m => m == ServicoDoOrcamentoNoPortal.FraseJaHaLinkAtivo);
         (await a.Banco().Set<EnvioDoOrcamento>().CountAsync(e => e.OrcamentoId == orcamento && e.RevogadoEm == null)).Should().Be(1);
     }
 
@@ -351,5 +359,44 @@ public class OrcamentoNoPortalNoBancoTests
         var depois = await a.Banco().Set<EnvioDoOrcamento>().AsNoTracking().SingleAsync();
         (depois.AceitoEm, depois.RecusadoEm, depois.MotivoDaRecusa).Should().Be(((DateTimeOffset?)null, (DateTimeOffset?)null, (string?)null));
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync()).Should().Be(trilhaAntes, "nenhum ato recusado deixa trilha");
+    }
+
+    [FatoComBanco]
+    public async Task Com_Orcamentos_desligado_o_link_ja_enviado_nao_abre_nem_aceita_e_o_envio_e_recusado()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var servico = a.Servico<IServicoDoOrcamentoNoPortal>();
+        var orcamento = await OrcamentoAsync(c, c.Ana);
+        var link = (await servico.EnviarAsync(orcamento)).Valor!;
+
+        var banco = a.Banco();
+        var regra = await banco.Set<RegraDeRecurso>().SingleAsync(r => r.Chave == CatalogoDeRecursos.Orcamentos);
+        regra.Mudar(false, CDML.Dominio.Financeiro.Autor.Sistema, a.Relogio.Agora);
+        await banco.SaveChangesAsync();
+        a.Servico<CacheDosRecursos>().Invalidar();
+
+        (await servico.AbrirAsync(c.Ana, link.Token)).Should().BeNull("desligado responde como se o orçamento não existisse");
+        var aceite = await servico.AceitarAsync(c.Ana, link.Token, null);
+        (aceite.Sucesso, aceite.Mensagem).Should().Be((false, ServicoDoOrcamentoNoPortal.FraseNaoEncontrado));
+        (await servico.RecusarAsync(c.Ana, link.Token, null, null)).Sucesso.Should().BeFalse();
+        var reenvio = await servico.EnviarAsync(orcamento, link.EnvioId);
+        (reenvio.Sucesso, reenvio.Mensagem).Should().Be((false, ServicoDoOrcamentoNoPortal.FraseDesligado));
+        var envio = await a.Banco().Set<EnvioDoOrcamento>().SingleAsync(e => e.OrcamentoId == orcamento);
+        (envio.VistoEm, envio.AceitoEm, envio.RecusadoEm, envio.RevogadoEm).Should().Be(((DateTimeOffset?)null, (DateTimeOffset?)null, (DateTimeOffset?)null, (DateTimeOffset?)null), "nada gravado");
+    }
+
+    [FatoComBanco]
+    public async Task Aceitar_numa_aba_e_recusar_na_outra_diz_que_o_paciente_ja_aceitou()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var servico = a.Servico<IServicoDoOrcamentoNoPortal>();
+        var orcamento = await OrcamentoAsync(c, c.Ana);
+        var link = (await servico.EnviarAsync(orcamento)).Valor!;
+
+        (await servico.AceitarAsync(c.Ana, link.Token, null)).Sucesso.Should().BeTrue();
+        var recusa = await a.Servico<IServicoDoOrcamentoNoPortal>().RecusarAsync(c.Ana, link.Token, null, null);
+        (recusa.Sucesso, recusa.Mensagem).Should().Be((false, ServicoDoOrcamentoNoPortal.FraseJaAceitou));
     }
 }
