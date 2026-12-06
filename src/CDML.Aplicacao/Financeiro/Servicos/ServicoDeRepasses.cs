@@ -16,7 +16,7 @@ namespace CDML.Aplicacao.Financeiro.Servicos;
 /// registro no conselho (sigla, número e UF), que é o que a guia copia no atendimento.
 /// </summary>
 public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICalendarioDeDiasUteis calendario,
-    Repasses.ISessoesDePacoteParaRepasse? sessoesDePacote = null)
+    Repasses.ISessoesDePacoteParaRepasse? sessoesDePacote = null, CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null)
     : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDeRepasses
 {
     private readonly Repasses.ISessoesDePacoteParaRepasse pacotes = sessoesDePacote ?? new Repasses.SemSessoesDePacote();

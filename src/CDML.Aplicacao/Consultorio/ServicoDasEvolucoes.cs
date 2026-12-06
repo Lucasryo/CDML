@@ -2,10 +2,12 @@ using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Financeiro.Servicos;
 using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recursos;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Consultorio;
 using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recursos;
 
 namespace CDML.Aplicacao.Consultorio;
 
@@ -87,9 +89,13 @@ public interface IServicoDasEvolucoes
     Task<Resultado<ModeloDaEvolucaoPronto>> UsarModeloAsync(Guid atendimentoId, Guid modeloId, CancellationToken ct = default);
 }
 
-public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio)
+public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, IServicoDeRecursos? recursos = null)
     : BaseDoConsultorio(dados, usuario, relogio), IServicoDasEvolucoes
 {
+    /// <summary>O recurso "Modelos da evolução do médico" desligado: o motor recusa, sem gravar (a tela só esconde o botão).</summary>
+    public const string FraseModelosDesligados =
+        "Os modelos da evolução estão desligados nesta clínica. O gestor liga em Configuração › Recursos.";
+
     public const string FraseSemAcesso =
         "As evoluções são do prontuário: abrem para o profissional ligado a um usuário e para quem tem \"Ver e imprimir evoluções\". Peça ao gestor.";
 
@@ -189,6 +195,7 @@ public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual 
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
             ArgumentNullException.ThrowIfNull(modelo);
+            await ExigirModelosLigadosAsync(ct).ConfigureAwait(false);
             var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
             var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
             var nomeCivil = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == at.PacienteId).Select(c => c.Nome), ct).ConfigureAwait(false);
@@ -218,6 +225,7 @@ public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual 
     public Task<Resultado<ModeloDaEvolucaoPronto>> UsarModeloAsync(Guid atendimentoId, Guid modeloId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {
+            await ExigirModelosLigadosAsync(ct).ConfigureAwait(false);
             var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
             if (at.Finalizado) throw new RegraVioladaException("Este atendimento já foi finalizado: a correção entra como adendo.", "texto");
             var eu = await ExigirProfissionalAsync(ct).ConfigureAwait(false);
@@ -246,6 +254,15 @@ public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual 
         }, ct);
 
     // ─────────────────────────── Por dentro ───────────────────────────
+
+    /// <summary>Salvar e usar modelo conferem o recurso no motor; sem o serviço ou com a leitura falhando, vale o padrão (ligado).</summary>
+    private async Task ExigirModelosLigadosAsync(CancellationToken ct)
+    {
+        if (!await RecursoNoMotor.LigadoAsync(recursos, CatalogoDeRecursos.ModelosDoMedico, ct).ConfigureAwait(false))
+        {
+            throw new RegraVioladaException(FraseModelosDesligados, (string?)null);
+        }
+    }
 
     private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
     private static readonly TimeZoneInfo Fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");

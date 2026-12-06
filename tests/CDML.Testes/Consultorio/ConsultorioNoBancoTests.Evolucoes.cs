@@ -166,6 +166,28 @@ public partial class ConsultorioNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Modelos_da_evolucao_desligados_o_motor_recusa_salvar_e_usar_sem_gravar()
+    {
+        // A tela esconde o botão; o motor também confere (a regra não mora só na tela).
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await ChegouAsync(c, 15);
+        Dra(c);
+        var aberto = (await Atos(a).IniciarAsync(ag)).Valor;
+        var antes = (await Evolucoes(a).SalvarComoModeloAsync(aberto, new ModeloDaEvolucaoInformado("Retorno", "PA: ___ mmHg"))).Valor!.Id;
+
+        await DesligarRecursoAsync(a, CDML.Dominio.Recursos.CatalogoDeRecursos.ModelosDoMedico);
+
+        var salvo = await Evolucoes(a).SalvarComoModeloAsync(aberto, new ModeloDaEvolucaoInformado("Outro", "Conduta: ___"));
+        (salvo.Sucesso, salvo.Mensagem).Should().Be((false, ServicoDasEvolucoes.FraseModelosDesligados));
+        var usado = await Evolucoes(a).UsarModeloAsync(aberto, antes);
+        (usado.Sucesso, usado.Mensagem).Should().Be((false, ServicoDasEvolucoes.FraseModelosDesligados));
+        (await a.Banco().Set<ModeloDeTexto>().CountAsync(m => m.ProfissionalId == c.Profissional && m.Tipo == TipoDeModeloDeTexto.ModeloDaEvolucao))
+            .Should().Be(1, "desligado, nada é gravado");
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "consultorio.modelo-da-evolucao")).Should().Be(1);
+    }
+
+    [FatoComBanco]
     public async Task Usar_modelo_escreve_o_que_o_sistema_sabe_marca_o_que_nao_sabe_e_respeita_de_quem_e()
     {
         var c = await CenarioAsync();
