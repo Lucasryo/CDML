@@ -161,6 +161,28 @@ public class TeleconsultaTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Com_duas_teleconsultas_so_a_proxima_liberada_tem_o_botao_cheio()
+    {
+        var falsa = ComDuble();
+        var aceite = new DateTimeOffset(2026, 11, 10, 18, 30, 0, TimeSpan.FromHours(-3));
+        var cedo = Consulta(aceite, false, "O botão libera às 13:50.");
+        var agora = Consulta(aceite, true);
+        var semAceite = Consulta();
+        falsa.NoPortal.AddRange([cedo, agora, semAceite]);
+        var t = Portal();
+
+        t.FindAll("[data-teleconsultas] .botao--principal").Should().ContainSingle("uma ação cheia por vista")
+            .Which.GetAttribute("href").Should().Be($"/portal/teleconsulta/{agora.AgendamentoId}/entrar", "a cheia é a da próxima liberada");
+        t.Find($"[data-teleconsulta='{cedo.AgendamentoId}'] [data-acao=entrar-na-teleconsulta]").ClassList.Should().Contain("botao--secundario");
+        t.Find($"[data-teleconsulta='{semAceite.AgendamentoId}'] [data-acao=aceitar-teleconsulta]").ClassList.Should().Contain("botao--secundario");
+
+        falsa.NoPortal.Remove(agora);
+        var semLiberada = Portal();
+        semLiberada.FindAll("[data-teleconsultas] .botao--principal").Should().ContainSingle()
+            .Which.GetAttribute("data-acao").Should().Be("aceitar-teleconsulta", "sem nenhuma liberada, a cheia é a do aceite que falta");
+    }
+
+    [Fact]
     public void Quando_a_sala_nao_abre_o_portal_diz_o_que_fazer()
     {
         var falsa = ComDuble();

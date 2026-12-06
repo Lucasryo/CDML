@@ -315,10 +315,13 @@
                             <div class="grade grade--3">
                                 <CampoData Rotulo="Vencimento das contas a pagar" Id="lote-vencimento" Valor="_vencimentoDoLote" ValorChanged="TrocarVencimentoDoLote" Erro="@_rLote?.Erro("Vencimento")" data-foco />
                             </div>
+                            @* Título VISÍVEL antes de cada tabela (revisão de UX, 06/12): no celular o cabeçalho vira só leitor de tela, e quem
+                               fica de fora parecia igual a quem entra. *@
+                            <div class="pilha g-8">
+                            <h3 class="t-14 forte" id="lote-entram-titulo" data-lote-titulo="entram">@($"Entram no lote · {l.Prontos.Count.ToString("N0", Formato.PtBr)}")</h3>
                             <div class="tabela-caixa"><div class="tabela-rolagem">
-                                <table class="tabela" data-lote-prontos data-tabela-rotulada>
-                                    <caption class="so-leitor">Repasses que entram no lote de @NomeDoMes</caption>
-                                    <thead><tr><th scope="col">Entram no lote</th><th scope="col" class="num">Atendimentos</th><th scope="col" class="num">Particular</th><th scope="col" class="num">Convênio</th><th scope="col" class="num">Repasse</th></tr></thead>
+                                <table class="tabela" data-lote-prontos data-tabela-rotulada aria-labelledby="lote-entram-titulo">
+                                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Atendimentos</th><th scope="col" class="num">Particular</th><th scope="col" class="num">Convênio</th><th scope="col" class="num">Repasse</th></tr></thead>
                                     <tbody>
                                         @foreach (var p in l.Prontos)
                                         {
@@ -331,27 +334,31 @@
                                             </tr>
                                         }
                                     </tbody>
-                                    <tfoot><tr><td colspan="4">@Formato.Quantos(l.Prontos.Count, "conta a pagar a gerar", "contas a pagar a gerar")</td><td class="num" data-rotulo="Total" data-lote-total>@Formato.Dinheiro(l.Total)</td></tr></tfoot>
+                                    <tfoot><tr class="lote__total"><td colspan="4">@Formato.Quantos(l.Prontos.Count, "conta a pagar a gerar", "contas a pagar a gerar")</td><td class="num" data-rotulo="Total" data-lote-total>@Formato.Dinheiro(l.Total)</td></tr></tfoot>
                                 </table>
                             </div></div>
+                            </div>
                         }
                         @if (l.Impedimento is null && l.DeFora.Count > 0)
                         {
+                            <div class="pilha g-8">
+                            <h3 class="t-14 forte" id="lote-fora-titulo" data-lote-titulo="fora">@($"Ficam de fora · {l.DeFora.Count.ToString("N0", Formato.PtBr)}")</h3>
                             <div class="tabela-caixa"><div class="tabela-rolagem">
-                                <table class="tabela" data-lote-fora data-tabela-rotulada>
-                                    <caption class="so-leitor">Repasses que ficam de fora do lote, com o motivo</caption>
-                                    <thead><tr><th scope="col">Ficam de fora</th><th scope="col" class="num">Repasse</th></tr></thead>
+                                <table class="tabela" data-lote-fora data-tabela-rotulada aria-labelledby="lote-fora-titulo">
+                                    <thead><tr><th scope="col">Profissional</th><th scope="col">Situação</th><th scope="col" class="num">Repasse</th></tr></thead>
                                     <tbody>
                                         @foreach (var f in l.DeFora)
                                         {
                                             <tr @key="f.ProfissionalId" data-lote-de-fora="@f.Motivo">
                                                 <td class="quebra"><Celula Sub="@f.Frase"><span class="forte">@f.Nome</span></Celula></td>
-                                                <td class="num" data-rotulo="Repasse"><Valor Quantia="f.Valor" /></td>
+                                                <td data-rotulo="Situação" data-lote-selo-fora><Selo Texto="@RotuloDeFora(f.Motivo)" Tipo="@TipoDeFora(f.Motivo)" /></td>
+                                                <td class="num suave" data-rotulo="Repasse"><Valor Quantia="f.Valor" /></td>
                                             </tr>
                                         }
                                     </tbody>
                                 </table>
                             </div></div>
+                            </div>
                         }
                         break;
                 }
@@ -578,9 +585,26 @@
         _rLote = resposta.Acao;
         if (!resposta.Acao.Ok || resposta.Lote is null) return;
         _resultadoDoLote = resposta.Lote;
-        Notificacoes.Sucesso(resposta.Acao.Mensagem);
+        // Sem notificação flutuante: o pop-out continua aberto e já diz a frase no aviso do resultado (revisão de UX, 06/12: a
+        // mesma frase aparecia duas vezes). Quem fecha o pop-out vê a lista de trás já com os fechados.
         await CarregarMesAsync();
     }
+
+    /// <summary>O selo de quem fica de fora do lote: o estado em duas palavras; a frase do motivo fica embaixo do nome.</summary>
+    internal static string RotuloDeFora(MotivoDeFicarForaDoLote m) => m switch
+    {
+        MotivoDeFicarForaDoLote.JaFechado => "Já fechado",
+        MotivoDeFicarForaDoLote.SemValor => "Sem valor",
+        MotivoDeFicarForaDoLote.SemQuemRecebe => "Falta quem recebe",
+        _ => "Falta a categoria",
+    };
+
+    internal static string TipoDeFora(MotivoDeFicarForaDoLote m) => m switch
+    {
+        MotivoDeFicarForaDoLote.JaFechado => "sucesso",
+        MotivoDeFicarForaDoLote.SemValor => string.Empty,
+        _ => "atencao",
+    };
 
     private static string RotuloDoDesfecho(DesfechoNoLote d) => d switch { DesfechoNoLote.Fechado => "Fechado", DesfechoNoLote.JaFechado => "Já estava fechado", _ => "Não fechado" };
 

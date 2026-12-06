@@ -11,20 +11,20 @@
             <li class="portal__item" data-item-do-orcamento>
                 <div>
                     <p class="forte">@i.Descricao</p>
-                    <p class="t-12 suave num">@i.Quantidade × @Dinheiro(i.ValorUnitario)</p>
+                    <p class="t-12 suave num">@i.Quantidade × @Formato.Dinheiro(i.ValorUnitario)</p>
                 </div>
-                <span class="num">@Dinheiro(i.Total)</span>
+                <span class="num">@Formato.Dinheiro(i.Total)</span>
             </li>
         }
     </ul>
     <dl class="portal-orcamento__contas">
         @if (Orcamento.Desconto > 0)
         {
-            <div><dt>Subtotal</dt><dd class="num">@Dinheiro(Orcamento.Subtotal)</dd></div>
-            <div><dt>Desconto</dt><dd class="num" data-desconto>− @Dinheiro(Orcamento.Desconto)</dd></div>
+            <div><dt>Subtotal</dt><dd class="num">@Formato.Dinheiro(Orcamento.Subtotal)</dd></div>
+            <div><dt>Desconto</dt><dd class="num" data-desconto>− @Formato.Dinheiro(Orcamento.Desconto)</dd></div>
         }
-        <div class="portal-orcamento__total"><dt>Total</dt><dd class="num" data-total>@Dinheiro(Orcamento.Total)</dd></div>
-        <div><dt>Válido até</dt><dd class="num" data-validade>@Orcamento.ValidoAte.ToString("dd/MM/yyyy", PtBr)</dd></div>
+        <div class="portal-orcamento__total"><dt>Total</dt><dd class="num" data-total>@Formato.Dinheiro(Orcamento.Total)</dd></div>
+        <div><dt>Válido até</dt><dd class="num" data-validade>@Formato.Data(Orcamento.ValidoAte)</dd></div>
         @if (Orcamento.Condicoes is { } c) {<div><dt>Condições</dt><dd data-condicoes>@c</dd></div>}
     </dl>
 
@@ -34,10 +34,14 @@
             @if (Erro is { } erro) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-do-orcamento>@erro</p>}
             <form method="post" @formname="@Formulario" @onsubmit="AoEnviar" class="portal__formulario" data-enhance="false">
                 <AntiforgeryToken />
-                <label class="marca portal-orcamento__concordo">
-                    <input type="checkbox" name="Decisao.Concordo" value="sim" checked="@Concordou" aria-describedby="po-aceite" data-concordo />
-                    <span id="po-aceite">Li o orçamento acima e concordo com os itens e os valores. O aceite não é o pagamento.</span>
-                </label>
+                <div class="portal-orcamento__concordo-campo">
+                    <label class="marca portal-orcamento__concordo">
+                        <input type="checkbox" name="Decisao.Concordo" value="sim" checked="@Concordou" aria-invalid="@(ErroDoConcordo is null ? null : "true")"
+                               aria-describedby="@(ErroDoConcordo is null ? "po-aceite" : "po-aceite po-concordo-erro")" data-concordo />
+                        <span id="po-aceite">Li o orçamento acima e concordo com os itens e os valores. O aceite não é o pagamento.</span>
+                    </label>
+                    @if (ErroDoConcordo is { } ec) {<p class="erro-msg" id="po-concordo-erro" role="alert" data-erro-do-concordo><Icone Nome="erro" /><span>@ec</span></p>}
+                </div>
                 <div class="portal-depois__acoes">
                     <button type="submit" class="botao botao--principal botao--toque" name="Decisao.Acao" value="@Aceitar" data-acao="aceitar-orcamento">Aceitar orçamento</button>
                 </div>
@@ -104,8 +108,6 @@
     public const string Aceitar = "aceitar";
     public const string Recusar = "recusar";
 
-    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
-    private static readonly TimeZoneInfo Fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 
     [Parameter, EditorRequired] public OrcamentoNoPortal Orcamento { get; set; } = default!;
 
@@ -113,6 +115,9 @@
     [Parameter] public bool PixLigado { get; set; } = true;
 
     [Parameter] public string? Erro { get; set; }
+
+    /// <summary>O erro do "Li e concordo": aparece junto da caixa, que fica marcada como inválida (aria-invalid e aria-describedby).</summary>
+    [Parameter] public string? ErroDoConcordo { get; set; }
 
     /// <summary>A página está atendendo um envio (POST): o formulário fica montado mesmo sem a decisão aberta.</summary>
     [Parameter] public bool EmEnvio { get; set; }
@@ -128,8 +133,6 @@
 
     private string Situacao => Orcamento.Situacao.ToString().ToLowerInvariant();
 
-    private static string Dinheiro(decimal v) => v.ToString("C", PtBr);
-
-    private static string Quando(DateTimeOffset? quando) =>
-        quando is { } q ? TimeZoneInfo.ConvertTime(q, Fuso).ToString("dd/MM/yyyy 'às' HH:mm", PtBr) : string.Empty;
+    // Dinheiro, data e hora pelo Formato do projeto (pt-BR fixo e o fuso da clínica num lugar só).
+    private static string Quando(DateTimeOffset? quando) => quando is { } q ? Formato.DataHora(q) : string.Empty;
 }

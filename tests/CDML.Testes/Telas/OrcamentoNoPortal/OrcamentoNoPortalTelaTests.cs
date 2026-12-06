@@ -45,9 +45,9 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
 
         t.Find("h1").TextContent.Should().Be("Orçamento nº 7");
         t.FindAll("[data-item-do-orcamento]").Should().HaveCount(2);
-        t.FindAll("[data-item-do-orcamento]")[1].TextContent.Should().Contain("2 × R$ 60,25").And.Contain("R$ 120,50");
-        t.Find("[data-desconto]").TextContent.Should().Be("− R$ 20,00");
-        t.Find("[data-total]").TextContent.Should().Be("R$ 280,50");
+        t.FindAll("[data-item-do-orcamento]")[1].TextContent.Replace('\u00a0', ' ').Should().Contain("2 × R$ 60,25").And.Contain("R$ 120,50");
+        t.Find("[data-desconto]").TextContent.Replace('\u00a0', ' ').Should().Be("− R$ 20,00");
+        t.Find("[data-total]").TextContent.Replace('\u00a0', ' ').Should().Be("R$ 280,50");
         t.Find("[data-validade]").TextContent.Should().Be("22/11/2026");
         t.Find("[data-condicoes]").TextContent.Should().Be("Pagamento na recepção ou por PIX");
 
@@ -62,6 +62,26 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         t.FindAll("button.botao").Should().OnlyContain(b => b.ClassList.Contains("botao--toque"), "todo botão do portal tem 48 px de toque");
         t.FindAll("[data-pix]").Should().BeEmpty("sem aceite não há PIX");
         t.Find("[data-texto-do-aceite]").TextContent.Should().Contain("Total: R$ 280,50");
+    }
+
+    [Fact]
+    public void O_erro_do_li_e_concordo_fica_junto_da_caixa_marcada_como_invalida()
+    {
+        const string frase = "Para aceitar, marque que leu o orçamento e concorda com os itens e os valores.";
+        var t = RenderComponent<OrcamentoParaOPaciente>(p => p.Add(x => x.Orcamento, Orcamento(SituacaoDoOrcamentoNoPortal.PodeDecidir)).Add(x => x.ErroDoConcordo, frase));
+
+        var caixa = t.Find("[data-concordo]");
+        caixa.GetAttribute("aria-invalid").Should().Be("true");
+        caixa.GetAttribute("aria-describedby").Should().Be("po-aceite po-concordo-erro");
+        var erro = t.Find("#po-concordo-erro");
+        erro.TextContent.Should().Be(frase);
+        erro.GetAttribute("role").Should().Be("alert");
+        erro.ParentElement!.QuerySelector("[data-concordo]").Should().NotBeNull("o erro mora junto da caixa, não solto acima do formulário");
+        t.FindAll("[data-erro-do-orcamento]").Should().BeEmpty();
+
+        var semErro = Cartao(Orcamento(SituacaoDoOrcamentoNoPortal.PodeDecidir));
+        semErro.Find("[data-concordo]").HasAttribute("aria-invalid").Should().BeFalse();
+        semErro.Find("[data-concordo]").GetAttribute("aria-describedby").Should().Be("po-aceite");
     }
 
     [Fact]
@@ -119,21 +139,30 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("tr[data-linha]").Count >= 2);
         t.FindAll("th").Select(h => h.TextContent).Should().Contain("No portal");
 
-        // Sem acesso ao portal: o botão fica desabilitado e diz por quê (nada de botão mudo).
+        // Sem acesso ao portal: o porquê fica na seção "No portal do paciente" e o enviar sai do rodapé (revisão de UX, 06/12: a dica
+        // ao lado do botão desabilitado quebrava o rodapé em duas linhas a 1024). A principal do momento é converter, no balcão.
         var linhaSem = t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(semPortal.Nome, StringComparison.Ordinal));
         linhaSem.QuerySelector("[data-portal=nao-enviado]").Should().NotBeNull();
         NaFila(t, () => linhaSem.Click());
-        Esperar(t, () => t.FindAll(".flutua__pe [data-acao=enviar-ao-portal]").Count == 1);
-        var travado = t.Find(".flutua__pe [data-acao=enviar-ao-portal]");
-        (travado.HasAttribute("disabled") || travado.GetAttribute("aria-disabled") == "true").Should().BeTrue();
-        travado.GetAttribute("title").Should().Be("O paciente não tem acesso ao portal: gere o acesso na ficha dele.");
-        t.Find("[data-portal-nao-enviado]").TextContent.Should().StartWith("Ainda não enviado");
+        Esperar(t, () => t.FindAll("[data-por-que-nao-envia]").Count == 1);
+        t.Find("[data-por-que-nao-envia]").TextContent.Should().Be("Ainda não enviado. O paciente não tem acesso ao portal: gere o acesso na ficha dele.");
+        t.FindAll(".flutua__pe [data-acao=enviar-ao-portal]").Should().BeEmpty("botão que não age nem faz sentido agora some; o porquê está escrito");
+        t.FindAll(".flutua__pe .botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("converter");
 
         // Com acesso: envia, mostra o link para copiar (sem nome nem dado do paciente) e a linha diz "Enviado" com a barra de passos.
         var linha = t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(comPortal.Nome, StringComparison.Ordinal));
         NaFila(t, () => linha.Click());
         Esperar(t, () => t.FindAll(".flutua__pe [data-acao=enviar-ao-portal]:not([disabled])").Count == 1);
         t.Find(".flutua__pe [data-acao=enviar-ao-portal]").TextContent.Should().Contain("Enviar para o paciente aceitar");
+        // Revisão de UX (06/12): uma principal por vista, a do momento. Antes do aceite, enviar é a cheia; converter fica contorno; o
+        // raro (pacote, recusado) vai para "Mais". O rodapé cabe numa linha a 1024: no máximo quatro controles.
+        t.FindAll(".flutua__pe .botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("enviar-ao-portal");
+        t.Find(".flutua__pe [data-acao=converter]").ClassList.Should().Contain("botao--secundario");
+        t.FindAll(".flutua__pe [data-acao=recusar]").Should().BeEmpty("recusado não é botão solto: parecia estado");
+        t.FindAll(".flutua__pe > .botao:not([data-mais-acoes]), .flutua__pe > a.botao, .flutua__pe > .menu-linha").Count.Should().BeLessThanOrEqualTo(4);
+        NaFila(t, () => t.Find(".flutua__pe [data-menu-da-linha=orcamento]").Click());
+        t.FindAll("[data-item-do-menu]").Select(i => i.TextContent).Should().Contain("Marcar como recusado").And.NotContain("Recusado pelo paciente");
+        NaFila(t, () => t.Find(".flutua__pe [data-menu-da-linha=orcamento]").Click());
         NaFila(t, () => t.Find(".flutua__pe [data-acao=enviar-ao-portal]").Click());
         Esperar(t, () => t.FindAll("[data-link-gerado]").Count == 1);
         var link = t.Find("[data-link-gerado] input").GetAttribute("value")!;
@@ -142,7 +171,10 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-passos-do-portal] li").Count == 4);
         t.Find("[data-passo=visto]").TextContent.Should().Contain("Ainda não abriu o link");
         t.Find(".flutua__pe [data-acao=enviar-ao-portal]").TextContent.Should().Contain("Gerar link novo");
-        t.FindAll(".flutua__pe [data-acao=cancelar-link]").Should().ContainSingle();
+        t.Find(".flutua__pe [data-acao=enviar-ao-portal]").ClassList.Should().NotContain("botao--principal", "com o link enviado, a principal passa a ser converter");
+        t.FindAll(".flutua__pe .botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("converter");
+        NaFila(t, () => t.Find(".flutua__pe [data-menu-da-linha=orcamento]").Click());
+        t.FindAll("[data-item-do-menu=cancelar-link]").Should().ContainSingle("cancelar o link é raro: fica em Mais, separado, e pede confirmação");
         var naLinha = t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(comPortal.Nome, StringComparison.Ordinal));
         naLinha.QuerySelector("[data-portal=Enviado] [data-passos]")!.GetAttribute("data-passos").Should().Be("1");
         naLinha.QuerySelector("[data-etapa-texto]")!.TextContent.Should().Be("Enviado");

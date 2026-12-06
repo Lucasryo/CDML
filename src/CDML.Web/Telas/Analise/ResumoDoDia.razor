@@ -56,8 +56,10 @@
             </FaixaDeIndicadores>
 
             @* A lista na largura toda (CLAUDE.md, UI 9): metade da tela quebrava o nome do profissional em sílabas a 1366. *@
-            <section class="cartao" aria-labelledby="resumo-profissionais-titulo" data-resumo-profissionais>
-                <div class="cartao__cab"><h3 id="resumo-profissionais-titulo">Por profissional</h3><span class="t-12 suave">mês até hoje</span></div>
+            <section class="cartao" aria-labelledby="resumo-profissionais-titulo" data-resumo-profissionais data-tabela-rotulada="2">
+                @* Cada coluna diz o próprio período (revisão de UX, 06/12): "mês até hoje" no alto mentia para Hoje e para o comparecimento
+                   de 30 dias. No celular o cartão tem duas colunas (data-tabela-rotulada="2"): com três, os rótulos saíam cortados. *@
+                <div class="cartao__cab"><h3 id="resumo-profissionais-titulo">Por profissional</h3></div>
                 @if (r.Profissionais.Count == 0)
                 {
                     <p class="suave" data-resumo-profissionais-vazio>Nenhum profissional com horário no mês.</p>
@@ -66,17 +68,17 @@
                 {
                     <div class="tabela-caixa"><div class="tabela-rolagem">
                         <table class="tabela tabela--compacta" data-tabela-rotulada>
-                            <caption class="so-leitor">Por profissional: atendidos hoje de marcados, comparecimento dos últimos 30 dias, receita do mês e custo das faltas do mês</caption>
-                            <thead><tr><th scope="col" class="col-folga">Profissional</th><th scope="col" class="num">Hoje</th><th scope="col" class="num">Comparecimento</th><th scope="col" class="num">Receita do mês</th><th scope="col" class="num">Custo das faltas</th></tr></thead>
+                            <caption class="so-leitor">Por profissional: atendidos hoje de marcados hoje, comparecimento dos últimos 30 dias, receita e custo das faltas do mês, do dia 1º até hoje</caption>
+                            <thead><tr><th scope="col" class="col-folga">Profissional</th><th scope="col" class="num">Hoje</th><th scope="col" class="num">Comparec. 30 dias</th><th scope="col" class="num">Receita do mês</th><th scope="col" class="num">Faltas no mês</th></tr></thead>
                             <tbody>
                                 @foreach (var p in r.Profissionais)
                                 {
                                     <tr data-resumo-profissional="@p.Id" @key="p.Id">
                                         <td class="col-folga col-folga--quebra" data-rotulo="Profissional"><span class="celula"><span class="forte">@p.Nome</span></span></td>
-                                        <td class="num" data-rotulo="Hoje">@($"{p.AtendidasHoje.ToString("N0", Formato.PtBr)} de {p.MarcadasHoje.ToString("N0", Formato.PtBr)}")</td>
-                                        <td class="num" data-rotulo="Comparecimento">@(p.Ultimos30Dias.Percentual is { } pp ? RegrasDoRadar.Pct(pp) : "—")</td>
+                                        <td class="num" data-rotulo="Hoje" data-resumo-hoje>@if (p.MarcadasHoje == 0) {<span class="suave" title="Sem horário hoje">—<span class="so-leitor"> sem horário hoje</span></span>} else {@AtendidosDeMarcados(p)}</td>
+                                        <td class="num" data-rotulo="Comparec. 30 dias">@(p.Ultimos30Dias.Percentual is { } pp ? RegrasDoRadar.Pct(pp) : "—")</td>
                                         <td class="num" data-rotulo="Receita do mês">@Formato.Dinheiro(p.ReceitaDoMes)</td>
-                                        <td class="num" data-rotulo="Custo das faltas"><span class="celula celula--num"><span>@Formato.Dinheiro(p.FaltasDoMes.Valor)</span>@if (p.FaltasDoMes.Faltas > 0) {<span class="t-12 suave">@Formato.Quantos(p.FaltasDoMes.Faltas, "falta", "faltas")</span>}</span></td>
+                                        <td class="num" data-rotulo="Faltas no mês"><span class="celula celula--num"><span>@Formato.Dinheiro(p.FaltasDoMes.Valor)</span>@if (p.FaltasDoMes.Faltas > 0) {<span class="t-12 suave">@Formato.Quantos(p.FaltasDoMes.Faltas, "falta", "faltas")</span>}</span></td>
                                     </tr>
                                 }
                             </tbody>
@@ -112,6 +114,10 @@
 
     private Task CarregarAsync() =>
         _leitura.CarregarAsync(ct => _servico!.DeHojeAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Início: falha ao ler o resumo do dia."));
+
+    /// <summary>"3 de 9": atendidos hoje de marcados hoje. Sem horário hoje a célula mostra "—", nunca "0 de 0".</summary>
+    internal static string AtendidosDeMarcados(ProfissionalNoResumo p) =>
+        $"{p.AtendidasHoje.ToString("N0", Formato.PtBr)} de {p.MarcadasHoje.ToString("N0", Formato.PtBr)}";
 
     internal static string ApoioDoComparecimento(ResumoDaGestao r) => r.UltimoDia is { } u && u.Comparecimento.Percentual is { } p
         ? $"30 dias · {RegrasDoResumo.Quando(u.Dia, r.Dia)}: {RegrasDoRadar.Pct(p)}"

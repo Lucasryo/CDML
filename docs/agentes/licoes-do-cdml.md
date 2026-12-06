@@ -155,6 +155,19 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
   segundo clique chegou com o botão ocupado e foi barrado (é a proteção contra duplo clique funcionando).
 - **Regra:** antes de clicar de novo no mesmo botão, espere `aria-busy` sair dele, além da frase.
 
+### Revisão de UX das telas novas (06/12)
+- **Rodapé que quebra em duas linhas a 1024:** o `Botao` desabilitado com `Dica` escreve a dica AO LADO dele; no rodapé de um
+  pop-out isso empurra a ação principal para a linha de baixo. **Regra:** no rodapé, o botão que não faz sentido agora some e o
+  porquê vai para o corpo, junto do assunto; o raro (recusar, cancelar link) vai para `MenuDaLinha Texto="Mais"`.
+- **Tabela rotulada no celular:** com três colunas, o rótulo (`data-rotulo`) sai com reticências a 390. Tabela de 4 números usa
+  `data-tabela-rotulada="2"` num ancestral da `.tabela-caixa`; o cabeçalho diz o período de cada coluna ("Comparec. 30 dias").
+- **Título de tabela no celular:** o `thead` vira só leitor de tela. Duas tabelas no mesmo pop-out levam título VISÍVEL antes
+  de cada uma (`h3` + `aria-labelledby`), e o estado de cada linha vai num selo.
+- **`.portal__item` não é flex sozinho** (só junto de `.portal__cartao`): quem quer o valor à direita põe `display: flex`.
+- **Prévia sem o Resumo do dia nem Orçamentos:** a prévia em memória não tem o motor do resumo e os orçamentos nascem desligados.
+  Para capturar: `dotnet run --project src/CDML.Web -- semear-ficticio --confirmar FICTICIO` no banco da prévia, servidor com
+  `Telas__PreviaNoBanco=true` e o recurso ligado em Configuração › Recursos.
+
 ### Integração e merge
 - O `merge_pull_request` só aceita o **SHA completo de 40 caracteres** (`git rev-parse`).
 - **Ninguém gera migração.** O PR lista as tabelas e colunas novas (só aditivo); o Chefe gera **uma migração por
