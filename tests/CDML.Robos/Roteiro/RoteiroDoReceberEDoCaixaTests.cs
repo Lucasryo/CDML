@@ -18,7 +18,8 @@ public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : R
         var p = s.Pagina;
         await s.IrParaAsync("/previa/ver-como?perfil=master");
         await Menu.IrAsync(s, "Financeiro", "Contas a receber");
-        var vencidas = p.Locator("#aba-Vencidas");
+        // v115 (dono, 06/12/2026): conta de paciente vencida não existe; o que o paciente deixou em aberto fica em A vencer.
+        var vencidas = p.Locator("#aba-AVencer");
         await Ajuda.AbaAsync(vencidas);
         await s.EsperarAsync();
         var antes = await ContagemAsync(vencidas);
@@ -34,7 +35,7 @@ public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : R
         (await ContagemAsync(p.Locator("#aba-Pagas"))).Should().Be(recebidasAntes + 1, "um recebimento só, mesmo com clique duplo");
         await s.ConferirAsync("recebido em 1 clique");
 
-        s.Passo("Desfazer: a conta volta para Vencidas");
+        s.Passo("Desfazer: a conta volta para A vencer");
         await p.Locator("[data-pago-agora] [data-acao=desfazer-pagamento]").ClickAsync();
         await Expect(vencidas.Locator("span.num.suave").First).ToHaveTextAsync(new System.Text.RegularExpressions.Regex($@"^\s*{antes}\s*$"));
         (await ContagemAsync(p.Locator("#aba-Pagas"))).Should().Be(recebidasAntes);
