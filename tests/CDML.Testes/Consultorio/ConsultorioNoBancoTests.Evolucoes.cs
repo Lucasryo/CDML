@@ -193,4 +193,37 @@ public partial class ConsultorioNoBancoTests
         (await Atos(a).FinalizarAsync(aberto, Evolucao("Evolução escrita."))).Sucesso.Should().BeTrue();
         (await Evolucoes(a).UsarModeloAsync(aberto, antigo.Id)).Mensagem.Should().Contain("já foi finalizado");
     }
+
+    [FatoComBanco]
+    public async Task Usar_modelo_poe_os_sinais_medidos_hoje_neste_atendimento_e_nunca_os_de_outro_dia()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await ChegouAsync(c, 15);
+        Dra(c);
+        var aberto = (await Atos(a).IniciarAsync(ag)).Valor;
+        var modelo = ModeloDeTexto.Criar(c.Profissional, TipoDeModeloDeTexto.ModeloDaEvolucao, "Retorno com sinais",
+            "PA: ___ mmHg · FC: ___ bpm\nTemperatura: ___ °C\nGlicemia: ___ mg/dL\nFR: ___ irpm\nConduta: ___", DateTimeOffset.UtcNow);
+        var banco = a.Banco();
+        banco.Add(modelo);
+        await banco.SaveChangesAsync();
+
+        // Nada medido ainda: tudo continua lacuna.
+        var semNada = (await Evolucoes(a).UsarModeloAsync(aberto, modelo.Id)).Valor!;
+        (semNada.PreenchidasComSinais, semNada.Lacunas).Should().Be((0, 6));
+
+        (await Atos(a).SalvarEvolucaoAsync(aberto, new EvolucaoInformada(null, null, new SinaisVitais(128, 82, 76, Peso: 70.5m), "Rascunho.", null))).Sucesso.Should().BeTrue();
+        (await V8(a).RegistrarGlicemiaAsync(aberto, 104, false)).Sucesso.Should().BeTrue();
+
+        var pronto = await Evolucoes(a).UsarModeloAsync(aberto, modelo.Id);
+        pronto.Sucesso.Should().BeTrue(pronto.Mensagem);
+        pronto.Valor!.Texto.Should().Be("PA: 128/82 mmHg · FC: 76 bpm\nTemperatura: ___ °C\nGlicemia: 104 mg/dL\nFR: ___ irpm\nConduta: ___",
+            "o medido hoje entra; a temperatura não foi medida e FR o atendimento não registra: ficam lacuna");
+        (pronto.Valor.PreenchidasComSinais, pronto.Valor.Lacunas).Should().Be((3, 3));
+
+        // No dia seguinte (o atendimento ainda aberto), o sinal de ontem não é o de hoje: nenhum entra.
+        a.Relogio.Hoje = a.Relogio.Hoje.AddDays(1);
+        var amanha = (await Evolucoes(a).UsarModeloAsync(aberto, modelo.Id)).Valor!;
+        (amanha.PreenchidasComSinais, amanha.Lacunas).Should().Be((0, 6), "valor de outro dia seria palpite");
+    }
 }

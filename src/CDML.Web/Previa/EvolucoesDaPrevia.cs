@@ -20,12 +20,13 @@ namespace CDML.Web.Previa;
 public sealed class EvolucoesDaPrevia(ConsultorioDaPrevia banco)
 {
     public IEvolucoesNaTela Servico(IServiceProvider sp) => new Na(banco, sp.GetRequiredService<IConsultorioNaTela>(), sp.GetRequiredService<IDocumentosNaTela>(),
-        sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<IRelogio>());
+        sp.GetRequiredService<IUsuarioAtual>(), sp.GetRequiredService<IRelogio>(), sp.GetService<ConsultorioV8DaPrevia>());
 
     /// <summary>Na prévia o atendimento guarda o nome do profissional; o id é derivado do nome (o mesmo nome, o mesmo id).</summary>
     internal static Guid IdDoProfissional(string nome) => new(SHA256.HashData(Encoding.UTF8.GetBytes(nome))[..16]);
 
-    private sealed class Na(ConsultorioDaPrevia banco, IConsultorioNaTela consultorio, IDocumentosNaTela documentos, IUsuarioAtual usuario, IRelogio relogio)
+    private sealed class Na(ConsultorioDaPrevia banco, IConsultorioNaTela consultorio, IDocumentosNaTela documentos, IUsuarioAtual usuario, IRelogio relogio,
+        ConsultorioV8DaPrevia? v8 = null)
         : IEvolucoesNaTela
     {
         private static readonly TimeZoneInfo Fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
@@ -132,8 +133,14 @@ public sealed class EvolucoesDaPrevia(ConsultorioDaPrevia banco)
                 [MarcadoresDoDocumento.Nome] = r.Paciente, [MarcadoresDoDocumento.Idade] = r.Idade is { } i ? $"{i} anos" : null,
                 [MarcadoresDoDocumento.Profissional] = r.Profissional, [MarcadoresDoDocumento.Data] = r.Data.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture),
             };
-            var texto = ModelosDaEvolucao.ParaUsar(m.Texto, valores);
-            return Task.FromResult(new ModeloProntoNaTela(ResultadoDaAcao.Feito("Modelo no texto"), new ModeloDaEvolucaoPronto(m.Id, m.Nome, texto, ModelosDaEvolucao.QuantasLacunas(texto))));
+            // Os sinais de hoje (a mesma regra do motor): os da evolução e a última glicemia do paciente medida hoje.
+            var dia = (DateTimeOffset em) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(em, Fuso).DateTime);
+            var glicemia = v8?.Glicemias.Values.Where(g => g.PacienteId == r.PacienteId).OrderByDescending(g => g.Em).Select(g => ((int, DateTimeOffset)?)(g.Valor, g.Em)).FirstOrDefault();
+            var medidos = new SinaisDoAtendimento(r.EvolucaoAlteradaEm is { } em ? dia(em) : null, r.Evolucao.Sinais ?? SinaisVitais.Nenhum,
+                glicemia is { } g0 ? dia(g0.Item2) : null, glicemia?.Item1);
+            var (texto, preenchidas) = ModelosDaEvolucao.ComOsSinaisDeHoje(ModelosDaEvolucao.ParaUsar(m.Texto, valores), medidos, relogio.Hoje);
+            return Task.FromResult(new ModeloProntoNaTela(ResultadoDaAcao.Feito("Modelo no texto"),
+                new ModeloDaEvolucaoPronto(m.Id, m.Nome, texto, ModelosDaEvolucao.QuantasLacunas(texto), preenchidas)));
         }
 
         /// <summary>Quem lê: o prontuário (o histórico da prévia diz) ou "Ver e imprimir evoluções". O histórico semeia o paciente.</summary>

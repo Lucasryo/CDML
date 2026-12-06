@@ -50,8 +50,11 @@ public sealed record ModeloDaEvolucaoInformado(string? Nome, string? Texto, bool
 /// <summary>O modelo gravado: se atualizou um existente, quantas vezes o nome do paciente virou lacuna e quantas lacunas ficaram.</summary>
 public sealed record ModeloDaEvolucaoSalvo(Guid Id, string Nome, bool Atualizado, int NomesDoPacienteTirados, int Lacunas);
 
-/// <summary>O modelo pronto para a evolução de hoje: o texto com o que o sistema sabe e as lacunas que o médico completa.</summary>
-public sealed record ModeloDaEvolucaoPronto(Guid Id, string Nome, string Texto, int Lacunas);
+/// <summary>
+/// O modelo pronto para a evolução de hoje: o texto com o que o sistema sabe e as lacunas que o médico completa.
+/// <paramref name="PreenchidasComSinais"/>: as lacunas de sinal vital que receberam o medido hoje neste atendimento.
+/// </summary>
+public sealed record ModeloDaEvolucaoPronto(Guid Id, string Nome, string Texto, int Lacunas, int PreenchidasComSinais = 0);
 
 /// <summary>
 /// As evoluções anteriores (dono, 22/11/2026): ver e comparar no atendimento, imprimir em A4 (uma, várias ou todas), copiar a
@@ -233,7 +236,13 @@ public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual 
                 texto = Modelos.ModelosDaEvolucao.ParaUsar(texto, valores);
             }
 
-            return new ModeloDaEvolucaoPronto(m.Id, m.Nome, texto, Modelos.ModelosDaEvolucao.QuantasLacunas(texto));
+            // Os sinais medidos HOJE neste atendimento entram na lacuna do rótulo ("PA: ___"); de outro dia, nunca.
+            var glicemia = await Dados.PrimeiroAsync(Dados.Ler<GlicemiaNoAtendimento>().Where(g => g.AtendimentoId == at.Id).OrderByDescending(g => g.MedidaEm)
+                .Select(g => new { g.Valor, g.MedidaEm }), ct).ConfigureAwait(false);
+            var medidos = new Modelos.SinaisDoAtendimento(at.EvolucaoAlteradaEm is { } em ? Dia(em) : null, ParaTela(at),
+                glicemia is null ? null : Dia(glicemia.MedidaEm), glicemia?.Valor);
+            var (comSinais, preenchidas) = Modelos.ModelosDaEvolucao.ComOsSinaisDeHoje(texto, medidos, Hoje);
+            return new ModeloDaEvolucaoPronto(m.Id, m.Nome, comSinais, Modelos.ModelosDaEvolucao.QuantasLacunas(comSinais), preenchidas);
         }, ct);
 
     // ─────────────────────────── Por dentro ───────────────────────────
