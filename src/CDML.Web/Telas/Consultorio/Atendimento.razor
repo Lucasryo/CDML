@@ -52,9 +52,9 @@ else
             <dl class="popout__dados"><dt>Atendimento</dt><dd>@a.Tipo · @Formato.Data(a.Data)</dd><dt>Profissional</dt><dd>@a.Profissional</dd></dl>
         </CartaoDaPessoa>
         <div class="atendimento-faixa__quem">
-            <h1 class="atendimento-faixa__nome">@a.Paciente</h1>
+            <div class="linha g-8"><h1 class="atendimento-faixa__nome">@a.Paciente</h1><AjudaDaTela Tela="Atendimento" Serve="Escrever a evolução, prescrever e finalizar o atendimento deste paciente." Termos="AjudaDoAtendimento.Termos" /></div>
             <span class="t-12 suave">@string.Join(" · ", new[] { a.Idade is { } i ? $"{i} anos" : null, a.Tipo, a.Particular ? a.Convenio ?? "Particular" : a.Convenio }.Where(x => x is not null))</span>
-        </div><AjudaDaTela Tela="Atendimento" Serve="Escrever a evolução, prescrever e finalizar o atendimento deste paciente." Termos="AjudaDoAtendimento.Termos" />
+        </div>
         @foreach (var condicao in a.Condicoes ?? [])
         {
             @* C22: a gestação (ou a lactação) marcada na chegada fica à vista na hora de prescrever. *@
