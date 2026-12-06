@@ -16,7 +16,7 @@
 <PageTitle>Consultas · Portal do paciente</PageTitle>
 
 <h1 class="portal__titulo">Consultas</h1>
-@if (Sessao is { TrocarSenha: false } daSessao) {<AcoesDasConsultasNoPortal PacienteId="daSessao.PacienteId" />}
+@if (Sessao is { TrocarSenha: false } daSessao) {<AcoesDasConsultasNoPortal PacienteId="daSessao.PacienteId" /><CDML.Web.Portal.Teleconsulta.EntrarNaTeleconsulta PacienteId="daSessao.PacienteId" />}
 
 @if (_marcada is { } m)
 {

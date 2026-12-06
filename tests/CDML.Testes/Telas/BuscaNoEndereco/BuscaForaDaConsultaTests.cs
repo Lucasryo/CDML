@@ -26,6 +26,8 @@ public class BuscaForaDaConsultaTests
         "conversa",     // o id da conversa do CRM
         "procedimento", // o código TUSS
         "senha",        // só o sinal "1" de senha salva no portal
+        "sala",         // v115: só o sinal "falhou" da sala da teleconsulta que não abriu (portal)
+        "teleconsulta", // v115: só o sinal "aceita" depois do aceite da teleconsulta (portal)
         "valor",        // número
         "voltar",       // o caminho da tela (o pathname + a consulta, que já não leva texto livre)
     };

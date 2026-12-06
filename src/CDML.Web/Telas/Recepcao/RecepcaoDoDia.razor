@@ -154,7 +154,7 @@ else
                 @* Recados, retornos e documentos do paciente que chegou (só aparece quando há pendência e a pessoa pode ver). *@
                 <MarcaDeFaltoso PacienteId="a.PacienteId" Onde="chegada" />
                 <PendenciasDoPacienteNaFicha PacienteId="a.PacienteId" />
-                <ExamesDoAgendamento AgendamentoId="a.AgendamentoId" PacienteId="a.PacienteId" Id="rd" />
+                <ExamesDoAgendamento AgendamentoId="a.AgendamentoId" PacienteId="a.PacienteId" Id="rd" /><CDML.Web.Telas.Consultorio.Teleconsulta.TeleconsultaDoHorario AgendamentoId="a.AgendamentoId" Id="rd" />
                 <HistoriaDoHorario AgendamentoId="a.AgendamentoId" Versao="_versaoDaLeitura" />
                 @if (RotulosDaRecepcao.Guia(a) is { } guia)
                 {

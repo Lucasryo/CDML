@@ -190,6 +190,7 @@ public static class RegistroDasTelas
         PelaOperacao<CDML.Aplicacao.Portal.DepoisDaConsulta.IServicoDepoisDaConsulta, CDML.Aplicacao.Portal.DepoisDaConsulta.ServicoDepoisDaConsulta>(servicos);
         PelaOperacao<CDML.Aplicacao.Analise.Satisfacao.IServicoDaSatisfacao, CDML.Aplicacao.Analise.Satisfacao.ServicoDaSatisfacao>(servicos);
         PelaOperacao<CDML.Aplicacao.Portal.IServicoDaPreConsulta, CDML.Aplicacao.Portal.ServicoDaPreConsulta>(servicos);
+        PelaOperacao<CDML.Aplicacao.Consultorio.Teleconsulta.IServicoDaTeleconsulta, CDML.Aplicacao.Consultorio.Teleconsulta.ServicoDaTeleconsulta>(servicos);   // v115
         PelaOperacao<CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse, CDML.Aplicacao.Financeiro.Nfse.ServicoDaNfse>(servicos);
         PelaOperacao<CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional, CDML.Aplicacao.Financeiro.Particular.GravacaoDosValoresDoProfissional>(servicos);
         PelaOperacao<CDML.Aplicacao.Crm.IServicoDoCrmNaTela, CDML.Aplicacao.Crm.ServicoDoWhatsAppDoCrm>(servicos);
@@ -352,6 +353,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<CDML.Aplicacao.Portal.DepoisDaConsulta.IServicoDepoisDaConsulta>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DepoisDaConsulta(sp));
         servicos.AddScoped<CDML.Aplicacao.Analise.Satisfacao.IServicoDaSatisfacao>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Satisfacao(sp));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Portal.IServicoDaPreConsulta>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PreConsultas(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.Teleconsulta.IServicoDaTeleconsulta>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Teleconsulta(sp))); // v115
         servicos.AddScoped<CDML.Aplicacao.Recepcao.Apoio.IServicoDoAgora>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Agora(sp));
         servicos.AddScoped<CDML.Aplicacao.Recepcao.Apoio.IServicoDaHistoriaDoHorario>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().HistoriaDoHorario(sp));
         servicos.AddScoped<CDML.Aplicacao.Recepcao.Apoio.IServicoDoMelhorHorario>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().MelhorHorario(sp));

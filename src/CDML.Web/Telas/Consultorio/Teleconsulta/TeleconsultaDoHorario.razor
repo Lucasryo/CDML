@@ -1,0 +1,109 @@
+@using CDML.Aplicacao.Consultorio.Teleconsulta
+@inject IServicoDaTeleconsulta Teleconsulta
+@inject Notificacoes Notificacoes
+@inject ILogger<TeleconsultaDoHorario> Log
+@* v115 (docs/decisoes/teleconsulta.md): o horário é presencial ou teleconsulta. O mesmo bloco no detalhe da Agenda, na Recepção
+   do dia e no fim do Agendar, do jeito de "Exames do paciente". Não é o tipo de atendimento (consulta, retorno, exame): é a
+   forma de atender. Desligado o recurso, nada aparece. A sala não nasce aqui: ela é criada quando o médico ou o paciente entra.
+   Com o "link externo", a recepção cola o link da outra ferramenta. *@
+@if (_falhou)
+{
+    <p class="t-12 suave" data-teleconsulta-do-horario="falha">Teleconsulta: não consegui ler. Feche e abra de novo.</p>
+}
+else if (_t is { } t && (t.PodeMudar || t.EhTeleconsulta))
+{
+    <section class="pilha g-8" aria-labelledby="@($"{Id}-tele-t")" data-teleconsulta-do-horario="@(t.EhTeleconsulta ? "sim" : "nao")">
+        <h3 class="t-14 forte" id="@($"{Id}-tele-t")">Teleconsulta</h3>
+        @if (t.PodeMudar)
+        {
+            <CampoSegmentado Rotulo="Atendimento" Id="@($"{Id}-forma")" Opcoes="Formas" Valor="@(t.EhTeleconsulta ? PorVideo : Presencial)" ValorChanged="MudarAsync"
+                             Erro="@_erroDaForma" data-forma-do-atendimento />
+        }
+        else
+        {
+            <p class="t-12" data-forma-lida>Por vídeo (teleconsulta)</p>
+        }
+        @if (t.EhTeleconsulta)
+        {
+            <p class="t-12 suave num" data-aceite-do-paciente="@(t.AceiteEm is null ? "nao" : "sim")">@(t.AceiteEm is { } em
+                ? $"O paciente aceitou no portal em {Formato.DataHora(em)}."
+                : "O paciente ainda não aceitou no portal. Sem o aceite, ele não entra na sala.")</p>
+            @if (t.PedeLink && t.PodeMudar)
+            {
+                <div class="teleconsulta-horario__link">
+                    <CampoTexto Rotulo="Link da sala" Id="@($"{Id}-tele-link")" Valor="@(_link ?? t.LinkExterno)" ValorChanged="v => { _link = v; _erroDoLink = null; }"
+                                Tipo="url" Maximo="500" Exemplo="https://" Erro="@_erroDoLink" Dica="O link da outra ferramenta de vídeo. Só o médico e o paciente recebem, na hora." />
+                    <Botao Tipo="secundario" Compacto="true" OnClick="SalvarLinkAsync" RotuloAoGravar="Salvando…" data-acao="salvar-link-da-sala">Salvar o link</Botao>
+                </div>
+            }
+            @if (t.Pendencia is { } falta) {<Aviso Tipo="atencao">@falta</Aviso>}
+        }
+    </section>
+}
+
+@code {
+    private const string Presencial = "presencial", PorVideo = "teleconsulta";
+    private static readonly IReadOnlyList<Opcao> Formas = [new(Presencial, "Presencial"), new(PorVideo, "Teleconsulta")];
+
+    [Parameter, EditorRequired] public Guid AgendamentoId { get; set; }
+
+    /// <summary>O prefixo dos ids (a mesma peça aparece em mais de uma tela).</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+
+    private TeleconsultaNoHorario? _t;
+    private Guid _lido;
+    private bool _falhou;
+    private string? _link, _erroDoLink, _erroDaForma;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == AgendamentoId) return;
+        _lido = AgendamentoId;
+        (_link, _erroDoLink, _erroDaForma) = (null, null, null);
+        await LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
+        try
+        {
+            _t = await Teleconsulta.DoHorarioAsync(AgendamentoId);
+            _falhou = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
+        {
+            Log.LogWarning(ex, "Teleconsulta do horário {AgendamentoId} não lida", AgendamentoId);
+            (_t, _falhou) = (null, true);
+        }
+    }
+
+    private async Task MudarAsync(string? forma)
+    {
+        if (_t is not { } t || (forma == PorVideo) == t.EhTeleconsulta) return;
+        var r = await Teleconsulta.MarcarAsync(AgendamentoId, forma == PorVideo);
+        if (!r.Sucesso)
+        {
+            _erroDaForma = r.Mensagem ?? "Não mudou. Tente de novo.";
+            return;
+        }
+
+        _erroDaForma = null;
+        Notificacoes.Sucesso(forma == PorVideo ? "Horário marcado como teleconsulta." : "Horário volta a ser presencial.");
+        await LerAsync();
+    }
+
+    private async Task SalvarLinkAsync()
+    {
+        var r = await Teleconsulta.InformarLinkAsync(AgendamentoId, _link ?? _t?.LinkExterno);
+        if (!r.Sucesso)
+        {
+            _erroDoLink = r.Mensagem ?? "O link não foi salvo. Tente de novo.";
+            return;
+        }
+
+        _erroDoLink = null;
+        Notificacoes.Sucesso("Link da sala salvo.");
+        _link = null;
+        await LerAsync();
+    }
+}

@@ -46,6 +46,8 @@ public static class RegistroDasIntegracoes
         RegistrarCnpj(servicos, configuracao);
         RegistrarEmail(servicos, configuracao);
         RegistrarWhatsApp(servicos, configuracao);
+        // v115: a sala de vídeo da teleconsulta (sem Teleconsulta__Adaptador, nenhuma: não chama ninguém).
+        CDML.Integracoes.Teleconsulta.RegistroDaTeleconsulta.AddTeleconsulta(servicos, configuracao);
 
         // E-mail de teste e estado do e-mail: gravam na trilha do financeiro, então só existem com a
         // persistência do financeiro registrada (AddInfraestrutura vem antes no Program.cs).

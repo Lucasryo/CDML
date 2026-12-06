@@ -1,0 +1,74 @@
+@using CDML.Aplicacao.Consultorio.Teleconsulta
+@inject IServicoDaTeleconsulta Teleconsulta
+@inject Notificacoes Notificacoes
+@inject ILogger<SalaDaTeleconsulta> Log
+@* v115 (docs/decisoes/teleconsulta.md): "Abrir a sala" ao lado da evolução, só quando o horário é teleconsulta e o recurso está
+   ligado. Abre numa NOVA aba (o prontuário fica aberto nesta): o endereço confere quem é, cria a sala se ninguém criou e leva ao
+   servidor de vídeo. Não é iframe: a sala embutida cairia a cada redesenho da tela e pediria liberar câmera e microfone para o
+   servidor de vídeo nos cabeçalhos do sistema. Só o profissional do horário abre; para os outros, o botão diz por quê. *@
+@if (_sala is { } s)
+{
+    <span class="teleconsulta-sala" data-sala-da-teleconsulta="@(s.SalaAberta ? "aberta" : "fechada")">
+        @if (s.PodeAbrir)
+        {
+            <Botao Tipo="secundario" Compacto="true" Icone="abre" Href="@TeleconsultaNaWeb.DoMedico(AgendamentoId)" target="_blank" rel="noopener"
+                   RotuloAcessivel="Abrir a sala da teleconsulta (abre numa nova aba)" data-acao="abrir-sala">Abrir a sala</Botao>
+        }
+        else
+        {
+            <Botao Tipo="secundario" Compacto="true" Icone="abre" Desabilitado="true" Dica="@s.PorQueNaoAbre" data-acao="abrir-sala">Abrir a sala</Botao>
+        }
+        @if (s.SalaAberta && s.PodeAbrir)
+        {
+            <Botao Tipo="texto" Compacto="true" OnClick="EncerrarAsync" RotuloAoGravar="Encerrando…" data-acao="encerrar-sala">Encerrar a sala</Botao>
+        }
+        <span class="t-12 suave" data-aceite-da-teleconsulta="@(s.AceiteEm is null ? "nao" : "sim")">@(s.AceiteEm is { } em ? $"Teleconsulta · paciente aceitou em {Formato.DataHora(em)}" : "Teleconsulta · paciente ainda não aceitou no portal")</span>
+    </span>
+}
+else if (_falhou)
+{
+    <span class="t-12 suave" data-sala-da-teleconsulta="falha">Teleconsulta: não consegui ler a sala. Recarregue a tela.</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid AgendamentoId { get; set; }
+
+    private SalaNoAtendimento? _sala;
+    private Guid _lido;
+    private bool _falhou;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido == AgendamentoId) return;
+        _lido = AgendamentoId;
+        await LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
+        try
+        {
+            _sala = await Teleconsulta.DoAtendimentoAsync(AgendamentoId);
+            _falhou = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
+        {
+            Log.LogWarning(ex, "Teleconsulta do horário {AgendamentoId} não lida", AgendamentoId);
+            (_sala, _falhou) = (null, true);
+        }
+    }
+
+    /// <summary>O link deixa de abrir; quem ainda está na chamada sai por lá. Abrir de novo cria outra sala.</summary>
+    private async Task EncerrarAsync()
+    {
+        var r = await Teleconsulta.EncerrarAsync(AgendamentoId);
+        if (!r.Sucesso)
+        {
+            Notificacoes.Erro(r.Mensagem ?? "A sala não foi encerrada. Tente de novo.");
+            return;
+        }
+
+        Notificacoes.Sucesso("Sala encerrada: o link não abre mais. Quem ainda está na chamada sai por lá.");
+        await LerAsync();
+    }
+}

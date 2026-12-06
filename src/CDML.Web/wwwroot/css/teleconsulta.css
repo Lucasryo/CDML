@@ -1,0 +1,28 @@
+/* =====================================================================================================================
+   Teleconsulta (v115, docs/decisoes/teleconsulta.md): o aceite e o botão de entrar no portal, o teste da câmera e o bloco do
+   horário na agenda. Só tokens do design system v6; nenhuma cor nova, nenhuma faixa lateral, nada rola de lado.
+   ===================================================================================================================== */
+
+/* Portal: o texto do aceite em itens curtos, o aceite com caixa de 48 px e o teste da câmera. */
+.teleconsulta__termos { margin: 0; padding-left: var(--esp-24); display: flex; flex-direction: column; gap: var(--esp-4); }
+.teleconsulta__aceite { display: flex; align-items: flex-start; gap: var(--esp-8); min-height: var(--controle-48); padding: var(--esp-8) 0; cursor: pointer; }
+.teleconsulta__aceite input { flex: none; width: var(--esp-24); height: var(--esp-24); margin: 0; accent-color: var(--cor-acao); }
+.teleconsulta__acoes { display: flex; flex-wrap: wrap; gap: var(--esp-8); align-items: center; }
+.teleconsulta__teste { display: flex; flex-direction: column; gap: var(--esp-8); padding-top: var(--esp-8); border-top: var(--traco-1) solid var(--cor-borda); }
+.teleconsulta__teste .botao { align-self: flex-start; }
+.teleconsulta__previa { width: 100%; max-width: var(--larg-320); aspect-ratio: 4 / 3; border-radius: var(--raio-16); background: var(--cor-superficie-2); object-fit: cover; }
+.teleconsulta__previa[hidden] { display: none; }
+.teleconsulta__resultado:empty { display: none; }
+.teleconsulta__resultado[data-tom="ok"] { color: var(--cor-sucesso-texto); }
+.teleconsulta__resultado[data-tom="atencao"] { color: var(--cor-atencao-texto); }
+.teleconsulta__resultado[data-tom="erro"] { color: var(--cor-erro-texto); }
+@media (max-width: 599px) {
+  .teleconsulta__acoes .botao, .teleconsulta__teste .botao { width: 100%; align-self: stretch; justify-content: center; }
+}
+
+/* Agenda e Recepção do dia: o bloco do horário, do mesmo jeito que "Exames do paciente". */
+.teleconsulta-horario__link { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--esp-8); }
+.teleconsulta-horario__link .campo { flex: 1 1 var(--larg-240); min-width: 0; }
+
+/* Atendimento: "Abrir a sala" ao lado do título da evolução. */
+.teleconsulta-sala { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8); }
