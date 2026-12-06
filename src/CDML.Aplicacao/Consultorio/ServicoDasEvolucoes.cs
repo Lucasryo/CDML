@@ -239,7 +239,11 @@ public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual 
             // Os sinais medidos HOJE neste atendimento entram na lacuna do rótulo ("PA: ___"); de outro dia, nunca.
             var glicemia = await Dados.PrimeiroAsync(Dados.Ler<GlicemiaNoAtendimento>().Where(g => g.AtendimentoId == at.Id).OrderByDescending(g => g.MedidaEm)
                 .Select(g => new { g.Valor, g.MedidaEm }), ct).ConfigureAwait(false);
-            var medidos = new Modelos.SinaisDoAtendimento(at.EvolucaoAlteradaEm is { } em ? Dia(em) : null, ParaTela(at),
+            // O atendimento não guarda a hora de cada sinal, e EvolucaoAlteradaEm muda a cada salvamento (salvar o texto hoje reenvia
+            // os sinais de ontem). O dia seguro é o do começo do atendimento: começou hoje, tudo o que ele mediu é de hoje; começou
+            // em outro dia e segue aberto, não dá para saber quando foi medido, e a lacuna fica (nunca um palpite).
+            var comecouEm = at.IniciadoEm ?? at.CriadoEm;
+            var medidos = new Modelos.SinaisDoAtendimento(at.EvolucaoAlteradaEm is null ? null : Dia(comecouEm), ParaTela(at),
                 glicemia is null ? null : Dia(glicemia.MedidaEm), glicemia?.Valor);
             var (comSinais, preenchidas) = Modelos.ModelosDaEvolucao.ComOsSinaisDeHoje(texto, medidos, Hoje);
             return new ModeloDaEvolucaoPronto(m.Id, m.Nome, comSinais, Modelos.ModelosDaEvolucao.QuantasLacunas(comSinais), preenchidas);

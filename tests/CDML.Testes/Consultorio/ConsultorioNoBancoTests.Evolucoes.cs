@@ -225,5 +225,12 @@ public partial class ConsultorioNoBancoTests
         a.Relogio.Hoje = a.Relogio.Hoje.AddDays(1);
         var amanha = (await Evolucoes(a).UsarModeloAsync(aberto, modelo.Id)).Valor!;
         (amanha.PreenchidasComSinais, amanha.Lacunas).Should().Be((0, 6), "valor de outro dia seria palpite");
+
+        // Salvar o texto hoje não remede ontem: a tela reenvia os mesmos sinais e a hora do salvamento muda, a da medição não.
+        (await Atos(a).SalvarEvolucaoAsync(aberto, new EvolucaoInformada(null, null, new SinaisVitais(128, 82, 76, Peso: 70.5m), "Rascunho de hoje.", null)))
+            .Sucesso.Should().BeTrue();
+        var depoisDeSalvar = (await Evolucoes(a).UsarModeloAsync(aberto, modelo.Id)).Valor!;
+        (depoisDeSalvar.PreenchidasComSinais, depoisDeSalvar.Lacunas).Should().Be((0, 6),
+            "os sinais foram medidos ontem, no dia em que o atendimento começou; salvar hoje não os torna de hoje");
     }
 }
