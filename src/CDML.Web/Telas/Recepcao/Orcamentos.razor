@@ -310,7 +310,7 @@
                     }
                     else
                     {
-                        <li data-passo="aceito"><Celula Sub="@(a.AceitoEm is { } ac ? $"{Formato.DataHora(ac)}{(a.EnderecoDaDecisao is { } ip ? $" · de {ip}" : string.Empty)}" : "Esperando a resposta")">@(a.AceitoEm is null ? "Não aceito ainda" : "Aceito pelo paciente")</Celula></li>
+                        <li data-passo="aceito"><Celula Sub="@(a.AceitoEm is { } ac ? Formato.DataHora(ac) : "Esperando a resposta")">@(a.AceitoEm is null ? "Não aceito ainda" : "Aceito pelo paciente")</Celula></li>
                         <li data-passo="pago"><Celula Sub="@(a.Pago ? "Recebido pelo fluxo de sempre" : "O PIX do portal conta depois da conciliação ou do recebimento no balcão")">@(a.Pago ? "Pago" : "Não pago")</Celula></li>
                     }
                 </ol>

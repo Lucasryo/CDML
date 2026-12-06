@@ -179,4 +179,31 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         naLinha.QuerySelector("[data-portal=Enviado] [data-passos]")!.GetAttribute("data-passos").Should().Be("1");
         naLinha.QuerySelector("[data-etapa-texto]")!.TextContent.Should().Be("Enviado");
     }
+    [Fact]
+    public async Task O_ip_do_aceite_nao_aparece_na_recepcao_so_fica_no_envio_como_prova()
+    {
+        // LGPD: o endereço de rede do aceite prova a concordância; quem tem só Recepcao.Ver vê quando o paciente aceitou, não de onde.
+        var paciente = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("a"))[0];
+        (await Services.GetRequiredService<IAcessoDoPortalNaTela>().GerarAsync(paciente.PacienteId)).Sucesso.Should().BeTrue();
+        var itens = new List<ItemInformado> { new(null, "Consulta fictícia do aceite", 1, 150m) };
+        (await Services.GetRequiredService<IRecepcaoV8ANaTela>().CriarOrcamentoAsync(new NovoOrcamento(paciente.PacienteId, null, null, itens, 0, new DateOnly(2026, 11, 20), null))).Ok.Should().BeTrue();
+
+        var t = RenderComponent<Orcamentos>();
+        Esperar(t, () => t.FindAll("tr[data-linha]").Any(l => l.TextContent.Contains(paciente.Nome, StringComparison.Ordinal)));
+        NaFila(t, () => t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(paciente.Nome, StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll(".flutua__pe [data-acao=enviar-ao-portal]:not([disabled])").Count == 1);
+        NaFila(t, () => t.Find(".flutua__pe [data-acao=enviar-ao-portal]").Click());
+        Esperar(t, () => t.FindAll("[data-link-gerado]").Count == 1);
+        var token = t.Find("[data-link-gerado] input").GetAttribute("value")!.Split('/')[^1];
+
+        var noPortal = Services.GetRequiredService<IServicoDoOrcamentoNoPortal>();
+        (await noPortal.AceitarAsync(paciente.PacienteId, token, "192.168.0.9")).Sucesso.Should().BeTrue();
+
+        var depois = RenderComponent<Orcamentos>();
+        Esperar(depois, () => depois.FindAll("tr[data-linha]").Any(l => l.TextContent.Contains(paciente.Nome, StringComparison.Ordinal)));
+        NaFila(depois, () => depois.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(paciente.Nome, StringComparison.Ordinal)).Click());
+        Esperar(depois, () => depois.FindAll("[data-passo=aceito]").Count == 1);
+        depois.Find("[data-passo=aceito]").TextContent.Should().Contain("Aceito pelo paciente");
+        depois.Markup.Should().NotContain("192.168.0.9", "o IP do aceite fica só no envio, como prova; não vai para a tela do dia a dia");
+    }
 }

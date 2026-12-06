@@ -85,8 +85,16 @@ A conciliação do extrato continua sendo a confirmação do dinheiro.
 
 - **Endereço da URL:** só o token opaco. Nenhum dado do paciente, e o token em si não fica no banco (só o hash).
 - **Endereço de rede (IP) do aceite ou da recusa:**
-  - Finalidade: provar quando e de onde veio a concordância com o valor.
+  - Finalidade: provar a concordância do paciente com o valor (quando e de onde veio o aceite ou a recusa), se ela for contestada.
+    Não serve para mais nada: não identifica o paciente na recepção, não entra em relatório.
   - Guardado no envio, junto do ato. Não vai para a trilha de auditoria geral nem para terceiro.
+  - **Não aparece na tela do dia a dia** (revisão de LGPD, 06/12/2026): a Recepção › Orçamentos, aberta por quem tem só
+    `Recepcao.Ver`, mostra quando o paciente aceitou, não de onde. O andamento que a tela lê
+    (`AndamentoDoOrcamentoNoPortal`) nem carrega o campo; o teste de tela
+    `O_ip_do_aceite_nao_aparece_na_recepcao_so_fica_no_envio_como_prova` prova que o endereço não chega à página. Consultar o
+    IP é ato de auditoria, feito no banco por quem a direção designar, se houver contestação.
+  - Prazo de guarda: o projeto ainda não tem regra escrita de guarda para a trilha de acesso. **Fica para o dono decidir**
+    (com a direção), junto da regra de guarda da trilha. Até lá, nada se apaga: o IP fica enquanto o envio existir.
 - **Motivo da recusa:** texto livre e opcional. Fica só no envio, para a recepção ler. Não vai para a trilha nem para o endereço.
 - **Envio a terceiro:** nenhum. O PIX é montado na própria instalação (BR Code estático).
 - **Acesso:** só o paciente com sessão no portal vê o próprio orçamento. O link encaminhado não abre nada sem a senha dele.
