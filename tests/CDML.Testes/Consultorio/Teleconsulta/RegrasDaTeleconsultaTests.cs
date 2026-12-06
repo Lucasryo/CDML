@@ -100,4 +100,60 @@ public class RegrasDaTeleconsultaTests
         (d!.LigadoPorPadrao, d.NovoDesde).Should().Be((false, "v115"), "ligar pede a decisão da direção e o servidor configurado");
         DecisaoDoRecurso.EstaLigado(RecursosDaTeleconsulta.Teleconsulta, [], "Production", null, null).Should().BeFalse("sem regra, nada aparece");
     }
+
+    [Fact]
+    public void O_texto_de_cada_versao_do_aceite_fica_fixo_e_o_que_vale_e_o_da_versao_atual()
+    {
+        // v115, revisão: o texto estava solto da versão. Mudou o texto? Acrescente uma versão nova; a v1 não muda (o paciente aceitou ESTE).
+        RegrasDaTeleconsulta.TextosDoAceite["v1"].Should().Equal(
+            "A consulta é por vídeo, pela internet, com o profissional da clínica.",
+            "A consulta não é gravada: nem a imagem, nem o som.",
+            "Fique num lugar reservado, com boa conexão. Se a ligação cair, entre de novo pelo mesmo botão.",
+            "O profissional pode pedir que você venha à clínica se o exame por vídeo não bastar.");
+        RegrasDaTeleconsulta.TextoDoAceite.Should().BeSameAs(RegrasDaTeleconsulta.TextosDoAceite[RegrasDaTeleconsulta.VersaoDoAceite]);
+    }
+
+    [Fact]
+    public void O_horario_que_passa_da_meia_noite_termina_no_dia_seguinte()
+    {
+        var noite = new TimeOnly(23, 30);
+        var meiaNoiteEMeia = new TimeOnly(0, 30);
+        RegrasDaTeleconsulta.Termino(Dia, noite, meiaNoiteEMeia).Should().Be(Dia.AddDays(1).ToDateTime(new TimeOnly(1, 30)));
+        RegrasDaTeleconsulta.Janela(Dia, noite, meiaNoiteEMeia, Dia.AddDays(1).ToDateTime(new TimeOnly(0, 10)), 10).Should().Be(JanelaDaTeleconsulta.Aberta);
+        RegrasDaTeleconsulta.Janela(Dia, noite, meiaNoiteEMeia, Dia.AddDays(1).ToDateTime(new TimeOnly(1, 30)), 10).Should().Be(JanelaDaTeleconsulta.Aberta);
+        RegrasDaTeleconsulta.Janela(Dia, noite, meiaNoiteEMeia, Dia.AddDays(1).ToDateTime(new TimeOnly(1, 31)), 10).Should().Be(JanelaDaTeleconsulta.Encerrada);
+        RegrasDaTeleconsulta.Termino(Dia, Inicio, Fim).Should().Be(Dia.ToDateTime(new TimeOnly(15, 30)), "o horário comum não muda");
+    }
+
+    [Fact]
+    public void Trocar_a_sala_tira_a_sala_sem_encerrar_e_sem_sala_nao_muda_nada()
+    {
+        var t = TeleconsultaDoAgendamento.Marcar(Guid.NewGuid(), Agora);
+        t.TrocarSala().Should().BeFalse();
+        t.AbrirSala("sala-ficticia", Agora);
+        t.TrocarSala().Should().BeTrue();
+        (t.Sala, t.SalaAberta, t.SalaEncerradaEm).Should().Be(((string?)null, false, (DateTimeOffset?)null));
+    }
+
+    [Fact]
+    public void Aceite_de_versao_antiga_nao_vale_e_aceitar_de_novo_grava_a_versao_atual()
+    {
+        var t = TeleconsultaDoAgendamento.Marcar(Guid.NewGuid(), Agora);
+        typeof(TeleconsultaDoAgendamento).GetProperty(nameof(TeleconsultaDoAgendamento.AceiteEm))!.SetValue(t, Agora);
+        typeof(TeleconsultaDoAgendamento).GetProperty(nameof(TeleconsultaDoAgendamento.VersaoDoAceite))!.SetValue(t, "v0");
+        (t.Aceita, t.AceiteValendoEm).Should().Be((false, (DateTimeOffset?)null));
+        t.Aceitar(Agora.AddHours(1));
+        (t.Aceita, t.AceiteEm, t.VersaoDoAceite).Should().Be((true, Agora.AddHours(1), RegrasDaTeleconsulta.VersaoDoAceite));
+    }
+
+    [Fact]
+    public void O_medico_abre_a_sala_de_30_minutos_antes_ate_o_fim_com_a_tolerancia()
+    {
+        string? Em(DateOnly dia, int hora, int minuto) => RegrasDaTeleconsulta.PorQueOMedicoNaoAbre(Dia, Inicio, Fim, dia.ToDateTime(new TimeOnly(hora, minuto)));
+        Em(Dia, 13, 29).Should().Be("A sala abre às 13:30, 30 minutos antes do horário.");
+        Em(Dia.AddDays(-2), 13, 40).Should().Be("A sala abre no dia da consulta (12/11), às 13:30.", "dias antes, o token valeria até o horário");
+        Em(Dia, 13, 30).Should().BeNull();
+        Em(Dia, 15, 30).Should().BeNull("o médico atrasou: ainda abre até 60 minutos depois do fim");
+        Em(Dia, 15, 31).Should().Be("O horário desta teleconsulta já passou: a sala não abre mais.", "depois, o token nasceria vencido");
+    }
 }

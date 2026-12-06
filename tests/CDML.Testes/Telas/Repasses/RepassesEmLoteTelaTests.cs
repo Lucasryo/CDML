@@ -99,6 +99,7 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
             "Dra. Helena PradoFechado: conta a pagar de R$ 5.145,00 gerada. Fechado R$5.145,00");
         t.FindAll("[data-acao=confirmar-lote]").Should().BeEmpty("o lote feito não se fecha de novo");
         t.Find("[data-acao=lote-contas-a-pagar]").GetAttribute("href").Should().Be("pagar");
+        Texto(t.Find("[data-acao=voltar-do-lote]")).Should().Be("Voltar", "UX 8: no pop-out que fecha o mês, um botão \"Fechar\" se confunde com a ação");
         Services.GetRequiredService<Notificacoes>().Itens.Should().NotContain(n => n.Texto.StartsWith("2 repasses fechados", StringComparison.Ordinal),
             "o pop-out aberto já diz a frase: a notificação flutuante a repetia");
 
@@ -110,6 +111,7 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
         Texto(t.Find("[data-lote-vazio] h2")).Should().Be("Nenhum repasse a fechar em outubro de 2026");
         t.FindAll("[data-lote-de-fora]").Should().HaveCount(3, "os três já fechados aparecem com o motivo");
         t.FindAll("[data-acao=confirmar-lote]").Should().BeEmpty("sem repasse pronto, não há ação principal");
+        Texto(t.Find("[data-acao=voltar-do-lote]")).Should().Be("Voltar", "o rodapé reduzido sai do pop-out sem a palavra da ação");
     }
 
     [Fact]

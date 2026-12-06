@@ -34,7 +34,8 @@ public sealed record AndamentoDoOrcamentoNoPortal(Guid OrcamentoId, Guid EnvioId
 }
 
 /// <summary>Os andamentos (o último envio de cada orçamento) e os pacientes que têm acesso ativo ao portal (só eles recebem o link).</summary>
-public sealed record AndamentosDosOrcamentos(IReadOnlyDictionary<Guid, AndamentoDoOrcamentoNoPortal> PorOrcamento, IReadOnlySet<Guid> PacientesComPortal);
+/// <c>Desligado</c> (v115, revisão): Orçamentos ou o portal estão desligados; a tela não oferece o envio e diz o porquê.
+public sealed record AndamentosDosOrcamentos(IReadOnlyDictionary<Guid, AndamentoDoOrcamentoNoPortal> PorOrcamento, IReadOnlySet<Guid> PacientesComPortal, bool Desligado = false);
 
 /// <summary>Um orçamento aceito pelo portal que ainda espera a recepção (converter em horário ou pacote, ou receber).</summary>
 public sealed record OrcamentoAceitoParaResolver(Guid OrcamentoId, int Numero, Guid PacienteId, string Paciente, decimal Total, DateTimeOffset AceitoEm);
@@ -111,6 +112,7 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
         {
             if (!await LigadoAsync(ct).ConfigureAwait(false)) throw new RegraVioladaException(FraseDesligado, "orcamento");
             var o = await ObterAsync(Dados.Consultar<OrcamentoDoParticular>().Where(x => x.Id == orcamentoId), "Orçamento não encontrado.", "orcamento", ct).ConfigureAwait(false);
+            EnvioDoOrcamento.ConferirSeEnvia(o, Hoje);   // vencido ou resolvido diz isso antes de "já há link" (v115, revisão)
             if (o.PacienteId is { } pid
                 && !await Dados.ExisteAsync(Dados.Ler<AcessoDoPaciente>().Where(a => a.PacienteId == pid && a.Ativo), ct).ConfigureAwait(false))
             {
@@ -134,15 +136,8 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
             Auditar("recepcao.orcamento-enviado-ao-portal", nameof(OrcamentoDoParticular), o.Id,
                 $"Orçamento nº {o.Numero} enviado ao portal do paciente: {Moeda(envio.Total)}, válido até {envio.ValidoAte:dd/MM/yyyy}"
                 + (anteriores.Count > 0 ? "; o link anterior foi cancelado" : string.Empty));
-            try
-            {
-                await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            }
-            catch (GravacaoConcorrenteException)
-            {
-                // Duas telas trocaram o mesmo link ao mesmo tempo: a versão do envio anterior segurou esta. Quem perdeu ouve o que fazer.
-                throw new RegraVioladaException(FraseJaHaLinkAtivo, "orcamento");
-            }
+            // Duas telas trocaram o mesmo link ao mesmo tempo: a versão do envio anterior segurou esta. Quem perdeu ouve o que fazer.
+            await SalvarDizendoAsync(FraseJaHaLinkAtivo, ct).ConfigureAwait(false);
             return new LinkDoOrcamento(envio.Id, token, CaminhoDoLink + token, envio.ValidoAte);
         }, ct);
 
@@ -154,7 +149,7 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
             if (ativos.Count == 0) throw new RegraVioladaException("Este orçamento não tem link ativo no portal.", "orcamento");
             foreach (var e in ativos) e.Revogar(Autor, Agora);
             Auditar("recepcao.orcamento-link-cancelado", nameof(OrcamentoDoParticular), o.Id, $"Link do orçamento nº {o.Numero} no portal cancelado");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            await SalvarDizendoAsync(ServicoDaRecepcaoV8A.FraseOrcamentoMudou, ct).ConfigureAwait(false);
         }, ct);
 
     public async Task<AndamentosDosOrcamentos> AndamentosAsync(CancellationToken ct = default)
@@ -169,7 +164,7 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
         var pagos = await PagosAsync(ultimos.Where(e => e.AceitoEm is not null).Select(e => e.OrcamentoId).ToList(), ct).ConfigureAwait(false);
         var comPortal = (await Dados.ListarAsync(Dados.Ler<AcessoDoPaciente>().Where(a => a.Ativo).Select(a => a.PacienteId), ct).ConfigureAwait(false)).ToHashSet();
         var porOrcamento = ultimos.ToDictionary(e => e.OrcamentoId, e => Andamento(e, pagos.Contains(e.OrcamentoId)));
-        return new AndamentosDosOrcamentos(porOrcamento, comPortal);
+        return new AndamentosDosOrcamentos(porOrcamento, comPortal, !await LigadoAsync(ct).ConfigureAwait(false));
     }
 
     public async Task<IReadOnlyList<OrcamentoAceitoParaResolver>> AceitosParaResolverAsync(CancellationToken ct = default)
@@ -272,9 +267,15 @@ public sealed class ServicoDoOrcamentoNoPortal(IDadosDoFinanceiro dados, IUsuari
             }
         }
 
+        // Link cancelado ou vencido sem decisão: só a frase (v115, revisão: itens e valores apareciam no link antigo ou encaminhado).
+        if (SemConteudo(situacao)) return new(envio.Id, envio.NumeroDoOrcamento, [], 0m, 0m, 0m, envio.ValidoAte, null, string.Empty, situacao, frase, null, null, false, null, null);
+
         return new OrcamentoNoPortal(envio.Id, envio.NumeroDoOrcamento, envio.Itens(), envio.Subtotal, envio.Desconto, envio.Total, envio.ValidoAte, envio.Condicoes,
             envio.TextoCongelado, situacao, frase, envio.AceitoEm, envio.RecusadoEm, pago, pixGerado, semPix);
     }
+
+    /// <summary>A situação em que o portal não mostra itens, valores, condições nem texto: o link cancelado e o vencido sem decisão.</summary>
+    public static bool SemConteudo(SituacaoDoOrcamentoNoPortal situacao) => situacao is SituacaoDoOrcamentoNoPortal.Cancelado or SituacaoDoOrcamentoNoPortal.Vencido;
 
     /// <summary>
     /// A situação lê o envio E o orçamento: o aceite do paciente só vale enquanto a recepção não resolveu de outro jeito. Recusado pela

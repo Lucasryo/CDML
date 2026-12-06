@@ -99,7 +99,9 @@ public static class RegrasDoAFazer
 
     /// <summary>
     /// Separa o que fica na fila do que foi deixado: vale a decisão MAIS RECENTE de cada chave; dispensada sai, adiada sai até o
-    /// dia (no dia, volta), reaberta fica. Decisão de chave que não é mais sugestão (já resolvida) não aparece em lugar nenhum.
+    /// dia (no dia, volta), reaberta fica. Decisão de chave que não é mais sugestão (já resolvida)
+    /// não aparece em lugar nenhum. A mesma pessoa não aparece duas vezes por falta e retorno: o "Oferecer novo horário" da falta
+    /// já resolve o retorno (v115, revisão), e o "por quê" da falta avisa do retorno.
     /// </summary>
     public static (IReadOnlyList<SugestaoNaTela> NaFila, IReadOnlyList<SugestaoDeixada> Deixadas) Separar(
         IEnumerable<SugestaoNaTela> sugestoes, IEnumerable<DecisaoSobreSugestao> decisoes, DateOnly hoje)
@@ -121,7 +123,43 @@ public static class RegrasDoAFazer
             }
         }
 
-        return (Ordenar(naFila), deixadas.OrderByDescending(x => x.Em).ToList());
+        return (Ordenar(UmaVezPorPessoa(naFila)), deixadas.OrderByDescending(x => x.Em).ToList());
+    }
+
+    /// <summary>O retorno de quem já tem a falta na fila sai; a falta ganha o aviso do retorno no "por quê".</summary>
+    public static List<SugestaoNaTela> UmaVezPorPessoa(IReadOnlyList<SugestaoNaTela> naFila)
+    {
+        ArgumentNullException.ThrowIfNull(naFila);
+        var comFalta = naFila.Where(s => s.Tipo == TipoDeSugestao.Falta && s.PacienteId is not null).Select(s => s.PacienteId!.Value).ToHashSet();
+        var retornoDe = naFila.Where(s => s.Tipo == TipoDeSugestao.Retorno && s.PacienteId is { } p && comFalta.Contains(p)).Select(s => s.PacienteId!.Value).ToHashSet();
+        return naFila.Where(s => !(s.Tipo == TipoDeSugestao.Retorno && s.PacienteId is { } p && comFalta.Contains(p)))
+            .Select(s => s.Tipo == TipoDeSugestao.Falta && s.PacienteId is { } p && retornoDe.Contains(p) ? s with { PorQue = $"{s.PorQue} {TambemRetorno}" } : s)
+            .ToList();
+    }
+
+    /// <summary>O aviso na falta de quem também tem retorno devido (a mesma ligação resolve os dois).</summary>
+    public const string TambemRetorno = "Também tem retorno devido: marque os dois na mesma ligação.";
+
+    /// <summary>
+    /// As faltas fora da janela de sempre (hoje e o último dia de atendimento) que voltam à fila pela decisão (v115, revisão: a
+    /// falta adiada não voltava, porque no dia do "volta" ela já tinha saído da janela). Vale a decisão mais recente de cada chave:
+    /// adiada (ainda adiada, fica nas deixadas para reabrir; vencida há pouco, volta à fila pelo tempo de uma falta nova) ou reaberta
+    /// na janela. Os ids dos horários.
+    /// </summary>
+    public static IReadOnlyList<Guid> FaltasQueVoltam(IEnumerable<DecisaoSobreSugestao> decisoesDeFalta, DateOnly desde)
+    {
+        ArgumentNullException.ThrowIfNull(decisoesDeFalta);
+        return decisoesDeFalta.Where(d => d.Chave.StartsWith("falta:", StringComparison.Ordinal))
+            .GroupBy(d => d.Chave, StringComparer.Ordinal).Select(g => g.MaxBy(d => d.Em)!)
+            .Where(d => d.Decisao switch
+            {
+                DecisaoDaSugestao.Adiada => d.Ate is { } ate && ate >= desde,
+                DecisaoDaSugestao.Reaberta => LeituraDasEntradasESaidas.DiaNaClinica(d.Em) >= desde,
+                _ => false,
+            })
+            .Select(d => Guid.TryParseExact(d.Chave["falta:".Length..], "N", out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty)
+            .ToList();
     }
 
     // ───────────── Frases ─────────────

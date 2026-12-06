@@ -25,10 +25,10 @@ public class AFazerNoBancoTests
     /// <summary>Os campos que a recusa aponta (vários de uma vez ou um só).</summary>
     private static IEnumerable<string> Campos(Resultado r) => r.Erros.Count > 0 ? r.Erros.Select(e => e.Campo) : r.Campo is { } c ? [c] : [];
 
-    private static Task<FilaDoAFazer> LerAsync(AmbienteComBanco a) => a.Servico<IServicoDoAFazer>().LerAsync();
+    internal static Task<FilaDoAFazer> LerAsync(AmbienteComBanco a) => a.Servico<IServicoDoAFazer>().LerAsync();
 
     /// <summary>Marca um horário para ontem (quarta) e registra a falta hoje.</summary>
-    private static async Task<Guid> FaltouOntemAsync(T.Cenario c, Guid paciente)
+    internal static async Task<Guid> FaltouOntemAsync(T.Cenario c, Guid paciente)
     {
         var ontem = T.Hoje.AddDays(-1);
         c.A.Relogio.Hoje = ontem.AddDays(-1);

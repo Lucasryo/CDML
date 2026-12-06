@@ -128,6 +128,11 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         var vencido = Cartao(Orcamento(SituacaoDoOrcamentoNoPortal.Vencido, frase: "Este orçamento venceu em 22/11/2026. Peça um novo à recepção."));
         vencido.Find("[data-nao-decide]").TextContent.Should().Be("Este orçamento venceu em 22/11/2026. Peça um novo à recepção.");
         vencido.FindAll("form, [data-acao=aceitar-orcamento]").Should().BeEmpty();
+        // v115, revisão: mesmo que o serviço mandasse itens, o cartão vencido ou cancelado não desenha itens nem valores.
+        vencido.FindAll("[data-item-do-orcamento], [data-total], [data-condicoes], [data-texto-do-aceite]").Should().BeEmpty();
+        var cancelado = Cartao(Orcamento(SituacaoDoOrcamentoNoPortal.Cancelado, frase: "Este link foi cancelado pela clínica. Peça um novo à recepção."));
+        cancelado.FindAll("[data-item-do-orcamento], [data-total], [data-condicoes], [data-texto-do-aceite]").Should().BeEmpty();
+        cancelado.Markup.Should().NotContain("280,50");
 
         var noEnvio = Cartao(Orcamento(SituacaoDoOrcamentoNoPortal.Vencido, frase: "x"), erro: "Este orçamento venceu em 22/11/2026. Peça um novo à recepção.", emEnvio: true);
         noEnvio.Find("[data-erro-do-orcamento]").TextContent.Should().Contain("venceu");

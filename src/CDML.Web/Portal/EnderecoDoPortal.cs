@@ -39,6 +39,13 @@ public static class EnderecoDoPortal
             : null;
     }
 
+    /// <summary>
+    /// A troca de senha do primeiro acesso, levando junto a volta já conferida (v115, revisão: o paciente que abria o link do
+    /// orçamento no primeiro acesso criava a senha e caía no início, sem o orçamento).
+    /// </summary>
+    public static string NovaSenha(string? volta) =>
+        VoltaSegura(volta) is { } v ? $"/portal/nova-senha?volta={Uri.EscapeDataString(v)}" : "/portal/nova-senha";
+
     /// <summary>O endereço para ler e digitar: sem o "https://".</summary>
     public static string ParaLer(string endereco)
     {

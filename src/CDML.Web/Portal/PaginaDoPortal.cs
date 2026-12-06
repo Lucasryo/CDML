@@ -45,7 +45,7 @@ public abstract class PaginaDoPortal : ComponentBase
 
         if (Sessao.TrocarSenha && !AbreComTrocaPendente)
         {
-            IrPara("/portal/nova-senha");
+            IrPara(EnderecoDoPortal.NovaSenha(VoltaDepoisDeEntrar ? Http.Request.Path.Value : null));
             return;
         }
 

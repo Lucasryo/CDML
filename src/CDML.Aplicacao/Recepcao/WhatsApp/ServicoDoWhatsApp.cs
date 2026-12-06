@@ -196,6 +196,7 @@ public sealed class ServicoDoWhatsApp(IDadosDoFinanceiro dados, IUsuarioAtual us
                     a.Cancelar(MotivoDoCancelamentoPeloPaciente, Autor, Agora);
                     Auditar("agenda.cancelado", nameof(Agendamento), a.Id, $"Horário de {quando} cancelado a pedido do paciente pelo WhatsApp", a.MotivoDoCancelamento);
                     vaga = new VagaPedida(a.ProfissionalId, a.Data, a.Inicio);
+                    await TrocarSalaDaTeleconsultaAsync(a, ct).ConfigureAwait(false);
                     await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
                     break;
                 case DesfechoDoPedido.HorarioCancelado when a.Situacao != SituacaoDoAgendamento.Cancelado:

@@ -118,6 +118,11 @@ public abstract class ServicoDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
             Dados.Descartar();
             return Resultado.Falha<T>(e.Message, e.Campo, MotivoDaFalha.Regra);
         }
+        catch (ConflitoDitoException e)
+        {
+            Dados.Descartar();
+            return Resultado.Falha<T>(e.Message, null, MotivoDaFalha.Conflito);
+        }
         catch (GravacaoConcorrenteException)
         {
             Dados.Descartar();
@@ -170,6 +175,19 @@ public abstract class ServicoDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         {
             CDML.Aplicacao.Situacao.RecusasDoSistema.RegistrarLeituraNegada(FraseSemPermissao(PermissoesDoFinanceiro.Ver), $"{GetType().Name}.{operacao}", Usuario, Hoje, Agora);
             throw new UnauthorizedAccessException(FraseSemPermissao(PermissoesDoFinanceiro.Ver));
+        }
+    }
+
+    /// <summary>Salva; se outra pessoa gravou a mesma linha no meio, a falha diz <paramref name="fraseDoConflito"/> (não a genérica).</summary>
+    protected async Task SalvarDizendoAsync(string fraseDoConflito, CancellationToken ct)
+    {
+        try
+        {
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }
+        catch (GravacaoConcorrenteException e)
+        {
+            throw new ConflitoDitoException(fraseDoConflito, e);
         }
     }
 

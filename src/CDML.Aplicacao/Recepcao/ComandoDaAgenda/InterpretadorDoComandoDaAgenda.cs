@@ -58,6 +58,7 @@ public static partial class InterpretadorDoComandoDaAgenda
 
         var trechos = new List<TrechoDoComando>();
         var duvidas = new List<DuvidaDoComando>();
+        UmaAcaoSo(leitura, intencao, duvidas);
 
         // O tipo ("consulta", "retorno", "exame"; "encaixe" como nome vira encaixar).
         TipoDeAgendamento? tipo = null;
@@ -88,7 +89,7 @@ public static partial class InterpretadorDoComandoDaAgenda
         }
 
         // O horário do ato e, no remarcar, o que já existe.
-        var (dia, diaAntes) = Separar(dias, intencao, duvidas);
+        var (dia, diaAntes) = Separar(dias, horas, leitura.Texto, intencao, duvidas);
         var (hora, horaAntes) = SepararHoras(horas, dia, diaAntes, intencao, duvidas);
 
         var (paciente, profissional, especialidade) = LerNomes(leitura, trechos, duvidas);
@@ -112,6 +113,8 @@ public static partial class InterpretadorDoComandoDaAgenda
             trechos.RemoveAll(t => t.Campo == CampoDoComando.Hora);
             hora = null;
         }
+
+        HoraSemDiaQueJaPassou(dia, hora, agora, intencao, duvidas);
 
         Exigir(intencao, paciente, dia, hora, profissional ?? especialidade, duvidas);
 
@@ -183,7 +186,13 @@ public static partial class InterpretadorDoComandoDaAgenda
             var valor = ValorDoDia(m, hoje);
             if (valor is null)
             {
-                duvidas.Add(new(CampoDoComando.Dia, $"“{trecho}” não é uma data: confira o dia.", trecho));
+                duvidas.Add(new(CampoDoComando.Dia, DataQueNaoExiste(m, trecho, hoje), trecho));
+                continue;
+            }
+
+            if (MesmoDiaDaSemanaSemDizer(m, hoje) is { } mesmo)
+            {
+                duvidas.Add(new(CampoDoComando.Dia, mesmo, trecho));
                 continue;
             }
 
@@ -240,13 +249,15 @@ public static partial class InterpretadorDoComandoDaAgenda
         return dia is >= 1 and <= 31 ? Data(hoje, dia, proximo.Month, proximo.Year) : null;
     }
 
-    /// <summary>A data que existe. Sem ano, a próxima vez que ela acontece (de hoje em diante).</summary>
+    /// <summary>
+    /// A data que existe. Sem ano, a próxima vez que ela acontece nos próximos doze meses (este ano ou o que vem): "29/02" num ano
+    /// sem 29 de fevereiro à frente não pula para o bissexto de daqui a anos (v115, revisão) e vira dúvida.
+    /// </summary>
     private static DateOnly? Data(DateOnly hoje, int dia, int mes, int? ano)
     {
         if (mes is < 1 or > 12 || dia < 1) return null;
         if (ano is { } a) return a is >= 2000 and <= 2100 && dia <= DateTime.DaysInMonth(a, mes) ? new DateOnly(a, mes, dia) : null;
-        if (dia > DateTime.DaysInMonth(hoje.Year, mes) && !(mes == 2 && dia == 29)) return null;
-        for (var y = hoje.Year; y <= hoje.Year + 4; y++)
+        for (var y = hoje.Year; y <= hoje.Year + 1; y++)
         {
             if (dia > DateTime.DaysInMonth(y, mes)) continue;
             var d = new DateOnly(y, mes, dia);
@@ -327,7 +338,7 @@ public static partial class InterpretadorDoComandoDaAgenda
     [GeneratedRegex(@"\b(?:(?:de|a|na|pela|no|ao)\s+)?(?<t>manha|tarde|noite|fim\s+da\s+tarde)\b", RegexOptions.CultureInvariant)]
     private static partial Regex Turno();
 
-    [GeneratedRegex(@"\bcom\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bcom\b|\b(?=(?:dr|dra|doutor|doutora|drs|dras)\b)", RegexOptions.CultureInvariant)]
     private static partial Regex Com();
 
     [GeneratedRegex(@"[a-z0-9]+", RegexOptions.CultureInvariant)]

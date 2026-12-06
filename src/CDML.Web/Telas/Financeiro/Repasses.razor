@@ -373,7 +373,7 @@
         @if (_resultadoDoLote is not null)
         {
             <Botao Tipo="texto" Href="pagar" data-acao="lote-contas-a-pagar">Contas a pagar</Botao>
-            <Botao OnClick="FecharLote">Fechar</Botao>
+            <Botao OnClick="FecharLote" data-acao="voltar-do-lote">Voltar</Botao>
         }
         else if (_previaDoLote is { Estado: EstadoDaLeitura.Pronto, Dado: { Impedimento: null, Prontos.Count: > 0 } pl })
         {
@@ -382,8 +382,8 @@
         }
         else
         {
-            @* Carregando, falha, vazio ou impedido: o rodapé fica reduzido a "Fechar" (popout-de-acao.md, três estados). *@
-            <Botao OnClick="FecharLote">Fechar</Botao>
+            @* Carregando, falha, vazio ou impedido: o rodapé fica reduzido a "Voltar" (popout-de-acao.md, três estados). "Fechar" não: na tela do fechamento do mês, a palavra é a ação (UX 8). *@
+            <Botao OnClick="FecharLote" data-acao="voltar-do-lote">Voltar</Botao>
         }
     </Rodape>
 </Flutuante>
@@ -587,7 +587,8 @@
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _fechandoLote = false;
+            // O botão segue ocupado até a lista ser relida (o finally solta): antes, ele parecia livre e o Botao, ainda ocupado com
+            // este clique, ignorava em silêncio o "tentar de novo" feito durante a releitura.
             // Não sei (DX 8): a resposta não chegou. Nada se repete sozinho; a mesma chave deixa tentar de novo sem fechar duas vezes.
             Log.LogError(ex, "Repasses: lote sem resposta");
             _rLote = ResultadoDaAcao.Recusado("Não sei se o lote foi fechado: a resposta não chegou. Confira a lista; se tentar de novo, o que já foi fechado não fecha duas vezes.");
