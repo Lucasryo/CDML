@@ -43,7 +43,11 @@ public sealed class TeleconsultaDoAgendamento
 
     public DateTimeOffset? SalaEncerradaEm { get; private set; }
 
-    public bool Aceita => AceiteEm is not null;
+    /// <summary>O paciente aceitou o texto que vale HOJE (a versão de <see cref="RegrasDaTeleconsulta.VersaoDoAceite"/>).</summary>
+    public bool Aceita => AceiteEm is not null && VersaoDoAceite == RegrasDaTeleconsulta.VersaoDoAceite;
+
+    /// <summary>Quando aceitou o texto que vale; nulo se não aceitou ou aceitou uma versão antiga.</summary>
+    public DateTimeOffset? AceiteValendoEm => Aceita ? AceiteEm : null;
 
     public bool SalaAberta => Sala is not null && SalaEncerradaEm is null;
 
@@ -81,7 +85,7 @@ public sealed class TeleconsultaDoAgendamento
             ?? throw new RegraVioladaException("Cole o link completo da sala, começando com https://.", "link");
     }
 
-    /// <summary>O paciente aceita (uma vez; aceitar de novo não muda a data).</summary>
+    /// <summary>O paciente aceita o texto que vale (uma vez; aceitar de novo não muda a data; o aceite de versão antiga é refeito).</summary>
     public void Aceitar(DateTimeOffset agora)
     {
         if (!Ativa) throw new RegraVioladaException("Esta consulta não é mais teleconsulta. Fale com a recepção.", "consulta");
@@ -99,6 +103,20 @@ public sealed class TeleconsultaDoAgendamento
         Sala = sala;
         SalaAbertaEm = agora;
         SalaEncerradaEm = null;
+    }
+
+    /// <summary>
+    /// O horário mudou (remarcado, cancelado, falta): a sala do horário antigo deixa de ser entregue e a próxima abertura cria outra,
+    /// com outro nome (v115, revisão: remarcar mantinha a mesma sala). Não é o "encerrada pelo profissional": o paciente entra de novo
+    /// no horário novo. Verdadeiro se havia sala.
+    /// </summary>
+    public bool TrocarSala()
+    {
+        if (Sala is null) return false;
+        Sala = null;
+        SalaAbertaEm = null;
+        SalaEncerradaEm = null;
+        return true;
     }
 
     /// <summary>Encerra a sala: o sistema não entrega mais o link. Abrir de novo cria outra sala, com outro nome.</summary>

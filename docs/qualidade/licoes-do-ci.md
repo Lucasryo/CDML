@@ -521,3 +521,10 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - Prova negativa: os quatro testes novos rodam com a correção revertida e caem; com ela, passam.
   - Regra nova num serviço = rodar `--filter` da classe dos testes antigos do mesmo serviço, também os de tela, antes do commit.
 - Como provar: `OrcamentoNoPortalNoBancoTests.Recusa_no_portal_carregada_antes_da_conversao...` e `Conversao_na_recepcao_carregada_antes_da_recusa...`, `AFazerNoBancoTests.Decidir_com_a_lista_velha...`, `ConsultorioNoBancoTests.Sala_encerrada_enquanto_o_servidor_de_video_responde...`.
+
+## 85. Teste de arquitetura também tem ponto cego: prove que ele vê o caso embrulhado
+- O que aconteceu (v115, revisão do PR #24): duas regras de arquitetura passavam por estarem cegas.
+  - `DinheiroEmDecimalTests` só desembrulhava `double?` e `double[]`: um `List<double> ValoresDasParcelas` ou um `Task<double>` passava.
+  - `FontesDoRepositorio.SemComentarios` lia `//` como comentário também no markup do Razor, onde é texto (`https://...`, "a // b"): o resto da linha sumia, e um `Task.WhenAll` ou nome de operadora ali não era visto.
+- Regra: a heurística desce em genéricos, vetores e referências; no Razor, `//` só é comentário no começo da linha ou depois de `; { } ) ,` (`SemComentariosDe(caminho)` escolhe o modo pela extensão). Toda regra de arquitetura tem um teste de "prova do contrário" com o caso embrulhado, não só o direto.
+- Como provar: `DinheiroEmDecimalTests.A_heuristica_pega_o_que_e_dinheiro_e_deixa_o_resto` (com `List<double>`, `IReadOnlyDictionary<Guid, float>`, `Task<IReadOnlyList<double?>>`) e `FontesDoRepositorioTests`; sem a descida nos genéricos ou sem o modo Razor, caem.

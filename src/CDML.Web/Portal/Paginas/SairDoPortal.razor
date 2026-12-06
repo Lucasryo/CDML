@@ -5,13 +5,38 @@
 @inject CDML.Aplicacao.Portal.IServicoDoPortalDoPaciente Portal
 @* Sair do portal: apaga só o cookie do portal (a sessão da equipe, se houver no mesmo navegador, não muda) e volta à entrada. *@
 
-<p role="status">Saindo do portal…</p>
+@if (_deFora)
+{
+    <section class="portal__cartao portal__entrada" aria-labelledby="ps-titulo" data-sair-recusado>
+        <h1 id="ps-titulo">Você continua no portal</h1>
+        <p>@FraseDeFora</p>
+        <a class="botao botao--principal botao--toque botao--largo" href="/portal">Voltar ao portal</a>
+    </section>
+}
+else
+{
+    <p role="status">Saindo do portal…</p>
+}
 
 @code {
     [CascadingParameter] public HttpContext Http { get; set; } = default!;
 
+    /// <summary>A frase de quem chegou aqui por um site de fora: a sessão fica, e o botão Sair do próprio portal continua valendo.</summary>
+    public const string FraseDeFora = "Este endereço só encerra a sessão pelo botão Sair do portal.";
+
+    private bool _deFora;
+
     protected override async Task OnInitializedAsync()
     {
+        // DX 12 (v115, revisão): sair é GET com efeito; um site de fora (link, imagem, redirecionamento) não derruba a sessão do
+        // paciente. Vale o clique no próprio portal (same-origin) ou o endereço digitado (none): OrigemDoPedido, a regra única.
+        if (!CDML.Web.Entrada.OrigemDoPedido.Confiavel(Http.Request))
+        {
+            _deFora = true;
+            Http.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
         // A conferência da sessão que o layout começou lê o banco (OnValidatePrincipal): espera ela terminar antes de sair e
         // redirecionar. Sem isso, o pedido acabava com a leitura ainda abrindo a conexão e o DbContext do pedido caía ao ser
         // descartado ("Can't close, connection is in state Connecting"; PortalPeloNavegadorTests na CI, 20/11).

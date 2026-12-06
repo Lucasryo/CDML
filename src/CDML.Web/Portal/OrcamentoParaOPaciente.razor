@@ -5,6 +5,8 @@
    quando a clínica permite; "PIX gerado" não é "pago": a clínica confirma o pagamento à parte. Página de servidor, um formulário só. *@
 <section class="portal__cartao portal-orcamento" aria-labelledby="po-titulo" data-orcamento-no-portal="@Situacao">
     <h1 id="po-titulo" class="portal__titulo">Orçamento nº @Orcamento.Numero</h1>
+    @if (!ServicoDoOrcamentoNoPortal.SemConteudo(Orcamento.Situacao))
+    {
     <ul class="portal__lista portal-orcamento__itens" aria-label="Itens do orçamento">
         @foreach (var i in Orcamento.Itens)
         {
@@ -27,6 +29,7 @@
         <div><dt>Válido até</dt><dd class="num" data-validade>@Formato.Data(Orcamento.ValidoAte)</dd></div>
         @if (Orcamento.Condicoes is { } c) {<div><dt>Condições</dt><dd data-condicoes>@c</dd></div>}
     </dl>
+    }
 
     @switch (Orcamento.Situacao)
     {
@@ -97,10 +100,13 @@
     {
         <form method="post" @formname="@Formulario" @onsubmit="AoEnviar" hidden data-enhance="false"><AntiforgeryToken /></form>
     }
+    @if (!ServicoDoOrcamentoNoPortal.SemConteudo(Orcamento.Situacao))
+    {
     <details class="portal-orcamento__texto">
         <summary class="t-12">Ver o texto completo do aceite</summary>
         <p class="pre-linha t-12" data-texto-do-aceite>@Orcamento.Texto</p>
     </details>
+    }
 </section>
 
 @code {

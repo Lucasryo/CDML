@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Portas;
 using CDML.Dominio.Recepcao;
 
 namespace CDML.Aplicacao.Recepcao;
@@ -17,6 +18,46 @@ public static class GradeDaClinica
         ArgumentNullException.ThrowIfNull(dados);
         return await dados.PrimeiroAsync(dados.Ler<PreferenciasDaRecepcao>().Where(p => p.Id == PreferenciasDaRecepcao.Unica), ct).ConfigureAwait(false)
             ?? PreferenciasDaRecepcao.Padrao();
+    }
+
+    /// <summary>
+    /// v115 (revisão do "A fazer"): o próximo dia em que a clínica ATENDE, a partir de <paramref name="aPartirDe"/> (inclusive): um
+    /// dia de funcionamento (Configuração › Horário da clínica; o sábado conta quando a clínica abre) que não é feriado. O dia útil
+    /// do financeiro pulava o sábado. Sem nenhum dia em duas semanas (configuração estranha), vale o próximo dia útil.
+    /// </summary>
+    public static DateOnly ProximoDiaDeAtendimento(PreferenciasDaRecepcao horario, ICalendarioDeDiasUteis calendario, DateOnly aPartirDe)
+    {
+        ArgumentNullException.ThrowIfNull(horario);
+        ArgumentNullException.ThrowIfNull(calendario);
+        for (var i = 0; i < 14; i++)
+        {
+            var d = aPartirDe.AddDays(i);
+            if (Atende(horario, calendario, d)) return d;
+        }
+
+        return calendario.ProximoDiaUtil(aPartirDe);
+    }
+
+    /// <summary>O último dia em que a clínica atendeu antes de <paramref name="antesDe"/> (na segunda, o sábado, se ela abre no sábado).</summary>
+    public static DateOnly DiaDeAtendimentoAnterior(PreferenciasDaRecepcao horario, ICalendarioDeDiasUteis calendario, DateOnly antesDe)
+    {
+        ArgumentNullException.ThrowIfNull(horario);
+        ArgumentNullException.ThrowIfNull(calendario);
+        for (var i = 1; i <= 14; i++)
+        {
+            var d = antesDe.AddDays(-i);
+            if (Atende(horario, calendario, d)) return d;
+        }
+
+        return antesDe.AddDays(-1);
+    }
+
+    /// <summary>A clínica abre neste dia (dia de funcionamento e não é feriado).</summary>
+    public static bool Atende(PreferenciasDaRecepcao horario, ICalendarioDeDiasUteis calendario, DateOnly dia)
+    {
+        ArgumentNullException.ThrowIfNull(horario);
+        ArgumentNullException.ThrowIfNull(calendario);
+        return horario.Abre(dia.DayOfWeek) && !calendario.FeriadosDoAno(dia.Year).Any(f => f.Data == dia);
     }
 
     /// <summary>A agenda de um profissional, pelo horário da clínica.</summary>

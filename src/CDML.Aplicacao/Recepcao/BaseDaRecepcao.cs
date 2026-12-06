@@ -3,6 +3,7 @@ using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Financeiro.Servicos;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Cadastros;
+using CDML.Dominio.Consultorio.Teleconsulta;
 using CDML.Dominio.Faturamento;
 using CDML.Dominio.Recepcao;
 
@@ -94,9 +95,14 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
 
     protected void Trilha(string acao, string entidade, Guid? id, string resumo, string? motivo) => Auditar(acao, entidade, id, resumo, motivo);
 
+    /// <summary>
+    /// O que o horário remarcado ou cancelado deixava aberto: os pedidos do paciente pelo WhatsApp e a sala de vídeo da teleconsulta
+    /// (<see cref="TrocarSalaDaTeleconsultaAsync"/>). Quem chama salva junto do ato.
+    /// </summary>
     protected async Task FecharPedidosDoHorarioAsync(Agendamento a, DesfechoDoPedido desfecho, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(a);
+        await TrocarSalaDaTeleconsultaAsync(a, ct).ConfigureAwait(false);
         var abertos = await Dados.ListarAsync(Dados.Consultar<MensagemRecebidaDoWhatsApp>()
             .Where(r => r.AgendamentoId == a.Id && r.PedeAcao && r.ResolvidaEm == null
                 && (r.Interpretacao == RespostaDoPaciente.PediuRemarcar || r.Interpretacao == RespostaDoPaciente.PediuCancelar)), ct).ConfigureAwait(false);
@@ -106,6 +112,20 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
             Auditar("whatsapp.pedido-fechado", nameof(Agendamento), a.Id,
                 $"Pedido do paciente pelo WhatsApp ({(r.Interpretacao == RespostaDoPaciente.PediuCancelar ? "cancelar" : "remarcar")}) fechado: {MensagemRecebidaDoWhatsApp.Rotulo(desfecho).ToLower(PtBr)}");
         }
+    }
+
+    /// <summary>
+    /// v115 (revisão do PR #24): o horário da teleconsulta mudou (remarcado, cancelado, falta). A sala do horário antigo sai e a
+    /// próxima abertura cria outra: o link antigo não leva mais à consulta. Sem teleconsulta ou sem sala aberta, nada muda. Quem
+    /// chama salva junto do ato.
+    /// </summary>
+    protected async Task TrocarSalaDaTeleconsultaAsync(Agendamento a, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        var t = await Dados.PrimeiroAsync(Dados.Consultar<TeleconsultaDoAgendamento>().Where(x => x.AgendamentoId == a.Id && x.Sala != null), ct).ConfigureAwait(false);
+        if (t?.TrocarSala() != true) return;
+        Auditar("teleconsulta.sala-trocada", nameof(TeleconsultaDoAgendamento), t.Id,
+            "A sala de vídeo saiu: o horário foi remarcado, desmarcado ou ficou como falta. A próxima abertura cria outra sala.");
     }
 
     /// <summary>

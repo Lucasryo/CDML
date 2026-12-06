@@ -66,10 +66,23 @@ public partial class DinheiroEmDecimalTests
         }
     }
 
+    /// <summary>
+    /// Ponto flutuante, também embrulhado: <c>double?</c>, <c>float[]</c>, <c>List&lt;double&gt;</c>,
+    /// <c>IReadOnlyDictionary&lt;Guid, float&gt;</c>, <c>Task&lt;double&gt;</c> (os genéricos escapavam: revisão do PR #24).
+    /// </summary>
     private static bool PontoFlutuante(Type t)
     {
-        var tipo = Nullable.GetUnderlyingType(t) ?? (t.IsArray ? t.GetElementType()! : t);
-        return tipo == typeof(double) || tipo == typeof(float) || tipo == typeof(Half);
+        if (t.IsByRef || t.IsArray || t.IsPointer)
+        {
+            return PontoFlutuante(t.GetElementType()!);
+        }
+
+        if (t.IsGenericType)
+        {
+            return t.GetGenericArguments().Any(a => !a.IsGenericParameter && PontoFlutuante(a));
+        }
+
+        return t == typeof(double) || t == typeof(float) || t == typeof(Half);
     }
 
     private static IEnumerable<Type> Tipos(Assembly assembly)
@@ -94,7 +107,11 @@ public partial class DinheiroEmDecimalTests
         Conferir(typeof(DinheiroEmDecimalTests), "Semelhanca", typeof(double), achados);
         Conferir(typeof(DinheiroEmDecimalTests), "Esquerda", typeof(double), achados);
         Conferir(typeof(DinheiroEmDecimalTests), "Valor", typeof(decimal), achados);
+        Conferir(typeof(DinheiroEmDecimalTests), "ValoresDasParcelas", typeof(List<double>), achados);
+        Conferir(typeof(DinheiroEmDecimalTests), "SaldosPorConta", typeof(IReadOnlyDictionary<Guid, float>), achados);
+        Conferir(typeof(DinheiroEmDecimalTests), "TotalAsync", typeof(Task<IReadOnlyList<double?>>), achados);
+        Conferir(typeof(DinheiroEmDecimalTests), "ValoresDasParcelas", typeof(List<decimal>), achados);
 
-        achados.Should().HaveCount(2);
+        achados.Should().HaveCount(5, "double e float? diretos e três embrulhados em genérico; decimal em lista passa");
     }
 }
