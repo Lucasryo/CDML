@@ -54,6 +54,8 @@
             </EstadoVazio>
             break;
         }
+        @* UX 4: o andamento no portal não lido não se parece com "não enviado": um aviso só, acima da tabela, e "Não lido" na célula. *@
+        @if (_portalFalhou) {<Aviso Tipo="atencao" data-portal-nao-lido>@PortalNaoLido</Aviso>}
         <TabelaExtrato TItem="OrcamentoNaTela" Itens="itens" Chave="o => o.Id" Legenda="Orçamentos do particular" RotuloDoDetalhe="Orçamento" TituloDoDetalhe="@(o => $"Orçamento nº {o.Numero}")"
                        Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(o => o.Id == e) : null)" SelecionadoChanged="o => { _escolhido = o?.Id; _convertendo = _emPacote = null; _rPortal = null; }"
                        DetalheGrande="true">
@@ -65,6 +67,7 @@
                 <td class="num @(o.Vencido ? "cor-erro" : null)">@Formato.Data(o.ValidoAte)</td>
                 <td><Selo Texto="@Situacao(o)" Tipo="@Tom(o)" /></td>
                 <td>@if (Andamento(o) is { } an) {<span class="etapa-na-linha" data-portal="@an.Passo"><Passos Feitos="an.Feitos" Total="4" /><span class="t-12 suave" data-etapa-texto>@Etapa(an)</span></span>}
+                    else if (_portalFalhou) {<span class="t-12 suave" data-portal="nao-lido">Não lido</span>}
                     else {<span class="t-12 suave" data-portal="nao-enviado">—</span>}</td>
             </Linha>
             <MiniaturaDoDetalhe Context="o"><Icone Nome="dinheiro" /></MiniaturaDoDetalhe>
@@ -157,6 +160,9 @@
 
     private CDML.Aplicacao.Portal.AndamentosDosOrcamentos? _portal;
     private bool _portalFalhou;
+
+    /// <summary>UX 4: o aviso único acima da tabela quando o andamento no portal não foi lido.</summary>
+    public const string PortalNaoLido = "O andamento no portal não foi lido; a lista de orçamentos está certa.";
 
     /// <summary>O link gerado agora, para copiar: só na memória da tela (o banco guarda o hash do token).</summary>
     private (Guid OrcamentoId, string Endereco, DateOnly ValidoAte)? _link;

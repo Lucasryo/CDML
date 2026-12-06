@@ -9,10 +9,21 @@
    simples, a caixa "Li e aceito" e o botão; fica gravado com data e hora). Aceito, "Entrar na teleconsulta" libera X minutos antes
    do horário (Teleconsulta__MinutosAntes) e abre a sala numa nova aba; antes disso, o botão diz a hora. "Testar câmera e microfone"
    roda só no navegador (js/cdml-teleconsulta.js). A consulta não é gravada. Recurso desligado: o serviço devolve nada e nada aparece. *@
-@if (_lista.Count > 0)
+@if (_falhou)
+{
+    @* UX 4: "não consegui ler" não se parece com "não há nada": a seção fica, com a saída. *@
+    <section id="teleconsulta" aria-labelledby="tc-titulo" data-teleconsultas>
+        <h2 id="tc-titulo" class="portal__subtitulo">Teleconsulta</h2>
+        <p class="portal__aviso portal__aviso--erro" role="alert" data-teleconsultas-falhou>@FraseNaoLeu</p>
+        @if (EhEnvioDaqui) {<form method="post" @formname="@NomeDoFormulario" @onsubmit="EnviarAsync" data-enhance="false"><AntiforgeryToken /></form>}
+    </section>
+}
+else if (_lista.Count > 0)
 {
     <section id="teleconsulta" aria-labelledby="tc-titulo" data-teleconsultas>
         <h2 id="tc-titulo" class="portal__subtitulo">Teleconsulta</h2>
+        @* UX 5: o erro sem consulta à vista (o botão não veio no envio, a consulta saiu da lista) fica no topo, não some. *@
+        @if (_erro is not null && (_erroDe is null || _lista.All(t => t.AgendamentoId != _erroDe))) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-da-teleconsulta>@_erro</p>}
         @if (_aceita) {<p class="portal__aviso portal__aviso--ok" role="status" data-teleconsulta-aceita>Teleconsulta aceita.</p>}
         @if (SalaFalhou) {<p class="portal__aviso portal__aviso--erro" role="alert" data-sala-falhou>Não consegui abrir a sala agora. Tente de novo em instantes; se não der, ligue para a recepção.</p>}
         <form method="post" @formname="@NomeDoFormulario" @onsubmit="EnviarAsync" data-enhance="false">
@@ -124,10 +135,19 @@ else if (EhEnvioDaqui)
         await LerAsync();
     }
 
+    /// <summary>UX 4: a leitura falhou (não é "não há teleconsulta").</summary>
+    public const string FraseNaoLeu = "Não consegui ler suas teleconsultas agora. Recarregue a página; se não der, ligue para a recepção.";
+
+    /// <summary>DX 8: o aceite deu exceção: não se sabe se gravou.</summary>
+    public const string FraseNaoSei = "Não sei se o aceite foi gravado: abra de novo para conferir.";
+
+    private bool _falhou;
+
     private async Task LerAsync()
     {
+        _falhou = false;
         try { _lista = await Teleconsulta.DoPacienteAsync(PacienteId, Cancelamento); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: teleconsultas não lidas"); _lista = []; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: teleconsultas não lidas"); _lista = []; _falhou = true; }
         // A frase de retorno só sai com o aceite de fato gravado na leitura: o endereço sozinho (copiado, reaberto) não diz nada.
         _aceita = Retorno == "aceita" && _lista.Any(t => t.Aceita);
     }
@@ -137,6 +157,7 @@ else if (EhEnvioDaqui)
         var partes = (Envio.Acao ?? string.Empty).Split(':');
         if (partes.Length != 2 || partes[0] != "aceitar" || !Guid.TryParse(partes[1], out var agendamentoId))
         {
+            _erroDe = null;
             _erro = "Toque de novo no botão da consulta.";
             await LerAsync();
             return;
@@ -162,7 +183,8 @@ else if (EhEnvioDaqui)
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogWarning(ex, "Portal: aceite da teleconsulta não gravado");
-            r = CDML.Aplicacao.Financeiro.Resultado.Falha("O aceite não foi gravado. Tente de novo ou fale com a recepção.");
+            // DX 8: a exceção não diz se o banco gravou: "não sei", nunca "não foi gravado" (como OrcamentoNoPortalPagina.FraseNaoSei).
+            r = CDML.Aplicacao.Financeiro.Resultado.Falha(FraseNaoSei);
         }
 
         if (r.Sucesso)

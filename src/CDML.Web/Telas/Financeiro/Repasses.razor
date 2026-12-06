@@ -374,7 +374,7 @@
         else if (_previaDoLote is { Estado: EstadoDaLeitura.Pronto, Dado: { Impedimento: null, Prontos.Count: > 0 } pl })
         {
             <Botao OnClick="FecharLote">Cancelar</Botao>
-            <Botao Tipo="principal" Icone="check" OnClick="FecharEmLoteAsync" RotuloAoGravar="Fechando…" data-acao="confirmar-lote">@($"Fechar {Formato.Quantos(pl.Prontos.Count, "repasse", "repasses")}")</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="FecharEmLoteAsync" Gravando="_fechandoLote" RotuloAoGravar="Fechando…" data-acao="confirmar-lote">@($"Fechar {Formato.Quantos(pl.Prontos.Count, "repasse", "repasses")}")</Botao>
         }
         else
         {
@@ -558,6 +558,8 @@
     /// <summary>O erro some quando a pessoa corrige o campo (licoes-do-cdml.md, "um erro por clique").</summary>
     private void TrocarVencimentoDoLote(DateOnly? vencimento) { _vencimentoDoLote = vencimento; _rLote = null; }
 
+    private bool _fechandoLote;
+
     private async Task FecharEmLoteAsync()
     {
         if (_previaDoLote.Dado is not { Impedimento: null } l || l.Prontos.Count == 0) return;
@@ -569,18 +571,22 @@
                 $"Gera {Formato.Quantos(l.Prontos.Count, "conta a pagar", "contas a pagar")}, {Formato.Dinheiro(l.Total)} no total, com vencimento em {Formato.Data(vencimento)}. Depois de fechado, cada repasse só muda reabrindo o mês dele.",
                 $"Fechar {Formato.Quantos(l.Prontos.Count, "repasse", "repasses")}", perigo: true)) return;
         RespostaDoLote resposta;
+        // UX 8: "Fechando…" só enquanto o serviço grava, não enquanto a confirmação ainda pergunta.
+        _fechandoLote = true;
         try
         {
             resposta = await Servico.FecharEmLoteAsync(pedido);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            _fechandoLote = false;
             // Não sei (DX 8): a resposta não chegou. Nada se repete sozinho; a mesma chave deixa tentar de novo sem fechar duas vezes.
             Log.LogError(ex, "Repasses: lote sem resposta");
             _rLote = ResultadoDaAcao.Recusado("Não sei se o lote foi fechado: a resposta não chegou. Confira a lista; se tentar de novo, o que já foi fechado não fecha duas vezes.");
             await CarregarMesAsync();
             return;
         }
+        finally { _fechandoLote = false; }
 
         _rLote = resposta.Acao;
         if (!resposta.Acao.Ok || resposta.Lote is null) return;
