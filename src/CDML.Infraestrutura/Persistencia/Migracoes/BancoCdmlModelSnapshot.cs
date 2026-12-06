@@ -2445,6 +2445,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<bool?>("NoExtra")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("PrecoDoParticularId")
                         .HasColumnType("uuid");
 

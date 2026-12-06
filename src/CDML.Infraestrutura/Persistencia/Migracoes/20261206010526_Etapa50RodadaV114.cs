@@ -21,6 +21,13 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 nullable: true);
 
             migrationBuilder.AddColumn<bool>(
+                name: "NoExtra",
+                schema: "cdml",
+                table: "ProcedimentosNosAtendimentos",
+                type: "boolean",
+                nullable: true);
+
+            migrationBuilder.AddColumn<bool>(
                 name: "SemPacote",
                 schema: "cdml",
                 table: "Agendamentos",
@@ -71,6 +78,11 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                 name: "ADevolver",
                 schema: "cdml",
                 table: "Titulos");
+
+            migrationBuilder.DropColumn(
+                name: "NoExtra",
+                schema: "cdml",
+                table: "ProcedimentosNosAtendimentos");
 
             migrationBuilder.DropColumn(
                 name: "SemPacote",

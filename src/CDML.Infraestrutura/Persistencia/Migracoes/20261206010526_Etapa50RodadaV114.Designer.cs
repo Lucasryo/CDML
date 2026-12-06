@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace CDML.Infraestrutura.Persistencia.Migracoes
 {
     [DbContext(typeof(BancoCdml))]
-    [Migration("20261206003035_Etapa50RodadaV114")]
+    [Migration("20261206010526_Etapa50RodadaV114")]
     partial class Etapa50RodadaV114
     {
         /// <inheritdoc />
@@ -2447,6 +2447,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<string>("MotivoDoValor")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
+
+                    b.Property<bool?>("NoExtra")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid>("PrecoDoParticularId")
                         .HasColumnType("uuid");
