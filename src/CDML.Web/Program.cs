@@ -17,6 +17,7 @@ using CDML.Web.Entrada;
 using CDML.Web.Estaticos;
 using CDML.Web.Ligacoes;
 using CDML.Web.Previa;
+using CDML.Web.Situacao;
 
 var builder = WebApplication.CreateBuilder(args);
 // .NET 10: o script do Blazor (_framework/blazor.web.js) passou a ser arquivo estático. Publicado, ele está no wwwroot; rodando
@@ -68,7 +69,13 @@ if ((builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia) || bui
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
+// Telemetria OpenTelemetry e registro em JSON: os dois DESLIGADOS por padrão; só ligam pela configuração
+// (Telemetria__Ligada + OTEL_EXPORTER_OTLP_ENDPOINT; Registro__Formato=json). Decisão em docs/decisoes/observabilidade-opentelemetry.md.
+var estadoDaTelemetria = builder.Services.AddTelemetria(builder.Configuration);
+RegistroDaTelemetria.UsarRegistroEmJson(builder.Logging, builder.Configuration);
+
 var app = builder.Build();
+RegistroDaTelemetria.Avisar(app.Logger, estadoDaTelemetria, builder.Configuration);
 CDML.Web.Entrada.AvisoDoAmbienteDosRecursos.Avisar(app.Services.GetRequiredService<CDML.Aplicacao.Recursos.AmbienteDosRecursos>(), app.Logger); // F3
 
 // "acesso criar-gestor | senha-provisoria | preparar": comandos de linha que rodam e saem.
