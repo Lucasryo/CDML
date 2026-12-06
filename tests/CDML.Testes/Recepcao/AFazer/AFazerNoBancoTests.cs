@@ -199,4 +199,39 @@ public class AFazerNoBancoTests
         // Chave que não é de sugestão recusa, sem gravar.
         (await servico.DispensarAsync("qualquer-coisa", "motivo")).Sucesso.Should().BeFalse();
     }
+    /// <summary>
+    /// v115, revisão de concorrência: duas pessoas com a mesma lista aberta. A Joana dispensa; a Carla, com a lista velha, tenta
+    /// adiar a mesma sugestão: ouve quem já decidiu e o que fazer, e nada é gravado por cima. Prova negativa: sem reler a última
+    /// decisão no serviço, o adiamento da Carla grava e desfaz a dispensa da Joana sem ninguém ver.
+    /// </summary>
+    [FatoComBanco]
+    public async Task Decidir_com_a_lista_velha_nao_desfaz_a_decisao_de_outra_pessoa()
+    {
+        var c = await T.CenarioAsync();
+        await using var a = c.A;
+        var ag = await FaltouOntemAsync(c, c.Paciente);
+        var chave = RegrasDoAFazer.ChaveDaFalta(ag);
+        var daCarla = a.Servico<IServicoDoAFazer>();
+        (await daCarla.LerAsync()).Itens.Should().Contain(i => i.Chave == chave, "a Carla abriu a lista com a sugestão na fila");
+
+        (await a.Servico<IServicoDoAFazer>().DispensarAsync(chave, "Já remarcou por telefone")).Sucesso.Should().BeTrue();
+
+        a.Usuario.Entrar("Carla Recepção", T.DaRecepcao, Guid.NewGuid());
+        a.Relogio.Hora = new TimeOnly(10, 5);
+        var velha = await daCarla.AdiarAsync(chave, T.Hoje.AddDays(3), null);
+        velha.Sucesso.Should().BeFalse();
+        velha.Campo.Should().BeNull("sem campo, a frase aparece em cima também no passo de adiar");
+        velha.Mensagem.Should().StartWith("Joana Recepção já dispensou esta sugestão.").And.Contain("Recarregue a lista");
+        (await daCarla.DispensarAsync(chave, "Outro motivo")).Sucesso.Should().BeFalse("dispensar de novo também é decidir com a lista velha");
+        var decisoes = await a.Banco().Set<DecisaoSobreSugestao>().AsNoTracking().Where(d => d.Chave == chave).ToListAsync();
+        decisoes.Should().ContainSingle().Which.Decisao.Should().Be(DecisaoDaSugestao.Dispensada);
+
+        // Reaberta, volta a valer decidir; o adiamento vencido também não segura (a sugestão voltou para a fila sozinha).
+        (await daCarla.ReabrirAsync(chave)).Sucesso.Should().BeTrue();
+        a.Relogio.Hora = new TimeOnly(10, 10);
+        (await daCarla.AdiarAsync(chave, T.Hoje.AddDays(1), null)).Sucesso.Should().BeTrue();
+        a.Relogio.Hoje = T.Hoje.AddDays(1);
+        a.Relogio.Hora = new TimeOnly(9, 0);
+        (await daCarla.DispensarAsync(chave, "Paciente mudou de cidade")).Sucesso.Should().BeTrue("o adiamento acabou hoje: a sugestão está na fila de novo");
+    }
 }

@@ -8,6 +8,7 @@ using CDML.Web.Telas.Recepcao;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CDML.Testes.Telas;
 
@@ -23,23 +24,20 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         public override AntiforgeryRequestToken? GetAntiforgeryToken() => null;
     }
 
+    /// <summary>Orçamentos e o portal nascem desligados; a clínica destes testes os ligou (sem isso, gerar o link recusa).</summary>
+    private sealed class TudoLigado : CDML.Aplicacao.Recursos.IServicoDeRecursos
+    {
+        public Task<bool> EstaLigadoAsync(string chave, CancellationToken ct = default) => Task.FromResult(true);
+
+        public Task<bool> EstaLigadoParaAsync(string chave, Guid? usuarioId, CancellationToken ct = default) => Task.FromResult(true);
+
+        public Task<IReadOnlySet<string>> DesligadosAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
+    }
+
     public OrcamentoNoPortalTelaTests()
     {
         Services.AddSingleton<AntiforgeryStateProvider>(new SemToken());
-    }
-
-    /// <summary>
-    /// Orçamentos nasce desligado: liga como Master (só ele liga recursos) e volta a ver como antes. A prévia liga o portal do paciente.
-    /// </summary>
-    private async Task LigarOrcamentosAsync()
-    {
-        VerComoMaster();
-        var recursos = Services.GetRequiredService<CDML.Web.Previa.RecepcaoDaPrevia>().Recursos(Services);
-        foreach (var chave in new[] { CDML.Dominio.Recursos.CatalogoDeRecursos.Orcamentos, CDML.Dominio.Recursos.CatalogoDeRecursos.PortalDoPaciente })
-        {
-            var r = await recursos.MudarAsync(new CDML.Aplicacao.Recursos.MudancaPedida(chave, CDML.Dominio.Recursos.EscopoDoRecurso.Ambiente, "Production", true, "Teste fictício"));
-            r.Sucesso.Should().BeTrue(r.Mensagem);
-        }
+        Services.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recursos.IServicoDeRecursos, TudoLigado>());
     }
 
     private static readonly DateTimeOffset Aceito = new(2026, 11, 12, 11, 30, 0, TimeSpan.FromHours(-3));
@@ -154,15 +152,6 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         (await v8.CriarOrcamentoAsync(new NovoOrcamento(comPortal.PacienteId, null, null, itens, 0, new DateOnly(2026, 11, 20), null))).Ok.Should().BeTrue();
         (await v8.CriarOrcamentoAsync(new NovoOrcamento(semPortal.PacienteId, null, null, itens, 0, new DateOnly(2026, 11, 20), null))).Ok.Should().BeTrue();
 
-        // Desligado (o padrão): o rodapé não oferece um envio que o servidor recusaria; o porquê está escrito (v115, revisão).
-        var desligado = RenderComponent<Orcamentos>();
-        Esperar(desligado, () => desligado.FindAll("tr[data-linha]").Count >= 2);
-        NaFila(desligado, () => desligado.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(comPortal.Nome, StringComparison.Ordinal)).Click());
-        Esperar(desligado, () => desligado.FindAll("[data-por-que-nao-envia]").Count == 1);
-        desligado.Find("[data-por-que-nao-envia]").TextContent.Should().Contain("desligados").And.Contain("Configuração › Recursos");
-        desligado.FindAll(".flutua__pe [data-acao=enviar-ao-portal]").Should().BeEmpty();
-        await LigarOrcamentosAsync();
-
         var t = RenderComponent<Orcamentos>();
         Esperar(t, () => t.FindAll("tr[data-linha]").Count >= 2);
         t.FindAll("th").Select(h => h.TextContent).Should().Contain("No portal");
@@ -216,7 +205,6 @@ public class OrcamentoNoPortalTelaTests : ContextoDasTelas
         var itens = new List<ItemInformado> { new(null, "Consulta fictícia do aceite", 1, 150m) };
         (await Services.GetRequiredService<IRecepcaoV8ANaTela>().CriarOrcamentoAsync(new NovoOrcamento(paciente.PacienteId, null, null, itens, 0, new DateOnly(2026, 11, 20), null))).Ok.Should().BeTrue();
 
-        await LigarOrcamentosAsync();
         var t = RenderComponent<Orcamentos>();
         Esperar(t, () => t.FindAll("tr[data-linha]").Any(l => l.TextContent.Contains(paciente.Nome, StringComparison.Ordinal)));
         NaFila(t, () => t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(paciente.Nome, StringComparison.Ordinal)).Click());

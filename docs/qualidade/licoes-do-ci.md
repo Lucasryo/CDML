@@ -507,3 +507,17 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - Armadilha do Blazor 10 (achada na revisão): `NavigateTo` para um endereço que muda SÓ o fragmento, com fragmento não vazio, troca o endereço no navegador e NÃO avisa o .NET (`blazor.web.js`, função que compara origem, caminho e consulta). `Nav.Uri` fica velho, a comparação "o endereço mudou?" erra, e apagar a busca deixa `#busca=ana` no navegador (o F5 devolve). Teste bUnit não pega: o navegador falso avisa sempre.
 - Regra: a tela escreve o endereço SEM a busca e sem fragmento (`BuscaNoEndereco.NoEndereco`); a busca digitada mora no estado do circuito e não sobrevive ao F5 (limite aceito). O fragmento (`BuscaNoEndereco.Com`, `NoFragmento`) só leva texto de uma tela a outra (caminho ou consulta diferente: o .NET é avisado) e a tela lê na abertura (`Ler`, `DoFragmento`). Parâmetro novo de consulta em texto (`SupplyParameterFromQuery` com `string`) só de vocabulário fechado, na lista do conferidor, com o motivo.
 - Como provar: `BuscaForaDaConsultaTests` (conferidor; com `&motivo=` ou `SupplyParameterFromQuery(Name = "busca")` de volta, cai), `ContasAReceberEnderecoTests.Endereco_que_muda_por_fora_e_reaplicado` (sem a escuta do fragmento, cai) e o robô `BuscaForaDoEnderecoTests` num navegador de verdade (busca de chegada pelo fragmento; digita, apaga, F5: campo vazio).
+
+## 84. Concorrência: o xmin só segura a linha que MUDA; e a regra nova quebra o teste velho em silêncio
+- O que aconteceu (v115, revisão de 06/12): três achados abertos com a mesma raiz, "quem grava por último ganha sem ninguém ver".
+  - `OrcamentosDoParticular` sem marca de versão: a recusa no portal e a conversão no balcão, ambas a partir de Aberto, gravavam uma por cima da outra (convertido virava recusado, ou o contrário).
+  - "A fazer": adiar ou dispensar com a lista velha desfazia, sem aviso, a decisão que outra pessoa acabara de gravar (a tabela só acrescenta, e vale a mais recente).
+  - Teleconsulta: com a sala JÁ aberta, a entrada do paciente não muda a linha; o médico encerrava enquanto o servidor de vídeo respondia, e o link da sala encerrada saía mesmo assim. O xmin não seguraria: linha que não muda não vai ao `UPDATE`.
+- Junto, a última rodada mudou duas regras do orçamento (recurso desligado recusa o envio; "Gerar link novo" leva o link visto) sem rodar os testes: quatro testes antigos caíram (dois de banco, dois de tela) e ninguém viu antes do CI.
+- Regra:
+  - Entidade que só muda numa transição de estado usa o PRÓPRIO estado como marca (`IsConcurrencyToken()` na situação): "UPDATE ... WHERE Situacao = Aberto", sem coluna nova nem migração.
+  - Decisão gravada só acrescentando relê a última decisão no banco antes de gravar; a frase diz quem decidiu e o que fazer, sem campo (aparece também no passo aberto).
+  - Ato que entrega algo (link, código) depois de uma chamada externa demorada relê a linha depois da chamada quando a gravação não muda a linha.
+  - Prova negativa: os quatro testes novos rodam com a correção revertida e caem; com ela, passam.
+  - Regra nova num serviço = rodar `--filter` da classe dos testes antigos do mesmo serviço, também os de tela, antes do commit.
+- Como provar: `OrcamentoNoPortalNoBancoTests.Recusa_no_portal_carregada_antes_da_conversao...` e `Conversao_na_recepcao_carregada_antes_da_recusa...`, `AFazerNoBancoTests.Decidir_com_a_lista_velha...`, `ConsultorioNoBancoTests.Sala_encerrada_enquanto_o_servidor_de_video_responde...`.
