@@ -232,15 +232,18 @@
   .pagina [data-recepcao-lista] .lista--fixa .tabela-rolagem { flex: 1 1 auto; min-height: 0; overflow: auto; }
 } }
 /* v114 (dono, 05/12/2026, num monitor largo: "consegue ampliar?"): de 1680 para cima a Recepção do dia ocupa a janela, sem a
-   faixa vazia dos lados. A lista fica com a largura de leitura (até 1440: o botão não se afasta do nome) e com a altura toda; o
+   faixa vazia dos lados. A lista fica com a largura toda (dono, 06/12: sem o limite de 1440) e com a altura toda; o
    "Agora" vai para a coluna da direita, que era faixa vazia; as chamadas, para a linha das vistas; os números e a busca dividem
    uma linha (as linhas de cima não crescem com o "Agora": ele atravessa a linha da lista, que é a que estica). A coluna do
    profissional ganha largura (o nome cabe numa linha, a linha fica mais baixa). Abaixo de 1680 nada muda. Noutro dia (sem o "Agora"), carregando ou
    sem ninguém no filtro, a tela fica no mesmo lugar (a regra olha a marca da vista, não a lista), para nada andar de lado. */
 @media not all and (max-width: 1679px) {
   .app .app__conteudo > .pagina:has(> [data-lista-do-dia]) { max-width: none; display: grid; column-gap: var(--esp-24);
-    grid-template-columns: auto auto minmax(0, 1fr) max(var(--larg-320), calc(100% - var(--esp-24) - 2 * var(--larg-720)));
+    grid-template-columns: auto auto minmax(0, 1fr);
     grid-template-rows: auto auto auto minmax(0, 1fr); align-content: start; }
+  /* Dono, 06/12/2026 (captura: a lista parava em 1440 e o resto da janela ficava em branco): a lista ocupa a largura toda
+     (telas-grandes.md). A coluna da direita só existe quando o "Agora" está na tela, com a largura do cartão. */
+  .app .app__conteudo > .pagina:has(> [data-lista-do-dia]):has(> .agora-cartao) { grid-template-columns: auto auto minmax(0, 1fr) var(--larg-320); }
   .pagina:has(> [data-lista-do-dia]) > * { grid-column: 1 / 4; }
   .pagina:has(> [data-lista-do-dia]) > .pagina__cab { grid-column: 1 / -1; grid-row: 1; }
   .pagina:has(> [data-lista-do-dia]) > .porta-com-visoes { grid-column: 1; grid-row: 2; margin-bottom: 0; }
