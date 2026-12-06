@@ -263,17 +263,27 @@ public static partial class ConferenciaAntesDeAssinar
     public static IReadOnlyList<AvisoDaConferencia> ModeloSemPreencher(string? texto)
     {
         var corpo = texto ?? string.Empty;
-        var plano = Plano(corpo);
         var avisos = new List<AvisoDaConferencia>();
         var linhasVistas = new HashSet<int>();
-        foreach (Match m in Lacuna().Matches(plano))
+        foreach (var (inicio, tamanho) in Lacunas(corpo))
         {
-            var (ini, tam) = Linha(corpo, m.Index);
+            var (ini, tam) = Linha(corpo, inicio);
             if (!linhasVistas.Add(ini)) continue;
-            avisos.Add(new(RegraDaConferencia.ModeloSemPreencher, "Ficou um campo do modelo sem preencher.", corpo.Substring(ini, tam).Trim(), m.Index, m.Length));
+            avisos.Add(new(RegraDaConferencia.ModeloSemPreencher, "Ficou um campo do modelo sem preencher.", corpo.Substring(ini, tam).Trim(), inicio, tamanho));
         }
 
         return avisos;
+    }
+
+    /// <summary>
+    /// As lacunas do texto, na ordem ("___", "xx", "[ ]", "a descrever"): a MESMA regra do aviso acima e do "ir à próxima lacuna"
+    /// (F2) do atendimento. A posição vale no texto de verdade (o plano tem o mesmo tamanho).
+    /// </summary>
+    public static IReadOnlyList<(int Inicio, int Tamanho)> Lacunas(string? texto)
+    {
+        if (string.IsNullOrEmpty(texto)) return [];
+        try { return Lacuna().Matches(Plano(texto)).Select(m => (m.Index, m.Length)).ToList(); }
+        catch (RegexMatchTimeoutException) { return []; }
     }
 
     [GeneratedRegex(@"_{3,}|(?<![\w,])x{2,}(?:/x{2,})*(?!\w)|\[\s*\]|\ba\s+descrever\b(?=[ \t]*(?:[.;:,)\]]|$))", RegexOptions.Multiline, 200)]

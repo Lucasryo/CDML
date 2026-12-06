@@ -3,8 +3,11 @@ using System.Reflection;
 
 namespace CDML.Web.Situacao;
 
-/// <summary>O tempo de resposta de uma tela (ou de uma página pedida por HTTP): quantas vezes, a média, 95% e a mais lenta.</summary>
-public sealed record TempoDeResposta(string Tela, long Vezes, double MediaMs, double P95Ms, double MaiorMs, long Lentas);
+/// <summary>
+/// O tempo de resposta de uma tela (ou de uma rota pedida por HTTP): quantas vezes, a média, 95% e a mais lenta; e, para as metas de
+/// serviço, a metade (P50) e 99% (P99). Os percentis saem das últimas amostras de cada tela.
+/// </summary>
+public sealed record TempoDeResposta(string Tela, long Vezes, double MediaMs, double P95Ms, double MaiorMs, long Lentas, double P50Ms = 0, double P99Ms = 0);
 
 /// <summary>O banco agora: conexões em uso, livres, o teto e quantos pedidos esperam uma conexão (a fila do banco).</summary>
 public sealed record BancoAgora(long EmUso, long Livres, long Maximo, long NaFila, double? MediaDoComandoMs, bool Medido);
@@ -16,7 +19,8 @@ public sealed record MedidorBruto(string Nome, double Valor);
 public sealed record RetratoDoSistema(
     DateTimeOffset NoArDesde, DateTimeOffset LidoEm, string Versao, long SessoesAbertas, long PicoDeSessoes, long PedidosAgora, long ConexoesAbertas,
     BancoAgora Banco, long Erros, int ErrosNaUltimaHora, long MemoriaEmMb, long TarefasNaFila, TempoDeResposta? TodasAsTelas,
-    IReadOnlyList<TempoDeResposta> Telas, IReadOnlyList<TempoDeResposta> Paginas, IReadOnlyList<MedidorBruto> Brutos);
+    IReadOnlyList<TempoDeResposta> Telas, IReadOnlyList<TempoDeResposta> Paginas, IReadOnlyList<MedidorBruto> Brutos,
+    long ConsultasLentas = 0, long PedidosComFalha = 0);
 
 public interface ISituacaoDoSistema
 {
@@ -24,7 +28,8 @@ public interface ISituacaoDoSistema
 }
 
 /// <summary>
-/// v113: lê os medidores DENTRO do processo (MeterListener) e guarda o retrato na memória: os do CDML (<see cref="Medidores"/>),
+/// v113: lê os medidores DENTRO do processo (MeterListener) e guarda o retrato na memória: os do CDML (<see cref="Medidores"/>, e as
+/// consultas lentas do banco, "CDML.Banco"),
 /// os do ASP.NET (pedidos HTTP, conexões), os do banco (Npgsql: conexões e fila) e, quando existirem (.NET 10), os do Blazor.
 /// Nada é gravado em disco nem enviado para fora; ao reiniciar o servidor, a conta recomeça. Um por processo.
 /// </summary>
@@ -35,7 +40,7 @@ public sealed class SituacaoDoSistema : ISituacaoDoSistema, IDisposable
 
     private const int AmostrasPorTela = 300;
     private const int TelasNoMaximo = 300;
-    private static readonly string[] Ouvidos = [Medidores.Nome, "Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Server.Kestrel", "Npgsql", "Microsoft.AspNetCore.Components"];
+    private static readonly string[] Ouvidos = [Medidores.Nome, CDML.Infraestrutura.Persistencia.ConsultaLentaNoBanco.NomeDoMedidor, "Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Server.Kestrel", "Npgsql", "Microsoft.AspNetCore.Components"];
 
     private readonly MeterListener _ouvinte = new();
     private readonly TimeProvider _relogio;
@@ -45,6 +50,7 @@ public sealed class SituacaoDoSistema : ISituacaoDoSistema, IDisposable
     private readonly Queue<DateTimeOffset> _errosRecentes = new();
     private readonly DateTimeOffset _noArDesde;
     private long _pico;
+    private long _pedidosComFalha;
 
     public SituacaoDoSistema(TimeProvider relogio)
     {
@@ -73,9 +79,11 @@ public sealed class SituacaoDoSistema : ISituacaoDoSistema, IDisposable
                 var chave = instrumento.Name switch
                 {
                     Medidores.DoTempoDaTela => Etiqueta(etiquetas, "tela") ?? "/",
-                    "http.server.request.duration" => Etiqueta(etiquetas, "http.route") is { Length: > 0 } rota ? Medidores.TelaDe(rota) : "(sem rota)",
+                    // A rota já vem como molde (MedidorDosPedidos); o pedido com 5xx também conta à parte, para os erros por mil.
+                    Medidores.DoTempoDoPedido => Etiqueta(etiquetas, "rota") ?? MedidorDosPedidos.SemRota,
                     _ => string.Empty,
                 };
+                if (instrumento.Name == Medidores.DoTempoDoPedido && Etiqueta(etiquetas, "classe") == "5xx") _pedidosComFalha++;
                 if (!_tempos.TryGetValue(instrumento.Name, out var porChave)) _tempos[instrumento.Name] = porChave = new(StringComparer.Ordinal);
                 if (!porChave.TryGetValue(chave, out var t))
                 {
@@ -124,8 +132,9 @@ public sealed class SituacaoDoSistema : ISituacaoDoSistema, IDisposable
             var todas = _tempos.TryGetValue(Medidores.DoTempoDaTela, out var porTela) && porTela.Count > 0 ? Tempos.Juntar("Todas as telas", porTela.Values) : null;
             return new RetratoDoSistema(_noArDesde, agora, Versao, V(Medidores.DasSessoes), _pico, V("http.server.active_requests"), V("kestrel.active_connections"),
                 banco, V(Medidores.DosErros), _errosRecentes.Count, Environment.WorkingSet / (1024 * 1024), ThreadPool.PendingWorkItemCount, todas,
-                telas, Lista("http.server.request.duration"),
-                _valores.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => new MedidorBruto(v.Key, v.Value)).ToList());
+                telas, Lista(Medidores.DoTempoDoPedido),
+                _valores.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => new MedidorBruto(v.Key, v.Value)).ToList(),
+                V(CDML.Infraestrutura.Persistencia.ConsultaLentaNoBanco.DasLentas), _pedidosComFalha);
         }
     }
 
@@ -170,20 +179,32 @@ public sealed class SituacaoDoSistema : ISituacaoDoSistema, IDisposable
 
         private IEnumerable<double> Amostras => _ultimas.Take((int)Math.Min(Vezes, AmostrasPorTela));
 
-        public TempoDeResposta Resumo(string tela) => new(tela, Vezes, Vezes == 0 ? 0 : Soma / Vezes, Percentil95(Amostras), Maior, Lentas);
+        public TempoDeResposta Resumo(string tela)
+        {
+            var amostras = Amostras.ToList();
+            return new(tela, Vezes, Vezes == 0 ? 0 : Soma / Vezes, Percentil(amostras, 95), Maior, Lentas, Percentil(amostras, 50), Percentil(amostras, 99));
+        }
 
         public static TempoDeResposta Juntar(string nome, IEnumerable<Tempos> todas)
         {
             var lista = todas.ToList();
             var vezes = lista.Sum(t => t.Vezes);
-            return new(nome, vezes, vezes == 0 ? 0 : lista.Sum(t => t.Soma) / vezes, Percentil95(lista.SelectMany(t => t.Amostras)), lista.Max(t => t.Maior), lista.Sum(t => t.Lentas));
+            var amostras = lista.SelectMany(t => t.Amostras).ToList();
+            return new(nome, vezes, vezes == 0 ? 0 : lista.Sum(t => t.Soma) / vezes, Percentil(amostras, 95), lista.Max(t => t.Maior), lista.Sum(t => t.Lentas),
+                Percentil(amostras, 50), Percentil(amostras, 99));
         }
     }
 
     /// <summary>O valor abaixo do qual ficam 95% das amostras (a amostra mais alta dentro dos 95%); 0 sem amostra.</summary>
-    public static double Percentil95(IEnumerable<double> amostras)
+    public static double Percentil95(IEnumerable<double> amostras) => Percentil(amostras, 95);
+
+    /// <summary>
+    /// O percentil pelo posto mais próximo: a amostra mais alta dentro dos <paramref name="por100"/>% (50 = a mediana, 99 = 99 de cada
+    /// 100 até ali). 0 sem amostra. O mesmo cálculo da prova de carga, para os números baterem.
+    /// </summary>
+    public static double Percentil(IEnumerable<double> amostras, double por100)
     {
         var ordenadas = amostras.Order().ToList();
-        return ordenadas.Count == 0 ? 0 : ordenadas[Math.Max(0, (int)Math.Ceiling(ordenadas.Count * 0.95) - 1)];
+        return ordenadas.Count == 0 ? 0 : ordenadas[Math.Clamp((int)Math.Ceiling(ordenadas.Count * por100 / 100) - 1, 0, ordenadas.Count - 1)];
     }
 }

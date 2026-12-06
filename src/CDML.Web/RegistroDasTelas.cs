@@ -77,6 +77,8 @@ public static class RegistroDasTelas
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Radar.IRadarDoDia, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));   // v111
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Radar.IMesQueVemAi, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));   // v111
+        servicos.TryAddScoped<CDML.Aplicacao.Analise.Resumo.ServicoDoResumoDaGestao>();
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Resumo.IResumoDaGestao, CDML.Aplicacao.Analise.Resumo.ServicoDoResumoDaGestao>(sp)));   // v115
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Financeiro.Estoque.IServicoDeEstoque, CDML.Aplicacao.Financeiro.Estoque.ServicoDeEstoque>(sp)));
         // v114: o "atendido sem conta" de Contas a receber lê ao lado da lista: um escopo por chamada.
         servicos.TryAddScoped<CDML.Aplicacao.Recepcao.ServicoDosAtendidosSemConta>();
@@ -103,7 +105,6 @@ public static class RegistroDasTelas
         Ligar<IFechamentoDoMes, Ligacoes.FechamentoSobreOMotor>(servicos);
         Ligar<ICadastros, Ligacoes.CadastrosSobreOMotor>(servicos);
         Ligar<IIntegracoesDaClinica, Ligacoes.IntegracoesSobreOMotor>(servicos);
-        Ligar<IReguaDeCobranca, Ligacoes.ReguaSobreOServico>(servicos);
         Ligar<IConveniosDaClinica, Ligacoes.ConveniosSobreOMotor>(servicos);
         Ligar<IProfissionaisDaClinica, Ligacoes.ProfissionaisSobreOMotor>(servicos);
         Ligar<IProfissionalCompletoNaTela, Ligacoes.ProfissionalCompletoSobreOMotor>(servicos);
@@ -129,6 +130,8 @@ public static class RegistroDasTelas
         Ligar<Ligacoes.ITrocaDeAtendimentoNaTela, Ligacoes.TrocaDeAtendimentoSobreOMotor>(servicos);
         Ligar<Ligacoes.IProcedimentosNoBalcaoNaTela, Ligacoes.ProcedimentosNoBalcaoSobreOMotor>(servicos);
         Ligar<Ligacoes.IPerguntasNaTela, Ligacoes.PerguntasSobreOMotor>(servicos);
+        Ligar<Ligacoes.IComandoDaAgendaNaTela, Ligacoes.ComandoDaAgendaSobreOMotor>(servicos);
+        servicos.TryAddScoped<Ligacoes.ComandoDaAgendaPendente>();
         Ligar<ITabelaDoParticularNaTela, Ligacoes.TabelaDoParticularSobreOMotor>(servicos);
         Ligar<Ligacoes.IServicosEPrecosNaTela, Ligacoes.ServicosEPrecosSobreOMotor>(servicos);
         Ligar<IMarcacaoNaTela, Ligacoes.MarcacaoSobreOMotor>(servicos);
@@ -181,12 +184,15 @@ public static class RegistroDasTelas
         PelaOperacao<CDML.Aplicacao.Consultorio.IMedidasDosLaudos, CDML.Aplicacao.Consultorio.MedidasDosLaudos>(servicos);
         PelaOperacao<CDML.Aplicacao.Consultorio.IServicoDosExamesTrazidos, CDML.Aplicacao.Consultorio.ServicoDosExamesTrazidos>(servicos);
         PelaOperacao<CDML.Aplicacao.Consultorio.Copiloto.IServicoDoAntesDeEntrar, CDML.Aplicacao.Consultorio.Copiloto.ServicoDoAntesDeEntrar>(servicos);
+        PelaOperacao<CDML.Aplicacao.Consultorio.Assistente.IServicoDoAssistenteDaConsulta, CDML.Aplicacao.Consultorio.Assistente.ServicoDoAssistenteDaConsulta>(servicos); // v115
         PelaOperacao<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal, CDML.Aplicacao.Portal.ServicoDosPedidosDoPortal>(servicos);
         PelaOperacao<CDML.Aplicacao.Portal.IServicoDosAvisosDoPaciente, CDML.Aplicacao.Portal.ServicoDosAvisosDoPaciente>(servicos);
+        PelaOperacao<CDML.Aplicacao.Portal.IServicoDoOrcamentoNoPortal, CDML.Aplicacao.Portal.ServicoDoOrcamentoNoPortal>(servicos);   // orçamento aceito no portal
         servicos.TryAddScoped<CDML.Web.Telas.Recepcao.AvisosDoPacienteNoDia>();
         PelaOperacao<CDML.Aplicacao.Portal.DepoisDaConsulta.IServicoDepoisDaConsulta, CDML.Aplicacao.Portal.DepoisDaConsulta.ServicoDepoisDaConsulta>(servicos);
         PelaOperacao<CDML.Aplicacao.Analise.Satisfacao.IServicoDaSatisfacao, CDML.Aplicacao.Analise.Satisfacao.ServicoDaSatisfacao>(servicos);
         PelaOperacao<CDML.Aplicacao.Portal.IServicoDaPreConsulta, CDML.Aplicacao.Portal.ServicoDaPreConsulta>(servicos);
+        PelaOperacao<CDML.Aplicacao.Consultorio.Teleconsulta.IServicoDaTeleconsulta, CDML.Aplicacao.Consultorio.Teleconsulta.ServicoDaTeleconsulta>(servicos);   // v115
         PelaOperacao<CDML.Aplicacao.Financeiro.Nfse.IServicoDaNfse, CDML.Aplicacao.Financeiro.Nfse.ServicoDaNfse>(servicos);
         PelaOperacao<CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional, CDML.Aplicacao.Financeiro.Particular.GravacaoDosValoresDoProfissional>(servicos);
         PelaOperacao<CDML.Aplicacao.Crm.IServicoDoCrmNaTela, CDML.Aplicacao.Crm.ServicoDoWhatsAppDoCrm>(servicos);
@@ -200,6 +206,8 @@ public static class RegistroDasTelas
         PelaOperacao<CDML.Aplicacao.Recepcao.Apoio.IServicoDoAgora, CDML.Aplicacao.Recepcao.Apoio.ServicoDoAgora>(servicos);
         PelaOperacao<CDML.Aplicacao.Recepcao.Apoio.IServicoDaHistoriaDoHorario, CDML.Aplicacao.Recepcao.Apoio.ServicoDaHistoriaDoHorario>(servicos);
         PelaOperacao<CDML.Aplicacao.Recepcao.Apoio.IServicoDoMelhorHorario, CDML.Aplicacao.Recepcao.Apoio.ServicoDoMelhorHorario>(servicos);
+        // v115: o "A fazer agora" (docs/decisoes/acoes-sugeridas.md): lê a fila e grava só adiar/dispensar, numa operação por chamada.
+        PelaOperacao<CDML.Aplicacao.Recepcao.AFazer.IServicoDoAFazer, CDML.Aplicacao.Recepcao.AFazer.ServicoDoAFazer>(servicos);
         return servicos;
     }
 
@@ -280,7 +288,6 @@ public static class RegistroDasTelas
         servicos.AddScoped<IFechamentoDoMes, FechamentoDaPrevia>();
         servicos.AddScoped<ICadastros, CadastrosDaPrevia>();
         servicos.AddScoped<IIntegracoesDaClinica, IntegracoesDaPrevia>();
-        servicos.AddScoped<IReguaDeCobranca, ReguaDaPrevia>();
         servicos.AddSingleton<FaturamentoDaPrevia>();
         servicos.AddScoped<IConveniosDaClinica, ConveniosDaPrevia>();
         servicos.AddScoped<IPainelDoFaturamento, PainelDoFaturamentoDaPrevia>();
@@ -309,6 +316,9 @@ public static class RegistroDasTelas
         servicos.AddScoped<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Relatorios(sp));
         servicos.AddScoped<CDML.Aplicacao.Analise.Radar.IRadarDoDia>(sp => (CDML.Aplicacao.Analise.Radar.IRadarDoDia)sp.GetRequiredService<RecepcaoDaPrevia>().Relatorios(sp));   // v111
         servicos.AddScoped<CDML.Aplicacao.Analise.Radar.IMesQueVemAi>(sp => (CDML.Aplicacao.Analise.Radar.IMesQueVemAi)sp.GetRequiredService<RecepcaoDaPrevia>().Relatorios(sp));   // v111
+        // v115: o resumo do dia da gestão junta o motor real (RDO, painel, glosas, repasses); a prévia em memória mistura serviços falsos
+        // (o painel daqui não é o do motor), e os números não bateriam (lição B4). Sem o serviço, o Início não desenha o resumo.
+        servicos.RemoveAll<CDML.Aplicacao.Analise.Resumo.IResumoDaGestao>();
         servicos.AddScoped<IAgendaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Agenda(sp));
         servicos.AddScoped<IFilaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Fila(sp));
         servicos.AddScoped<IRecepcaoV8ANaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().V8A(sp));
@@ -319,6 +329,7 @@ public static class RegistroDasTelas
         servicos.AddScoped<Ligacoes.ITrocaDeAtendimentoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TrocaDeAtendimento(sp));
         servicos.AddScoped<Ligacoes.IProcedimentosNoBalcaoNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ProcedimentosNoBalcao(sp));
         servicos.AddScoped<Ligacoes.IPerguntasNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Perguntas(sp));
+        servicos.AddScoped<Ligacoes.IComandoDaAgendaNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ComandoDaAgenda(sp));
         servicos.AddScoped<ITabelaDoParticularNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().TabelaDoParticular(sp));
         servicos.AddScoped<Ligacoes.IServicosEPrecosNaTela>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ServicosEPrecos(sp));
         servicos.AddScoped<CDML.Aplicacao.Cadastros.Profissionais.IGravacaoDosValoresDoProfissional>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ValoresDoProfissional(sp));
@@ -339,13 +350,16 @@ public static class RegistroDasTelas
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDoPortalDoPaciente>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PortalDoPaciente(sp));
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDosPedidosDoPortal>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PedidosDoPortal(sp));
         servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDosAvisosDoPaciente>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().AvisosDoPaciente(sp));
+        servicos.AddScoped<CDML.Aplicacao.Portal.IServicoDoOrcamentoNoPortal>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().OrcamentoNoPortal(sp));
         servicos.TryAddScoped<CDML.Web.Telas.Recepcao.AvisosDoPacienteNoDia>();
         servicos.AddScoped<CDML.Aplicacao.Portal.DepoisDaConsulta.IServicoDepoisDaConsulta>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DepoisDaConsulta(sp));
         servicos.AddScoped<CDML.Aplicacao.Analise.Satisfacao.IServicoDaSatisfacao>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Satisfacao(sp));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Portal.IServicoDaPreConsulta>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().PreConsultas(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.Teleconsulta.IServicoDaTeleconsulta>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Teleconsulta(sp))); // v115
         servicos.AddScoped<CDML.Aplicacao.Recepcao.Apoio.IServicoDoAgora>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Agora(sp));
         servicos.AddScoped<CDML.Aplicacao.Recepcao.Apoio.IServicoDaHistoriaDoHorario>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().HistoriaDoHorario(sp));
         servicos.AddScoped<CDML.Aplicacao.Recepcao.Apoio.IServicoDoMelhorHorario>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().MelhorHorario(sp));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recepcao.AFazer.IServicoDoAFazer>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().AFazer(sp)));   // v115
         // Documentos profissionais (dono, 26/11/2026): o serviço de verdade sobre os dados fictícios; o Master emite em nome da Dra. Lívia.
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IDocumentosProfissionais>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DocumentosProfissionais(sp)));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IMedidasDosLaudos>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().MedidasDosLaudos(sp))); // v111
@@ -381,6 +395,9 @@ public static class RegistroDasTelas
         servicos.AddScoped<IClinicoNaTela>(sp => sp.GetRequiredService<ClinicoDaPrevia>().Servico(sp));
         // v111: o "Antes de entrar" na prévia é a MESMA leitura e a mesma regra do motor, sobre os contratos das telas da prévia.
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.Copiloto.IServicoDoAntesDeEntrar, AntesDeEntrarDaPrevia>());
+        // v115: o assistente da consulta na prévia: a regra do motor com o adaptador falso (proposta fictícia, nada sai para a rede).
+        servicos.Replace(ServiceDescriptor.Singleton<CDML.Aplicacao.Portas.IAssistenteClinico, CDML.Integracoes.Assistente.AssistenteFalso>());
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.Assistente.IServicoDoAssistenteDaConsulta, Previa.Assistente.AssistenteDaPrevia>());
         servicos.AddSingleton<EvolucoesDaPrevia>();
         servicos.AddScoped<CDML.Web.Telas.Consultorio.Evolucoes.IEvolucoesNaTela>(sp => sp.GetRequiredService<EvolucoesDaPrevia>().Servico(sp));
         servicos.AddSingleton<KitsDaPrevia>();

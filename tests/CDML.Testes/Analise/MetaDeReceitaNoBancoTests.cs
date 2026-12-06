@@ -126,9 +126,7 @@ public class MetaDeReceitaNoBancoTests
         (await a.Servico<IServicoDeMetas>().MetasQueFaltamAsync()).Should().BeEmpty();
 
         // A ligação dos Indicadores: Mês traz o cartão mensal; Semana, o semanal; Ano não tem cartão, só a aba por mês.
-        var regua = new BancoDaPrevia(a.Servico<IRelogio>()).Regua;
-        IndicadoresSobreOMotor Tela() => new(a.Servico<ILeiturasDoPainel>(), new ConsultasDaCobranca(regua.Repositorio, regua.Titulos, regua.Clinica, regua.Email, regua.Calendario, a.Servico<IRelogio>()),
-            a.Servico<IConsultasDoFaturamento>(), a.Servico<IUsuarioAtual>(), a.Servico<IRelogio>(), a.Servico<IServicoDeMetas>());
+        IndicadoresSobreOMotor Tela() => new(a.Servico<ILeiturasDoPainel>(), a.Servico<IConsultasDoFaturamento>(), a.Servico<IUsuarioAtual>(), a.Servico<IRelogio>(), a.Servico<IServicoDeMetas>());
         var noMes = await Tela().LerAsync(PeriodoDaAnalise.Mes);
         (noMes.Meta!.Progresso!.Percentual, noMes.PodeDefinirMeta, noMes.ContraAMeta!.Count).Should().Be((32, true, 6));
         (await Tela().LerAsync(PeriodoDaAnalise.Semana)).Meta!.Meta.Tipo.Should().Be(TipoDeMeta.Semanal);

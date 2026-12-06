@@ -134,6 +134,40 @@ public class NotasEContasNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Busca_por_nome_acha_com_e_sem_acento_e_a_sugestao_segue_o_ultimo_pagamento_da_pessoa()
+    {
+        await using var a = await AmbienteAsync();
+        var contas = a.Servico<IServicoDasContasSimples>();
+        var joao = await a.ContraparteAsync("João Exemplo Acentuado", TipoDeContraparte.Fornecedor);
+        var outro = await a.ContraparteAsync("Fornecedor Exemplo Comum", TipoDeContraparte.Fornecedor);
+        (await contas.CriarAsync(new ContaNova(NaturezaDoTitulo.Pagar, joao, 100m, Hoje.AddDays(5), Descricao: "Material 100% fictício", Parcelas: 2))).Sucesso.Should().BeTrue();
+        (await contas.CriarAsync(new ContaNova(NaturezaDoTitulo.Pagar, outro, 60m, Hoje.AddDays(5), Descricao: "Material 1000 fictício"))).Sucesso.Should().BeTrue();
+
+        // Sem depender da collation do banco: com acento, sem acento, em qualquer caixa.
+        foreach (var busca in new[] { "joão", "João", "joao", "JOAO", "JOÃO", "acentuado" })
+        {
+            (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Pagar, Busca: busca))).Linhas.Select(l => l.Quem).Distinct()
+                .Should().Equal(["João Exemplo Acentuado"], $"a busca \"{busca}\" acha o João");
+        }
+
+        (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Pagar, Busca: "100%"))).Linhas.Select(l => l.Quem).Distinct()
+            .Should().Equal(["João Exemplo Acentuado"], "o % do termo vale literalmente");
+        (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Pagar, Busca: "100_"))).Linhas.Should().BeEmpty("o _ do termo vale literalmente");
+
+        // A sugestão de conta segue o pagamento MAIS RECENTE da pessoa (só ele sai do banco).
+        var segunda = await a.ContaAsync("Banco · segunda conta");
+        var parcelas = (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Pagar, Busca: "joao"))).Linhas.OrderBy(l => l.Parcela).ToList();
+        a.Relogio.Hora = new TimeOnly(10, 0);
+        (await contas.PagarAsync(parcelas[0].ParcelaId, Guid.NewGuid(), segunda)).Sucesso.Should().BeTrue();
+        (await contas.SugerirAsync(NaturezaDoTitulo.Pagar, joao)).Conta.Should().Be("Banco · segunda conta");
+        a.Relogio.Hora = new TimeOnly(11, 0);
+        var primeira = await a.Banco().Set<ContaFinanceira>().Where(c => c.Nome == "Banco · conta movimento").Select(c => c.Id).SingleAsync();
+        (await contas.PagarAsync(parcelas[1].ParcelaId, Guid.NewGuid(), primeira)).Sucesso.Should().BeTrue();
+        (await contas.SugerirAsync(NaturezaDoTitulo.Pagar, joao)).Conta.Should().Be("Banco · conta movimento", "o último pagamento decide");
+        (await contas.SugerirAsync(NaturezaDoTitulo.Pagar, outro)).Conta.Should().Be("Banco · conta movimento", "quem nunca pagou recebe a conta padrão");
+    }
+
+    [FatoComBanco]
     public async Task Contas_simples_abas_pagar_em_um_clique_desfazer_e_conta_nova_enxuta()
     {
         await using var a = await AmbienteAsync();

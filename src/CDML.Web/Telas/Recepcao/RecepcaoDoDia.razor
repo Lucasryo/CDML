@@ -154,7 +154,7 @@ else
                 @* Recados, retornos e documentos do paciente que chegou (só aparece quando há pendência e a pessoa pode ver). *@
                 <MarcaDeFaltoso PacienteId="a.PacienteId" Onde="chegada" />
                 <PendenciasDoPacienteNaFicha PacienteId="a.PacienteId" />
-                <ExamesDoAgendamento AgendamentoId="a.AgendamentoId" PacienteId="a.PacienteId" Id="rd" />
+                <ExamesDoAgendamento AgendamentoId="a.AgendamentoId" PacienteId="a.PacienteId" Id="rd" /><CDML.Web.Telas.Consultorio.Teleconsulta.TeleconsultaDoHorario AgendamentoId="a.AgendamentoId" Id="rd" />
                 <HistoriaDoHorario AgendamentoId="a.AgendamentoId" Versao="_versaoDaLeitura" />
                 @if (RotulosDaRecepcao.Guia(a) is { } guia)
                 {
@@ -201,7 +201,7 @@ else
                 @if (ReceberExtra(a))
                 {
                     @* Saída (rodada v13, desenho §3): o extra do médico já listado; recebe e dá saída num ato. Sem pagar, o extra
-                       continua como conta a receber do paciente (régua), não some. *@
+                       continua como conta a receber do paciente, não some. *@
                     <section class="pilha g-8" aria-label="Receber o extra na saída" data-receber-extra>
                         <ReceberNoBalcao AgendamentoId="@a.AgendamentoId" Paciente="@a.Paciente" Embutido="true"
                                          RotuloDaAcao="@(t => AntesDoAtendimento(a) ? $"Receber {t}" : $"Receber {t} e dar saída")" RotuloDoCancelar="@(AntesDoAtendimento(a) ? "Agora não" : "Dar saída sem receber")" RotuloSemPreco="Dar saída"
@@ -1067,11 +1067,11 @@ else
     private bool Concluida(AgendamentoNaTela a) =>
         a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado || (!a.Aberto && !a.AReceber && !ReceberExtra(a));
 
-    /// <summary>A marca "Próximo" (v114: "Agora" sobre 10:00 às 09:33 parecia hora errada): o primeiro marcado a partir de agora (sem horário não conta).</summary>
+    /// <summary>A marca "Próximo" (v114): o primeiro marcado a partir de agora; sem horário e cancelado não contam (quem não vem não é o próximo).</summary>
     private Guid? PrimeiroDepoisDeAgora(IReadOnlyList<AgendamentoNaTela> itens, DateTimeOffset agora)
     {
         var hora = TimeOnly.FromDateTime(Formato.NaClinica(agora).DateTime);
-        return itens.FirstOrDefault(a => !a.SemHorario && a.Inicio >= hora)?.AgendamentoId;
+        return itens.FirstOrDefault(a => !a.SemHorario && a.Situacao != SituacaoDoAgendamento.Cancelado && a.Inicio >= hora)?.AgendamentoId;
     }
 
     /// <summary>Quantos ainda têm o que pagar hoje (particular a receber, extra ou quem saiu sem pagar).</summary>

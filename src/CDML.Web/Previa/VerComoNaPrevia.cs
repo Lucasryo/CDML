@@ -3,6 +3,7 @@ using System.Security.Claims;
 using CDML.Aplicacao.Acesso;
 using CDML.Dominio.Acesso;
 using CDML.Web.Entrada.Sessao;
+using CDML.Web.Entrada;
 
 namespace CDML.Web.Previa;
 
@@ -77,7 +78,7 @@ public static class EnderecoDaPrevia
             http.RequestServices.GetService<Moldura.CacheDaMoldura>()?.RecomecarNaPrevia();
 
             return Results.LocalRedirect("/");
-        }).RequireAuthorization();
+        }).RequireAuthorization().SoDoProprioSistema();
 
         // A prévia como no primeiro uso (dono, 26/11/2026), e o desfazer: para ver e testar o sistema sem travas de cadastro.
         if (app.Services.GetService<RecepcaoDaPrevia>() is not null)
@@ -86,7 +87,7 @@ public static class EnderecoDaPrevia
                 if (desfazer is "1") await previa.DesfazerPrimeiroUsoAsync(http.RequestServices); else await previa.ComecarPrimeiroUsoAsync(http.RequestServices);
                 http.RequestServices.GetService<Moldura.CacheDaMoldura>()?.RecomecarNaPrevia();
                 return Results.LocalRedirect("/recepcao/caixa");
-            }).RequireAuthorization();
+            }).RequireAuthorization().SoDoProprioSistema();
         // v107: a assinatura de quem assina os documentos da prévia, enviada pelo Master (a regra é a do serviço: só Gerenciar).
         if (app.Services.GetService<RecepcaoDaPrevia>() is not null && app.Services.GetService<AssinaturasDaPrevia>() is not null)
             app.MapPost(AssinaturasDaPrevia.EnderecoDeQuemAssina, async (HttpContext http, RecepcaoDaPrevia previa, string? nome) =>

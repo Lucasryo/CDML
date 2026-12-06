@@ -1,0 +1,137 @@
+@using CDML.Aplicacao.Analise.Resumo
+@using CDML.Aplicacao.Analise.Radar
+@using CDML.Dominio.Recursos
+@inject IServiceProvider Servicos
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<ResumoDoDia> Log
+@* v115, o resumo do dia da gestão (docs/decisoes/resumo-do-dia-da-gestao.md): no alto do Início de quem vê o financeiro, responde em dez
+   segundos "como está a clínica hoje". Mostra só o que o Início não tinha (agenda, comparecimento, custo das faltas, receita prevista x
+   recebida e a tabela por profissional): o vencido e o a pagar são do painel logo abaixo, e o que pede ação (glosa com prazo, repasse a
+   fechar) entra em "Precisa de você", uma porta por pergunta. A tela só desenha: todo número vem pronto de IResumoDaGestao. Uma leitura
+   ao abrir. Três estados próprios: carregando (esqueleto), falha (frase e "Tentar de novo", sem derrubar o resto do Início) e a clínica
+   sem movimento (uma frase). Desligado em Configuração › Recursos (recurso resumo-do-dia-da-gestao), ou sem o serviço (prévia em
+   memória), não desenha nada.
+   Robôs: [data-resumo-do-dia], [data-resumo="consultas|comparecimento|faltas|receita"], [data-resumo-profissional]. *@
+
+@if (!_desligado && _servico is not null)
+{
+<section class="inicio__pilha" aria-labelledby="resumo-do-dia-titulo" data-resumo-do-dia>
+    <div class="linha g-8">
+        <h2 id="resumo-do-dia-titulo">Resumo do dia</h2>
+        <AjudaDaTela Tela="Resumo do dia" Serve="Como a clínica está hoje: a agenda, o comparecimento, o custo das faltas, a receita e cada profissional." Termos="Termos" />
+    </div>
+    @switch (_leitura.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+            <p class="so-leitor" role="status">Carregando o resumo do dia…</p>
+            <div class="cartao" data-estado="carregando" aria-hidden="true"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="valor" /><Esqueleto Tamanho="longo" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <Aviso Tipo="erro" data-resumo-falha><ChildContent>Não consegui ler o resumo do dia. Nenhum lançamento foi alterado.</ChildContent>
+                <Acao><Botao Tipo="texto" OnClick="CarregarAsync" data-acao="resumo-de-novo">Tentar de novo</Botao></Acao></Aviso>
+            break;
+        default:
+            var r = _leitura.Dado!;
+            if (r.SemMovimento)
+            {
+                <p class="suave" data-resumo-vazio>Ainda não há horários na agenda. O resumo aparece com a primeira consulta marcada.</p>
+                break;
+            }
+            var c = r.Consultas;
+            <FaixaDeIndicadores Colunas="4" Rotulo="O dia da clínica">
+                <Indicador Rotulo="Consultas hoje" Indice="1" data-resumo="consultas"
+                           Apoio="@($"{Formato.Quantos(c.Confirmadas, "confirmada", "confirmadas")} · {Formato.Quantos(c.Chegaram, "chegou", "chegaram")}")">
+                    <span class="num">@c.Marcadas.ToString("N0", Formato.PtBr)</span>
+                </Indicador>
+                <Indicador Rotulo="Comparecimento" Indice="2" data-resumo="comparecimento" Apoio="@ApoioDoComparecimento(r)">
+                    @if (r.Ultimos30Dias.Percentual is { } pct) {<span class="num">@RegrasDoRadar.Pct(pct)</span>} else {<span class="suave">—</span>}
+                </Indicador>
+                <Indicador Rotulo="Custo das faltas no mês" Indice="3" data-resumo="faltas" Apoio="@ApoioDasFaltas(r.FaltasDoMes)">
+                    <span class="@(r.FaltasDoMes.Valor > 0 ? "indicador--vencido" : null)"><Valor Quantia="r.FaltasDoMes.Valor" Chave="resumo-faltas" /></span>
+                </Indicador>
+                <Indicador Rotulo="Receita prevista hoje" Indice="4" data-resumo="receita" Apoio="@ApoioDaReceita(r.Receita)">
+                    <Valor Quantia="r.Receita.Prevista" Chave="resumo-prevista" />
+                </Indicador>
+            </FaixaDeIndicadores>
+
+            @* A lista na largura toda (CLAUDE.md, UI 9): metade da tela quebrava o nome do profissional em sílabas a 1366. *@
+            <section class="cartao" aria-labelledby="resumo-profissionais-titulo" data-resumo-profissionais data-tabela-rotulada="2">
+                @* Cada coluna diz o próprio período (revisão de UX, 06/12): "mês até hoje" no alto mentia para Hoje e para o comparecimento
+                   de 30 dias. No celular o cartão tem duas colunas (data-tabela-rotulada="2"): com três, os rótulos saíam cortados. *@
+                <div class="cartao__cab"><h3 id="resumo-profissionais-titulo">Por profissional</h3></div>
+                @if (r.Profissionais.Count == 0)
+                {
+                    <p class="suave" data-resumo-profissionais-vazio>Nenhum profissional com horário no mês.</p>
+                }
+                else
+                {
+                    <div class="tabela-caixa"><div class="tabela-rolagem">
+                        <table class="tabela tabela--compacta" data-tabela-rotulada>
+                            <caption class="so-leitor">Por profissional: atendidos hoje de marcados hoje, comparecimento dos últimos 30 dias, receita e custo das faltas do mês, do dia 1º até hoje</caption>
+                            <thead><tr><th scope="col" class="col-folga">Profissional</th><th scope="col" class="num">Hoje</th><th scope="col" class="num">Comparec. 30 dias</th><th scope="col" class="num">Receita do mês</th><th scope="col" class="num">Faltas no mês</th></tr></thead>
+                            <tbody>
+                                @foreach (var p in r.Profissionais)
+                                {
+                                    <tr data-resumo-profissional="@p.Id" @key="p.Id">
+                                        <td class="col-folga col-folga--quebra" data-rotulo="Profissional"><span class="celula"><span class="forte">@p.Nome</span></span></td>
+                                        <td class="num" data-rotulo="Hoje" data-resumo-hoje>@if (p.MarcadasHoje == 0) {<span class="suave" title="Sem horário hoje">—<span class="so-leitor"> sem horário hoje</span></span>} else {@AtendidosDeMarcados(p)}</td>
+                                        <td class="num" data-rotulo="Comparec. 30 dias">@(p.Ultimos30Dias.Percentual is { } pp ? RegrasDoRadar.Pct(pp) : "—")</td>
+                                        <td class="num" data-rotulo="Receita do mês">@Formato.Dinheiro(p.ReceitaDoMes)</td>
+                                        <td class="num" data-rotulo="Faltas no mês"><span class="celula celula--num"><span>@Formato.Dinheiro(p.FaltasDoMes.Valor)</span>@if (p.FaltasDoMes.Faltas > 0) {<span class="t-12 suave">@Formato.Quantos(p.FaltasDoMes.Faltas, "falta", "faltas")</span>}</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div></div>
+                }
+            </section>
+            break;
+    }
+</section>
+}
+
+@code {
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Comparecimento", "Atendidos divididos por atendidos mais faltas, nos 30 dias antes de hoje. Cancelado não entra."),
+        new("Custo das faltas", "Do dia 1º até hoje, o preço de cada horário em que o paciente faltou, menos o que ele já tinha pago. Falta sem preço na tabela fica de fora."),
+        new("Receita prevista hoje", "A agenda de hoje vezes o preço de cada horário. O que já entrou está no Recebido hoje, logo abaixo, e no RDO."),
+    ];
+
+    private readonly Leitura<ResumoDaGestao> _leitura = new();
+    private IResumoDaGestao? _servico;
+    private bool _desligado;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _servico = Servicos.GetService(typeof(IResumoDaGestao)) as IResumoDaGestao;   // antes do 1º await (a prévia em memória não tem o serviço)
+        if (_servico is null) return;
+        try { _desligado = !await Recursos.EstaLigadoAsync(RecursosDoResumoDaGestao.ResumoDoDia); }
+        catch (Exception ex) when (SaidaDaTela.Avisar(Log, ex, "Início: recurso do resumo do dia não lido")) { }
+        if (!_desligado) await CarregarAsync();
+    }
+
+    private Task CarregarAsync() =>
+        _leitura.CarregarAsync(ct => _servico!.DeHojeAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Início: falha ao ler o resumo do dia."));
+
+    /// <summary>"3 de 9": atendidos hoje de marcados hoje. Sem horário hoje a célula mostra "—", nunca "0 de 0".</summary>
+    internal static string AtendidosDeMarcados(ProfissionalNoResumo p) =>
+        $"{p.AtendidasHoje.ToString("N0", Formato.PtBr)} de {p.MarcadasHoje.ToString("N0", Formato.PtBr)}";
+
+    internal static string ApoioDoComparecimento(ResumoDaGestao r) => r.UltimoDia is { } u && u.Comparecimento.Percentual is { } p
+        ? $"30 dias · {RegrasDoResumo.Quando(u.Dia, r.Dia)}: {RegrasDoRadar.Pct(p)}"
+        : "30 dias · sem atendimento para comparar";
+
+    internal static string ApoioDasFaltas(CustoDasFaltas f)
+    {
+        if (f.Faltas == 0) return "nenhuma falta no mês";
+        var partes = new List<string> { Formato.Quantos(f.Faltas, "falta", "faltas") };
+        if (f.SemPreco > 0) partes.Add($"{f.SemPreco.ToString("N0", Formato.PtBr)} sem preço");
+        if (f.SemCusto > 0) partes.Add($"{f.SemCusto.ToString("N0", Formato.PtBr)} já {(f.SemCusto == 1 ? "paga" : "pagas")}");
+        return string.Join(" · ", partes);
+    }
+
+    internal static string ApoioDaReceita(ReceitaDoDia r) =>
+        r.SemPreco > 0 ? $"pela agenda · {Formato.Quantos(r.SemPreco, "horário sem preço", "horários sem preço")}" : "pela agenda de hoje";
+}

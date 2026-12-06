@@ -52,7 +52,7 @@ else
             <dl class="popout__dados"><dt>Atendimento</dt><dd>@a.Tipo · @Formato.Data(a.Data)</dd><dt>Profissional</dt><dd>@a.Profissional</dd></dl>
         </CartaoDaPessoa>
         <div class="atendimento-faixa__quem">
-            <h1 class="atendimento-faixa__nome">@a.Paciente</h1>
+            <div class="linha g-8"><h1 class="atendimento-faixa__nome">@a.Paciente</h1><AjudaDaTela Tela="Atendimento" Serve="Escrever a evolução, prescrever e finalizar o atendimento deste paciente." Termos="AjudaDoAtendimento.Termos" /></div>
             <span class="t-12 suave">@string.Join(" · ", new[] { a.Idade is { } i ? $"{i} anos" : null, a.Tipo, a.Particular ? a.Convenio ?? "Particular" : a.Convenio }.Where(x => x is not null))</span>
         </div>
         @foreach (var condicao in a.Condicoes ?? [])
@@ -213,8 +213,8 @@ else
 
             <section class="cartao pilha g-16" aria-labelledby="at-evolucao" data-evolucao>
                 <div class="linha linha--quebra g-8"><h2 id="at-evolucao" class="cartao__titulo cresce">Evolução</h2>
-                    @* Ponto de extensão (22/11/2026): as calculadoras inserem o resultado no campo da evolução, como digitação. *@
-                    @if (a.PodeEditar) {<Calculadoras Alvo="at-texto" Ligado="_calculadorasLigadas" Peso="@(_ev.Peso ?? a.Sinais.Peso?.ToString(Formato.PtBr))" AlturaCm="a.Sinais.Altura" Idade="a.Idade" Sexo="a.Sexo" Hoje="Relogio.Hoje" />}</div>
+                    @* Ponto de extensão (22/11/2026): as calculadoras inserem o resultado na evolução; v115: "Abrir a sala" da teleconsulta. *@
+                    @if (a.PodeEditar) {<Calculadoras Alvo="at-texto" Ligado="_calculadorasLigadas" Peso="@(_ev.Peso ?? a.Sinais.Peso?.ToString(Formato.PtBr))" AlturaCm="a.Sinais.Altura" Idade="a.Idade" Sexo="a.Sexo" Hoje="Relogio.Hoje" />}@if (!a.Finalizado) {<CDML.Web.Telas.Consultorio.Teleconsulta.SalaDaTeleconsulta AgendamentoId="a.AgendamentoId" />}</div>
                 @* Dono, 22/11/2026: as evoluções anteriores (ver, comparar, imprimir), copiar a última e os modelos do médico. *@
                 <div class="linha linha--quebra g-8" data-ferramentas-da-evolucao>
                     <Botao Tipo="texto" Compacto="true" Icone="arquivo" OnClick="() => _anteriores = true" data-acao="evolucoes-anteriores">Evoluções anteriores</Botao>
@@ -255,7 +255,8 @@ else
                         <textarea class="entrada atendimento-texto" id="at-texto" rows="8" value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
                                   aria-invalid="@(ErroDaEvolucao is not null ? "true" : null)" @ref="_campoDaEvolucao" data-campo-evolucao></textarea>
                     </Campo>
-                    <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-texto" />
+                    <BotaoDeDitado Alvo="at-texto" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-texto" /><CDML.Web.Telas.Consultorio.Assistente.AssistenteDaConsulta AtendimentoId="a.Id" Texto="@_ev.Texto" AoUsar="t => Mudou(() => _ev.Texto = t)" />@* v115: o assistente (IA), desligado por padrão *@
+                    <ModeloDaEvolucaoNoCampo @ref="_modeloNoCampo" AtendimentoId="a.Id" Texto="@_ev.Texto" Alvo="at-texto" PodeSalvar="_modelosLigado" OnSalvo="RelerModelosDaEvolucaoAsync" />
                     <CDML.Web.Telas.Consultorio.Copiloto.AcoesDoQueEscreveu Atendimento="a" Texto="@_ev.Texto" Extras="_extras" AoFazer="async () => { _revisaoDoRetorno++; await CarregarAsync(); }" />
                     @if (_extras?.TextosDe(TipoDeModeloDeTexto.FraseDaEvolucao).ToList() is { Count: > 0 } frases)
                     {
@@ -601,8 +602,7 @@ else
         if (_modelosDaEvolucao.FirstOrDefault(m => m.Id == id) is not { } modelo) return;
         if (!string.IsNullOrWhiteSpace(_ev.Texto)
             && !await Dialogos.ConfirmarAsync($"Usar o modelo \"{modelo.Nome}\"?", "O texto que você já escreveu hoje dá lugar ao do modelo. Tudo continua editável.", "Usar o modelo")) return;
-        Mudou(() => _ev.Texto = modelo.Texto); _veioDeModelo = true;
-        Notificacoes.Sucesso($"Modelo \"{modelo.Nome}\" no texto: complete os campos.");
+        await UsarModeloDaEvolucaoAsync(modelo); // Atendimento.ModeloDaEvolucao.cs
     }
 
     /// <summary>

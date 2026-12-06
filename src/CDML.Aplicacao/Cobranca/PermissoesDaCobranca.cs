@@ -9,15 +9,12 @@ namespace CDML.Aplicacao.Cobranca;
 public static class PermissoesDaCobranca
 {
     /// <summary>Ligar e desligar a régua, mudar etapas, horários e textos.</summary>
-    [Permissao("Régua de cobrança", "configurar a régua")]
     public const string ConfigurarRegua = "Cobranca.ConfigurarRegua";
 
     /// <summary>Registrar promessa de pagamento, pausa a pedido do paciente, contestação e pedido para não receber mensagens.</summary>
-    [Permissao("Régua de cobrança", "registrar promessa, pausa e contestação", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string RegistrarPromessa = "Cobranca.RegistrarPromessa";
 
     /// <summary>Mandar mensagem fora da régua, marcar tarefas de WhatsApp, resolver avisos e reenviar e-mails.</summary>
-    [Permissao("Régua de cobrança", "enviar fora da régua e marcar tarefas", PerfisDePartida = PerfilDePartida.Financeiro)]
     public const string EnviarManual = "Cobranca.EnviarManual";
 
     public static readonly IReadOnlyList<string> Todas = [ConfigurarRegua, RegistrarPromessa, EnviarManual];

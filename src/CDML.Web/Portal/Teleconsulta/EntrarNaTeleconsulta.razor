@@ -1,0 +1,209 @@
+@using CDML.Aplicacao.Consultorio.Teleconsulta
+@using CDML.Dominio.Consultorio.Teleconsulta
+@using CDML.Web.Telas.Consultorio.Teleconsulta
+@inject IServicoDaTeleconsulta Teleconsulta
+@inject NavigationManager Navegacao
+@inject LimiteDeEnviosDoPortal Limite
+@inject ILogger<EntrarNaTeleconsulta> Log
+@* v115 (docs/decisoes/teleconsulta.md): as teleconsultas do paciente DA SESSÃO, de hoje em diante. Primeiro o aceite (o texto
+   simples, a caixa "Li e aceito" e o botão; fica gravado com data e hora). Aceito, "Entrar na teleconsulta" libera X minutos antes
+   do horário (Teleconsulta__MinutosAntes) e abre a sala numa nova aba; antes disso, o botão diz a hora. "Testar câmera e microfone"
+   roda só no navegador (js/cdml-teleconsulta.js). A consulta não é gravada. Recurso desligado: o serviço devolve nada e nada aparece. *@
+@if (_falhou)
+{
+    @* UX 4: "não consegui ler" não se parece com "não há nada": a seção fica, com a saída. *@
+    <section id="teleconsulta" aria-labelledby="tc-titulo" data-teleconsultas>
+        <h2 id="tc-titulo" class="portal__subtitulo">Teleconsulta</h2>
+        <p class="portal__aviso portal__aviso--erro" role="alert" data-teleconsultas-falhou>@FraseNaoLeu</p>
+        @if (EhEnvioDaqui) {<form method="post" @formname="@NomeDoFormulario" @onsubmit="EnviarAsync" data-enhance="false"><AntiforgeryToken /></form>}
+    </section>
+}
+else if (_lista.Count > 0)
+{
+    <section id="teleconsulta" aria-labelledby="tc-titulo" data-teleconsultas>
+        <h2 id="tc-titulo" class="portal__subtitulo">Teleconsulta</h2>
+        @* UX 5: o erro sem consulta à vista (o botão não veio no envio, a consulta saiu da lista) fica no topo, não some. *@
+        @if (_erro is not null && (_erroDe is null || _lista.All(t => t.AgendamentoId != _erroDe))) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-da-teleconsulta>@_erro</p>}
+        @if (_aceita) {<p class="portal__aviso portal__aviso--ok" role="status" data-teleconsulta-aceita>Teleconsulta aceita.</p>}
+        @if (SalaFalhou) {<p class="portal__aviso portal__aviso--erro" role="alert" data-sala-falhou>Não consegui abrir a sala agora. Tente de novo em instantes; se não der, ligue para a recepção.</p>}
+        <form method="post" @formname="@NomeDoFormulario" @onsubmit="EnviarAsync" data-enhance="false">
+            <AntiforgeryToken />
+            <ul class="portal__lista">
+                @foreach (var t in _lista)
+                {
+                    var id = t.AgendamentoId;
+                    var erroAqui = _erroDe == id ? _erro : null;
+                    <li class="@($"portal__cartao{(t.Hoje ? " portal__destaque" : null)}")" data-teleconsulta="@id" @key="id">
+                        <p class="t-12 suave">@(t.Hoje ? "Hoje" : t.Data.ToString("dddd, dd/MM", PtBr))</p>
+                        <p class="portal__quando num">@t.Inicio.ToString("HH:mm")</p>
+                        <p>Consulta por vídeo com @t.Profissional</p>
+                        @if (!t.Aceita)
+                        {
+                            <ul class="teleconsulta__termos t-14" data-texto-do-aceite>
+                                @foreach (var linha in RegrasDaTeleconsulta.TextoDoAceite) {<li>@linha</li>}
+                            </ul>
+                            <label class="teleconsulta__aceite" for="@($"tc-concordo-{id:N}")">
+                                <input type="checkbox" id="@($"tc-concordo-{id:N}")" name="Envio.Concordo" value="@id" aria-invalid="@(erroAqui is not null ? "true" : null)"
+                                       aria-describedby="@(erroAqui is not null ? $"tc-erro-{id:N}" : null)" data-concordo />
+                                <span>Li e aceito a consulta por vídeo.</span>
+                            </label>
+                            @if (erroAqui is not null) {<p class="portal__aviso portal__aviso--erro" id="@($"tc-erro-{id:N}")" role="alert" data-erro-do-aceite>@erroAqui</p>}
+                            <div class="teleconsulta__acoes">
+                                <button type="submit" class="@($"botao {Classe(id)} botao--toque")" name="Envio.Acao" value="@($"aceitar:{id}")" data-acao="aceitar-teleconsulta">Aceitar a teleconsulta</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="t-12 suave" data-aceite-em>Você aceitou em @Formato.DataHora(t.AceiteEm!.Value). A consulta não é gravada.</p>
+                            <div class="teleconsulta__acoes">
+                                @if (t.PodeEntrar)
+                                {
+                                    <a class="@($"botao {Classe(id)} botao--toque")" href="@TeleconsultaNaWeb.DoPaciente(id)" target="_blank" rel="noopener"
+                                       aria-label="Entrar na teleconsulta (abre numa nova aba)" data-acao="entrar-na-teleconsulta">Entrar na teleconsulta</a>
+                                }
+                                else
+                                {
+                                    <button type="button" class="botao botao--secundario botao--toque" disabled aria-describedby="@($"tc-motivo-{id:N}")" data-acao="entrar-na-teleconsulta">Entrar na teleconsulta</button>
+                                    <p class="t-12 suave" id="@($"tc-motivo-{id:N}")" data-motivo-de-nao-entrar>@t.PorQueNaoEntra</p>
+                                }
+                            </div>
+                        }
+                        <div class="teleconsulta__teste" data-teste-de-camera>
+                            <p class="t-12 suave">Antes do horário, confira se o aparelho mostra a sua imagem e capta a sua voz.</p>
+                            <button type="button" class="botao botao--secundario botao--toque" data-testar-camera>Testar câmera e microfone</button>
+                            <video class="teleconsulta__previa" data-previa-camera muted playsinline hidden aria-label="A imagem da sua câmera, só neste aparelho"></video>
+                            <p class="t-12 teleconsulta__resultado" role="status" data-resultado-do-teste></p>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </form>
+    </section>
+}
+else if (EhEnvioDaqui)
+{
+    @* O envio é deste formulário: ele precisa estar na página para o envio ser entregue, mesmo sem cartão a mostrar. *@
+    <form method="post" @formname="@NomeDoFormulario" @onsubmit="EnviarAsync" data-enhance="false"><AntiforgeryToken /></form>
+    @if (_erro is { } erro) {<p class="portal__aviso portal__aviso--erro" role="alert" data-erro-do-aceite>@erro</p>}
+}
+
+@code {
+    public const string NomeDoFormulario = "portal-teleconsulta";
+    private static readonly System.Globalization.CultureInfo PtBr = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    /// <summary>O paciente da sessão do portal (a página confere a sessão no banco antes de desenhar).</summary>
+    [Parameter, EditorRequired] public Guid PacienteId { get; set; }
+
+    [CascadingParameter] public HttpContext? Http { get; set; }
+
+    [SupplyParameterFromForm(FormName = NomeDoFormulario)] public EnvioDoAceite Envio { get => _formEnvio ??= new(); set => _formEnvio = value; }
+    private EnvioDoAceite? _formEnvio; // .NET 10 (BL0008): sem valor inicial na propriedade do formulário; nunca devolve nulo.
+
+    /// <summary>"aceita": a volta depois de gravar o aceite. "falhou": a sala não abriu (o endereço de entrar voltou para cá).</summary>
+    [SupplyParameterFromQuery(Name = "teleconsulta")] public string? Retorno { get; set; }
+
+    [SupplyParameterFromQuery(Name = "sala")] public string? Sala { get; set; }
+
+    private IReadOnlyList<TeleconsultaNoPortal> _lista = [];
+    private string? _erro;
+    private Guid? _erroDe;
+    private bool _lido, _aceita;
+
+    private bool SalaFalhou => Sala == "falhou";
+
+    /// <summary>
+    /// Uma ação cheia por vista (revisão de UX, 06/12: com duas teleconsultas havia dois botões cheios): a da próxima que age agora,
+    /// a primeira liberada para entrar; sem nenhuma liberada, a primeira à espera do aceite. As demais, e o botão que ainda não
+    /// age, ficam em contorno.
+    /// </summary>
+    internal static Guid? ProximaLiberada(IReadOnlyList<TeleconsultaNoPortal> lista) =>
+        (lista.FirstOrDefault(t => t.Aceita && t.PodeEntrar) ?? lista.FirstOrDefault(t => !t.Aceita))?.AgendamentoId;
+
+    private string Classe(Guid id) => ProximaLiberada(_lista) == id ? "botao--principal" : "botao--secundario";
+
+    private CancellationToken Cancelamento => Http?.RequestAborted ?? CancellationToken.None;
+
+    private string Caminho => new Uri(Navegacao.Uri).AbsolutePath;
+
+    private bool EhEnvioDaqui => Http is { } h && HttpMethods.IsPost(h.Request.Method) && h.Request.HasFormContentType
+        && h.Request.Form["_handler"] == NomeDoFormulario;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_lido) return;
+        _lido = true;
+        await LerAsync();
+    }
+
+    /// <summary>UX 4: a leitura falhou (não é "não há teleconsulta").</summary>
+    public const string FraseNaoLeu = "Não consegui ler suas teleconsultas agora. Recarregue a página; se não der, ligue para a recepção.";
+
+    /// <summary>DX 8: o aceite deu exceção: não se sabe se gravou.</summary>
+    public const string FraseNaoSei = "Não sei se o aceite foi gravado: abra de novo para conferir.";
+
+    private bool _falhou;
+
+    private async Task LerAsync()
+    {
+        _falhou = false;
+        try { _lista = await Teleconsulta.DoPacienteAsync(PacienteId, Cancelamento); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: teleconsultas não lidas"); _lista = []; _falhou = true; }
+        // A frase de retorno só sai com o aceite de fato gravado na leitura: o endereço sozinho (copiado, reaberto) não diz nada.
+        _aceita = Retorno == "aceita" && _lista.Any(t => t.Aceita);
+    }
+
+    private async Task EnviarAsync()
+    {
+        var partes = (Envio.Acao ?? string.Empty).Split(':');
+        if (partes.Length != 2 || partes[0] != "aceitar" || !Guid.TryParse(partes[1], out var agendamentoId))
+        {
+            _erroDe = null;
+            _erro = "Toque de novo no botão da consulta.";
+            await LerAsync();
+            return;
+        }
+
+        _erroDe = agendamentoId;
+        if (Envio.Concordo?.Contains(agendamentoId.ToString(), StringComparer.OrdinalIgnoreCase) != true)
+        {
+            _erro = "Marque \"Li e aceito\" para aceitar a teleconsulta.";
+            await LerAsync();
+            return;
+        }
+
+        if (!Limite.Permite(PacienteId, Http?.Connection.RemoteIpAddress?.ToString()))
+        {
+            _erro = LimiteDeEnviosDoPortal.Frase;
+            await LerAsync();
+            return;
+        }
+
+        CDML.Aplicacao.Financeiro.Resultado r;
+        try { r = await Teleconsulta.AceitarAsync(PacienteId, agendamentoId, Cancelamento); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Portal: aceite da teleconsulta não gravado");
+            // DX 8: a exceção não diz se o banco gravou: "não sei", nunca "não foi gravado" (como OrcamentoNoPortalPagina.FraseNaoSei).
+            r = CDML.Aplicacao.Financeiro.Resultado.Falha(FraseNaoSei);
+        }
+
+        if (r.Sucesso)
+        {
+            // Volta pelo endereço: recarregar não envia de novo.
+            Navegacao.NavigateTo($"{Caminho}?teleconsulta=aceita#teleconsulta");
+            return;
+        }
+
+        _erro = r.Mensagem ?? "O aceite não foi gravado. Tente de novo.";
+        await LerAsync();
+    }
+
+    public sealed class EnvioDoAceite
+    {
+        /// <summary>"aceitar:{id}" (o botão tocado).</summary>
+        public string? Acao { get; set; }
+
+        /// <summary>As caixas "Li e aceito" marcadas (o id da consulta de cada uma).</summary>
+        public string[]? Concordo { get; set; }
+    }
+}

@@ -68,7 +68,6 @@ public static partial class CatalogoDeRecursos
     public const string ExamesDeImagem = "exames-de-imagem";
     public const string CaixaDoDia = "caixa-do-dia";
     public const string Pacotes = "pacotes";
-    public const string ReguaDeCobranca = "regua-de-cobranca";
     public const string ContasAReceber = "contas-a-receber";
     public const string ContasAPagar = "contas-a-pagar";
     public const string ContasRecorrentes = "contas-recorrentes";
@@ -112,8 +111,9 @@ public static partial class CatalogoDeRecursos
         new(DocumentoSemAtendimento, "Documento sem atendimento", "Emitir receita, atestado ou pedido para um paciente sem abrir um atendimento.", "Consultório", "Consultório › Documentos › Novo documento"),
         new(CopiarUltimaEvolucao, "Copiar a última evolução", "No atendimento, traz o texto e os campos da última evolução finalizada do paciente para editar.",
             "Consultório", "Consultório › Atendimento › Copiar a última evolução"),
-        new(ModelosDoMedico, "Modelos da evolução do médico", "O médico cria os próprios modelos de evolução e pode compartilhar com a clínica; no atendimento, \"Usar modelo\" lista os dele, os da clínica e os do catálogo.",
-            "Consultório", "Consultório › Meus modelos · Atendimento › Usar modelo"),
+        new(ModelosDoMedico, "Modelos da evolução do médico",
+            "O médico salva a evolução do atendimento como modelo (o nome do paciente sai) e pode compartilhar com a clínica; no atendimento, \"Usar modelo\" lista os dele, os da clínica e os do catálogo. O que muda a cada paciente é a lacuna ___, percorrida com F2.",
+            "Consultório", "Consultório › Meus modelos · Atendimento › Usar modelo · Atendimento › Salvar como modelo"),
         new(KitsPorDiagnostico, "Kits por diagnóstico", "O médico salva kits (evolução, receita, exames, orientações e retorno) e aplica no atendimento como rascunho editável; nada é emitido sozinho.",
             "Consultório", "Consultório › Meus modelos › Kits · Atendimento › Aplicar kit"),
         new(BuscaDePacientesNoComando, "Busca de pacientes no Ctrl K",
@@ -151,7 +151,6 @@ public static partial class CatalogoDeRecursos
         new(ExamesDeImagem, "Exames de imagem", "Importar o zip DICOM do exame e imprimir as imagens em folhas A4 (PDF na ficha e no portal).", "Consultório", "Consultório › Exames de imagem"),
         new(CaixaDoDia, "Caixa do dia (particular)", "O caixa do dia do particular, por forma.", "Recepção", "Recepção › Caixa (caixa do dia)"),
         new(Pacotes, "Pacotes", "Venda e uso de pacotes do particular.", "Recepção", "Recepção › Pacotes"),
-        new(ReguaDeCobranca, "Régua de cobrança", "A régua de cobrança do particular em atraso.", "Recepção", "Recepção › Régua de cobrança"),
         new(ContasAReceber, "Contas a receber", "As contas a receber e os recebimentos.", "Financeiro", "Financeiro › Contas a receber"),
         new(ContasAPagar, "Contas a pagar", "As contas a pagar e os pagamentos.", "Financeiro", "Financeiro › Contas a pagar"),
         new(ContasRecorrentes, "Contas recorrentes", "As contas que se repetem todo mês.", "Financeiro", "Financeiro › Contas recorrentes"),

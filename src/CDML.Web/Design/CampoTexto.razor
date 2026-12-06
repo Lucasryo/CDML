@@ -1,8 +1,8 @@
 <Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@Erro" Opcional="@Opcional" Classe="@Classe" Selo="@Selo" SeloTipo="@SeloTipo">
-    <input class="entrada@(Numerico ? " num" : "")" type="@TipoNoAparelho" id="@Id" value="@Valor" placeholder="@Exemplo" maxlength="@Maximo"
+    <input class="entrada@(Numerico ? " num" : "")" type="@TipoNoAparelho" id="@Id" placeholder="@Exemplo" maxlength="@Maximo"
            aria-describedby="@Campo.Descricao(Id, Dica, Erro)" aria-invalid="@(Erro is not null ? "true" : null)" autocomplete="@Teclado.Autocompletar"
            inputmode="@Teclado.Modo" autocapitalize="@Teclado.Maiusculas" spellcheck="@Teclado.Ortografia" enterkeyhint="next"
-           @oninput="e => ValorChanged.InvokeAsync(e.Value?.ToString())" @attributes="Atributos" />
+           @bind:get="_naTela" @bind:set="DigitarAsync" @bind:event="oninput" @onchange="ConfirmarAsync" @attributes="Atributos" />
 </Campo>
 
 @code {
@@ -38,6 +38,44 @@
             || i.Contains("fone", StringComparison.Ordinal))
             return ("tel", "tel", null, "false", "tel");
         return (null, "off", null, null, null);
+    }
+
+    /// <summary>
+    /// v115 (Chefe, 06/12): com o servidor carregado, o campo perdia letras ("Bianca Furt" virava "Biacat"): o servidor
+    /// redesenhava o valor que tinha processado, uma tecla atrás do navegador. O texto digitado manda: o <c>@bind</c> faz o
+    /// servidor saber o que o navegador tem; um valor do pai igual a algo já digitado é eco atrasado e não volta ao campo. Só
+    /// muda o campo o que o pai põe de novo (limpar, escolher da lista, máscara). Ao sair do campo ou no Enter, o pai recebe o final.
+    /// </summary>
+    private string? _naTela, _doPai, _enviado;
+    private readonly HashSet<string> _digitados = new(StringComparer.Ordinal);
+
+    protected override void OnInitialized() => _naTela = _doPai = _enviado = Valor;
+
+    protected override void OnParametersSet()
+    {
+        if (string.Equals(Valor, _doPai, StringComparison.Ordinal)) return;
+        _doPai = Valor;
+        if (_digitados.Contains(Valor ?? string.Empty)) return;
+        _naTela = _enviado = Valor;
+        _digitados.Clear();
+    }
+
+    private async Task DigitarAsync(string? texto)
+    {
+        _naTela = _enviado = texto;
+        _digitados.Add(texto ?? string.Empty);
+        await ValorChanged.InvokeAsync(texto);
+    }
+
+    private async Task ConfirmarAsync(ChangeEventArgs e)
+    {
+        var final = e.Value?.ToString();
+        _naTela = final;
+        _digitados.Clear();
+        _digitados.Add(final ?? string.Empty);
+        if (string.Equals(final, _enviado, StringComparison.Ordinal)) return;
+        _enviado = final;
+        await ValorChanged.InvokeAsync(final);
     }
 
     private (string? Modo, string Autocompletar, string? Maiusculas, string? Ortografia, string? Tipo) Teclado => TecladoDoCampo(Id);

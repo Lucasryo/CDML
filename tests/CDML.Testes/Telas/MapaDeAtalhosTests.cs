@@ -56,7 +56,7 @@ public class MapaDeAtalhosTests : ContextoDasTelas
     [InlineData("receber", "N|J K|Enter|PageDown PageUp")]
     [InlineData("pagar", "N")]
     [InlineData("faturamento/guias", "/")]
-    [InlineData("consultorio/atendimento/7d4a2f0e-1111-4222-8333-444455556666", "Alt V")]
+    [InlineData("consultorio/atendimento/7d4a2f0e-1111-4222-8333-444455556666", "Alt V|F2")]
     [InlineData("consultorio/atendimento/7d4a2f0e-1111-4222-8333-444455556666/folha", "")]
     [InlineData("indicadores", "")]
     [InlineData("", "")]

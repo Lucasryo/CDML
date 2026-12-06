@@ -191,10 +191,13 @@ internal static class BaseDeLeitura
     public static LinhaDeTitulo ParaLinha(ParcelaComTitulo p, DateOnly hoje, decimal? limite)
     {
         var situacao = Parcela.CalcularSituacao(p.Valor, p.ValorBaixado, p.Vencimento, p.Cancelado, hoje);
+        // v115 (dono, 06/12/2026): o paciente paga no ato; conta de paciente vencida não existe. A linha dele segue em aberto.
+        var pacienteVencido = p.Natureza == NaturezaDoTitulo.Receber && p.TipoDeContraparte == TipoDeContraparte.Paciente && situacao == SituacaoDaParcela.Vencida;
+        if (pacienteVencido) situacao = SituacaoDaParcela.Aberta;
         var aprovacao = Aprovacao(p, limite);
         var saldo = p.Cancelado ? 0 : p.Valor - p.ValorBaixado;
         return new LinhaDeTitulo(p.ParcelaId, p.TituloId, p.Natureza, p.Vencimento, p.Vencimento.DayNumber - hoje.DayNumber, p.ContraparteId, p.Contraparte, p.TipoDeContraparte,
             p.Descricao, p.Documento, p.Categoria, p.Numero, p.Total, p.RecorrenciaId is not null, p.Valor, p.ValorBaixado, saldo, situacao,
-            !p.Cancelado && saldo > 0 && p.Vencimento < hoje, Rotulo(p.Natureza, situacao, p.Vencimento, hoje, aprovacao), aprovacao);
+            !pacienteVencido && !p.Cancelado && saldo > 0 && p.Vencimento < hoje, Rotulo(p.Natureza, situacao, p.Vencimento, hoje, aprovacao), aprovacao);
     }
 }

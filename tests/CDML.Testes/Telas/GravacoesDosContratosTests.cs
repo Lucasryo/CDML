@@ -24,6 +24,7 @@ public class GravacoesDosContratosTests
     [
         "INotasFiscaisNaTela.BaixarAsync",   // baixa o arquivo (download do XML ou do PDF), não dá baixa em nada
         "IMesaNaTela.ProporRemarcacaoAsync",   // só calcula a proposta (Ler); quem grava é o RemarcarEmLoteAsync
+        "IComandoDaAgendaNaTela.ResolverAsync",   // v115: só interpreta a frase e monta o endereço da Agenda; quem grava é a Agenda
     ];
 
     private static IEnumerable<MethodInfo> MetodosDosContratos() =>

@@ -50,7 +50,7 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
     }
 
     /// <summary>v114: com "true", o pipeline do Program.cs fora do desenvolvimento (UseExceptionHandler, reexecução da
-    /// "não encontrada") e os endereços do DICOM.</summary>
+    /// "não encontrada") e os endereços do DICOM e do webhook do WhatsApp.</summary>
     public const string ChaveComoNaProducao = "Teste:ComoNaProducao";
 
     public BancoDeTeste Banco { get; }
@@ -116,6 +116,7 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
 
         var app = construtor.Build();
         var comoNaProducao = construtor.Configuration.GetValue<bool>(ChaveComoNaProducao);
+        CDML.Web.Situacao.MedidorDosPedidos.UseMedidorDosPedidos(app); // primeiro da cadeia, como no Program.cs (metas de serviço)
         if (comoNaProducao)
         {
             // v114 (uso real): as reexecuções do Program.cs fora do desenvolvimento (página de erro e "não encontrada").
@@ -137,6 +138,7 @@ public sealed partial class HospedeiroDeTeste : IAsyncDisposable
         if (comoNaProducao)
         {
             app.MapDicom();
+            app.MapWebhookDoWhatsApp(); // a borda (LimitesDaBorda): o endereço aberto da Meta, com o seu freio
             // Um endereço de script que responde só o código, sem corpo (como o 404 do recurso desligado): mostra a armadilha.
             app.MapPost("/teste/sem-corpo/{status:int}", (int status) => Microsoft.AspNetCore.Http.Results.StatusCode(status)).DisableAntiforgery();
         }

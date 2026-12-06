@@ -171,66 +171,6 @@ public class FinanceiroNoDesenhoV6Tests : ContextoDasTelas
         fechado.Aberta.Should().Be("conferir");
     }
 
-    // ───────────────────────────── Régua de cobrança ─────────────────────────────
-
-    [Fact]
-    public void Cobranca_tem_o_esqueleto_da_v6_e_o_devedor_abre_logo_abaixo_da_linha()
-    {
-        var t = Abrir<TelaDaRegua>("cobranca");
-
-        TemAAjuda(t, "Régua de cobrança", "Mostra quem está em atraso, o que a régua vai enviar e o que a equipe precisa fazer hoje", "Régua", "Etapa", "Faixa de atraso", "Pausa");
-        FaixaComFio(t, "Total vencido", "1 a 5 dias", "6 a 15 dias", "16 a 30 dias");
-        t.Find("[data-indicador=total]").ClassList.Should().Contain("indicador--vencido");
-        t.FindAll(".botao--principal").Should().BeEmpty("a inadimplência é leitura: as ações ficam no detalhe do devedor");
-        t.FindAll(".grade--lado, aside.detalhe").Should().BeEmpty("o detalhe abre no lugar, não num painel ao lado");
-
-        NaFila(t, () => t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains("Carlos Eduardo Silva", StringComparison.Ordinal)).Click());
-        Esperar(t, () => t.FindAll("tr.tabela__detalhe [data-historico]").Count == 1 && t.Find("[data-historico]").TextContent.Contains("O que já foi feito", StringComparison.Ordinal));
-        t.Find("tr.tabela__detalhe").PreviousElementSibling!.TextContent.Should().Contain("Carlos Eduardo Silva", "o detalhe nasce logo abaixo da linha escolhida");
-        t.FindAll("[data-historico] [data-acao=promessa], [data-historico] [data-acao=pausa-pedido], [data-historico] [data-acao=contestacao], [data-historico] [data-acao=nao-quer-receber], [data-historico] [data-acao=enviar-agora]")
-            .Should().HaveCount(5, "nenhuma ação do devedor saiu");
-    }
-
-    [Fact]
-    public void Na_cobranca_o_total_vencido_abre_os_devedores_no_lugar_um_pop_out_por_vez()
-    {
-        var t = Abrir<TelaDaRegua>("cobranca");
-
-        NaFila(t, () => t.Find("[data-indicador-abre=total]").Click());
-        var pop = t.Find("[data-popout-detalhe=total]");
-        pop.QuerySelectorAll(".lista-curta__linha").Should().HaveCount(4, "os quatro devedores que o total soma");
-        SemEspaco(pop.QuerySelector(".popout__total")!.TextContent).Should().Be(SemEspaco(t.Find("[data-indicador=total]").TextContent));
-        pop.QuerySelectorAll("button[data-acao]").Should().BeEmpty("pop-out de número é só leitura");
-
-        NaFila(t, () => t.Find("[data-indicador-abre=faixa-2]").Click());
-        t.FindAll("[data-popout-detalhe=total]").Should().BeEmpty("um pop-out por vez");
-        t.FindAll("[data-popout-detalhe=faixa-2] .lista-curta__linha").Should().ContainSingle("só quem está na faixa").Which.TextContent.Should().Contain("Carlos Eduardo Silva");
-    }
-
-    [Fact]
-    public void Cobranca_devolve_a_aba_ao_endereco_e_as_tarefas_ficam_numa_lista_com_fio()
-    {
-        var t = Abrir<TelaDaRegua>("cobranca");
-
-        NaFila(t, () => t.Find("#aba-tarefas").Click());
-        Esperar(t, () => t.FindAll("[data-tarefa]").Count == 2);
-        Nav.Uri.Should().EndWith("cobranca?aba=tarefas");
-        t.FindAll("ul.lista-fio > li[data-tarefa]").Should().HaveCount(2);
-        t.FindAll("[data-tarefa].cartao, [data-tarefa] .cartao").Should().BeEmpty("nada de cartão por tarefa");
-        t.FindAll(".botao--principal").Should().BeEmpty();
-
-        NaFila(t, () => t.Find("#aba-etapas").Click());
-        Esperar(t, () => t.FindAll("[data-acao=editar-etapa]").Count == 6);
-        Nav.Uri.Should().EndWith("cobranca?aba=etapas");
-        t.FindAll(".botao--principal").Should().ContainSingle("uma ação principal por vista: ligar a régua OU nova etapa");
-
-        NaFila(t, () => t.Find("#aba-inadimplencia").Click());
-        Esperar(t, () => t.FindAll(".indicador").Count == 4);
-        Nav.Uri.Should().EndWith("cobranca", "a aba de partida não entra no endereço");
-        Enderecos.AbaDaCobrancaEm("modelos").Should().Be("etapas");
-        Enderecos.AbaDaCobrancaEm("xyz").Should().Be("inadimplencia");
-    }
-
     // ───────────────────────────── Recorrentes ─────────────────────────────
 
     [Fact]
@@ -304,7 +244,7 @@ public class FinanceiroNoDesenhoV6Tests : ContextoDasTelas
     }
 
     [Fact]
-    public void Nova_recorrente_e_etapa_da_regua_abrem_no_popout_grande_com_a_previa_ao_lado()
+    public void Nova_recorrente_abre_no_popout_grande_com_a_previa_ao_lado()
     {
         var r = Abrir<Recorrentes>("recorrentes");
         NaFila(r, () => r.Find("[data-acao=nova-recorrente]").Click());
@@ -312,14 +252,5 @@ public class FinanceiroNoDesenhoV6Tests : ContextoDasTelas
         var rec = r.Find("[data-flutuante=recorrente]");
         rec.ClassList.Should().Contain("modal--detalhe").And.Contain("modal--acao").And.NotContain("lateral");
         rec.QuerySelector(".flutua__miniatura").Should().NotBeNull();
-
-        var c = Abrir<TelaDaRegua>("cobranca?aba=etapas");
-        Esperar(c, () => c.FindAll("[data-acao=editar-etapa]").Count == 6);
-        NaFila(c, () => c.FindAll("[data-acao=editar-etapa]")[0].Click());
-        Esperar(c, () => c.FindAll("#e-texto").Count == 1);
-        var etapa = c.Find("[data-flutuante=etapa]");
-        etapa.ClassList.Should().Contain("modal--detalhe").And.NotContain("lateral");
-        etapa.QuerySelector(".flutua__miniatura").Should().NotBeNull();
-        etapa.QuerySelector(".detalhe-grande__colunas [data-previa-etapa]").Should().NotBeNull("a prévia fica ao lado do texto, não embaixo");
     }
 }

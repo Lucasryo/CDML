@@ -263,6 +263,20 @@ public interface IServicoDeRepasses
     Task<Resultado<Guid>> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default);
 
     /// <summary>
+    /// A prévia do lote do mês (docs/decisoes/repasses-em-lote.md): quem está pronto para fechar, com o valor, e quem fica de fora,
+    /// com o motivo em frase. Pede Financeiro.Ver; não grava nada.
+    /// </summary>
+    Task<PreviaDoLoteDeRepasse> PreverLoteAsync(int ano, int mes, CancellationToken ct = default);
+
+    /// <summary>
+    /// Fecha em lote os profissionais confirmados, cada um pelo mesmo fechamento do individual: cada um entra inteiro (linhas, conta
+    /// a pagar e trilha no mesmo salvamento) ou não entra, e o resultado diz o desfecho de cada um. O mesmo pedido (mesma chave de
+    /// idempotência) repetido não fecha nada duas vezes. Recusa o lote inteiro, sem gravar nada, quando falta o vencimento, a lista
+    /// está vazia ou o mês não terminou. Pede Financeiro.FecharRepasses.
+    /// </summary>
+    Task<Resultado<ResultadoDoLoteDeRepasse>> FecharEmLoteAsync(PedidoDeFechamentoEmLote pedido, CancellationToken ct = default);
+
+    /// <summary>
     /// Estorna um fechamento, com motivo: ele fica marcado (quem, quando, por quê), as guias voltam a poder
     /// entrar em outro fechamento e a conta a pagar é cancelada no mesmo salvamento. Recusa se a conta já
     /// tem pagamento (estorne o pagamento antes, em Contas a pagar). Pede Financeiro.FecharRepasses.

@@ -232,7 +232,7 @@ public sealed partial class RecepcaoDaPrevia
 
     /// <summary>
     /// A central de relatórios na prévia: o motor de verdade (CentralDeRelatorios e as leituras que ela reusa) sobre os mesmos
-    /// dados fictícios. Sem a régua (ela mora no registro da cobrança): o atraso vem da leitura do financeiro.
+    /// dados fictícios. O que está em aberto vem da leitura do financeiro.
     /// </summary>
     public CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios Relatorios(IServiceProvider sp)
     {
@@ -531,6 +531,7 @@ public sealed partial class RecepcaoDaPrevia
         SemearCrm(d, autor, agora);
         SemearPedidosDoPortal(d, hoje, calendario, agora);
         SemearTermoEDocumentos(d, autor, agora);
+        SemearAFazer(d, hoje, calendario, autor, agora);   // v115
         return d;
     }
 

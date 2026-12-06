@@ -32,7 +32,13 @@ flowchart LR
 | Homologação | a cliente e a equipe testam antes | Nginx, CDML, PostgreSQL próprio com a **clínica fictícia**; nunca dado real |
 | Armazenamento de objetos | backup fora das duas | repositório pgBackRest cifrado (outro provedor ou outra região) |
 
-**Metas de projeto:** voltar em até **1 hora** e perder no máximo **5 minutos** de lançamento.
+> **Histórico (dono, 19/11/2026):** a reserva foi cortada; a instalação no ar é **uma VPS só** (`PAPEL=unica`). As seções sobre a
+> reserva ficam como referência, para o dia em que ela voltar. As metas que valem hoje estão em
+> [`slo-e-metas-de-desempenho.md`](decisoes/slo-e-metas-de-desempenho.md): erro de pessoa RPO 0 / RTO 2 h; perda da máquina
+> RPO ≈ 2 min / RTO 4 h, **só com o backup externo (`repo2`)**; disponibilidade de 99,5% no horário da clínica (a página
+> pública `/situacao` ainda compara com 99,9%: a escolha entre os dois números é do dono).
+
+**Metas de projeto (com a reserva, histórico):** voltar em até **1 hora** e perder no máximo **5 minutos** de lançamento.
 O que torna isso realista, e quando não é, está em [Metas: são realistas?](#metas-são-realistas).
 
 ## 1. Preparar cada máquina (as três)
@@ -40,8 +46,10 @@ O que torna isso realista, e quando não é, está em [Metas: são realistas?](#
 Ubuntu 24.04 LTS ou Debian 12, atualizado, com acesso por chave SSH (senha desligada).
 
 ```bash
-# Pacotes: .NET 8 (runtime ASP.NET Core), PostgreSQL 16, Nginx, certbot, pgBackRest, WireGuard
-apt-get update && apt-get install -y aspnetcore-runtime-8.0 postgresql-16 nginx certbot \
+# Pacotes: .NET 10 (runtime ASP.NET Core), PostgreSQL 16, Nginx, certbot, pgBackRest, WireGuard
+# (até a v112 era o .NET 8; desde a v113 o sistema é net10.0 e o pacote publicado não roda no runtime 8.
+#  Se o apt não achar aspnetcore-runtime-10.0, acrescente antes o repositório de pacotes da Microsoft para a distribuição.)
+apt-get update && apt-get install -y aspnetcore-runtime-10.0 postgresql-16 nginx certbot \
     python3-certbot-nginx pgbackrest wireguard rsync curl
 # Usuário da aplicação, sem login
 useradd --system --home /nonexistent --shell /usr/sbin/nologin cdml
@@ -76,10 +84,15 @@ needrestart -r l
 
 1. **Banco.** `sudo -u postgres createuser cdml && sudo -u postgres createdb -O cdml cdml`,
    `GRANT pg_monitor TO cdml;` (o vigia lê o estado da replicação), as linhas de
-   `deploy/postgres/pg_hba.exemplo` e `deploy/postgres/producao.conf` em `conf.d/`. Papel de
+   `deploy/postgres/pg_hba.exemplo`, `deploy/postgres/producao.conf` e `deploy/postgres/desempenho.conf` em `conf.d/`
+   (este pede reinício e, depois, `CREATE EXTENSION pg_stat_statements;` no banco cdml; ver
+   [banco-desempenho-e-indices.md](decisoes/banco-desempenho-e-indices.md)). Papel de
    replicação: `CREATE ROLE replicacao REPLICATION LOGIN PASSWORD '<gere uma frase longa>'`.
 2. **Configuração.** `deploy/config/cdml.env.exemplo` → `/etc/cdml/cdml.env` (root:cdml, 0640),
-   trocando o nome do sistema e o da clínica. Nunca ponha `*` no `AllowedHosts`: o link de "Esqueci a senha" sai
+   trocando o nome do sistema e o da clínica. Telemetria (`Telemetria__*`, `OTEL_EXPORTER_OTLP_ENDPOINT`), assistente da
+   consulta (`Assistente__*`) e teleconsulta (`deploy/config/teleconsulta.env.exemplo`) ficam DESLIGADOS na instalação: cada um só
+   liga com a decisão registrada do dono e da direção (destino e custo), em `observabilidade-opentelemetry.md`,
+   `assistente-da-consulta-ia.md` e `teleconsulta.md`. Nunca ponha `*` no `AllowedHosts`: o link de "Esqueci a senha" sai
    com o endereço do pedido, e só a lista de nomes (mais o servidor padrão do Nginx) impede um Host forjado. Crie a pasta dos arquivos antes de ligar:
    `install -d -o cdml -g cdml -m 0750 /var/lib/cdml/arquivos` (é a `Arquivos__Pasta`; sem ela, Meu dia, Documentos e
    Conciliação falham com "Read-only file system"). Os arquivos dessa pasta **não** estão no backup do banco: entram na
@@ -94,6 +107,9 @@ needrestart -r l
    saída; o cache do navegador é decidido pela aplicação, e o Nginx não acrescenta Cache-Control. Se a cor no ar for
    de uma versão anterior à v98, o `apontar_nginx_para` liga o no-cache antigo em JS, CSS e sw.js escrevendo
    `/etc/nginx/cdml-cache-legado-ligado.conf`; `voltar-versao.sh` faz isso sozinho),
+   `deploy/nginx/cdml-limites-zonas.conf` → `/etc/nginx/conf.d/` e `deploy/nginx/cdml-limites.conf` → `/etc/nginx/snippets/`
+   (freio por endereço na entrada, no webhook e no PDF do portal; sem as zonas, o `nginx -t` recusa o site:
+   [decisão](decisoes/borda-limites-e-cabecalhos.md)),
    `certbot --nginx -d sistema.clinica.exemplo`. Combine com quem cuida do DNS um **TTL de 300 s** no
    nome do sistema (é o que deixa a troca chegar aos navegadores em 5 minutos).
 5. **Primeiro gestor.** Com a aplicação instalada e o banco migrado:
@@ -117,7 +133,8 @@ needrestart -r l
      -D /var/lib/postgresql/16/main -R -C -S reserva -X stream -P
    ```
    (`-C -S reserva` cria o slot na produção; `-R` grava `standby.signal` e a conexão.) Copie
-   `deploy/postgres/reserva.conf` para `conf.d/` e suba o PostgreSQL.
+   `deploy/postgres/reserva.conf` e `deploy/postgres/desempenho.conf` para `conf.d/` e suba o PostgreSQL (a extensão
+   pg_stat_statements chega pela réplica).
 3. **Aplicação desligada.** Mesmo pacote, mesma configuração (vêm pela sincronização), mas
    `systemctl disable cdml@azul cdml@verde`. `operacao.env` próprio com `PAPEL=reserva`.
 4. **SSH da sincronização.** Na produção, uma chave só para isso, autorizada no root da reserva
@@ -232,7 +249,8 @@ Quando a clínica decide não pagar a segunda VPS, a produção roda sozinha. O 
 
 Passos (os da seção 2, com estas trocas):
 
-1. **Banco:** `deploy/postgres/unica.conf` em `conf.d/` (dono postgres, 0644), sem papel de replicação.
+1. **Banco:** `deploy/postgres/unica.conf` e `deploy/postgres/desempenho.conf` em `conf.d/` (dono postgres, 0644), sem papel de
+   replicação.
 2. **Backup:** `deploy/postgres/pgbackrest-unica.conf.exemplo` em `/etc/pgbackrest/pgbackrest.conf`. O `repo1` é local
    (volta rápida de um erro); o `repo2`, no armazenamento de objetos fora do provedor, é o que protege da perda da
    máquina. **Sem o `repo2`, diga à clínica que o backup não está fora da máquina.**

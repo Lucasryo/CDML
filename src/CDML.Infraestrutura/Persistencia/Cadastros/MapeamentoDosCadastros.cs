@@ -31,6 +31,9 @@ internal sealed class MapeamentoDaContraparte : IEntityTypeConfiguration<Contrap
         b.Navigation(c => c.Consentimento).IsRequired();
         b.HasIndex(c => c.Documento);
         b.HasIndex(c => new { c.Tipo, c.Nome });
+        // Desempenho (docs/decisoes/banco-desempenho-e-indices.md): a lista de Pacientes abre pelos mais recentes (Tipo + CriadaEm): sem o índice,
+        // ordenava todos os pacientes a cada página.
+        b.HasIndex(c => new { c.Tipo, c.CriadaEm });
         Convencoes.AplicarPadroes(b);
     }
 }

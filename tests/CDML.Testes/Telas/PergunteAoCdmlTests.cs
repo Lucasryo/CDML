@@ -103,7 +103,7 @@ public class PergunteAoCdmlTests : ContextoDasTelas
         c.FindAll("[data-comando-item='Ir para']").Should().Contain(i => i.GetAttribute("href") == "consultorio/documentos");
         Digitar(c, "quanto custa a consulta");
         c.FindAll("[data-resposta-do-comando]").Should().BeEmpty("não inventa resposta");
-        c.FindAll("[data-comando-vazio]").Should().ContainSingle();
+        Esperar(c, () => c.FindAll("[data-comando-vazio]").Count == 1); // a busca de pacientes espera a digitação parar (v115)
     }
 
     [Fact]

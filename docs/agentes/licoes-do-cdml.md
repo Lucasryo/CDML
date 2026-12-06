@@ -76,6 +76,14 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
     `ConfiguracaoDoFinanceiro`. A prévia semeia a mesma clínica fictícia em todos os lugares.
 12. **Texto de máquina** (B9, B14: "1 exame(s)", tela técnica em inglês). **Regra:** use `Formato.Quantos`. Todo erro chega
     à pessoa em português de clínica.
+13. **Bloco novo que repete o que a tela já mostra** (v115: o "Resumo do dia" trazia "Vencido" e "A pagar hoje" em cima do painel
+    que já os tinha, e um "Pede atenção" ao lado de "Precisa de você"). **Regra:** antes de pôr um número ou uma lista num bloco
+    novo, procure na MESMA tela quem já responde; o bloco novo mostra só o que faltava, e o que pede ação entra na fila que já existe.
+
+14. **Estado que mora em duas linhas** (06/12: o portal oferecia PIX de orçamento já recusado ou convertido, porque lia só o
+    aceite do envio; o lote de repasses fechava o valor recalculado, não o confirmado na prévia). **Regra:** a tela do
+    paciente lê o envio E o registro de origem; dois atos sobre a mesma coisa mexem na mesma linha versionada (um enxerga o
+    outro); a ação em lote leva o valor que a pessoa viu e recusa a unidade quando o recálculo difere.
 
 ## 4. Erros de processo que custaram horas
 
@@ -110,6 +118,14 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 - **Regra:** o que o layout e a página precisam ler juntos é lido UMA vez por pedido. Guarde a TAREFA em `HttpContext.Items`
   (não o resultado), e os dois esperam a mesma.
 
+### Lista que fica mais lenta a cada mês (banco, 06/12)
+- Com 4 anos fictícios, as Contas a receber faziam 119 consultas por clique: as contas e formas ativas eram relidas para cada
+  pessoa da página, e "o último pagamento de quem" lia a tabela de movimentos inteira por linha. O histórico do título filtrava
+  só por `EntidadeId`, e o índice da trilha começava por `Entidade`: lia a trilha toda (350 mil linhas).
+- **Regras:** nada de consulta dentro de laço sobre a página (leia antes, de uma vez, e use dicionário); índice novo só com a
+  consulta que o usa e o `EXPLAIN (ANALYZE)` antes e depois, num volume de anos (método em
+  `docs/decisoes/banco-desempenho-e-indices.md`); o índice serve se a consulta filtra pela PRIMEIRA coluna dele.
+
 ### Prévia com fontes diferentes
 - A prévia misturava o motor real, serviços falsos e um serviço próprio do consultório. Por isso os números não batiam.
 - **Plano** (Qualidade, P1–P7, `Shared/CDML/v13/previa-com-motor-real.md`): a prévia roda o motor real sobre um banco
@@ -121,10 +137,36 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 - **Regra:** o robô prepara o estado de que precisa (finaliza o que está em curso, usa "hoje" do relógio) e não supõe a
   prévia vazia.
 
+### Recurso ligado no teste que "não liga" (v115)
+- O teste gravou a `RegraDeRecurso` no banco e o serviço continuou desligado: o cenário já tinha lido os recursos, e o
+  retrato em memória (`CacheDosRecursos`, 30 s) nunca vence com o `RelogioFalso` parado.
+- **Regra:** depois de gravar a regra direto no banco, chame `CacheDosRecursos.Invalidar()` (ou ligue pela administração dos
+  recursos, que já invalida).
+
 ### Falha de infraestrutura não é falha de código
 - "Failed to install browsers" (apt sem rede no GitHub) derruba os robôs antes de qualquer teste.
 - **Regra:** abra o log antes de mexer no código. Se a falha for de rede, rode de novo. Nunca conclua "falha conhecida" sem
   comparar com o log da main.
+
+### Segundo clique no teste enquanto o botão ainda está ocupado (repasses em lote, 06/12)
+- **Sintoma:** o teste do "tentar de novo" esperava a frase da recusa aparecer e clicava de novo; o clique sumia e o teste
+  passava do prazo.
+- **Causa:** o `Botao` fica ocupado até o `OnClick` terminar, e o manipulador ainda relia a lista depois de mostrar a frase. O
+  segundo clique chegou com o botão ocupado e foi barrado (é a proteção contra duplo clique funcionando).
+- **Regra:** antes de clicar de novo no mesmo botão, espere `aria-busy` sair dele, além da frase.
+
+### Revisão de UX das telas novas (06/12)
+- **Rodapé que quebra em duas linhas a 1024:** o `Botao` desabilitado com `Dica` escreve a dica AO LADO dele; no rodapé de um
+  pop-out isso empurra a ação principal para a linha de baixo. **Regra:** no rodapé, o botão que não faz sentido agora some e o
+  porquê vai para o corpo, junto do assunto; o raro (recusar, cancelar link) vai para `MenuDaLinha Texto="Mais"`.
+- **Tabela rotulada no celular:** com três colunas, o rótulo (`data-rotulo`) sai com reticências a 390. Tabela de 4 números usa
+  `data-tabela-rotulada="2"` num ancestral da `.tabela-caixa`; o cabeçalho diz o período de cada coluna ("Comparec. 30 dias").
+- **Título de tabela no celular:** o `thead` vira só leitor de tela. Duas tabelas no mesmo pop-out levam título VISÍVEL antes
+  de cada uma (`h3` + `aria-labelledby`), e o estado de cada linha vai num selo.
+- **`.portal__item` não é flex sozinho** (só junto de `.portal__cartao`): quem quer o valor à direita põe `display: flex`.
+- **Prévia sem o Resumo do dia nem Orçamentos:** a prévia em memória não tem o motor do resumo e os orçamentos nascem desligados.
+  Para capturar: `dotnet run --project src/CDML.Web -- semear-ficticio --confirmar FICTICIO` no banco da prévia, servidor com
+  `Telas__PreviaNoBanco=true` e o recurso ligado em Configuração › Recursos.
 
 ### Integração e merge
 - O `merge_pull_request` só aceita o **SHA completo de 40 caracteres** (`git rev-parse`).
@@ -144,6 +186,9 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 - Python com `utf-8-sig` grava BOM. Edite sem BOM (skill `edic-a-o-de-arquivos-fonte-do-cdml`) e confira os 3 primeiros
   bytes antes do commit.
 - Um teste local parado com a máquina ociosa é trava, não lentidão. Use `--blame-hang`.
+- A pasta de rascunho (scratchpad) pode ser a mesma para várias frentes da sessão. Script temporário ali leva o nome da
+  frente (v115: um `previa-local.sh` de outra frente apontou a prévia para a worktree errada e falhou com "pending model
+  changes"). Antes de rodar, confira o caminho que ele imprime.
 
 ### Coordenação do time
 - Mensagens soltas e pedidos em fila num agente só atrasam tudo. **Regra:** um pedido completo por agente por rodada;
@@ -152,6 +197,15 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 - Revisão de UX e de design registrada só em mensagem não conta. Ela vai para uma linha em `Shared/CDML/v12/revisoes.md`.
 - O navegador do OpenBot compartilha cookies. **Regra:** cada caçador usa uma conta e um endereço (`localhost`,
   `127.0.0.1`, `[::1]`) na prévia compartilhada.
+
+### Cabeçalho de segurança que desliga função (borda, 06/12/2026)
+- **Sintoma:** o ditado por voz e o PDF do visor de arquivos da ficha não funcionavam, sem erro na tela.
+- **Causa:** a `Permissions-Policy` tinha `microphone=()` (nega o microfone à própria página) e a CSP tinha `object-src 'none'`
+  (bloqueia o `<object>` do PDF). Os testes HTTP só conferiam que os cabeçalhos existiam.
+- **Regras:**
+  - antes de fechar uma permissão ou uma diretiva, procure quem a usa (`getUserMedia`, `SpeechRecognition`, `<object>`,
+    `<iframe>`, `window.open`) e prove no navegador (Chrome sem cabeça, `securitypolicyviolation` e `document.featurePolicy`);
+  - resposta 4xx sem corpo vira a "não encontrada" (reexecução das páginas de estado): quem recusa escreve a frase no corpo.
 
 ### Celular e tablet (19/11/2026)
 - **Sintoma:** o dono abriu o sistema no celular e no tablet e viu "zero responsividade", com zoom ao tocar nos campos.
@@ -164,6 +218,21 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
   - campo com texto menor que 16 no celular é defeito; nunca trave o zoom (`maximum-scale`, `user-scalable`);
   - regra de largura de pop-out numa tela tem de deixar o celular vencer (`.sobreposto > .modal` no celular.css);
   - service worker só guarda o estático; página, `/_blazor` e dado de paciente nunca.
+
+### Decisão gravada com o relógio parado (v115, A fazer agora)
+- **Sintoma:** no teste de banco, "adiar" e logo depois "reabrir" a mesma sugestão deixava a sugestão fora da fila.
+- **Causa:** as duas decisões tinham o mesmo `Em` (o relógio do teste não anda) e "vale a mais recente" escolhia qualquer uma.
+- **Regra:** teste que grava duas decisões seguidas sobre a mesma coisa avança o relógio entre elas (`a.Relogio.Hora`).
+- **Também:** entidade nova muda o modelo, e a prévia (`tools/previa.sh`) recusa subir com "pending model changes" enquanto a
+  migração não existe. Numa frente sem migração, a tela se confere pelo bUnit com os serviços da prévia (`ContextoDasTelas`) e as
+  capturas ficam para depois da integração.
+### Assistente da consulta, IA (06/12/2026)
+- O SDK oficial `Anthropic` 13 manda a chave em `Authorization: Bearer`, não em `x-api-key`. **Regra:** teste de adaptador confere
+  o pedido que saiu de verdade (`HttpMessageHandler` falso), não o cabeçalho que a documentação antiga mostra.
+- Script de captura que clica logo depois do `goto` perde o clique: a página veio pré-renderizada e o circuito do Blazor ainda não
+  ligou. **Regra:** espere a rede assentar antes do primeiro clique.
+- O `tools/postgres-local.sh` precisa baixar o `pgserver`; sem rede para o PyPI, a prévia não sobe. **Saída:** com um PostgreSQL
+  já de pé, rode os passos do `tools/previa.sh` à mão com a conexão dele.
 
 ## 5. Antes de abrir o PR
 
@@ -180,3 +249,8 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 - [ ] Só dados fictícios; `python3 tools/conferir-segredos.py` e `python3 tools/conferir-grade.py` passam; os arquivos estão sem
       BOM.
 - [ ] Testes locais com `--filter` da mudança (a suíte completa é o CI).
+- [ ] Rodou também os testes de regra das telas (`--filter "FullyQualifiedName~CDML.Testes.Telas"`): contrato com verbo de
+      gravação sem `[Grava]` (o aviso de "gravou" não dispara), parâmetro novo na consulta do endereço e serviço injetado
+      fora do guarda só aparecem ali. Na v115, quatro frentes passaram nos próprios testes e caíram nesses na integração.
+- [ ] O brief das frentes manda carregar as skills de `.claude/skills/` que se aplicam (regra de 19/11) e o relatório diz
+      quais foram usadas. Na v115 o brief comum não mandou, e o PR não pôde dizer quais cada frente usou.

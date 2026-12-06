@@ -233,7 +233,7 @@ public sealed partial class ConsultasDaRecepcao(IDadosDoFinanceiro dados, IUsuar
     public async Task<AvisosDaRecepcao> AvisosAsync(CancellationToken ct = default)
     {
         var hoje = Hoje;
-        var amanha = Calendario.ProximoDiaUtil(hoje.AddDays(1));
+        var amanha = GradeDaClinica.ProximoDiaDeAtendimento(await GradeDaClinica.HorarioAsync(Dados, ct).ConfigureAwait(false), Calendario, hoje.AddDays(1));
         int semConfirmar = 0, carteirinhas = 0, semGuia = 0;
         if (Usuario.Pode(PermissoesDaRecepcao.Ver))
         {

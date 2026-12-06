@@ -1,0 +1,34 @@
+/* =====================================================================================================================
+   Portal › Orçamento para aceitar (docs/decisoes/orcamento-aceito-no-portal.md): uma coluna no celular, os valores alinhados
+   à direita com algarismos de largura igual, a marca "Li e concordo" com toque de 48 px e o botão principal na largura toda
+   no celular. Só tokens do design system; nada rola de lado; nenhuma cor nova.
+   ===================================================================================================================== */
+
+.portal-orcamento { gap: var(--esp-16); }
+.portal-orcamento__itens .portal__item { padding: var(--esp-8) 0; border-bottom: var(--traco-1) solid var(--cor-borda); }
+/* O valor do item sempre à direita, na linha do nome (revisão de UX, 06/12: no celular o item quebrava e o valor descia à esquerda). */
+.portal-orcamento__itens .portal__item { display: flex; flex-wrap: nowrap; align-items: flex-start; }
+.portal-orcamento__itens .portal__item > div { flex: 1 1 0; }
+.portal-orcamento__itens .portal__item > span { flex: none; margin-left: auto; text-align: right; white-space: nowrap; font-variant-numeric: var(--numeros); }
+
+.portal-orcamento__contas { display: flex; flex-direction: column; gap: var(--esp-8); margin: 0; }
+.portal-orcamento__contas > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--esp-16); }
+.portal-orcamento__contas dt { color: var(--cor-texto-suave); }
+.portal-orcamento__contas dd { margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.portal-orcamento__total dt { color: var(--cor-texto); font-weight: var(--peso-forte); }
+.portal-orcamento__total dd { font-family: var(--fonte-titulo); font-size: var(--texto-32); line-height: var(--linha-40); font-variant-numeric: var(--numeros); }
+
+.portal-orcamento__concordo { align-items: flex-start; min-height: var(--controle-48); font-size: var(--texto-16); }
+.portal-orcamento__concordo input { flex: none; width: var(--esp-24); height: var(--esp-24); }
+/* O erro do "Li e concordo" mora junto da caixa, logo abaixo dela (revisão de UX, 06/12: ficava solto acima do formulário). */
+.portal-orcamento__concordo-campo { display: flex; flex-direction: column; gap: var(--esp-4); }
+
+.portal-orcamento__recusa summary { list-style: none; }
+.portal-orcamento__recusa summary::-webkit-details-marker { display: none; }
+.portal-orcamento__recusa[open] summary { margin-bottom: var(--esp-8); }
+.portal-orcamento__texto summary { cursor: pointer; color: var(--cor-texto-suave); min-height: var(--controle-48); display: flex; align-items: center; }
+.portal-orcamento__texto p { margin: 0; }
+
+@media (max-width: 599px) {
+  .portal-orcamento .portal-depois__acoes .botao, .portal-orcamento__recusa summary { width: 100%; justify-content: center; }
+}

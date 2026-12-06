@@ -206,8 +206,17 @@ public static class ContaDoAgendamento
         ArgumentNullException.ThrowIfNull(dados);
         ArgumentNullException.ThrowIfNull(a);
         var precos = await dados.ListarAsync(dados.Ler<PrecoDoParticular>().Where(p => p.Tipo == a.Tipo), ct).ConfigureAwait(false);
+        return PrecoNaLista(precos, a);
+    }
+
+    /// <summary>
+    /// A mesma escolha de <see cref="PrecoDoAgendamentoAsync"/> sobre preços já lidos (a lista que junta vários agendamentos lê a tabela
+    /// UMA vez, DX 11). A lista pode trazer preços de outros tipos: a escolha filtra pelo tipo do agendamento.
+    /// </summary>
+    internal static PrecoDoParticular? PrecoNaLista(IEnumerable<PrecoDoParticular> precos, Agendamento a)
+    {
         // v92: o particular que veio por cartão ou assistência sem ANS paga o preço da tabela desse convênio.
-        return await PrecoPeloCatalogoAsync(dados, precos, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, a.TipoDeAtendimentoId, a.TabelaDoConvenioId, ct).ConfigureAwait(false);
+        return PrecoPeloCatalogo(precos.Where(p => p.Tipo == a.Tipo), a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, a.TipoDeAtendimentoId, a.TabelaDoConvenioId);
     }
 
     /// <summary>
@@ -220,8 +229,14 @@ public static class ContaDoAgendamento
         Guid profissionalId, DateOnly data, Guid? tipoDeAtendimentoId, Guid? convenioId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(dados);
+        return Task.FromResult(PrecoPeloCatalogo(precos, tipo, codigo, profissionalId, data, tipoDeAtendimentoId, convenioId));
+    }
+
+    private static PrecoDoParticular? PrecoPeloCatalogo(IEnumerable<PrecoDoParticular> precos, TipoDeAgendamento tipo, string? codigo, Guid profissionalId, DateOnly data,
+        Guid? tipoDeAtendimentoId, Guid? convenioId)
+    {
         var id = tipoDeAtendimentoId == Guid.Empty ? null : tipoDeAtendimentoId;
-        return Task.FromResult(TabelaDoParticular.PrecoPara(precos, tipo, codigo, profissionalId, data, null, id, convenioId));
+        return TabelaDoParticular.PrecoPara(precos, tipo, codigo, profissionalId, data, null, id, convenioId);
     }
 
     public const string MotivoDaTabela = "O atendimento passou para a tabela de outro convênio";
@@ -282,17 +297,23 @@ public static class ContaDoAgendamento
     internal static async Task<decimal?> ValorDaTabelaAsync(IDadosDoFinanceiro dados, Agendamento a, PrecoDoParticular? preco, CancellationToken ct)
     {
         // v109: o que a recepção acrescentou já está na conta do extra (cobrado no ato): a tabela da consulta não o soma de novo.
-        var procedimentos = await dados.ListarAsync(dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo && !p.AcrescentadoNaRecepcao), ct)
-            .ConfigureAwait(false);
+        var procedimentos = await dados.ListarAsync(ProcedimentosQueSomam(dados).Where(p => p.AgendamentoId == a.Id), ct).ConfigureAwait(false);
         // v95 (dono, 29/11: "Retira isso de retorno grátis"): o retorno é um tipo comum e cobra o preço dele na tabela (que pode ser R$ 0,00).
         return Dominio.Consultorio.RegrasDosProcedimentos.ValorNoBalcao(preco?.Valor, procedimentos);
     }
 
+    /// <summary>Os procedimentos que somam no valor da tabela (o filtro de <see cref="ValorDaTabelaAsync"/>, num lugar só).</summary>
+    internal static IQueryable<Dominio.Consultorio.ProcedimentoNoAtendimento> ProcedimentosQueSomam(IDadosDoFinanceiro dados) =>
+        dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.Ativo && !p.AcrescentadoNaRecepcao);
+
     internal static string Referente(Agendamento a, PrecoDoParticular? preco, string profissional) =>
         $"{preco?.Descricao ?? Agendamento.Rotulo(a.Tipo)} com {profissional} em {a.Data:dd/MM/yyyy}";
 
+    /// <summary>O que a frase mostra quando o profissional não é achado.</summary>
+    internal const string ProfissionalSemNome = "o profissional";
+
     internal static async Task<string> NomeDoProfissionalAsync(IDadosDoFinanceiro dados, Guid id, CancellationToken ct) =>
-        await dados.PrimeiroAsync(dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == id).Select(p => p.Nome), ct).ConfigureAwait(false) ?? "o profissional";
+        await dados.PrimeiroAsync(dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == id).Select(p => p.Nome), ct).ConfigureAwait(false) ?? ProfissionalSemNome;
 
     /// <summary>
     /// v114 (bloco 3, h): a tabela que dá o preço do atendimento, para as frases de "sem preço": "A tabela do particular" ou

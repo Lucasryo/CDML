@@ -186,6 +186,23 @@ public class RepassesTests
     }
 
     [FatoComBanco]
+    public async Task Repasse_do_mes_que_acabou_a_fechar_entra_em_Precisa_de_voce_e_sai_depois_de_fechado()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        await OutubroAsync(c);
+        var daGestao = a.Servico<CDML.Aplicacao.Analise.Resumo.IPendenciasDaGestao>();
+
+        var linha = (await daGestao.ListarAsync()).Should().ContainSingle(p => p.Tipo == TiposDePendencia.RepassesAFechar).Subject;
+        var resumo = await a.Servico<IServicoDeRepasses>().ResumirAsync(2026, 10);
+        (linha.Valor, linha.Quantidade, linha.Titulo, linha.Acao).Should().Be((resumo.AFechar, resumo.ProfissionaisAFechar, "Repasses de outubro a fechar", "Fechar"));
+        linha.Valor.Should().Be(154m);
+
+        (await a.Servico<IServicoDeRepasses>().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 10, new DateOnly(2026, 11, 20)))).Sucesso.Should().BeTrue();
+        (await daGestao.ListarAsync()).Should().NotContain(p => p.Tipo == TiposDePendencia.RepassesAFechar, "fechado, nada pede ação");
+    }
+
+    [FatoComBanco]
     public async Task Fechar_grava_as_linhas_e_cria_a_conta_a_pagar_no_mesmo_salvamento_com_a_trilha_de_quem_fez_login()
     {
         var c = await CenarioAsync();

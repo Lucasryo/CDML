@@ -37,22 +37,15 @@
                     </Acoes>
                 </CartaoEmDestaque>
 
-                <FaixaDeIndicadores Colunas="3" Rotulo="O dia do particular">
-                    <Indicador Rotulo="Particular vencido" Indice="1" data-particular="vencido">
-                        <ChildContent><span class="@(d.AReceber.Vencido.Valor > 0 ? "indicador--vencido" : null)" data-particular-vencido><Valor Quantia="d.AReceber.Vencido.Valor" /></span></ChildContent>
-                        <ApoioRico>
-                            <span>@ApoioDoVencido(d.AReceber)</span>
-                            @if (d.AReceber.Vencido.Quantidade > 0) {<span aria-hidden="true"> · </span><a href="@Enderecos.Receber(SituacaoDoTitulo.Vencido, OrigemDoTitulo.Particular)" data-porta-a-receber>Cobrar</a>}
-                        </ApoioRico>
-                    </Indicador>
-                    <Indicador Rotulo="A receber hoje" Indice="2" data-particular="hoje">
+                <FaixaDeIndicadores Colunas="2" Rotulo="O dia do particular">
+                    <Indicador Rotulo="A receber hoje" Indice="1" data-particular="hoje">
                         <ChildContent><span data-particular-hoje><Valor Quantia="(d.AReceber.VenceHoje?.Valor ?? 0) + a.ValorEmAberto" /></span></ChildContent>
                         <ApoioRico>
                             <span>@ApoioDoHoje(d)</span><span aria-hidden="true"> · </span>
                             <a href="@Enderecos.Receber(SituacaoDoTitulo.VenceHoje, OrigemDoTitulo.Particular)" data-porta-hoje>Ver</a>
                         </ApoioRico>
                     </Indicador>
-                    <Indicador Rotulo="Saiu hoje" Indice="3" data-particular="saiu">
+                    <Indicador Rotulo="Saiu hoje" Indice="2" data-particular="saiu">
                         <ChildContent>
                             @if (_entradas is { } es) {<span data-particular-saiu><Valor Quantia="es.Saiu" /></span>}
                             else if (_entradasFalhou) {<span class="suave" data-sem-dado>Sem dado</span>}
@@ -134,10 +127,6 @@
         if (a.APorVir > 0) partes.Add($"{a.APorVir.ToString("N0", Formato.PtBr)} a vir");
         return string.Join(" · ", partes);
     }
-
-    internal static string ApoioDoVencido(AReceberDoParticular a) => a.Vencido.Quantidade == 0
-        ? "Nenhum paciente atrasado"
-        : $"{Formato.Quantos(a.Vencido.Quantidade, "parcela", "parcelas")}{(a.Vencido.MaisAntigo is { } m ? $", desde {Formato.DataCurta(m)}" : "")}";
 
     internal static string ApoioDoHoje(DiaDoParticular d)
     {

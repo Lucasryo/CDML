@@ -43,7 +43,8 @@ tipos em `PassoDoFluxo.cs`. Estilo: `componentes.css` (`.fluxo*`). Testes: `test
 
 O pop-out ocupa a tela, com o pé preso embaixo (`celular.css`). As colunas viram uma, e o lado desce para baixo do miolo. A
 lista dos passos vira uma fila de marcas que rola de lado, e só o passo de agora mostra o nome. A frase do pé fica numa linha
-própria. Com 5 ou mais peças no pé, o "Mais ações" do sistema recolhe as secundárias.
+própria. Com 5 ou mais peças no pé, o "Mais ações" do sistema recolhe as secundárias. As ações do "Mais" da linha
+(`MenuDaLinha`) entram soltas nessa mesma lista: um nível só, sem "Mais" dentro de "Mais ações" (v115).
 
 ## Quatro lentes
 

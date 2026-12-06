@@ -73,7 +73,7 @@ implementação no Blazor:
 |---|---|
 | Trilho de módulos e painel | Navegação em dois níveis (a moldura já está no código, em `Moldura/`) |
 | Barra de passos | A etapa de um processo dentro da linha de uma lista (recurso de glosa). Substitui o quadro de colunas, que não é usado |
-| Pop-out | Detalhe no lugar: número de topo, linha de convênio, selo de pendência, filtro, sino, botão de mais e conta (o `PopOut` existe; o "?" de cada tela já o usa) |
+| Pop-out | Detalhe no lugar: número de topo, linha de convênio, selo de pendência, filtro, sino, botão de mais e conta (o `PopOut` existe; o "?" de cada tela já o usa). Nunca encosta na borda da janela: 8 px de folga do lado para onde cresce, e vira de lado quando não cabe (`camada-nativa.css`; o JS antigo também guarda 8) |
 | Central de avisos | Tudo o que pede ação, cada item com a sua porta |
 | Busca com grupos | Telas, guias, pacientes e ações no Ctrl K |
 

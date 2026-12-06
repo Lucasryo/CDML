@@ -5,6 +5,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Assistente da consulta (v115): o SDK oficial da Anthropic para .NET (Apache-2.0), só no adaptador; nasce desligado. -->
+    <PackageReference Include="Anthropic" Version="13.17.0" />
     <PackageReference Include="ExcelDataReader" Version="3.9.0" />
     <!-- DICOM (v84): fo-dicom MS-PL; fo-dicom.Codecs MS-PL com nativos BSD/IJG (licenças conferidas no pacote, 27/11/2026). -->
     <PackageReference Include="fo-dicom" Version="5.2.6" />

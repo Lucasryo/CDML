@@ -37,7 +37,7 @@ public class MolduraTests : ContextoDasTelas
         m.FindAll(".funcoes__mais-lista .funcao").Select(f => f.GetAttribute("data-funcao")).Should().Equal(funcoes, "o \"Mais\" tem todas; o navegador mostra só as que não couberam");
         m.FindAll(".funcoes__lista .funcao[aria-current=page]").Select(f => f.GetAttribute("data-funcao")).Should().Equal("Contas a receber");
         // v88: nenhuma tela some; a que foi juntada acende o item da porta dela.
-        foreach (var (rota, item) in new[] { ("cobranca", "Contas a receber"), ("faturamento/guias", "Convênios"), ("recepcao/mesa", "Recepção do dia"), ("minha-agenda", "Meu dia"),
+        foreach (var (rota, item) in new[] { ("faturamento/guias", "Convênios"), ("recepcao/mesa", "Recepção do dia"), ("minha-agenda", "Meu dia"),
                      ("relatorios", "Números e relatórios"), ("acessos", "Equipe"), ("configuracao/integracoes", "Dados e integrações"), ("pacotes", "Pacotes") })
         {
             MenuDoSistema.Do(rota)!.Rotulo.Should().Be(item, $"{rota} é uma visão de {item}");

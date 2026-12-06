@@ -60,7 +60,7 @@ public class PermissoesNaTelaTests : ContextoDasTelas
             "v114: devolver e cancelar viraram permissões próprias; a antiga não promete mais isso");
         foreach (var nova in new[] { "Financeiro.CancelarDocumentos", "Financeiro.DevolverAoPaciente", "Financeiro.CorrigirFormaDePagamento" })
             t.Find($"[data-permissao='{nova}']").Closest("[data-setor]")!.GetAttribute("data-setor").Should().Be("Financeiro", "as que nasceram do Estornar ficam no setor dele");
-        t.Find("[data-permissao='Cobranca.ConfigurarRegua']").Closest("[data-setor]")!.GetAttribute("data-setor").Should().Be("Financeiro");
+        t.FindAll("[data-permissao^='Cobranca.']").Should().BeEmpty("v115: a clínica não usa régua; nenhuma permissão dela para marcar");
 
         // A conta do setor acompanha a marca.
         var conta = () => t.Find("[data-setor='Recepção'] [data-marcadas-no-setor]").TextContent.Trim();

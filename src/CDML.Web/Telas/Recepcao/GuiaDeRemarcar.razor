@@ -35,6 +35,8 @@
                 <LinhaDoResumo Rotulo="Era" Selo="@(_feito && _antigoLivre == true ? "livre agora" : null)" TipoDoSelo="sucesso">@RegrasDoFluxoDeAgendar.Quando(ag.Data, ag.Inicio, Relogio.Hoje)</LinhaDoResumo>
                 <LinhaDoResumo Rotulo="Vai para" Forte="true" data-novo-horario>@VaiPara</LinhaDoResumo>
             </ResumoDaAcao>
+            @* Agenda por comando escrito: o horário que a frase achou e o novo dia e hora pedidos, para conferir. *@
+            @if (!_feito) {<ConferidosDoComando Itens="DoComando" />}
             @if (Conferidos().Count > 0) {<ConferidosDoFluxo Itens="Conferidos()" Vivo="!_feito" />}
         }
     </Lado>
@@ -51,6 +53,13 @@
     [Parameter] public EventCallback<VagaPedida?> OnRemarcado { get; set; }
     /// <summary>A frase do pé quando o guia abre de outro ("Fechar volta ao bloqueio").</summary>
     [Parameter] public string? Origem { get; set; }
+
+    /// <summary>Agenda por comando escrito: o novo dia e a hora da frase. A hora só vem escolhida se está livre; senão, o dia abre e a pessoa escolhe.</summary>
+    [Parameter] public DateOnly? NovoDia { get; set; }
+    [Parameter] public TimeOnly? NovaHora { get; set; }
+
+    /// <summary>Agenda por comando escrito: o que veio da frase, para conferir ao lado.</summary>
+    [Parameter] public IReadOnlyList<CDML.Aplicacao.Recepcao.ComandoDaAgenda.ConferenciaDoComando>? DoComando { get; set; }
 
     private int _passo = 1;
     private bool _feito, _copiada, _procurando, _livresSemGrade, _outro;
@@ -87,6 +96,15 @@
         Reiniciar();
         _de = a.AgendamentoId;
         await ProcurarAsync(a);
+        if (NovoDia is { } dia && dia >= Relogio.Hoje) await PedidoPeloComandoAsync(dia);
+    }
+
+    /// <summary>O dia da frase no lugar da sugestão: os livres dele abertos e a hora escolhida só se está livre (ocupada, a pessoa escolhe).</summary>
+    private async Task PedidoPeloComandoAsync(DateOnly dia)
+    {
+        _outro = false;
+        await OutroDiaAsync(dia);
+        _novo = NovaHora is { } h && _livresDoDia.Contains(h) ? (dia, h, _livresSemGrade) : null;
     }
 
     // ───────────────────────── Passo 1: novo horário ─────────────────────────

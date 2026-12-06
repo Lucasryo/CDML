@@ -14,6 +14,7 @@ public static class Medidores
     public const string DasSessoes = "cdml.sessoes.abertas";
     public const string DoTempoDaTela = "cdml.tela.tempo";
     public const string DosErros = "cdml.erros";
+    public const string DoTempoDoPedido = "cdml.http.tempo";
 
     private static readonly Meter Medidor = new(Nome);
 
@@ -22,6 +23,13 @@ public static class Medidores
 
     /// <summary>Quanto o servidor levou para responder a cada ação da pessoa numa tela (clique, digitação, troca de tela).</summary>
     public static readonly Histogram<double> TempoDaTela = Medidor.CreateHistogram<double>(DoTempoDaTela, "ms", "Tempo de resposta do servidor a cada ação, por tela");
+
+    /// <summary>
+    /// Quanto o servidor levou para responder a cada pedido HTTP fora do circuito do Blazor (a primeira carga de uma página, /saude,
+    /// DICOM, treinamento, portal, webhook, entrada), por molde da rota ("rota") e classe do código ("classe": 2xx, 3xx, 4xx, 5xx).
+    /// Quem mede é o <see cref="MedidorDosPedidos"/>.
+    /// </summary>
+    public static readonly Histogram<double> TempoDoPedido = Medidor.CreateHistogram<double>(DoTempoDoPedido, "ms", "Tempo de resposta de cada pedido HTTP fora do circuito, por rota e classe do código");
 
     /// <summary>Os erros não tratados, por tela.</summary>
     public static readonly Counter<long> Erros = Medidor.CreateCounter<long>(DosErros, "{erro}", "Erros não tratados, por tela");

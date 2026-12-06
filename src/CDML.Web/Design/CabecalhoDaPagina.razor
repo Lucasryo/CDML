@@ -18,7 +18,7 @@
     {
         <div class="linha g-8">
             @if (Voltar is not null) {<Botao Tipo="icone" Compacto="true" Icone="esquerda" Href="@Voltar" RotuloAcessivel="@RotuloDoVoltar" Dica="@RotuloDoVoltar" data-voltar />}
-            <h1 tabindex="-1">@Titulo</h1><AjudaDaTela Tela="@Titulo" Serve="@Serve" />@Selos
+            <h1 tabindex="-1">@Titulo</h1><AjudaDaTela Tela="@Titulo" Serve="@Serve" Termos="Termos" />@Selos
             @if (Navegacao is not null) {<div class="pagina__nav">@Navegacao</div>}
         </div>
     }
@@ -31,6 +31,8 @@
 
     [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
     [Parameter, EditorRequired] public string Serve { get; set; } = string.Empty;
+    /// <summary>Os 2 ou 3 termos da tela que o "?" explica (AjudaDaTela). Vazio: só a frase do Serve.</summary>
+    [Parameter] public IReadOnlyList<TermoDaAjuda> Termos { get; set; } = [];
     [Parameter] public RenderFragment? Acoes { get; set; }
     /// <summary>A frase é o recado da tela e fica à vista (erro, não encontrada, em construção).</summary>
     [Parameter] public bool Recado { get; set; }

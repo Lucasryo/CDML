@@ -85,9 +85,19 @@ public sealed class ServicoDaRecepcaoV8A(IDadosDoFinanceiro dados, IUsuarioAtual
     public async Task<IReadOnlyList<OrcamentoNaTela>> OrcamentosAsync(CancellationToken ct = default)
     {
         ExigirLeitura(PermissoesDaRecepcao.Ver);
-        var lista = await Dados.ListarAsync(Dados.Ler<OrcamentoDoParticular>().OrderByDescending(o => o.Numero).Take(200), ct).ConfigureAwait(false);
+        var lista = await Dados.ListarAsync(PaginaDeOrcamentos(Dados.Ler<OrcamentoDoParticular>()), ct).ConfigureAwait(false);
         return lista.Select(NaTela).ToList();
     }
+
+    /// <summary>Quantos orçamentos a tela mostra: os mais recentes pelo número.</summary>
+    public const int OrcamentosPorPagina = 200;
+
+    /// <summary>
+    /// A página da tela de orçamentos, num lugar só: a lista e o andamento no portal (<c>ServicoDoOrcamentoNoPortal.AndamentosAsync</c>)
+    /// leem os mesmos orçamentos.
+    /// </summary>
+    public static IQueryable<OrcamentoDoParticular> PaginaDeOrcamentos(IQueryable<OrcamentoDoParticular> orcamentos) =>
+        orcamentos.OrderByDescending(o => o.Numero).Take(OrcamentosPorPagina);
 
     public async Task<OrcamentoNaTela?> OrcamentoAsync(Guid id, CancellationToken ct = default)
     {
@@ -121,6 +131,12 @@ public sealed class ServicoDaRecepcaoV8A(IDadosDoFinanceiro dados, IUsuarioAtual
             return o.Id;
         }, ct);
 
+    /// <summary>
+    /// v115, revisão: o orçamento mudou entre a leitura e a gravação (o paciente recusou ou aceitou pelo portal, outra tela converteu).
+    /// A tela recarrega a lista ao receber esta frase.
+    /// </summary>
+    public const string FraseOrcamentoMudou = "Outra pessoa mudou este orçamento agora. Recarreguei a lista: confira e tente de novo.";
+
     public Task<Resultado> ConverterOrcamentoAsync(Guid orcamentoId, Guid agendamentoId, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.Agendar, async () =>
         {
@@ -129,7 +145,7 @@ public sealed class ServicoDaRecepcaoV8A(IDadosDoFinanceiro dados, IUsuarioAtual
             if (o.PacienteId is { } p && a.PacienteId != p) throw new RegraVioladaException("O horário é de outro paciente.", "agendamento");
             o.Converter(agendamentoId, Hoje, Agora);
             Auditar("recepcao.orcamento-convertido", nameof(OrcamentoDoParticular), o.Id, $"Orçamento nº {o.Numero} virou horário em {a.Data:dd/MM} às {a.Inicio:HH\\:mm}");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            await SalvarDizendoAsync(FraseOrcamentoMudou, ct).ConfigureAwait(false);
         }, ct);
 
     public Task<Resultado> RecusarOrcamentoAsync(Guid orcamentoId, CancellationToken ct = default) =>
@@ -137,8 +153,15 @@ public sealed class ServicoDaRecepcaoV8A(IDadosDoFinanceiro dados, IUsuarioAtual
         {
             var o = await ObterAsync(Dados.Consultar<OrcamentoDoParticular>().Where(x => x.Id == orcamentoId), "Orçamento não encontrado.", "orcamento", ct).ConfigureAwait(false);
             o.Recusar();
-            Auditar("recepcao.orcamento-recusado", nameof(OrcamentoDoParticular), o.Id, $"Orçamento nº {o.Numero} recusado");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+            // O link do portal que ainda espera o paciente é encerrado no mesmo salvamento: mexer na linha do envio faz a versão (xmin)
+            // segurar o aceite que chegue ao mesmo tempo (um dos dois volta com "a clínica acabou de mexer"). O aceite já gravado fica
+            // na trilha; o portal passa a mostrar "resolvido na recepção", sem PIX.
+            var abertos = await Dados.ListarAsync(Dados.Consultar<EnvioDoOrcamento>()
+                .Where(e => e.OrcamentoId == orcamentoId && e.RevogadoEm == null && e.AceitoEm == null && e.RecusadoEm == null), ct).ConfigureAwait(false);
+            foreach (var e in abertos) e.Revogar(Autor, Agora);
+            Auditar("recepcao.orcamento-recusado", nameof(OrcamentoDoParticular), o.Id,
+                $"Orçamento nº {o.Numero} recusado" + (abertos.Count > 0 ? "; o link do portal foi encerrado" : string.Empty));
+            await SalvarDizendoAsync(FraseOrcamentoMudou, ct).ConfigureAwait(false);
         }, ct);
 
     // ───────── Foto e responsável ─────────

@@ -20,7 +20,6 @@ public class PermissoesNoCatalogoTests
     public static IEnumerable<object[]> ClassesDePermissao() =>
     [
         [typeof(PermissoesDoFinanceiro)],
-        [typeof(PermissoesDaCobranca)],
         [typeof(PermissoesDoAcesso)],
         [typeof(PermissoesDaRecepcao)],
         [typeof(PermissoesDoParticular)],

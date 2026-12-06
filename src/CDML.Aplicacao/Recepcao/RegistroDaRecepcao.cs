@@ -22,6 +22,8 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<Portal.IServicoDosPedidosDoPortal, Portal.ServicoDosPedidosDoPortal>();
         // v111: "Cheguei", "Vou me atrasar", confirmar presença e a vez na espera, pelo portal (avisos; a recepção confirma).
         servicos.AddScoped<Portal.IServicoDosAvisosDoPaciente, Portal.ServicoDosAvisosDoPaciente>();
+        // O orçamento enviado ao portal para o paciente aceitar (docs/decisoes/orcamento-aceito-no-portal.md).
+        servicos.AddScoped<Portal.IServicoDoOrcamentoNoPortal, Portal.ServicoDoOrcamentoNoPortal>();
         // v111: "Depois da consulta" e "Como foi a consulta?" no portal, e a visão Satisfação da gerência.
         servicos.AddScoped<Portal.DepoisDaConsulta.IServicoDepoisDaConsulta, Portal.DepoisDaConsulta.ServicoDepoisDaConsulta>();
         servicos.AddScoped<Analise.Satisfacao.IServicoDaSatisfacao, Analise.Satisfacao.ServicoDaSatisfacao>();
@@ -91,6 +93,7 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IUsoDoPacoteNoAtendimento, ServicoDoUsoDoPacote>();
         servicos.AddScoped<IServicoDosProcedimentosNoBalcao, ServicoDosProcedimentosNoBalcao>(); // v109
         servicos.AddScoped<CDML.Aplicacao.Perguntas.IServicoDePerguntas, CDML.Aplicacao.Perguntas.ServicoDePerguntas>(); // v111: Pergunte ao CDML
+        servicos.AddScoped<ComandoDaAgenda.IServicoDoComandoDaAgenda, ComandoDaAgenda.ServicoDoComandoDaAgenda>(); // agenda por comando escrito
         servicos.AddScoped<IConsultasDaAgenda, ConsultasDaRecepcao>();
         // O aviso de vaga da lista de espera sai pelo WhatsApp oficial; sem o envio configurado no servidor, fica desligado (Ligado falso).
         servicos.AddScoped<IAvisoDeVagaAoPaciente, WhatsApp.AvisoDeVagaPeloWhatsApp>();
@@ -104,6 +107,8 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<Apoio.IServicoDoAgora, Apoio.ServicoDoAgora>();
         servicos.AddScoped<Apoio.IServicoDaHistoriaDoHorario, Apoio.ServicoDaHistoriaDoHorario>();
         servicos.AddScoped<Apoio.IServicoDoMelhorHorario, Apoio.ServicoDoMelhorHorario>();
+        // v115: o "A fazer agora" (docs/decisoes/acoes-sugeridas.md): sugestões calculadas; só a decisão de adiar ou dispensar é gravada.
+        servicos.AddScoped<AFazer.IServicoDoAFazer, AFazer.ServicoDoAFazer>();
         // As especialidades da clínica e o catálogo inicial (docs/decisoes/especialidades-e-exames.md).
         servicos.AddScoped<Cadastros.Especialidades.IServicoDeEspecialidades, Cadastros.Especialidades.ServicoDeEspecialidades>();
         // Recepção v8 · relacionamento: aniversariantes e comprovante de agendamento (só leitura).

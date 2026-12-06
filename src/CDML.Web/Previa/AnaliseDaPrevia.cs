@@ -29,10 +29,10 @@ public sealed class AuditoriaDaPrevia(BancoDasGuiasDaPrevia b) : IAuditoriaNaTel
 
 /// <summary>
 /// Os Indicadores da prévia. Glosa e prazo real saem das guias fictícias pela regra de verdade (IndicadoresDeConvenios); o
-/// particular em atraso é o da régua da prévia; o que entrou é fictício como no Início (80 % do previsto de cada dia). A meta
+/// que entrou é fictício como no Início (80 % do previsto de cada dia). A meta
 /// é a de <see cref="MetasDaPrevia"/>, pelo cálculo de verdade (CalculoDaMeta, FatiasDaMeta).
 /// </summary>
-public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia guias, IReguaDeCobranca regua, IUsuarioAtual usuario, IRelogio relogio,
+public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia guias, IUsuarioAtual usuario, IRelogio relogio,
     MetasDaPrevia metas, ICalendarioDeDiasUteis? calendario = null) : IIndicadoresNaTela
 {
     public async Task<MetaDoPeriodo> MetaParaDefinirAsync(TipoDeMeta tipo, CancellationToken ct = default)
@@ -73,7 +73,7 @@ public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia g
     {
         var i = IntervaloDaAnalise.De(periodo, relogio.Hoje);
         EntradasDoPeriodo? entradas = null;
-        ParticularEmAtraso? particular = null;
+        var veOParticular = false;
         if (usuario.Pode(PermissoesDoFinanceiro.Ver))
         {
             lock (b.Trava)
@@ -81,9 +81,7 @@ public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia g
                 decimal Entrou(DateOnly de, DateOnly ate) => b.Titulos.Where(t => t.Vencimento >= de && t.Vencimento <= ate).GroupBy(t => t.Vencimento).Sum(d => Math.Round(d.Sum(t => t.Valor) * 0.8m, 2));
                 entradas = new EntradasDoPeriodo(Entrou(i.Inicio, i.Fim), Entrou(i.AnteriorInicio, i.AnteriorAteOMesmoPonto));
             }
-
-            var p = await regua.InadimplenciaAsync(ct);
-            particular = new ParticularEmAtraso(p.Total, p.QuantidadeDeDevedores, p.Faixas);
+            veOParticular = true;   // v115: sem atraso de paciente (o paciente paga no ato); quem vê o financeiro vê a aba Atendimentos
         }
 
         IndicadoresDosConvenios? convenios = null;
@@ -116,6 +114,6 @@ public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia g
             contraAMeta = FatiasDaMeta.Montar(periodo, relogio.Hoje, porDia, metas.Valores(), calendario ?? SoDiasDeSemana.Instancia);
         }
 
-        return new IndicadoresNaTela(i, entradas, particular, convenios, glosaAntes, meta, contraAMeta, usuario.Pode(PermissoesDaAnalise.DefinirMeta));
+        return new IndicadoresNaTela(i, entradas, veOParticular, convenios, glosaAntes, meta, contraAMeta, usuario.Pode(PermissoesDaAnalise.DefinirMeta));
     }
 }

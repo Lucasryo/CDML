@@ -15,13 +15,13 @@
 </CabecalhoDaPagina>
 <PortaComVisoes Grupo="PortasDaAnaliseEGestao.Auditoria" Ativa="situacao" />
 
-<p class="t-12 suave" data-lido-em>Lido às @Hora(_r.LidoEm). No ar desde @Dia(_r.NoArDesde), versão @_r.Versao. Atualiza sozinho a cada 15 segundos.</p>
+<p class="t-12 suave" data-lido-em>Lido às @Hora(_r.LidoEm). Último reinício: @Dia(_r.NoArDesde), versão @_r.Versao. Atualiza sozinho a cada 15 segundos.</p>
 
 <FaixaDeIndicadores Colunas="4" Rotulo="O sistema agora">
-    <Indicador Rotulo="Sessões abertas" Indice="0" Apoio="@($"pico de {_r.PicoDeSessoes} desde que subiu")" data-numero="sessoes"><span class="num">@_r.SessoesAbertas</span></Indicador>
+    <Indicador Rotulo="Sessões abertas" Indice="0" Apoio="@($"pico de {_r.PicoDeSessoes} desde o último reinício")" data-numero="sessoes"><span class="num">@_r.SessoesAbertas</span></Indicador>
     <Indicador Rotulo="Resposta das telas" Indice="1" Apoio="@ApoioDaResposta" data-numero="resposta"><span class="num">@(_r.TodasAsTelas is { } t ? Ms(t.P95Ms) : "—")</span></Indicador>
     <Indicador Rotulo="Fila do banco" Indice="2" Apoio="@ApoioDoBanco" data-numero="fila-do-banco"><span class="num">@(_r.Banco.Medido ? _r.Banco.NaFila.ToString(Formato.PtBr) : "—")</span></Indicador>
-    <Indicador Rotulo="Erros na última hora" Indice="3" Apoio="@($"{_r.Erros} desde que subiu")" data-numero="erros"><span class="num">@_r.ErrosNaUltimaHora</span></Indicador>
+    <Indicador Rotulo="Erros na última hora" Indice="3" Apoio="@($"{_r.Erros} desde o último reinício")" data-numero="erros"><span class="num">@_r.ErrosNaUltimaHora</span></Indicador>
 </FaixaDeIndicadores>
 
 @if (_r.Banco is { Medido: true, NaFila: > 0 })
@@ -36,9 +36,9 @@
 <section class="secao" aria-labelledby="sit-servidor" data-servidor>
     <div class="secao__cab"><h2 id="sit-servidor" class="t-20">O servidor</h2></div>
     <ul class="lista-fio">
-        <li data-linha="pedidos">@Quantos(_r.PedidosAgora, "pedido", "pedidos") em atendimento agora, em @Quantos(_r.ConexoesAbertas, "conexão aberta", "conexões abertas").</li>
-        <li data-linha="banco">@BancoEmFrase</li>
-        <li data-linha="memoria">Memória em uso: <span class="forte">@_r.MemoriaEmMb.ToString("N0", Formato.PtBr) MB</span>. Tarefas esperando a vez no servidor: <span class="forte">@_r.TarefasNaFila</span>.</li>
+        <li data-linha="pedidos"><p>@Quantos(_r.PedidosAgora, "pedido", "pedidos") em atendimento agora, em @Quantos(_r.ConexoesAbertas, "conexão aberta", "conexões abertas"). Respostas com falha do servidor desde o último reinício: <span class="forte">@_r.PedidosComFalha.ToString("N0", Formato.PtBr)</span>.</p></li>
+        <li data-linha="banco"><p>@BancoEmFrase</p></li>
+        <li data-linha="memoria"><p>Memória em uso: <span class="forte">@_r.MemoriaEmMb.ToString("N0", Formato.PtBr) MB</span>. Tarefas esperando a vez no servidor: <span class="forte">@_r.TarefasNaFila</span>.</p></li>
     </ul>
 </section>
 
@@ -121,8 +121,9 @@
 
     private void Reler() => _r = Sistema.Retrato();
 
+    // A meta ao lado do medido (MetasDeServico, docs/decisoes/slo-e-metas-de-desempenho.md).
     private string ApoioDaResposta => _r.TodasAsTelas is { } t
-        ? $"95% das ações; média {Ms(t.MediaMs)}" + (t.Lentas > 0 ? $"; {Quantos(t.Lentas, "lenta", "lentas")}" : string.Empty)
+        ? $"95% das ações (meta: até {Ms(MetasDeServico.AcaoP95Ms)}); média {Ms(t.MediaMs)}" + (t.Lentas > 0 ? $"; {Quantos(t.Lentas, "lenta", "lentas")}" : string.Empty)
         : "sem medidas ainda";
 
     private string ApoioDoBanco => _r.Banco.Medido
@@ -132,7 +133,8 @@
     private string BancoEmFrase => !_r.Banco.Medido
         ? "Banco: ainda sem medida (aparece depois da primeira consulta)."
         : $"Banco: {Quantos(_r.Banco.EmUso, "conexão em uso", "conexões em uso")} e {Quantos(_r.Banco.Livres, "livre", "livres")}" + (_r.Banco.Maximo > 0 ? $", de até {_r.Banco.Maximo}" : string.Empty)
-            + $"; {Quantos(_r.Banco.NaFila, "pedido", "pedidos")} na fila" + (_r.Banco.MediaDoComandoMs is { } m ? $"; cada consulta leva em média {Ms(m)}." : ".");
+            + $"; {Quantos(_r.Banco.NaFila, "pedido", "pedidos")} na fila" + (_r.Banco.MediaDoComandoMs is { } m ? $"; cada consulta leva em média {Ms(m)}" : string.Empty)
+            + $"; {Quantos(_r.ConsultasLentas, "consulta lenta", "consultas lentas")} desde o último reinício.";
 
     /// <summary>"1 pedido", "3 pedidos", "0 pedidos": plural de verdade, sem "(s)".</summary>
     public static string Quantos(long n, string um, string varios) => n == 1 ? $"1 {um}" : $"{n.ToString("N0", Formato.PtBr)} {varios}";

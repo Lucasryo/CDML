@@ -1,0 +1,10 @@
+@page "/cobranca"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver)]
+@page "/regua"
+@inject NavigationManager Nav
+@* v115 (dono, 06/12/2026): a clínica não usa régua de cobrança. O endereço antigo (favorito, link velho, atalho) não dá erro: leva a
+   Contas a receber, onde ficam as contas e os recebimentos. Sem tela, sem menu, sem recurso. *@
+<p>Esta tela saiu. <a class="botao" href="receber">Ir para Contas a receber</a></p>
+@code {
+    protected override void OnInitialized() => Nav.NavigateTo("receber", replace: true);
+}

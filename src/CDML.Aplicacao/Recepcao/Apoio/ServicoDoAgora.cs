@@ -47,7 +47,8 @@ public sealed class ServicoDoAgora(IDadosDoFinanceiro dados, IUsuarioAtual usuar
         if (valem.Count == 0) return AgoraDoInicio.Nada;
 
         var hoje = Hoje;
-        var proximo = Calendario.ProximoDiaUtil(hoje.AddDays(1));
+        // O próximo dia em que a clínica atende (o sábado conta): a mesma conta do "A fazer" e do sino (v115).
+        var proximo = GradeDaClinica.ProximoDiaDeAtendimento(await GradeDaClinica.HorarioAsync(Dados, ct).ConfigureAwait(false), Calendario, hoje.AddDays(1));
         var fatos = new FatosDoAgora(hoje, proximo);
         if (valem.Contains(RegrasDoAgora.ProfissionalAtrasado) || valem.Contains(RegrasDoAgora.ChegaramSemPagar))
         {
@@ -60,10 +61,10 @@ public sealed class ServicoDoAgora(IDadosDoFinanceiro dados, IUsuarioAtual usuar
         if (valem.Contains(RegrasDoAgora.PedidosDoPortal)) fatos = await ComPedidosDoPortalAsync(fatos, ct).ConfigureAwait(false);
         if (valem.Contains(RegrasDoAgora.AmanhaSemConfirmar))
         {
-            // A mesma conta do sino (ConsultasDaRecepcao.AvisosAsync), sem as carteirinhas que vêm junto lá.
+            // A mesma conta do sino (ConsultasDaRecepcao.AvisosAsync) e do "A fazer agora", sem as carteirinhas que vêm junto lá.
             fatos = fatos with
             {
-                AmanhaSemConfirmar = await Dados.ContarAsync(Dados.Ler<Agendamento>().Where(a => a.Data == proximo && a.Situacao == SituacaoDoAgendamento.Agendado), ct).ConfigureAwait(false),
+                AmanhaSemConfirmar = await Dados.ContarAsync(AFazer.ServicoDoAFazer.SemConfirmacao(Dados, proximo), ct).ConfigureAwait(false),
             };
         }
 

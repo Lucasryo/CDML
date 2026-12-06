@@ -1,7 +1,7 @@
 @page "/entrar/esqueci"
 @layout LayoutDaEntrada
 @attribute [AllowAnonymous]
-@attribute [EnableRateLimiting(RegistroDoAcesso.LimiteDaEntrada)]
+@attribute [EnableRateLimiting(LimitesDaBorda.PedidosDeSenha)]
 @inherits PaginaDaEntrada
 @inject ServicoDeEntrada Entrada
 @inject SituacaoDoEmailNaEntrada EmailDaEntrada

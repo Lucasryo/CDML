@@ -30,6 +30,11 @@
         <Campo Rotulo="@RotuloDoTexto(t.Tipo)" Id="mt-texto" Erro="@_r?.Erro("Texto")" Dica="@DicaDoTexto(t.Tipo)">
             <textarea class="entrada atendimento-texto" id="mt-texto" rows="6" value="@t.Texto" @oninput="e => t.Texto = e.Value?.ToString()" data-campo-texto-modelo></textarea>
         </Campo>
+        @if (t.Tipo == nameof(TipoDeModeloDeTexto.ModeloDaEvolucao) && CDML.Aplicacao.Consultorio.Modelos.ModelosDaEvolucao.FraseDasLacunas(CDML.Aplicacao.Consultorio.Modelos.ModelosDaEvolucao.QuantasLacunas(t.Texto)) is { } lacunas)
+        {
+            @* A prova de que o sistema reconheceu as lacunas: a mesma conta que o atendimento mostra e que a conferência avisa. *@
+            <div><Selo Texto="@lacunas" Tipo="info" data-lacunas-no-modelo /></div>
+        }
         @if (t.Tipo == nameof(TipoDeModeloDeTexto.ModeloDaEvolucao) && !t.DaClinica)
         {
             <div class="linha g-16 linha--quebra compartilhar">
@@ -160,7 +165,7 @@ else
 
     private static string? DicaDoTexto(string tipo) => tipo switch
     {
-        nameof(TipoDeModeloDeTexto.ModeloDaEvolucao) => "O texto inteiro da evolução, com os campos a preencher (ex.: PA: ___ mmHg).",
+        nameof(TipoDeModeloDeTexto.ModeloDaEvolucao) => "Marque com ___ o que muda a cada paciente (ex.: PA: ___ mmHg). No atendimento, F2 vai à próxima lacuna.",
         nameof(TipoDeModeloDeTexto.Atestado) => "Os dias e o CID se escolhem ao emitir; aqui vai só a observação.",
         _ => null,
     };

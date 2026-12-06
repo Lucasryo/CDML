@@ -1,0 +1,115 @@
+@page "/portal/orcamento/{Token}"
+@layout LayoutDoPortal
+@attribute [AllowAnonymous]
+@inherits PaginaDoPortal
+@inject IServicoDoOrcamentoNoPortal Orcamentos
+@inject LimiteDeEnviosDoPortal Limite
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@* O link do orçamento que a recepção enviou (docs/decisoes/orcamento-aceito-no-portal.md). O endereço só leva o token opaco: sem
+   a sessão do portal, vai à entrada e volta para cá. O orçamento de outro paciente, o que não existe e o token malformado dão a
+   mesma resposta ("Orçamento não encontrado"). O aceite e a recusa gravam e voltam pelo endereço: F5 e "voltar" não reenviam. *@
+
+<PageTitle>Orçamento · Portal do paciente</PageTitle>
+
+@if (_falhou)
+{
+    <p class="portal__aviso portal__aviso--erro" role="alert" data-orcamento-falhou>Não foi possível ler este orçamento agora. Recarregue a página em instantes.</p>
+}
+else if (_carregado && _orcamento is null)
+{
+    <section class="portal__cartao" data-orcamento-nao-encontrado>
+        <h1 class="portal__titulo">Orçamento não encontrado</h1>
+        <p class="suave">Confira o link ou peça um novo à recepção.</p>
+        <a class="botao botao--secundario botao--toque" href="/portal">Ir ao início</a>
+    </section>
+}
+else if (_orcamento is { } o)
+{
+    <OrcamentoParaOPaciente Orcamento="o" PixLigado="_pixLigado" Erro="@_erro" ErroDoConcordo="@_erroDoConcordo" EmEnvio="EhEnvio" Concordou="@(Decisao.Concordo == "sim")" Motivo="@Decisao.Motivo"
+                            RecusaAberta="@(Decisao.Acao == OrcamentoParaOPaciente.Recusar)" AoEnviar="DecidirAsync" />
+}
+
+@code {
+    /// <summary>A exceção pode ter vindo depois de gravar (a resposta se perdeu): "não foi gravado" seria promessa sem garantia (DX 8).</summary>
+    public const string FraseNaoSei = "Não sei se a sua resposta foi gravada: recarregue a página para conferir. Se ela não aparecer, tente de novo ou fale com a recepção.";
+
+    [Parameter] public string Token { get; set; } = string.Empty;
+
+    [SupplyParameterFromForm(FormName = OrcamentoParaOPaciente.Formulario)] public DecisaoDoPaciente Decisao { get => _formDecisao ??= new(); set => _formDecisao = value; }
+    private DecisaoDoPaciente? _formDecisao; // .NET 10 (BL0008): sem valor inicial na propriedade do formulário; nunca devolve nulo.
+
+    private OrcamentoNoPortal? _orcamento;
+    private bool _carregado, _falhou, _pixLigado = true;
+    private string? _erro, _erroDoConcordo;
+
+    protected override bool VoltaDepoisDeEntrar => true;
+
+    protected override async Task CarregarAsync(SessaoDoPortal sessao)
+    {
+        try { _pixLigado = await Recursos.EstaLigadoParaAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.PixNoPortal, null, Http.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: leitura do recurso falhou"); }
+        await LerAsync(sessao);
+    }
+
+    private async Task LerAsync(SessaoDoPortal sessao)
+    {
+        try { _orcamento = await Orcamentos.AbrirAsync(sessao.PacienteId, Token, Http.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Portal: orçamento não lido"); _falhou = true; }
+        _carregado = true;
+    }
+
+    private async Task DecidirAsync()
+    {
+        if (Sessao is not { } s) return;
+        var aceitar = Decisao.Acao == OrcamentoParaOPaciente.Aceitar;
+        if (!aceitar && Decisao.Acao != OrcamentoParaOPaciente.Recusar)
+        {
+            _erro = "Toque de novo em Aceitar ou em Recusar.";
+            return;
+        }
+
+        if (aceitar && Decisao.Concordo != "sim")
+        {
+            _erroDoConcordo = "Para aceitar, marque que leu o orçamento e concorda com os itens e os valores.";
+            return;
+        }
+
+        // O endereço de origem já resolvido pelo servidor (atrás do proxy, o do paciente): vai com o aceite, para a trilha.
+        var endereco = Http.Connection.RemoteIpAddress?.ToString();
+        var gravou = false;
+        try
+        {
+            var r = !Limite.Permite(s.PacienteId, endereco)
+                ? CDML.Aplicacao.Financeiro.Resultado.Falha(LimiteDeEnviosDoPortal.Frase)
+                : aceitar
+                    ? await Orcamentos.AceitarAsync(s.PacienteId, Token, endereco, Http.RequestAborted)
+                    : await Orcamentos.RecusarAsync(s.PacienteId, Token, Decisao.Motivo, endereco, Http.RequestAborted);
+            gravou = r.Sucesso;
+            if (!gravou) _erro = r.Mensagem ?? "Não foi gravado. Tente de novo.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Portal: decisão do orçamento não gravada");
+            _erro = FraseNaoSei;
+        }
+
+        if (gravou)
+        {
+            IrPara($"/portal/orcamento/{Uri.EscapeDataString(Token)}");
+            return;
+        }
+
+        await LerAsync(s);
+    }
+
+    public sealed class DecisaoDoPaciente
+    {
+        /// <summary>"sim" quando o paciente marcou "Li e concordo".</summary>
+        public string? Concordo { get; set; }
+
+        public string? Motivo { get; set; }
+
+        /// <summary>"aceitar" ou "recusar" (o botão tocado).</summary>
+        public string? Acao { get; set; }
+    }
+}

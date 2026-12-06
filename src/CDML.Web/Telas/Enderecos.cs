@@ -78,11 +78,7 @@ public static class Enderecos
     /// <summary>A porta para a Conciliação já filtrada.</summary>
     public static string Conciliacao(string filtro = AResolver) => Montar("conciliacao", FiltroDaConciliacaoEm(filtro) is var f && f == AResolver ? null : f, null, null);
 
-    // ───── Abas pelo endereço (?aba=): Régua de cobrança e Fluxo e resultado ─────
-    /// <summary>A aba da Régua de cobrança. Sem valor, ou desconhecida: inadimplência. "modelos" é o nome antigo de "etapas".</summary>
-    public static string AbaDaCobrancaEm(string? valor)
-        => Limpo(valor) switch { "etapas" or "modelos" => "etapas", "proximos" => "proximos", "tarefas" => "tarefas", _ => "inadimplencia" };
-
+    // ───── Abas pelo endereço (?aba=): Fluxo e resultado ─────
     /// <summary>A aba de Fluxo e resultado. Sem valor, ou desconhecida: fluxo.</summary>
     public static string AbaDoFluxoEm(string? valor) => Limpo(valor) == "resultado" ? "resultado" : "fluxo";
 

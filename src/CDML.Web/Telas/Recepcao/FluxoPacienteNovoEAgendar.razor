@@ -51,6 +51,7 @@
             <LinhaDoResumo Rotulo="Pagamento" Forte="true">@Pagamento()</LinhaDoResumo>
         </ResumoDaAcao>
         @if (!_umaColuna && !_concluido && _passo == 2) {<CampoVaiPor Id="fa-convenio" Convenios="_convenios" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" PacienteId="_pacienteId" Sugerir="true" />}
+        @if (!_concluido) {<ConferidosDoComando Itens="DoComando" />}
         @if (Conferidos().Count > 0) {<ConferidosDoFluxo Itens="Conferidos()" />}
     </Lado>
 </FluxoGuiado>
@@ -274,8 +275,7 @@
             }
             else
             {
-                <EscolhaDePaciente PacienteId="_pacienteId" PacienteIdChanged="v => (_pacienteId, _convenio) = (v, VaiPorNaTela.Particular)" Nome="@_paciente" NomeChanged="v => _paciente = v"
-                                   AoPreCadastrar="v => _preCadastro = v ?? string.Empty" />
+                <EscolhaDePaciente PacienteId="_pacienteId" PacienteIdChanged="v => (_pacienteId, _convenio) = (v, VaiPorNaTela.Particular)" Nome="@_paciente" NomeChanged="v => _paciente = v" AoPreCadastrar="v => _preCadastro = v ?? string.Empty" BuscaInicial="@BuscaDoPaciente" />
             }
         </div>
     };
@@ -886,7 +886,7 @@
                 </SugestaoDoFluxo>
                 @if (_mensagem is not null) {<blockquote class="fluxo-mensagem" data-mensagem-whatsapp>@_mensagem</blockquote>}
             }
-            @if (_agendamentoId is { } agx && _pacienteId is { } pax) {<ExamesDoAgendamento AgendamentoId="agx" PacienteId="pax" Id="fluxo" />}
+            @if (_agendamentoId is { } agx && _pacienteId is { } pax) {<ExamesDoAgendamento AgendamentoId="agx" PacienteId="pax" Id="fluxo" /><CDML.Web.Telas.Consultorio.Teleconsulta.TeleconsultaDoHorario AgendamentoId="agx" Id="fluxo" />}
             @* Coberto por pacote com mais sessões sem horário: a série das próximas já vem preenchida (como no Agendar de antes, v89). *@
             @if (_cobranca is { Pacote: not null, SessoesSemHorario: >= 2 } pac && _agendamentoId is { } agp && _horario is { } hp && Usuario.Pode(P.Agendar))
             {

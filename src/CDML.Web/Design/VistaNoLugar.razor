@@ -11,7 +11,7 @@
         </div>
     </header>
     <div class="no-lugar__corpo">@ChildContent</div>
-    @if (Rodape is not null) {<div class="detalhe__pe no-lugar__pe">@Rodape</div>}
+    @if (Rodape is not null) {<div class="detalhe__pe no-lugar__pe"><CascadingValue Name="NoRodape" Value="true" IsFixed="true">@Rodape</CascadingValue></div>}
 </section>
 
 @code {

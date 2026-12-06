@@ -3,6 +3,7 @@ using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Portas;
 using CDML.Aplicacao.Recepcao;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CDML.Aplicacao.Analise.Relatorios;
 
@@ -77,6 +78,11 @@ public static class RegistroDosRelatorios
         servicos.AddScoped<ICentralDeRelatorios, CentralDeRelatorios>();
         servicos.AddScoped<CDML.Aplicacao.Analise.Radar.IRadarDoDia, CentralDeRelatorios>();   // v111: o Radar do dia usa as leituras do RDO
         servicos.AddScoped<CDML.Aplicacao.Analise.Radar.IMesQueVemAi, CentralDeRelatorios>();   // v111: O mês que vem aí
+        // v115: o resumo do dia da gestão lê a central (agenda, receita prevista e o Recebido do Radar); as glosas com prazo e os
+        // repasses a fechar entram em "Precisa de você" do Início (IPendenciasDaGestao), não no resumo.
+        servicos.TryAddScoped<CentralDeRelatorios>();
+        servicos.AddScoped<CDML.Aplicacao.Analise.Resumo.IResumoDaGestao, CDML.Aplicacao.Analise.Resumo.ServicoDoResumoDaGestao>();
+        servicos.AddScoped<CDML.Aplicacao.Analise.Resumo.IPendenciasDaGestao, CDML.Aplicacao.Analise.Resumo.ServicoDasPendenciasDaGestao>();
         return servicos;
     }
 }

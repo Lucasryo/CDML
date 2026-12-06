@@ -1116,9 +1116,9 @@ h1[tabindex="-1"]:focus { outline: none; }
 .escolha--vazia { border-style: dashed; color: var(--cor-texto-suave); }
 .escolha--erro, .campo--erro .escolha { border: var(--traco-2) solid var(--cor-erro); }
 
-/* Celular: o pop-out vira folha que sobe de baixo (blazor.md); a camada de movimento lê --modo-folha. */
+/* Celular: o pop-out vira folha que sobe de baixo (blazor.md), solta 8 px das bordas como todo pop-out (v115); a camada de movimento lê --modo-folha. */
 @media (max-width: 599px) {
-  .popout { --modo-folha: 1; position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; min-width: 0; max-width: none; max-height: 80%; overflow-y: auto; border-radius: var(--raio-24) var(--raio-24) 0 0; transform: none; }
+  .popout { --modo-folha: 1; position: fixed; left: var(--esp-8); right: var(--esp-8); bottom: calc(var(--esp-8) + var(--seguro-base)); top: auto; width: auto; min-width: 0; max-width: none; max-height: 80%; overflow-y: auto; border-radius: var(--raio-24); transform: none; }
 }
 
 /* ================= Lista curta em duas colunas e foco só no teclado ================= */

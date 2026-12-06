@@ -14,7 +14,7 @@ namespace CDML.Web.Ligacoes;
 /// <summary>
 /// A central de avisos (O1) sobre as leituras que as telas já fazem: a fila "Precisa de você" do Início
 /// (<see cref="IPainelFinanceiro"/>, que já vem do motor na ordem do mais urgente) e as contagens do menu do faturamento
-/// (<see cref="IContagensDoMenu"/>: autorizações e glosas que pedem ação; a régua de cobrança, onde houver), a meta de receita que
+/// (<see cref="IContagensDoMenu"/>: autorizações e glosas que pedem ação), a meta de receita que
 /// falta (<see cref="IIndicadoresNaTela.MetasQueFaltamAsync"/>, pela RegraDoAvisoDeMeta, só para quem pode defini-la) e os lotes
 /// gerados aguardando entrega (a mesma leitura da aba Lotes, <see cref="ILotesNaTela"/>) e o que a recepção e o faturamento precisam
 /// resolver do atendimento (<see cref="IAgendaNaTela.AvisosAsync"/>: horários do próximo dia útil sem confirmação, carteirinha vencida
@@ -35,7 +35,8 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
     CDML.Aplicacao.Financeiro.Particular.IServicoDePacotes? pacotes = null,
     IPrimeiraConfiguracao? primeiraConfiguracao = null,
     IFilaNaTela? fila = null,
-    CDML.Aplicacao.Consultorio.IDocumentosProfissionais? documentosPro = null, MemoriaDaLeitura? memoria = null) : IAvisosDaCentral
+    CDML.Aplicacao.Consultorio.IDocumentosProfissionais? documentosPro = null, MemoriaDaLeitura? memoria = null,
+    CDML.Aplicacao.Portal.IServicoDoOrcamentoNoPortal? orcamentos = null) : IAvisosDaCentral
 {
     /// <summary>As contagens do menu que viram aviso (as do financeiro já vêm, com frase, da fila do Início).</summary>
     private static readonly IReadOnlyList<(string Chave, string Tom, string Singular, string Plural, string Apoio, string Href)> DoMenu =
@@ -43,7 +44,6 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
         ("autorizacoes", "atencao", "autorização pede ação", "autorizações pedem ação", "Sem senha, vencida ou vencendo", "faturamento/autorizacoes"),
         ("envio", "erro", "guia perto do prazo de envio", "guias perto do prazo de envio", "Baixe no portal antes que o convênio deixe de aceitar", "faturamento/guias"),
         ("glosas", "atencao", "glosa com prazo de recurso correndo", "glosas com prazo de recurso correndo", "Prazo vencendo ou já vencido", "faturamento/glosas"),
-        ("cobranca", "info", "tarefa na régua de cobrança", "tarefas na régua de cobrança", "Mensagens para mandar hoje", "cobranca"),
     ];
 
     public async Task<AvisosDaCentral> LerAsync(CancellationToken ct = default)
@@ -178,6 +178,29 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
             }
 #pragma warning disable CA1031 // idem
             catch (Exception ex) { FonteFalhou(log, ex, "os pedidos do portal"); incompleto = true; }
+#pragma warning restore CA1031
+        }
+
+        // O orçamento aceito pelo paciente no portal (docs/decisoes/orcamento-aceito-no-portal.md): um aviso por aceite (a chave é o
+        // orçamento: o lido não volta), para a recepção marcar o horário ou vender o pacote. Some quando o orçamento é convertido.
+        if (orcamentos is not null && usuario.Pode(PermissoesDaRecepcao.Ver))
+        {
+            try
+            {
+                const int Detalhados = 5;
+                var aceitos = await orcamentos.AceitosParaResolverAsync(ct);
+                itens.AddRange(aceitos.Take(Detalhados).Select(x => new AvisoDaCentral($"recepcao:orcamento-aceito:{x.OrcamentoId:N}", "atencao",
+                    $"{x.Paciente} aceitou o orçamento nº {x.Numero}", $"{Formato.Dinheiro(x.Total)} · pelo portal, em {Formato.DataHora(x.AceitoEm)} · converta em horário ou pacote",
+                    $"recepcao/orcamentos?orcamento={x.OrcamentoId}", 1)));
+                if (aceitos.Count > Detalhados)
+                {
+                    var resto = aceitos.Count - Detalhados;
+                    itens.Add(new AvisoDaCentral("recepcao:orcamentos-aceitos:outros", "atencao", $"Mais {resto} {(resto == 1 ? "orçamento aceito" : "orçamentos aceitos")} pelo portal",
+                        "Veja em Recepção › Orçamentos", "recepcao/orcamentos", resto));
+                }
+            }
+#pragma warning disable CA1031 // idem
+            catch (Exception ex) { FonteFalhou(log, ex, "os orçamentos aceitos no portal"); incompleto = true; }
 #pragma warning restore CA1031
         }
 

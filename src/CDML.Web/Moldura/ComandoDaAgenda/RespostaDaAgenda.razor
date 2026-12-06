@@ -1,0 +1,33 @@
+@namespace CDML.Web.Moldura
+@using CDML.Aplicacao.Recepcao.ComandoDaAgenda
+@* Agenda por comando escrito (docs/decisoes/agenda-por-comando.md): o cartão no alto do Ctrl K quando a frase começa por marcar,
+   encaixar, remarcar ou desmarcar. Em cima, como a frase foi entendida ("Marcar · Ana Souza · amanhã, 07/12, às 14:00 · Dra. Lia");
+   as escolhas (uma, ou uma por paciente ou horário quando o nome casa com mais de um) são itens da lista do Ctrl K (setas e Enter;
+   quem as desenha é o Comando); embaixo, o que ficou em branco ou em dúvida, em frase curta. Nada se grava daqui: a escolha abre o
+   pop-out de sempre, já preenchido. Mesmo desenho do cartão do "Pergunte ao CDML" (comando__resposta), sem cor nova.
+   Robôs: data-comando-da-agenda="{Intencao}", data-entendido e data-problema-do-comando. *@
+
+@* Dentro do role="listbox" do Ctrl K, a seção é um grupo (como as do RespostaDoComando). O que o leitor de tela ouve mora na
+   região role="status" permanente do Comando (FraseFalada), que só troca o texto: uma região que nasce junto do texto não é lida. *@
+<section class="comando__resposta" role="group" aria-label="Agenda" data-comando-da-agenda="@R.Intencao">
+    <p class="comando__entendido" data-entendido>@string.Join(" · ", R.Entendido)</p>
+    @Itens
+    @foreach (var p in R.Problemas)
+    {
+        <p class="comando__mais" data-problema-do-comando>@p</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ComandoResolvido R { get; set; } = default!;
+
+    /// <summary>As escolhas: itens da lista do Ctrl K (setas e Enter).</summary>
+    [Parameter] public RenderFragment? Itens { get; set; }
+
+    /// <summary>O que o leitor de tela ouve quando o cartão chega (lido pela região de status permanente do Comando).</summary>
+    public static string FraseFalada(ComandoResolvido resolvido) => resolvido.Opcoes.Count == 0
+        ? $"{string.Join(", ", resolvido.Entendido)}. {string.Join(" ", resolvido.Problemas)}"
+        : $"{string.Join(", ", resolvido.Entendido)}: {Formato.Quantos(resolvido.Opcoes.Count, "escolha", "escolhas")}."
+            + (resolvido.Opcoes.FirstOrDefault(o => o.Ocupado is not null)?.Ocupado is { } ocupado ? $" Atenção: {ocupado}." : string.Empty)
+            + " Enter abre o pop-out preenchido para conferir.";
+}

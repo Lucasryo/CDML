@@ -1,6 +1,7 @@
 using CDML.Dominio.Financeiro;
 using CDML.Aplicacao.Financeiro;
 using CDML.Web.Contratos;
+using CDML.Web.Design;
 
 namespace CDML.Web.Ligacoes;
 
@@ -19,6 +20,18 @@ public sealed class RepassesSobreOMotor(IServicoDeRepasses repasses) : IRepasses
         ArgumentNullException.ThrowIfNull(pedido);
         return FormularioDeRepasse.FaltandoNoFechamento(pedido)
             ?? Traducao.Acao(await repasses.FecharAsync(pedido, ct), FormularioDeRepasse.Fechado);
+    }
+
+    public Task<PreviaDoLoteDeRepasse> PreverLoteAsync(int ano, int mes, CancellationToken ct = default) => repasses.PreverLoteAsync(ano, mes, ct);
+
+    public async Task<RespostaDoLote> FecharEmLoteAsync(PedidoDeFechamentoEmLote pedido, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        if (FormularioDeRepasse.FaltandoNoLote(pedido) is { } faltando) return new RespostaDoLote(faltando, null);
+        var r = await repasses.FecharEmLoteAsync(pedido, ct);
+        return r is { Sucesso: true, Valor: { } lote }
+            ? new RespostaDoLote(ResultadoDaAcao.Feito(FormularioDeRepasse.FraseDoLote(lote)), lote)
+            : new RespostaDoLote(Traducao.Acao(r, string.Empty), null);
     }
 
     public async Task<ResultadoDaAcao> EstornarAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default) =>
@@ -65,6 +78,25 @@ internal static class FormularioDeRepasse
 
     public static ResultadoDaAcao? FaltandoNoFechamento(PedidoDeFechamentoDeRepasse pedido) =>
         Traducao.Faltando((pedido.Vencimento is null, "Vencimento", "Informe o vencimento da conta a pagar."));
+
+    public static ResultadoDaAcao? FaltandoNoLote(PedidoDeFechamentoEmLote pedido) =>
+        Traducao.Faltando((pedido.Vencimento is null, "Vencimento", "Informe o vencimento das contas a pagar."));
+
+    /// <summary>
+    /// A frase final do lote, que diz a verdade: "fechado" gera a conta a pagar, não é "pago"; o que não entrou é contado à parte.
+    /// </summary>
+    public static string FraseDoLote(ResultadoDoLoteDeRepasse lote)
+    {
+        ArgumentNullException.ThrowIfNull(lote);
+        var fechados = lote.Fechados == 0
+            ? "Nenhum repasse foi fechado."
+            : $"{Formato.Quantos(lote.Fechados, "repasse fechado", "repasses fechados")} ({Formato.Dinheiro(lote.TotalFechado)}). As contas a pagar foram geradas e seguem em Contas a pagar até o pagamento ser registrado.";
+        var jaFechados = lote.Itens.Count(i => i.Desfecho == DesfechoNoLote.JaFechado);
+        var resto = new List<string>();
+        if (jaFechados > 0) resto.Add($"{Formato.Quantos(jaFechados, "já estava fechado", "já estavam fechados")}");
+        if (lote.Recusados > 0) resto.Add($"{Formato.Quantos(lote.Recusados, "não foi fechado", "não foram fechados")}: veja o motivo na lista");
+        return resto.Count == 0 ? fechados : $"{fechados} {string.Join("; ", resto)}.";
+    }
 
     public const string AjusteIncluido = "Ajuste incluído. Entra no próximo fechamento deste profissional.";
 

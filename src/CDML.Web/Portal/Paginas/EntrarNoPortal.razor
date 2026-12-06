@@ -13,6 +13,8 @@
     <p class="suave">Entre com o usuário e a senha que a clínica entregou.</p>
     @if (_aviso is { } aviso) {<p class="portal__aviso portal__aviso--erro" role="alert" data-aviso>@aviso</p>}
     @if (Saiu == "1") {<p class="portal__aviso" role="status">Você saiu do portal.</p>}
+    @if (_aviso is null && Muitas is not null) {<p class="portal__aviso portal__aviso--erro" role="alert" data-aviso>@LimitesDaBorda.FraseDeMuitasTentativas</p>}
+    @if (EnderecoDoPortal.VoltaSegura(Volta) is not null) {<p class="portal__aviso" role="status" data-entrar-para-o-orcamento>Entre para ver o orçamento que a clínica enviou.</p>}
     <form method="post" @formname="portal-entrar" @onsubmit="EnviarAsync" class="portal__formulario" novalidate data-enhance="false">
         <AntiforgeryToken />
         <div class="campo">
@@ -49,6 +51,11 @@
 
     [SupplyParameterFromQuery(Name = "saiu")] public string? Saiu { get; set; }
 
+    /// <summary>O freio por endereço segurou o envio (LimitesDaBorda): a frase volta aqui, no lugar do erro da entrada.</summary>
+    [SupplyParameterFromQuery(Name = LimitesDaBorda.ParametroDaFrase)] public string? Muitas { get; set; }
+    /// <summary>O link do orçamento que pediu a entrada: depois de entrar, volta para ele (só esse caminho; o resto vai ao início).</summary>
+    [SupplyParameterFromQuery(Name = "volta")] public string? Volta { get; set; }
+
     private string? _aviso;
 
     private async Task EnviarAsync()
@@ -63,7 +70,7 @@
         }
 
         await SessaoNoPortal.EntrarAsync(Http, s);
-        Navegacao.NavigateTo(s.TrocarSenha ? "/portal/nova-senha" : "/portal");
+        Navegacao.NavigateTo(s.TrocarSenha ? EnderecoDoPortal.NovaSenha(Volta) : EnderecoDoPortal.VoltaSegura(Volta) ?? "/portal");
     }
 
     public sealed class DadosDaEntradaNoPortal

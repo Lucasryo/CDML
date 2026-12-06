@@ -17,6 +17,7 @@ using CDML.Web.Entrada;
 using CDML.Web.Estaticos;
 using CDML.Web.Ligacoes;
 using CDML.Web.Previa;
+using CDML.Web.Situacao;
 
 var builder = WebApplication.CreateBuilder(args);
 // .NET 10: o script do Blazor (_framework/blazor.web.js) passou a ser arquivo estático. Publicado, ele está no wwwroot; rodando
@@ -68,7 +69,13 @@ if ((builder.Configuration.GetValue<bool>(RegistroDasTelas.ChaveDaPrevia) || bui
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
+// Telemetria OpenTelemetry e registro em JSON: os dois DESLIGADOS por padrão; só ligam pela configuração
+// (Telemetria__Ligada + OTEL_EXPORTER_OTLP_ENDPOINT; Registro__Formato=json). Decisão em docs/decisoes/observabilidade-opentelemetry.md.
+var estadoDaTelemetria = builder.Services.AddTelemetria(builder.Configuration);
+RegistroDaTelemetria.UsarRegistroEmJson(builder.Logging, builder.Configuration);
+
 var app = builder.Build();
+RegistroDaTelemetria.Avisar(app.Logger, estadoDaTelemetria, builder.Configuration);
 CDML.Web.Entrada.AvisoDoAmbienteDosRecursos.Avisar(app.Services.GetRequiredService<CDML.Aplicacao.Recursos.AmbienteDosRecursos>(), app.Logger); // F3
 
 // "acesso criar-gestor | senha-provisoria | preparar": comandos de linha que rodam e saem.
@@ -101,6 +108,10 @@ if (await CDML.Web.Implantacao.ComandosDaArrumacaoDosTipos.ExecutarComandoDaArru
     return;
 }
 
+// Metas de serviço: o tempo de cada pedido HTTP fora do circuito, por molde da rota e classe do código. Primeiro da cadeia, para
+// o 500 do tratador de erros também contar (Situacao/MedidorDosPedidos.cs).
+app.UseMedidorDosPedidos();
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
@@ -127,6 +138,7 @@ app.MapAcesso();
 app.MapWebhookDoWhatsApp();   // fora do login: só a Meta, com o token (GET) ou a assinatura do corpo (POST)
 app.MapDicom();          // o exame DICOM (v84): o zip por HTTP, as miniaturas, as imagens e o PDF (ficha e portal)
 app.MapTreinamento();      // os arquivos dos vídeos, só para quem está dentro e pode ver aquele vídeo
+CDML.Web.Telas.Consultorio.Teleconsulta.TeleconsultaNaWeb.MapTeleconsulta(app);   // v115: a sala de vídeo (desligada por padrão: 404)
 app.MapPreviaDasTelas();   // só com Telas__Previa=true: o "ver como" outro perfil; fora da prévia não mapeia nada
 
 app.Run();

@@ -18,7 +18,7 @@ public sealed class FinanceiroResponsivoTests(AmbienteDosRobos ambiente) : RoboB
         ("/faturamento", "faturamento"), ("/faturamento/guias", "faturamento-guias"), ("/faturamento/lotes", "faturamento-lotes"),
         ("/faturamento/glosas", "faturamento-glosas"), ("/faturamento/autorizacoes", "faturamento-autorizacoes"),
         ("/repasses", "repasses"), ("/fluxo", "fluxo"), ("/previsao", "previsao"), 
-        ("/recorrentes", "recorrentes"), ("/cobranca", "cobranca"),
+        ("/recorrentes", "recorrentes"),
         ("/configuracao/cadastros", "cadastros"), ("/relatorios", "relatorios"), ("/indicadores", "indicadores"),
         ("/configuracao/integracoes", "configuracao-integracoes"), ("/configuracao/servicos-e-precos", "configuracao-servicos-e-precos"),
         ("/configuracao/convenios", "configuracao-convenios"), ("/configuracao/profissionais", "configuracao-profissionais"),

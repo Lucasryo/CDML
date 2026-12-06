@@ -156,6 +156,7 @@ public sealed partial class ServicoDoAtendimento(IDadosDoFinanceiro dados, IUsua
             var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
             a.RegistrarFalta(Autor, Agora, AgoraNaClinica);
             Auditar("recepcao.falta", nameof(Agendamento), a.Id, $"Falta registrada no horário de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm}");
+            await TrocarSalaDaTeleconsultaAsync(a, ct).ConfigureAwait(false);
             await AlinharContaDoAtendimentoAsync(a, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);

@@ -7,6 +7,13 @@
 
   <ItemGroup>
     <PackageReference Include="QRCoder" Version="1.8.1" />
+    <!-- Telemetria OpenTelemetry (docs/decisoes/observabilidade-opentelemetry.md): DESLIGADA por padrão; só liga com
+         Telemetria__Ligada=true e um endereço OTLP. Sem isso, nenhum destes pacotes registra nada. -->
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
   </ItemGroup>
 
   <ItemGroup>
