@@ -88,7 +88,7 @@ horário novo é outro agendamento: se o paciente voltar e pagar, a receita entr
 
 ## Fora desta entrega
 
-- **O resumo por e-mail às 7h.** Há a porta de e-mail (Resend) e há tarefas em segundo plano (régua, recorrências), mas não há um
+- **O resumo por e-mail às 7h.** Há a porta de e-mail (SMTP) e há tarefas em segundo plano (régua, recorrências), mas não há um
   agendador "uma vez por dia, a uma hora", nem a escolha de quem recebe. Fazer só essa parte pediria um agendador novo: fica para
   quando o dono pedir, desligado por padrão e sem nome de paciente (só números e links), como pede a LGPD.
 

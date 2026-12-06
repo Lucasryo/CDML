@@ -53,7 +53,9 @@ traz a comparação das opções nas quatro lentes antes da recomendação.
     visível; contraste mínimo AA.
 12. **"O que fazer agora" tem uma porta:** a aba "A fazer" da Recepção do dia
     ([`acoes-sugeridas.md`](docs/decisoes/acoes-sugeridas.md)). Sugestão nova é um tipo em `RegrasDoAFazer`,
-    calculada do dado, com a permissão do próprio ato e aprovada por um clique; nunca tela ou aviso à parte.
+    calculada do dado, com a permissão do próprio ato e aprovada por um clique; nunca tela ou aviso à parte. O "A fazer" é a
+    fila por paciente ou contato da recepção; as filas da gestão (glosa com prazo, repasse a fechar, conta vencendo) ficam no
+    "Precisa de você" do Início, e o sino só avisa e leva a uma dessas duas portas.
 13. **Resumo junta, não repete.** Painel que reúne números de outras telas lê a mesma leitura da tela de origem
     (teste de banco compara os dois) e não mostra de novo o que a mesma vista já mostra.
 14. **Modelo de texto clínico é texto simples.** O que muda a cada paciente é a lacuna `___`; F2 / Shift F2

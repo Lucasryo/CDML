@@ -78,12 +78,12 @@ Escolhido: **nova aba**, para o médico e para o paciente.
 - **Nova aba:** o prontuário fica aberto ao lado, a chamada não depende do circuito do Blazor, os cabeçalhos do CDML não
   mudam para o vídeo, e o endereço passa pela conferência no servidor antes do redirecionamento.
 
-## Cabeçalhos (para a frente dona de `RegistroDoAcesso.cs`; não alterado aqui)
+## Cabeçalhos
 
-Hoje: `Permissions-Policy: camera=(self), microphone=(), geolocation=()`.
+Hoje (integração de 06/12/2026, `RegistroDoAcesso.cs`): `Permissions-Policy: camera=(self), microphone=(self), geolocation=()`.
 
-- **Necessário para o teste de microfone do portal:** `microphone=(self)`. Sem isso, o teste mostra só a imagem e diz "O
-  microfone é testado ao entrar na sala.". A câmera já funciona (`camera=(self)`).
+- **Teste de microfone do portal:** funciona, pois `microphone=(self)` já está no ar (o ditado da evolução também usa). A
+  câmera também (`camera=(self)`).
 - **Nada mais é necessário** com a nova aba: nenhum `frame-src`, nenhum domínio de vídeo no CSP. O link de entrar é um `GET`
   com redirecionamento (não um `form` POST), então `form-action 'self'` não bloqueia.
 - Se um dia for iframe: `camera=(self "https://<servidor>")`, `microphone=(self "https://<servidor>")`,

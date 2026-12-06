@@ -17,6 +17,8 @@ A pergunta é "o que eu faço agora?". Antes de criar tela, olhamos as que já r
 | **Mesa do dia** (`/recepcao/mesa`) | "Como está cada profissional hoje?" (salas, atrasos, imprevistos) | Não: a mesa é por profissional e só de hoje; falta de ontem, retorno e conta vencida não são dela |
 | **Radar do dia** (`/radar-do-dia`) | "O que saiu do normal no dinheiro?", para a gestão | Não: anomalias financeiras, sem ação de recepção |
 | Recados e pendências, Rodada do dia, Régua | Cada uma, a sua lista (retornos, confirmação, cobrança) | São os caminhos que a fila **abre**; a fila não os repete |
+| **"Precisa de você"** (Início de quem vê o financeiro) | "Que fila da gestão está parada?" (glosa com prazo, repasse a fechar, conta vencendo, meta que falta), uma linha por fila, com o número | Não: é a fila da **gestão**, por assunto; o "A fazer" é a da **recepção**, por paciente ou contato. As duas não repetem item |
+| **Sino** (avisos) | "Aconteceu algo que eu preciso saber?" | Não: o sino avisa e leva a uma das duas portas acima; não guarda fila própria |
 
 ### As opções, nas quatro lentes
 

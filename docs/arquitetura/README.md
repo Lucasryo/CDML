@@ -56,14 +56,14 @@ flowchart TB
         pg[("PostgreSQL<br/>schema cdml<br/>migrações EF")]
         pasta[("Pastas do servidor<br/>comprovantes, vídeos,<br/>relatos, e-mails em arquivo")]
     end
-    reserva[("Reserva e backup<br/>fora da máquina")]
+    reserva[("Backup fora da máquina<br/>(repo2)")]
 
     navegador -- HTTPS --> nginx --> telas
     telas --> pg
     tarefas --> pg
     comandos --> pg
     telas --> pasta
-    pg -. "réplica e backup" .-> reserva
+    pg -. "backup (WAL e completas)" .-> reserva
 ```
 
 - **Um executável** (`CDML.Web`) serve as telas, roda as tarefas (`AddHostedService`) e aceita comandos de linha que rodam
@@ -205,11 +205,11 @@ Decisão que fixou o desenho: [financeiro-camadas-e-acesso-a-dados](../decisoes/
 | Atributo | Meta ou regra | Onde se garante |
 |---|---|---|
 | **Desempenho** | Telas abrem sem esperar o banco em fila; listas grandes paginam no banco | Escopo e vaga por chamada (`Ligacoes/PorOperacao`, `LimiteDeLeituras`); leituras uma por vez na tela 🧪; paginação e filtro no banco ([listas-e-paginacao](../decisoes/listas-e-paginacao.md)); índices nas leituras (migração Etapa31); arquivos estáticos com versão e compressão (`Estaticos/`); prova de carga (`.github/workflows/prova-de-carga.yml`) |
-| **Disponibilidade** | Voltar em até 1 h e perder no máximo 5 min de lançamento | Troca sem queda azul/verde; reserva e backup fora da máquina; ensaio da troca a cada 3 meses ([implantacao.md](../implantacao.md)); migração só acrescenta 🧪, então a versão anterior roda sobre o banco novo |
+| **Disponibilidade** | 99,5% no horário da clínica; erro de pessoa RPO 0 / RTO 2 h; perda da máquina RPO ≈ 2 min / RTO 4 h, só com o `repo2` ([SLO](../decisoes/slo-e-metas-de-desempenho.md)) | Troca sem queda azul/verde; uma VPS só (a reserva foi cortada em 19/11/2026) e backup fora da máquina (`repo2`); ensaio de restauração a cada 3 meses ([implantacao.md](../implantacao.md)); migração só acrescenta 🧪, então a versão anterior roda sobre o banco novo |
 | **Segurança e LGPD** | Dado de saúde é sensível; segredo nunca no repositório | Senha, segundo fator, sessão e permissões por perfil ([acesso-01](../decisoes/acesso-01-senha-e-segundo-fator.md), [acesso-02](../decisoes/acesso-02-sessao-e-permissoes.md)); permissão conferida no caso de uso (`ExecutarAsync`, `Exigir*`); leitura do prontuário registrada; configuração sensível só por variável de ambiente; `tools/conferir-segredos.py` no CI; envio a terceiro só com decisão registrada |
 | **Auditabilidade** | Quem, quando e o quê de todo ato; trilha não se altera | Auditoria no mesmo salvamento do ato; três trilhas (ações, leituras do prontuário, acesso) na Gestão › Auditoria (`Aplicacao/Gestao`); trilha de acesso só-acréscimo no banco; estorno no lugar de apagar |
 | **Manutenibilidade** | Uma regra, um lugar, um teste | Camadas 🧪; regra fora da tela; convênio é dado 🧪; relógio injetado 🧪; registro por módulo (`Add*`); contratos de tela separados das ligações; build com aviso = erro; testes contra PostgreSQL real; robôs no navegador ([robos-de-teste](../decisoes/robos-de-teste.md)) |
-| **Correção do dinheiro** | Centavo certo, nada lançado duas vezes | `decimal` 🧪; idempotência por chave com índice único; mês fechado recusa lançamento; integração externa com quatro respostas |
+| **Correção do dinheiro** | Centavo certo, nada lançado duas vezes | `decimal` 🧪; idempotência por chave com índice único; mês fechado recusa lançamento; integração externa com três respostas (deu certo, recusou, não sei: DX 8) |
 
 ## 7. Funções de aptidão: o que o teste garante
 

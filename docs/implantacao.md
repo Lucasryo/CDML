@@ -32,7 +32,13 @@ flowchart LR
 | Homologação | a cliente e a equipe testam antes | Nginx, CDML, PostgreSQL próprio com a **clínica fictícia**; nunca dado real |
 | Armazenamento de objetos | backup fora das duas | repositório pgBackRest cifrado (outro provedor ou outra região) |
 
-**Metas de projeto:** voltar em até **1 hora** e perder no máximo **5 minutos** de lançamento.
+> **Histórico (dono, 19/11/2026):** a reserva foi cortada; a instalação no ar é **uma VPS só** (`PAPEL=unica`). As seções sobre a
+> reserva ficam como referência, para o dia em que ela voltar. As metas que valem hoje estão em
+> [`slo-e-metas-de-desempenho.md`](decisoes/slo-e-metas-de-desempenho.md): erro de pessoa RPO 0 / RTO 2 h; perda da máquina
+> RPO ≈ 2 min / RTO 4 h, **só com o backup externo (`repo2`)**; disponibilidade de 99,5% no horário da clínica (a página
+> pública `/situacao` ainda compara com 99,9%: a escolha entre os dois números é do dono).
+
+**Metas de projeto (com a reserva, histórico):** voltar em até **1 hora** e perder no máximo **5 minutos** de lançamento.
 O que torna isso realista, e quando não é, está em [Metas: são realistas?](#metas-são-realistas).
 
 ## 1. Preparar cada máquina (as três)
