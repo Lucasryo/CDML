@@ -16,8 +16,13 @@ public static partial class InterpretadorDoComandoDaAgenda
 
     private static bool Para(string? prep) => prep is "para" or "pra" or "pro" or "pras" or "ate";
 
-    /// <summary>Um dia só por ato. No remarcar, o dia com "de" é o de antes e o com "para" (ou, sem preposição, o último) é o novo.</summary>
-    private static (Lido<DateOnly>? Ato, Lido<DateOnly>? Antes) Separar(List<Lido<DateOnly>> lidos, IntencaoDoComando intencao, List<DuvidaDoComando> duvidas)
+    /// <summary>
+    /// Um dia só por ato. No remarcar, o dia com "de" é o de antes e o com "para" (ou, sem preposição, o último) é o novo. O dia colado
+    /// depois de uma hora ("para as 10h de segunda", "das 14h de amanhã") é da mesma hora: o "de" ali só liga a hora ao dia, e quem diz
+    /// se é o novo ou o de antes é a preposição da hora (v115, revisão: "para as 10h de segunda" virava o dia de antes).
+    /// </summary>
+    private static (Lido<DateOnly>? Ato, Lido<DateOnly>? Antes) Separar(List<Lido<DateOnly>> lidos, List<Lido<TimeOnly>> horas, string texto, IntencaoDoComando intencao,
+        List<DuvidaDoComando> duvidas)
     {
         if (lidos.Count == 0) return (null, null);
         if (intencao != IntencaoDoComando.Remarcar)
@@ -27,7 +32,9 @@ public static partial class InterpretadorDoComandoDaAgenda
             return (null, null);
         }
 
-        var (novos, antes) = Repartir(lidos, l => l.Prep, (_, _) => null);
+        string? PrepDoDia(Lido<DateOnly> d) =>
+            De(d.Prep) && horas.FirstOrDefault(h => h.Fim <= d.Inicio && texto[h.Fim..d.Inicio].Trim().Length == 0) is { } colada ? colada.Prep : d.Prep;
+        var (novos, antes) = Repartir(lidos, PrepDoDia, (_, _) => null);
         if (antes.Count > 1 || novos.Count > 1)
         {
             duvidas.Add(new(CampoDoComando.Dia, "Dias demais na frase: diga o de antes com “de” e o novo com “para”."));
@@ -144,7 +151,10 @@ public static partial class InterpretadorDoComandoDaAgenda
         return (string.IsNullOrEmpty(paciente) ? null : paciente, profissional, especialidade);
     }
 
-    /// <summary>O pedaço partido na palavra "com": o que vem depois dela é do profissional.</summary>
+    /// <summary>
+    /// O pedaço partido na palavra "com" e antes de Dr./Dra.: o que vem depois é do profissional ("marcar Ana Dra. Lia amanhã" não faz
+    /// do "Dra. Lia" um pedaço do nome da paciente; v115, revisão).
+    /// </summary>
     private static IEnumerable<(int Ini, int Fim, bool ComCom)> PartirNoCom(string texto, int ini, int fim)
     {
         var inicio = ini;

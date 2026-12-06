@@ -49,7 +49,12 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
         if (tipos.Contains(TipoDeSugestao.Retorno)) todas.AddRange(await RetornosAsync(hoje, ct).ConfigureAwait(false));
 
         var chaves = todas.Select(s => s.Chave).Distinct().ToList();
-        var decisoes = chaves.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<DecisaoSobreSugestao>().Where(d => chaves.Contains(d.Chave)), ct).ConfigureAwait(false);
+        // No cobrar, a decisão tomada com outra contagem de parcelas também é lida (RegrasDoAFazer.DecisaoVale decide se vale).
+        var bases = todas.Where(s => s.Tipo == TipoDeSugestao.Cobrar && s.Chave.Length > RegrasDoAFazer.TamanhoDaBaseDoCobrar)
+            .Select(s => s.Chave[..RegrasDoAFazer.TamanhoDaBaseDoCobrar]).Distinct().ToList();
+        var decisoes = chaves.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<DecisaoSobreSugestao>()
+            .Where(d => chaves.Contains(d.Chave) || (bases.Count > 0 && d.Chave.StartsWith("cobrar:") && bases.Contains(d.Chave.Substring(0, RegrasDoAFazer.TamanhoDaBaseDoCobrar)))), ct)
+            .ConfigureAwait(false);
         var (naFila, deixadas) = RegrasDoAFazer.Separar(todas, decisoes, hoje);
         return new FilaDoAFazer(naFila, deixadas, tipos);
     }
@@ -119,10 +124,12 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
         foreach (var vaga in vagas)
         {
             var quem = await agenda.QuemCombinaAsync(vaga, ct).ConfigureAwait(false);
-            if (quem.Pessoas.Count == 0) continue;
-            var primeiro = quem.Pessoas[0];
+            var fora = await ForaDaFilaAsync(quem.Pessoas.Select(p => p.PacienteId).Distinct().ToList(), ct).ConfigureAwait(false);
+            var pessoas = quem.Pessoas.Where(p => !fora.Contains(p.PacienteId)).ToList();
+            if (pessoas.Count == 0) continue;
+            var primeiro = pessoas[0];
             lista.Add(new SugestaoNaTela(RegrasDoAFazer.ChaveDaVaga(vaga), TipoDeSugestao.Vaga, primeiro.Paciente,
-                RegrasDoAFazer.PorQueDaVaga(vaga.Data, vaga.Inicio, quem.Profissional, quem.Pessoas.Count, hoje), RegrasDoAFazer.AcaoDaVaga(primeiro.Paciente),
+                RegrasDoAFazer.PorQueDaVaga(vaga.Data, vaga.Inicio, quem.Profissional, pessoas.Count, hoje), RegrasDoAFazer.AcaoDaVaga(primeiro.Paciente),
                 RegrasDoAFazer.Urgencia(TipoDeSugestao.Vaga, hoje, vaga.Data), vaga.Data, vaga.Inicio, PacienteId: primeiro.PacienteId, Telefone: primeiro.Telefone,
                 ProfissionalId: vaga.ProfissionalId, ComQuem: quem.Profissional, Vaga: vaga));
         }
@@ -134,17 +141,27 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
 
     /// <summary>
     /// Quem faltou hoje ou no último dia de atendimento antes de hoje e não tem outro horário depois da falta (marcado, confirmado,
-    /// atendido…; cancelado e outra falta não contam). Uma sugestão por paciente: a falta mais recente.
+    /// atendido…; cancelado e outra falta não contam). Uma sugestão por paciente: a falta mais recente. Também a falta mais antiga
+    /// que a decisão traz de volta (adiada, reaberta: <see cref="RegrasDoAFazer.FaltasQueVoltam"/>). Paciente desativado ou
+    /// falecido não entra (v115, revisão).
     /// </summary>
     private async Task<List<SugestaoNaTela>> FaltasAsync(DateOnly hoje, CancellationToken ct)
     {
-        var desde = DiaDeAtendimentoAnterior(hoje);
-        var faltas = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.Situacao == SituacaoDoAgendamento.Faltou && a.Data >= desde && a.Data <= hoje), ct)
+        var horario = await GradeDaClinica.HorarioAsync(Dados, ct).ConfigureAwait(false);
+        var desde = GradeDaClinica.DiaDeAtendimentoAnterior(horario, Calendario, hoje);
+        var limite = Agora.AddDays(-(DecisaoSobreSugestao.DiasMaximosDeAdiamento + 7));
+        var decididas = await Dados.ListarAsync(Dados.Ler<DecisaoSobreSugestao>().Where(d => d.Chave.StartsWith("falta:") && d.Em >= limite), ct).ConfigureAwait(false);
+        var voltam = RegrasDoAFazer.FaltasQueVoltam(decididas, desde);
+        var faltas = await Dados.ListarAsync(Dados.Ler<Agendamento>()
+            .Where(a => a.Situacao == SituacaoDoAgendamento.Faltou && ((a.Data >= desde && a.Data <= hoje) || voltam.Contains(a.Id))), ct)
             .ConfigureAwait(false);
+        var fora = await ForaDaFilaAsync(faltas.Select(f => f.PacienteId).Distinct().ToList(), ct).ConfigureAwait(false);
+        faltas = faltas.Where(f => !fora.Contains(f.PacienteId)).ToList();
         if (faltas.Count == 0) return [];
         var pacientes = faltas.Select(f => f.PacienteId).Distinct().ToList();
+        var primeira = faltas.Min(f => f.Data);
         var outros = await Dados.ListarAsync(Dados.Ler<Agendamento>()
-            .Where(a => pacientes.Contains(a.PacienteId) && a.Data >= desde && a.Situacao != SituacaoDoAgendamento.Cancelado && a.Situacao != SituacaoDoAgendamento.Faltou)
+            .Where(a => pacientes.Contains(a.PacienteId) && a.Data >= primeira && a.Situacao != SituacaoDoAgendamento.Cancelado && a.Situacao != SituacaoDoAgendamento.Faltou)
             .Select(a => new { a.PacienteId, a.Data, a.Inicio }), ct).ConfigureAwait(false);
         var semOutro = faltas.GroupBy(f => f.PacienteId)
             .Select(g => g.OrderByDescending(f => f.Data).ThenByDescending(f => f.Inicio).First())
@@ -163,14 +180,6 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
         }).ToList();
     }
 
-    /// <summary>O último dia de atendimento antes de hoje (na segunda, a sexta; depois do feriado, o dia útil antes dele).</summary>
-    private DateOnly DiaDeAtendimentoAnterior(DateOnly hoje)
-    {
-        var d = hoje.AddDays(-1);
-        for (var i = 0; i < 7 && !Calendario.EhDiaUtil(d); i++) d = d.AddDays(-1);
-        return d;
-    }
-
     // ───────────── Consulta do próximo dia sem confirmação ─────────────
 
     /// <summary>
@@ -179,7 +188,8 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
     /// </summary>
     private async Task<SugestaoNaTela?> ConfirmarAsync(DateOnly hoje, CancellationToken ct)
     {
-        var proximo = Calendario.ProximoDiaUtil(hoje.AddDays(1));
+        // O próximo dia em que a clínica ATENDE (o sábado conta, se ela abre): o dia útil do financeiro pulava o sábado (v115, revisão).
+        var proximo = GradeDaClinica.ProximoDiaDeAtendimento(await GradeDaClinica.HorarioAsync(Dados, ct).ConfigureAwait(false), Calendario, hoje.AddDays(1));
         var horarios = await Dados.ListarAsync(SemConfirmacao(Dados, proximo).OrderBy(a => a.Inicio)
             .Select(a => new { a.Inicio, a.PacienteId, a.ProfissionalId, a.SemHorario }), ct).ConfigureAwait(false);
         if (horarios.Count == 0) return null;
@@ -214,7 +224,7 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
         var ids = semAndamento.Select(d => d.DevedorId).ToList();
         var telefones = (await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => ids.Contains(c.Id)).Select(c => new { c.Id, c.Telefone }), ct).ConfigureAwait(false))
             .ToDictionary(c => c.Id, c => c.Telefone);
-        return semAndamento.Select(d => new SugestaoNaTela(RegrasDoAFazer.ChaveDoCobrar(d.DevedorId, d.VencimentoMaisAntigo), TipoDeSugestao.Cobrar, d.Nome,
+        return semAndamento.Select(d => new SugestaoNaTela(RegrasDoAFazer.ChaveDoCobrar(d.DevedorId, d.VencimentoMaisAntigo, d.Parcelas), TipoDeSugestao.Cobrar, d.Nome,
                 RegrasDoAFazer.PorQueDoCobrar(d.Parcelas, d.MaiorAtrasoEmDias, d.PediuParaNaoReceber, d.ProximaEtapa.Motivo), RegrasDoAFazer.AcaoDoCobrar,
                 RegrasDoAFazer.Urgencia(TipoDeSugestao.Cobrar, hoje, diasDeAtraso: d.MaiorAtrasoEmDias), d.VencimentoMaisAntigo, Valor: d.Valor, PacienteId: d.DevedorId,
                 Telefone: telefones.GetValueOrDefault(d.DevedorId), DevedorId: d.DevedorId))
@@ -223,11 +233,15 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
 
     // ───────────── Retorno vencendo ou vencido sem horário ─────────────
 
-    /// <summary>Os retornos devidos que já pedem ação (vencendo ou vencidos), da mesma lista de Recados e pendências › Retornos.</summary>
+    /// <summary>
+    /// Os retornos devidos que já pedem ação (vencendo ou vencidos), da mesma lista de Recados e pendências › Retornos. Paciente
+    /// desativado ou falecido não entra (v115, revisão).
+    /// </summary>
     private async Task<List<SugestaoNaTela>> RetornosAsync(DateOnly hoje, CancellationToken ct)
     {
-        var retornos = await pendencias.RetornosAsync(false, ct).ConfigureAwait(false);
-        return retornos.Where(r => r.Estado is EstadoDoRetorno.Vencendo or EstadoDoRetorno.Vencido)
+        var retornos = (await pendencias.RetornosAsync(false, ct).ConfigureAwait(false)).Where(r => r.Estado is EstadoDoRetorno.Vencendo or EstadoDoRetorno.Vencido).ToList();
+        var fora = await ForaDaFilaAsync(retornos.Select(r => r.PacienteId).Distinct().ToList(), ct).ConfigureAwait(false);
+        return retornos.Where(r => !fora.Contains(r.PacienteId))
             .Select(r => new SugestaoNaTela(RegrasDoAFazer.ChaveDoRetorno(r.RetornoId), TipoDeSugestao.Retorno, r.Paciente, RegrasDoAFazer.PorQueDoRetorno(r, hoje),
                 RegrasDoAFazer.AcaoDoRetorno, RegrasDoAFazer.Urgencia(TipoDeSugestao.Retorno, hoje, r.Prazo, retorno: r.Estado), r.Prazo, PacienteId: r.PacienteId,
                 Telefone: r.Telefone, ProfissionalId: r.ProfissionalId, ComQuem: r.ComQuem, Retorno: r))
@@ -237,6 +251,19 @@ public sealed class ServicoDoAFazer(IDadosDoFinanceiro dados, IUsuarioAtual usua
     // ───────────── Apoio ─────────────
 
     private sealed record Pessoa(string Nome, string? Telefone);
+
+    /// <summary>
+    /// Quem não recebe sugestão de contato: o cadastro desativado e o paciente marcado como falecido (Retenção › não recebe mais,
+    /// motivo falecimento). Ligar para oferecer horário a quem faleceu fere a família; o desativado saiu da clínica.
+    /// </summary>
+    private async Task<HashSet<Guid>> ForaDaFilaAsync(List<Guid> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0) return [];
+        var inativos = await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => ids.Contains(c.Id) && !c.Ativa).Select(c => c.Id), ct).ConfigureAwait(false);
+        var falecidos = await Dados.ListarAsync(Dados.Ler<PreferenciaDeRetencao>()
+            .Where(p => ids.Contains(p.Id) && p.NaoRecebe && p.MotivoDeNaoReceber == MotivoDeNaoReceber.Faleceu).Select(p => p.Id), ct).ConfigureAwait(false);
+        return [.. inativos, .. falecidos];
+    }
 
     private async Task<Dictionary<Guid, Pessoa>> PessoasAsync(List<Guid> ids, CancellationToken ct) =>
         ids.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => ids.Contains(c.Id)).Select(c => new { c.Id, c.Nome, c.Telefone }), ct).ConfigureAwait(false))

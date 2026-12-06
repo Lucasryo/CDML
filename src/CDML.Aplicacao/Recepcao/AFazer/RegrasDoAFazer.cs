@@ -65,8 +65,38 @@ public static class RegrasDoAFazer
 
     public static string ChaveDoConfirmar(DateOnly dia) => $"confirmar:{dia:yyyyMMdd}";
 
-    /// <summary>Pelo devedor e pela parcela mais antiga: pagou a antiga e sobrou outra vencida, a sugestão é outra (volta à fila).</summary>
-    public static string ChaveDoCobrar(Guid devedorId, DateOnly vencimentoMaisAntigo) => $"cobrar:{devedorId:N}:{vencimentoMaisAntigo:yyyyMMdd}";
+    /// <summary>
+    /// Pelo devedor, pela parcela mais antiga e por quantas parcelas vencidas: pagou a antiga e sobrou outra vencida, a sugestão é
+    /// outra (volta à fila); venceu mais uma parcela (a dívida cresceu), também volta (v115, revisão: a dispensa de 1 parcela não
+    /// vale para 2). Ver <see cref="DecisaoVale"/>.
+    /// </summary>
+    public static string ChaveDoCobrar(Guid devedorId, DateOnly vencimentoMaisAntigo, int parcelas) =>
+        $"{BaseDoCobrar(devedorId, vencimentoMaisAntigo)}:{parcelas.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>O começo da chave do cobrar (devedor e parcela mais antiga), sem a contagem.</summary>
+    public static string BaseDoCobrar(Guid devedorId, DateOnly vencimentoMaisAntigo) => $"cobrar:{devedorId:N}:{vencimentoMaisAntigo:yyyyMMdd}";
+
+    /// <summary>O tamanho da <see cref="BaseDoCobrar"/> ("cobrar:" + 32 + ":" + 8): a leitura das decisões compara por ele.</summary>
+    public const int TamanhoDaBaseDoCobrar = 48;
+
+    /// <summary>
+    /// A decisão gravada com a chave <paramref name="decidida"/> vale para a sugestão de chave <paramref name="atual"/>? A mesma chave,
+    /// sempre. No cobrar, também a decisão do mesmo devedor e da mesma parcela mais antiga tomada quando havia AO MENOS tantas parcelas
+    /// quanto agora (pagou uma das novas: a dispensa continua); com menos parcelas na decisão, a dívida cresceu e a sugestão volta.
+    /// </summary>
+    public static bool DecisaoVale(string decidida, string atual)
+    {
+        ArgumentNullException.ThrowIfNull(decidida);
+        ArgumentNullException.ThrowIfNull(atual);
+        if (string.Equals(decidida, atual, StringComparison.Ordinal)) return true;
+        if (!atual.StartsWith("cobrar:", StringComparison.Ordinal) || atual.Length <= TamanhoDaBaseDoCobrar || decidida.Length <= TamanhoDaBaseDoCobrar) return false;
+        if (!string.Equals(decidida[..TamanhoDaBaseDoCobrar], atual[..TamanhoDaBaseDoCobrar], StringComparison.Ordinal)) return false;
+        return ParcelasDa(decidida) is { } antes && ParcelasDa(atual) is { } agora && antes >= agora;
+    }
+
+    private static int? ParcelasDa(string chave) =>
+        chave.Length > TamanhoDaBaseDoCobrar + 1 && chave[TamanhoDaBaseDoCobrar] == ':'
+        && int.TryParse(chave.AsSpan(TamanhoDaBaseDoCobrar + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
 
     public static string ChaveDoRetorno(Guid retornoId) => $"retorno:{retornoId:N}";
 
@@ -107,20 +137,23 @@ public static class RegrasDoAFazer
             .ToList();
 
     /// <summary>
-    /// Separa o que fica na fila do que foi deixado: vale a decisão MAIS RECENTE de cada chave; dispensada sai, adiada sai até o
-    /// dia (no dia, volta), reaberta fica. Decisão de chave que não é mais sugestão (já resolvida) não aparece em lugar nenhum.
+    /// Separa o que fica na fila do que foi deixado: vale a decisão MAIS RECENTE que vale para a sugestão (<see cref="DecisaoVale"/>);
+    /// dispensada sai, adiada sai até o dia (no dia, volta), reaberta fica. Decisão de chave que não é mais sugestão (já resolvida)
+    /// não aparece em lugar nenhum. A mesma pessoa não aparece duas vezes por falta e retorno: o "Oferecer novo horário" da falta
+    /// já resolve o retorno (v115, revisão), e o "por quê" da falta avisa do retorno.
     /// </summary>
     public static (IReadOnlyList<SugestaoNaTela> NaFila, IReadOnlyList<SugestaoDeixada> Deixadas) Separar(
         IEnumerable<SugestaoNaTela> sugestoes, IEnumerable<DecisaoSobreSugestao> decisoes, DateOnly hoje)
     {
         ArgumentNullException.ThrowIfNull(sugestoes);
         ArgumentNullException.ThrowIfNull(decisoes);
-        var ultima = decisoes.GroupBy(d => d.Chave, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.MaxBy(d => d.Em)!, StringComparer.Ordinal);
+        var todas = decisoes.ToList();
         var naFila = new List<SugestaoNaTela>();
         var deixadas = new List<SugestaoDeixada>();
         foreach (var s in sugestoes)
         {
-            if (ultima.TryGetValue(s.Chave, out var d) && d.TiraDaFila(hoje))
+            var d = todas.Where(x => DecisaoVale(x.Chave, s.Chave)).MaxBy(x => x.Em);
+            if (d is not null && d.TiraDaFila(hoje))
             {
                 deixadas.Add(new SugestaoDeixada(s, d.Decisao, d.Ate, d.Motivo, d.PorNome, d.Em));
             }
@@ -130,7 +163,43 @@ public static class RegrasDoAFazer
             }
         }
 
-        return (Ordenar(naFila), deixadas.OrderByDescending(x => x.Em).ToList());
+        return (Ordenar(UmaVezPorPessoa(naFila)), deixadas.OrderByDescending(x => x.Em).ToList());
+    }
+
+    /// <summary>O retorno de quem já tem a falta na fila sai; a falta ganha o aviso do retorno no "por quê".</summary>
+    public static List<SugestaoNaTela> UmaVezPorPessoa(IReadOnlyList<SugestaoNaTela> naFila)
+    {
+        ArgumentNullException.ThrowIfNull(naFila);
+        var comFalta = naFila.Where(s => s.Tipo == TipoDeSugestao.Falta && s.PacienteId is not null).Select(s => s.PacienteId!.Value).ToHashSet();
+        var retornoDe = naFila.Where(s => s.Tipo == TipoDeSugestao.Retorno && s.PacienteId is { } p && comFalta.Contains(p)).Select(s => s.PacienteId!.Value).ToHashSet();
+        return naFila.Where(s => !(s.Tipo == TipoDeSugestao.Retorno && s.PacienteId is { } p && comFalta.Contains(p)))
+            .Select(s => s.Tipo == TipoDeSugestao.Falta && s.PacienteId is { } p && retornoDe.Contains(p) ? s with { PorQue = $"{s.PorQue} {TambemRetorno}" } : s)
+            .ToList();
+    }
+
+    /// <summary>O aviso na falta de quem também tem retorno devido (a mesma ligação resolve os dois).</summary>
+    public const string TambemRetorno = "Também tem retorno devido: marque os dois na mesma ligação.";
+
+    /// <summary>
+    /// As faltas fora da janela de sempre (hoje e o último dia de atendimento) que voltam à fila pela decisão (v115, revisão: a
+    /// falta adiada não voltava, porque no dia do "volta" ela já tinha saído da janela). Vale a decisão mais recente de cada chave:
+    /// adiada (ainda adiada, fica nas deixadas para reabrir; vencida há pouco, volta à fila pelo tempo de uma falta nova) ou reaberta
+    /// na janela. Os ids dos horários.
+    /// </summary>
+    public static IReadOnlyList<Guid> FaltasQueVoltam(IEnumerable<DecisaoSobreSugestao> decisoesDeFalta, DateOnly desde)
+    {
+        ArgumentNullException.ThrowIfNull(decisoesDeFalta);
+        return decisoesDeFalta.Where(d => d.Chave.StartsWith("falta:", StringComparison.Ordinal))
+            .GroupBy(d => d.Chave, StringComparer.Ordinal).Select(g => g.MaxBy(d => d.Em)!)
+            .Where(d => d.Decisao switch
+            {
+                DecisaoDaSugestao.Adiada => d.Ate is { } ate && ate >= desde,
+                DecisaoDaSugestao.Reaberta => LeituraDasEntradasESaidas.DiaNaClinica(d.Em) >= desde,
+                _ => false,
+            })
+            .Select(d => Guid.TryParseExact(d.Chave["falta:".Length..], "N", out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty)
+            .ToList();
     }
 
     // ───────────── Frases ─────────────

@@ -50,7 +50,7 @@ public class RegrasDoAFazerTests
         var id = new Guid("00000000-0000-4000-8000-00000000f001");
         RegrasDoAFazer.ChaveDaFalta(id).Should().Be("falta:0000000000004000800000000000f001");
         RegrasDoAFazer.ChaveDaVaga(new VagaPedida(id, Hoje, new TimeOnly(9, 30))).Should().Be("vaga:0000000000004000800000000000f001:20261112:0930");
-        RegrasDoAFazer.ChaveDoCobrar(id, Hoje.AddDays(-40)).Should().Be("cobrar:0000000000004000800000000000f001:20261003");
+        RegrasDoAFazer.ChaveDoCobrar(id, Hoje.AddDays(-40), 2).Should().Be("cobrar:0000000000004000800000000000f001:20261003:2");
         RegrasDoAFazer.TipoDa(RegrasDoAFazer.ChaveDoConfirmar(Hoje)).Should().Be(TipoDeSugestao.Confirmar);
         RegrasDoAFazer.TipoDa(RegrasDoAFazer.ChaveDoRetorno(id)).Should().Be(TipoDeSugestao.Retorno);
         RegrasDoAFazer.TipoDa("outra:coisa").Should().BeNull();

@@ -26,10 +26,10 @@ public class AFazerNoBancoTests
     /// <summary>Os campos que a recusa aponta (vários de uma vez ou um só).</summary>
     private static IEnumerable<string> Campos(Resultado r) => r.Erros.Count > 0 ? r.Erros.Select(e => e.Campo) : r.Campo is { } c ? [c] : [];
 
-    private static Task<FilaDoAFazer> LerAsync(AmbienteComBanco a) => a.Servico<IServicoDoAFazer>().LerAsync();
+    internal static Task<FilaDoAFazer> LerAsync(AmbienteComBanco a) => a.Servico<IServicoDoAFazer>().LerAsync();
 
     /// <summary>Marca um horário para ontem (quarta) e registra a falta hoje.</summary>
-    private static async Task<Guid> FaltouOntemAsync(T.Cenario c, Guid paciente)
+    internal static async Task<Guid> FaltouOntemAsync(T.Cenario c, Guid paciente)
     {
         var ontem = T.Hoje.AddDays(-1);
         c.A.Relogio.Hoje = ontem.AddDays(-1);
@@ -145,7 +145,7 @@ public class AFazerNoBancoTests
             (TipoDeSugestao.Cobrar, "Devedor Exemplo Fictício", 350m, 35),
             (TipoDeSugestao.Cobrar, "Outro Devedor Fictício", 90m, 40));
         var s = fila.Itens[0];
-        (s.Chave, s.DevedorId, s.Acao).Should().Be((RegrasDoAFazer.ChaveDoCobrar(devedor, T.Hoje.AddDays(-42)), devedor, "Cobrar"));
+        (s.Chave, s.DevedorId, s.Acao).Should().Be((RegrasDoAFazer.ChaveDoCobrar(devedor, T.Hoje.AddDays(-42), 1), devedor, "Cobrar"));
         s.PorQue.Should().StartWith("1 parcela vencida há 42 dias e a régua não tem próximo passo");
         fila.ACobrar.Should().Be(440m);
     }

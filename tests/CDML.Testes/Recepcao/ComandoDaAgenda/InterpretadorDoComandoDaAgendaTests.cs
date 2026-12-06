@@ -142,7 +142,7 @@ public class InterpretadorDoComandoDaAgendaTests
     [InlineData("marcar ana amanhã 25h", CampoDoComando.Hora, "“25h” não é uma hora: confira.")]
     [InlineData("marcar ana amanhã 14:75", CampoDoComando.Hora, "“14:75” não é uma hora: confira.")]
     [InlineData("marcar ana hoje 9h", CampoDoComando.Hora, "09:00 de hoje já passou: escolha outra hora.")]
-    [InlineData("marcar ana quinta 9h", CampoDoComando.Hora, "09:00 de hoje já passou: escolha outra hora.")]
+    [InlineData("marcar ana quinta 9h", CampoDoComando.Dia, "Hoje já é quinta: escreva “hoje” ou “quinta que vem” (10/12).")]
     [InlineData("marcar ana amanhã às 2", CampoDoComando.Hora, "“às 2” entendido como 14:00: confira.")]
     [InlineData("marcar ana amanhã 14h e 15h", CampoDoComando.Hora, "Duas horas na frase (“14h” e “15h”): escolha no pop-out.")]
     [InlineData("marcar ana amanhã e sexta que vem 14h", CampoDoComando.Dia, "Dois dias na frase (“amanhã” e “sexta que vem”): escolha no pop-out.")]

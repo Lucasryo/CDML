@@ -22,6 +22,9 @@ public enum CampoDoComando
     Tipo = 6,
     DiaDeAntes = 7,
     HoraDeAntes = 8,
+
+    /// <summary>v115: uma segunda ação na mesma frase ("marcar Ana … e desmarcar Bia …"): só a primeira é feita.</summary>
+    Acao = 9,
 }
 
 /// <summary>O que a frase trouxe para um campo: o pedaço como a pessoa digitou e como o sistema entendeu ("amanhã 14h" → "amanhã, 07/12").</summary>
