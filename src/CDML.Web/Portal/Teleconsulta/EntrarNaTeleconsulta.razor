@@ -38,7 +38,7 @@
                             </label>
                             @if (erroAqui is not null) {<p class="portal__aviso portal__aviso--erro" id="@($"tc-erro-{id:N}")" role="alert" data-erro-do-aceite>@erroAqui</p>}
                             <div class="teleconsulta__acoes">
-                                <button type="submit" class="botao botao--principal botao--toque" name="Envio.Acao" value="@($"aceitar:{id}")" data-acao="aceitar-teleconsulta">Aceitar a teleconsulta</button>
+                                <button type="submit" class="@($"botao {Classe(id)} botao--toque")" name="Envio.Acao" value="@($"aceitar:{id}")" data-acao="aceitar-teleconsulta">Aceitar a teleconsulta</button>
                             </div>
                         }
                         else
@@ -47,12 +47,12 @@
                             <div class="teleconsulta__acoes">
                                 @if (t.PodeEntrar)
                                 {
-                                    <a class="botao botao--principal botao--toque" href="@TeleconsultaNaWeb.DoPaciente(id)" target="_blank" rel="noopener"
+                                    <a class="@($"botao {Classe(id)} botao--toque")" href="@TeleconsultaNaWeb.DoPaciente(id)" target="_blank" rel="noopener"
                                        aria-label="Entrar na teleconsulta (abre numa nova aba)" data-acao="entrar-na-teleconsulta">Entrar na teleconsulta</a>
                                 }
                                 else
                                 {
-                                    <button type="button" class="botao botao--principal botao--toque" disabled aria-describedby="@($"tc-motivo-{id:N}")" data-acao="entrar-na-teleconsulta">Entrar na teleconsulta</button>
+                                    <button type="button" class="botao botao--secundario botao--toque" disabled aria-describedby="@($"tc-motivo-{id:N}")" data-acao="entrar-na-teleconsulta">Entrar na teleconsulta</button>
                                     <p class="t-12 suave" id="@($"tc-motivo-{id:N}")" data-motivo-de-nao-entrar>@t.PorQueNaoEntra</p>
                                 }
                             </div>
@@ -99,6 +99,16 @@ else if (EhEnvioDaqui)
     private bool _lido, _aceita;
 
     private bool SalaFalhou => Sala == "falhou";
+
+    /// <summary>
+    /// Uma ação cheia por vista (revisão de UX, 06/12: com duas teleconsultas havia dois botões cheios): a da próxima que age agora,
+    /// a primeira liberada para entrar; sem nenhuma liberada, a primeira à espera do aceite. As demais, e o botão que ainda não
+    /// age, ficam em contorno.
+    /// </summary>
+    internal static Guid? ProximaLiberada(IReadOnlyList<TeleconsultaNoPortal> lista) =>
+        (lista.FirstOrDefault(t => t.Aceita && t.PodeEntrar) ?? lista.FirstOrDefault(t => !t.Aceita))?.AgendamentoId;
+
+    private string Classe(Guid id) => ProximaLiberada(_lista) == id ? "botao--principal" : "botao--secundario";
 
     private CancellationToken Cancelamento => Http?.RequestAborted ?? CancellationToken.None;
 

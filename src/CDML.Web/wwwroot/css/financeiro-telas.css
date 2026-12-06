@@ -118,6 +118,9 @@
   .tabela-caixa .tabela[data-profissionais] tbody td[data-rotulo]::before { content: attr(data-rotulo); display: block; font: var(--tipo-meta); color: var(--cor-texto-suave); }
   .tabela-caixa .tabela[data-profissionais] tbody td[data-rotulo="Repasse"]::before { content: none; }
   .tabela-caixa .tabela[data-profissionais] tfoot tr { display: flex; justify-content: space-between; align-items: baseline; }
+  /* A faixa cinza do total é da linha inteira, não de cada célula (o valor virava uma caixa cinza solta, 06/12). */
+  .tabela-caixa .tabela[data-profissionais] tfoot tr { background: var(--cor-superficie-2); }
+  .tabela-caixa .tabela[data-profissionais] tfoot tr > td { background: transparent; }
 }
 
 /* ── Tabelas de números no celular: cada número com o nome dele ───────────────────────────────────────────────────────────
@@ -189,6 +192,8 @@
   .tabela-caixa .tabela[data-tabela-rotulada] tr > td[data-rotulo]::before, [data-tabela-rotulada] .tabela-caixa .tabela tr > td[data-rotulo]::before { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tabela-caixa .tabela[data-tabela-rotulada] tr > td.num, [data-tabela-rotulada] .tabela-caixa .tabela tr > td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
   [data-tabela-rotulada="2"] .tabela-caixa .tabela tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* No cartão os números ficam à esquerda, sob o rótulo; o valor com apoio embaixo (Faltas no mês) também (06/12). */
+  .tabela-caixa .tabela[data-tabela-rotulada] tr > td.num .celula--num { align-items: flex-start; }
   /* A barra de proporção (Indicadores) ocupa a linha inteira, embaixo dos números. */
   .tabela-caixa .tabela[data-tabela-rotulada] tr > td.col-folga { grid-column: 1 / -1; }
 }

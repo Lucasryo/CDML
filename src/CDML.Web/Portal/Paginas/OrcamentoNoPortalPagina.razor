@@ -25,7 +25,7 @@ else if (_carregado && _orcamento is null)
 }
 else if (_orcamento is { } o)
 {
-    <OrcamentoParaOPaciente Orcamento="o" PixLigado="_pixLigado" Erro="@_erro" EmEnvio="EhEnvio" Concordou="@(Decisao.Concordo == "sim")" Motivo="@Decisao.Motivo"
+    <OrcamentoParaOPaciente Orcamento="o" PixLigado="_pixLigado" Erro="@_erro" ErroDoConcordo="@_erroDoConcordo" EmEnvio="EhEnvio" Concordou="@(Decisao.Concordo == "sim")" Motivo="@Decisao.Motivo"
                             RecusaAberta="@(Decisao.Acao == OrcamentoParaOPaciente.Recusar)" AoEnviar="DecidirAsync" />
 }
 
@@ -37,7 +37,7 @@ else if (_orcamento is { } o)
 
     private OrcamentoNoPortal? _orcamento;
     private bool _carregado, _falhou, _pixLigado = true;
-    private string? _erro;
+    private string? _erro, _erroDoConcordo;
 
     protected override bool VoltaDepoisDeEntrar => true;
 
@@ -67,7 +67,7 @@ else if (_orcamento is { } o)
 
         if (aceitar && Decisao.Concordo != "sim")
         {
-            _erro = "Para aceitar, marque que leu o orçamento e concorda com os itens e os valores.";
+            _erroDoConcordo = "Para aceitar, marque que leu o orçamento e concorda com os itens e os valores.";
             return;
         }
 

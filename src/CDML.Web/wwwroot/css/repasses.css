@@ -81,3 +81,12 @@
   .demonstrativo__tabela tr { break-inside: avoid; }
   .demonstrativo__tabela thead { display: table-header-group; }
 }
+
+/* Fechar o mês em lote no celular (revisão de UX, 06/12): o total era uma caixa cinza solta, com o valor embaixo da frase. Aqui a
+   frase à esquerda e o total à direita, na mesma linha, em número de destaque, sobre a faixa da linha de total. */
+@media (max-width: 767px) {
+  .tabela-caixa .tabela[data-lote-prontos] tfoot tr.lote__total { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--esp-16); background: var(--cor-superficie-2); }
+  .tabela-caixa .tabela[data-lote-prontos] tfoot tr.lote__total > td { height: auto; background: transparent; }
+  .tabela-caixa .tabela[data-lote-prontos] tfoot tr.lote__total > td:first-child { flex: 1 1 auto; min-width: 0; }
+  .tabela-caixa .tabela[data-lote-prontos] tfoot tr.lote__total > td.num { flex: 0 0 auto; text-align: right; font: var(--peso-numero) var(--texto-16)/var(--linha-16) var(--fonte-titulo); }
+}

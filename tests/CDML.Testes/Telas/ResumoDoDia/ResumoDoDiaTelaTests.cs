@@ -76,6 +76,34 @@ public class ResumoDoDiaTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Cada_coluna_por_profissional_diz_o_proprio_periodo_e_sem_horario_hoje_mostra_traco_e_nao_0_de_0()
+    {
+        var resumo = Resumo() with
+        {
+            Profissionais =
+            [
+                new(Guid.NewGuid(), "Dra. Lúcia Exemplo", 9, 3, new Comparecimento(95, 5), 14200m, new CustoDasFaltas(4, 1400m, 0, 0)),
+                new(Guid.NewGuid(), "Dr. Caio Exemplo", 0, 0, new Comparecimento(40, 0), 3200m, CustoDasFaltas.Nenhum),
+            ],
+        };
+        var t = Abrir(new ResumoFixo(() => resumo));
+        Esperar(t, () => t.FindAll("[data-resumo-profissional]").Count == 2);
+
+        t.FindAll("[data-resumo-profissionais] th").Select(th => th.TextContent).Should().Equal(
+            ["Profissional", "Hoje", "Comparec. 30 dias", "Receita do mês", "Faltas no mês"], "cada coluna diz o próprio período");
+        t.Find("[data-resumo-profissionais]").TextContent.Should().NotContain("mês até hoje", "o período genérico mentia para Hoje e para os 30 dias");
+        t.FindAll("[data-resumo-profissional] td[data-rotulo]").Select(td => td.GetAttribute("data-rotulo")).Distinct().Should().Equal(
+            ["Profissional", "Hoje", "Comparec. 30 dias", "Receita do mês", "Faltas no mês"], "o cartão do celular usa o mesmo rótulo do cabeçalho");
+        t.Find("[data-resumo-profissionais]").GetAttribute("data-tabela-rotulada").Should().Be("2", "no celular, duas colunas: o rótulo cabe inteiro");
+
+        var hoje = t.FindAll("[data-resumo-hoje]");
+        hoje[0].TextContent.Replace(' ', ' ').Should().Be("3 de 9");
+        hoje[1].TextContent.Should().Be("— sem horário hoje", "sem horário hoje não há \"0 de 0\"; o leitor de tela ouve o porquê do traço");
+        hoje[1].QuerySelector(".so-leitor").Should().NotBeNull();
+        t.FindAll("[data-resumo-profissional]")[1].TextContent.Should().Contain("100%", "o comparecimento é dos 30 dias, e o cabeçalho diz isso");
+    }
+
+    [Fact]
     public void Clinica_sem_movimento_diz_quando_o_resumo_aparece_e_nao_mostra_zeros()
     {
         var t = Abrir(new ResumoFixo(() => Resumo(vazio: true)));

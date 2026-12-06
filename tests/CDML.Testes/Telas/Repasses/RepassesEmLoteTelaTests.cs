@@ -53,6 +53,12 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
         var fora = t.Find("[data-lote-de-fora]");
         fora.GetAttribute("data-lote-de-fora").Should().Be(nameof(MotivoDeFicarForaDoLote.JaFechado));
         Texto(fora).Should().StartWith("Bruna Teixeira").And.Contain("Já fechado por").And.Contain("A conta a pagar está em Contas a pagar.");
+        // Revisão de UX (06/12): título visível antes de cada tabela (no celular o cabeçalho some) e o estado de quem fica de fora num selo.
+        t.FindAll("[data-lote-titulo]").Select(Texto).Should().Equal("Entram no lote · 2", "Ficam de fora · 1");
+        t.Find("[data-lote-prontos]").GetAttribute("aria-labelledby").Should().Be("lote-entram-titulo");
+        t.Find("[data-lote-fora]").GetAttribute("aria-labelledby").Should().Be("lote-fora-titulo");
+        Texto(fora.QuerySelector("[data-lote-selo-fora] .selo")!).Should().Be("Já fechado");
+        t.FindAll("[data-lote-pronto] .selo").Should().BeEmpty("quem entra não leva selo de fora");
         t.Find("[data-acao=confirmar-lote]").TextContent.Should().Contain("Fechar 2 repasses");
         t.FindAll("[data-flutuante=fechar-em-lote] .botao--principal").Should().ContainSingle("uma ação principal no pé do pop-out");
         t.FindAll(".sobreposto").Should().ContainSingle("nunca pop-out sobre pop-out");
@@ -92,7 +98,8 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
             "Dra. Helena PradoFechado: conta a pagar de R$ 5.145,00 gerada. Fechado R$5.145,00");
         t.FindAll("[data-acao=confirmar-lote]").Should().BeEmpty("o lote feito não se fecha de novo");
         t.Find("[data-acao=lote-contas-a-pagar]").GetAttribute("href").Should().Be("pagar");
-        Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto.StartsWith("2 repasses fechados", StringComparison.Ordinal));
+        Services.GetRequiredService<Notificacoes>().Itens.Should().NotContain(n => n.Texto.StartsWith("2 repasses fechados", StringComparison.Ordinal),
+            "o pop-out aberto já diz a frase: a notificação flutuante a repetia");
 
         // A lista de trás já mostra os dois como fechados.
         Esperar(t, () => t.FindAll("[data-linha-profissional]").All(l => l.TextContent.Contains("Fechado", StringComparison.Ordinal)));
