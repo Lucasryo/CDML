@@ -176,7 +176,7 @@ e um banco por clínica. O sistema é construído do zero; o `Clinica` é só re
 | `src/CDML.Dominio` | Regras e entidades, sem dependência de banco nem de tela |
 | `src/CDML.Aplicacao` | Casos de uso; `Portas/` com os contratos do mundo de fora |
 | `src/CDML.Infraestrutura` | Banco (`BancoCdml`), relógio, identidade, tarefas em segundo plano |
-| `src/CDML.Integracoes` | Adaptadores: extrato OFX/planilha, PIX, CNPJ, calendário, e-mail (Resend) |
+| `src/CDML.Integracoes` | Adaptadores: extrato OFX/planilha, PIX, CNPJ, calendário, e-mail (SMTP), WhatsApp, TISS, DICOM |
 | `src/CDML.Web` | Telas (Blazor no servidor) e o design system em CSS |
 | `tests/CDML.Testes` | Testes, um diretório por frente |
 | `tests/CDML.Robos` | Os robôs: o do roteiro e o explorador, num navegador de verdade sobre a prévia ([decisão](docs/decisoes/robos-de-teste.md)) |
@@ -193,7 +193,7 @@ ConnectionStrings__Clinica="Host=...;Database=...;Username=...;Password=..." dot
 ```
 
 Configuração sensível só por variável de ambiente: `ConnectionStrings__Clinica`,
-`Email__Resend__ChaveApi`, `Email__Remetente`. Nunca no repositório.
+`Email__Modo`, `Email__Remetente`, `Email__Smtp__*`. Nunca no repositório.
 
 ## Como as frentes trabalham juntas
 
