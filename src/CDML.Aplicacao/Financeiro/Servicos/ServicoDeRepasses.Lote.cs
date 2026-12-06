@@ -57,7 +57,10 @@ public sealed partial class ServicoDeRepasses
                 case SituacaoDoRepasse.SemValor:
                     deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.Valor, MotivoDeFicarForaDoLote.SemValor, p.GuiasSemRegra > 0
                         ? $"Sem valor a fechar: {Plural.Contagem(p.GuiasSemRegra, "atendimento sem regra de repasse", "atendimentos sem regra de repasse")}. Cadastre a regra no profissional (Equipe › Valores e repasse)."
-                        : "Sem valor a fechar neste mês."));
+                        : p.Valor < 0
+                            // v115: o ajuste de uma troca (o repassado que sai) pode deixar o mês negativo: não há o que pagar, e o ajuste não passa sozinho para o mês seguinte.
+                            ? $"O mês fica negativo ({Moeda(p.Valor)}: ajustes e abatimentos maiores que a produção): não há o que pagar. Confira em Repasses › Ajustes."
+                            : "Sem valor a fechar neste mês."));
                     break;
                 default:
                     if (!ligados.Contains(p.ProfissionalId))
