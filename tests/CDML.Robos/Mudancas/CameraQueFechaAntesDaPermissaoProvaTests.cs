@@ -65,6 +65,17 @@ public sealed class CameraQueFechaAntesDaPermissaoProvaTests : IAsyncLifetime
     }
 
     [FatoDaProvaDoRobo]
+    public async Task Abrir_de_novo_sem_fechar_solta_a_camera_anterior()
+    {
+        await _p.EvaluateAsync("async () => { const a = cdmlWebcam.abrir('cam'); window.__liberar(); await a; }");
+        await _p.EvaluateAsync("async () => { const b = cdmlWebcam.abrir('cam'); window.__liberar(); await b; }");
+        Assert.True(await _p.EvaluateAsync<bool>("() => window.__trilhas.length === 2 && window.__trilhas[0].readyState === 'ended' && window.__trilhas[1].readyState === 'live'"),
+            "só a câmera do abrir mais novo fica ligada");
+        await _p.EvaluateAsync("() => cdmlWebcam.fechar('cam')");
+        Assert.True(await _p.EvaluateAsync<bool>("() => window.__trilhas[1].readyState === 'ended'"));
+    }
+
+    [FatoDaProvaDoRobo]
     public async Task Sem_fechar_a_camera_continua_ligada_no_video()
     {
         await _p.EvaluateAsync("() => { document.querySelector('main').innerHTML = '<video id=\"cam3\"></video>'; }");

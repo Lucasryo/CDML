@@ -13,6 +13,8 @@ window.cdmlWebcam = (() => {
       if (!navigator.mediaDevices?.getUserMedia) return "Este navegador não dá acesso à câmera. Use o Chrome ou o Edge atualizados.";
       const pedido = {};
       pedidos.set(id, pedido);
+      const anterior = fluxos.get(id);   // abrir de novo sem fechar: a câmera anterior não fica ligada por fora
+      if (anterior) { soltar(anterior); fluxos.delete(id); }
       try {
         const fluxo = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 640 }, facingMode: "user" }, audio: false });
         // A tela fechou enquanto o navegador pedia a permissão (fechar chamado, outro abrir, ou o <video> já saiu da página).
