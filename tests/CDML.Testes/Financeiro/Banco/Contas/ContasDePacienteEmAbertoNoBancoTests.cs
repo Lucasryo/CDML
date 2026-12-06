@@ -38,8 +38,10 @@ public class ContasDePacienteEmAbertoNoBancoTests
 
         var aVencer = await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.AVencer));
         aVencer.Linhas.Select(l => (l.Quem, l.Saldo)).Should().Equal([("Paciente Exemplo", 90m)], "o dinheiro do paciente não some da lista");
+        aVencer.Linhas.Single().DePaciente.Should().BeTrue("a tela diz \"em aberto desde\" e não \"atrasada\"");
         var vencidas = await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.Vencidas));
         vencidas.Linhas.Select(l => l.Quem).Should().Equal(["Convênio Exemplo"], "só o convênio vence");
+        vencidas.Linhas.Single().DePaciente.Should().BeFalse();
         vencidas.Abas.Should().Equal(new TotalDaAba(AbaDasContas.AVencer, 1, 90m), new TotalDaAba(AbaDasContas.Vencidas, 1, 500m), new TotalDaAba(AbaDasContas.Pagas, 0, 0m));
 
         var busca = await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.AVencer, Busca: "paciente exemplo"));

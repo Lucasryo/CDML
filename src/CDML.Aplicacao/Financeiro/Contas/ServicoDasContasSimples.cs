@@ -44,7 +44,8 @@ public sealed record ContaNaLista(
     string? FormaSugerida,
     Guid? ContaSugeridaId,
     string? ContaSugerida,
-    bool PodeDesfazer);
+    bool PodeDesfazer,
+    bool DePaciente = false);
 
 public sealed record FiltroDasContas(
     NaturezaDoTitulo Natureza,
@@ -242,7 +243,8 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
             return new ContaNaLista(l.ParcelaId, l.TituloId, natureza, l.Quem ?? "—", l.Descricao, l.Documento,
                 categorias.GetValueOrDefault(l.CategoriaId) ?? "—", l.Numero, parcelasDoTitulo.GetValueOrDefault(l.TituloId), l.Vencimento, l.Vencimento.DayNumber - hoje.DayNumber,
                 l.Valor, l.Valor - l.ValorBaixado, l.ValorBaixado >= l.Valor ? l.UltimaBaixaEm : null, ultimo?.Id, comNota.Contains(l.TituloId), s.FormaId, s.Forma, s.ContaId,
-                s.Conta, ultimo is not null && eu is not null && ultimo.RegistradoPorId == eu && agora - ultimo.RegistradoEm <= TimeSpan.FromMinutes(MinutosParaDesfazer));
+                s.Conta, ultimo is not null && eu is not null && ultimo.RegistradoPorId == eu && agora - ultimo.RegistradoEm <= TimeSpan.FromMinutes(MinutosParaDesfazer),
+                natureza == NaturezaDoTitulo.Receber && l.TipoDeQuem == TipoDeContraparte.Paciente);
         }).ToList();
         return new ListaDasContas(abas, linhas, totalDaAba);
     }
