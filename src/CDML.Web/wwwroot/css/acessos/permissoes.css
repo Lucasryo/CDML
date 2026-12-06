@@ -1,0 +1,22 @@
+/* v114 (dono, 05/12/2026): a grade de permissões de Usuários e acessos. Os setores do menu, as áreas de cada um e, em cada marca,
+   a frase curta do que ela libera. Lista simples, sem cartão dentro de cartão. */
+.permissoes { display: grid; gap: var(--esp-24); }
+.permissoes__setor { display: grid; gap: var(--esp-8); padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-fio); }
+.permissoes__setor:first-child { padding-top: 0; border-top: 0; }
+.permissoes__titulo { display: flex; align-items: baseline; gap: var(--esp-8); margin: 0; font-size: var(--texto-16); }
+.permissoes__conta { font-size: var(--texto-12); font-weight: var(--peso-normal); color: var(--cor-texto-suave); }
+.permissoes__area { display: grid; grid-template-columns: var(--larg-200) minmax(0, 1fr); gap: var(--esp-4) var(--esp-16); align-items: start; }
+.permissoes__nome { margin: 0; padding-top: var(--esp-8); font-size: var(--texto-14); color: var(--cor-texto-suave); }
+.permissoes__itens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--larg-280)), 1fr)); gap: var(--esp-4) var(--esp-16); }
+.permissao { display: flex; align-items: flex-start; gap: var(--esp-8); padding: var(--esp-8); border-radius: var(--raio-8); cursor: pointer; }
+.permissao:hover { background: var(--cor-superficie-2); }
+.permissao:has(input:disabled) { cursor: default; }
+.permissao:has(input:disabled):hover { background: none; }
+.permissao input { flex: none; width: var(--esp-16); height: var(--esp-16); margin: var(--esp-4) 0 0; accent-color: var(--cor-acao); }
+.permissao__texto { display: grid; gap: var(--esp-4); min-width: 0; }
+.permissao__rotulo { font-weight: var(--peso-medio); }
+.permissao__frase { font-size: var(--texto-12); line-height: var(--linha-12); color: var(--cor-texto-suave); }
+@media (max-width: 1023px) {
+  .permissoes__area { grid-template-columns: minmax(0, 1fr); }
+  .permissoes__nome { padding-top: var(--esp-8); font-weight: var(--peso-medio); color: var(--cor-texto); }
+}

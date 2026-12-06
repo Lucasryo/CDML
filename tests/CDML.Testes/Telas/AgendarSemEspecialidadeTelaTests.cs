@@ -84,11 +84,11 @@ public class AgendarSemEspecialidadeTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll($"{Fluxo} [data-resumo-do-fluxo]").Count == 1 && t.Find($"{Fluxo} [data-resumo-do-fluxo]").TextContent.Contains("Rafael", StringComparison.Ordinal));
         t.Find($"{Fluxo}").TextContent.Should().Contain("Escolha o que vai ser feito: a duração e o preço vêm do tipo.", "o campo diz o que falta");
         Esperar(t, () => t.FindAll("[data-motivo-do-botao]").Any(m => m.TextContent.Contains("Escolha o tipo de atendimento.", StringComparison.Ordinal)));
-        t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue();
+        t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado().Should().BeTrue();
 
         EscolherNoChip(t, "fa-tipo", "Consulta");
         Esperar(t, () => t.FindAll("#fa-tipo[data-tipo-escolhido=sim]").Count == 1);
-        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").HasAttribute("disabled"));
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado());
         t.Find($"{Fluxo}").TextContent.Should().NotContain("Escolha o que vai ser feito");
     }
 }

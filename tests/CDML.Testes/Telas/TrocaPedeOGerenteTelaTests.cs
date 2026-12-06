@@ -31,16 +31,33 @@ public class TrocaPedeOGerenteTelaTests : ContextoDasTelas
             "Paciente Fictícia", "Dra. Fictícia", new DateOnly(2026, 11, 12), new TimeOnly(9, 0), false, Caro, "Consulta com preventivo", false, 250m, 250m, null, null,
             [new OpcaoDeTroca(Barato, "Consulta sem preventivo", TipoDeAgendamento.Consulta, 30, 180m)]));
 
-        public Task<TrocaNaResposta> PreverTrocaAsync(Guid agendamentoId, Guid? tipoId, CancellationToken ct = default) =>
-            Task.FromResult(new TrocaNaResposta(new ResultadoDaAcao(true, "Prévia pronta.", new Dictionary<string, string>()), new PreviaDaTroca("Consulta com preventivo",
+        /// <summary>v114: verdadeiro, o tipo novo não tem preço e a conta já tem pagamento (a prévia pede o valor combinado).</summary>
+        public bool SemPreco { get; set; }
+        public decimal? ValorDaTroca { get; private set; }
+
+        public Task<TrocaNaResposta> PreverTrocaAsync(Guid agendamentoId, Guid? tipoId, decimal? valorInformado = null, CancellationToken ct = default) =>
+            Task.FromResult(SemPreco ? PreviaSemPreco(valorInformado) : new TrocaNaResposta(new ResultadoDaAcao(true, "Prévia pronta.", new Dictionary<string, string>()), new PreviaDaTroca("Consulta com preventivo",
                 "Consulta sem preventivo", 250m, 180m, 250m, 0m, 70m, false, null, null,
                 "O repasse de Dra. Fictícia deste atendimento já foi fechado: a diferença (−R$ 20,00) entra como ajuste no repasse de 12/2026.", PedeOGerente)));
 
-        public Task<TrocaNaResposta> TrocarAsync(Guid agendamentoId, Guid? tipoId, CancellationToken ct = default)
+        public Task<TrocaNaResposta> TrocarAsync(Guid agendamentoId, Guid? tipoId, decimal? valorInformado = null, CancellationToken ct = default)
         {
+            if (SemPreco && valorInformado is null)
+            {
+                return Task.FromResult(new TrocaNaResposta(new ResultadoDaAcao(false, "Confira o valor.",
+                    new Dictionary<string, string> { ["Valor"] = "Informe o valor combinado." }), null));
+            }
+
             Trocas++;
-            return PreverTrocaAsync(agendamentoId, tipoId, ct);
+            ValorDaTroca = valorInformado;
+            return PreverTrocaAsync(agendamentoId, tipoId, valorInformado, ct);
         }
+
+        private static TrocaNaResposta PreviaSemPreco(decimal? valor) => new(new ResultadoDaAcao(true, "Prévia pronta.", new Dictionary<string, string>()),
+            valor is { } v
+                ? new PreviaDaTroca("Consulta com preventivo", "Consulta sem preventivo", 250m, v, 250m, Math.Max(0m, v - 250m), Math.Max(0m, 250m - v), false, null, null)
+                : new PreviaDaTroca("Consulta com preventivo", "Consulta sem preventivo", 250m, null, 250m, 0m, 0m, false,
+                    "\"Consulta sem preventivo\" não tem preço na tabela: informe o valor combinado.", null, PedeValor: true));
 
         public Task<TrocaNaResposta> PreverAjusteAsync(Guid agendamentoId, decimal? valor, CancellationToken ct = default) => throw new InvalidOperationException("Não usado.");
 
@@ -69,14 +86,40 @@ public class TrocaPedeOGerenteTelaTests : ContextoDasTelas
         var t = Prevista();
         t.Find("[data-pede-o-gerente]").TextContent.Should().Contain("Peça ao gerente");
         t.Find("[data-aviso-do-repasse]").TextContent.Should().Contain("entra como ajuste no repasse de 12/2026");
-        t.Find("[data-acao=confirmar-troca]").HasAttribute("disabled").Should().BeTrue("a troca fica desabilitada");
+        t.Find("[data-acao=confirmar-troca]").Travado().Should().BeTrue("a troca fica desabilitada");
         NaFila(t, () => t.Find("[data-acao=confirmar-troca]").Click());
         _troca.Trocas.Should().Be(0);
 
         NaFila(t, () => t.Find("[data-acao=pedir-ao-gerente]").Click());
         Esperar(t, () => _troca.Pedidos == 1);
-        Esperar(t, () => t.Find("[data-acao=pedir-ao-gerente]").HasAttribute("disabled"));
+        Esperar(t, () => t.Find("[data-acao=pedir-ao-gerente]").Travado());
         t.Find("[data-acao=pedir-ao-gerente]").TextContent.Should().Contain("Pedido enviado", "não pede duas vezes");
+    }
+
+    /// <summary>
+    /// v114 (Qualidade, B1): atendimento pago trocado por um tipo sem preço. A prévia pede o valor e a tela TEM o campo: sem valor,
+    /// o erro aparece nele e nada grava; com o valor, a prévia se refaz e a troca vai com ele.
+    /// </summary>
+    [Fact]
+    public void Pago_e_sem_preco_no_tipo_novo_a_tela_pede_o_valor_combinado_e_troca_com_ele()
+    {
+        (_troca.PedeOGerente, _troca.SemPreco) = (null, true);
+        var t = Prevista();
+        t.FindAll("#tr-valor-combinado").Should().HaveCount(1, "a prévia pede o valor: o campo aparece");
+        t.Find("[data-valor-da-troca=sem-conta]").TextContent.Should().Contain("informe o valor combinado");
+
+        NaFila(t, () => t.Find("[data-acao=confirmar-troca]").Click());
+        Esperar(t, () => t.Markup.Contains("Informe o valor combinado.", StringComparison.Ordinal));
+        _troca.Trocas.Should().Be(0, "sem o valor, nada grava e o erro fica no campo");
+        t.FindAll("[data-recusa]").Should().BeEmpty("o erro é do campo, não um aviso solto");
+
+        NaFila(t, () => t.Find("#tr-valor-combinado").Change("300,00"));
+        Esperar(t, () => t.FindAll("[data-a-receber]").Count == 1);
+        t.Find("[data-a-receber]").TextContent.Should().Contain("50,00");
+        t.FindAll("#tr-valor-combinado").Should().HaveCount(1, "o campo fica na tela para corrigir o valor");
+        NaFila(t, () => t.Find("[data-acao=confirmar-troca]").Click());
+        Esperar(t, () => _troca.Trocas == 1);
+        _troca.ValorDaTroca.Should().Be(300m);
     }
 
     [Fact]
@@ -85,6 +128,6 @@ public class TrocaPedeOGerenteTelaTests : ContextoDasTelas
         _troca.PedeOGerente = null;
         var t = Prevista();
         t.FindAll("[data-pede-o-gerente], [data-acao=pedir-ao-gerente]").Should().BeEmpty();
-        t.Find("[data-acao=confirmar-troca]").HasAttribute("disabled").Should().BeFalse();
+        t.Find("[data-acao=confirmar-troca]").Travado().Should().BeFalse();
     }
 }

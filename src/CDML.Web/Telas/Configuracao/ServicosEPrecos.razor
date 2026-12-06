@@ -128,6 +128,10 @@
                     </div>
                 </fieldset>
 
+                @if (n.Tipo != TipoDeServico.Pacote)
+                {
+                    <AvisoDeTipoParecido Nome="@n.Nome" />
+                }
                 <div class="grade grade--2">
                     <CampoTexto Rotulo="@(n.Tipo == TipoDeServico.Pacote ? "Nome do pacote" : "Nome")" Id="ns-nome" data-nome-livre Valor="@n.Nome" ValorChanged="v => n.Nome = v" Maximo="80"
                                 Exemplo="@ExemploDoNome(n.Tipo)" Erro="@_r?.Erro("nome")" data-foco />
@@ -306,12 +310,18 @@
             @if (!s2.Ativo) {<Botao Tipo="texto" OnClick="() => ReativarAsync(s2.Chave, s2.Nome)" data-acao="reativar-servico">Reativar</Botao>}
             else if (!uso.Usado) {<Botao Tipo="perigo-texto" OnClick="() => ExcluirAsync(s2.Chave, s2.Nome)" data-acao="excluir-servico">Excluir</Botao>}
             else {<Botao Tipo="texto" OnClick="() => RemoverAsync(s2.Chave, s2.Nome)" data-acao="remover-servico">Remover…</Botao>}
+            @if (s2.Ativo && PodePreco && s2.Chave.Tipo is TipoDeServico.Consulta or TipoDeServico.Retorno or TipoDeServico.Exame or TipoDeServico.Sessao)
+            {
+                <Botao Tipo="texto" OnClick="() => AbrirJuncao(s2.Chave.Id, s2.Nome)" data-acao="abrir-juntar-tipos">Juntar com outro…</Botao>
+            }
             <span class="folga"></span>
         }
         <Botao OnClick="FecharServico">Cancelar</Botao>
         @if (_aberto is { Ativo: true }) {<Botao Tipo="principal" OnClick="SalvarServicoAsync" RotuloAoGravar="Salvando…" data-acao="salvar-servico-aberto">Salvar</Botao>}
     </Rodape>
 </Flutuante>
+
+<JuntarTipos Fica="_juntarEm?.Id" Nome="@_juntarEm?.Nome" OnFechar="VoltarDaJuncaoAsync" OnJuntado="JuntadoAsync" />
 
 @code {
     private const string ColunaParticular = "particular";
@@ -340,7 +350,6 @@
     private string? _erroDaEdicao;
 
     [SupplyParameterFromQuery(Name = "grupo")] public string? GrupoNaUrlParam { get; set; }
-    [SupplyParameterFromQuery(Name = "busca")] public string? BuscaNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "convenio")] public Guid? ConvenioNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "abrir")] public string? AbrirNaUrl { get; set; }
 
@@ -360,7 +369,7 @@
     protected override async Task OnInitializedAsync()
     {
         _grupo = GrupoDe(GrupoNaUrlParam);
-        _busca = BuscaNaUrl ?? string.Empty;
+        _busca = BuscaNoEndereco.Ler(Nav.Uri) ?? string.Empty;
         _convenioDestaque = ConvenioNaUrl;
         await CarregarAsync();
         await CarregarApoioAsync();
@@ -632,25 +641,6 @@
             Validade = s.ValidadeEmDias?.ToString(CultureInfo.InvariantCulture),
             Precos = s.Precos.ToDictionary(p => Celula(p.ConvenioId), p => p.Valor),
         };
-    }
-
-    private void FecharServico()
-    {
-        _usoDoAberto = null;
-        _aberto = null;
-        _edicao = null;
-        _excecao = null;
-        _r = null;
-    }
-
-    private string SubtituloDo(ServicoNaTela s)
-    {
-        if (s.Chave.Tipo == TipoDeServico.Geral) return "Vale para todo o tipo";
-        var partes = new List<string> { ServicoDosServicosEPrecos.RotuloDoTipo(s.Chave.Tipo) };
-        if (s.Chave.Tipo == TipoDeServico.Pacote && s.Sessoes is { } n) partes.Add($"{n} sessões");
-        else if (s.DuracaoEmMinutos is { } d) partes.Add($"{d} min");
-        if (!s.Ativo) partes.Add("desativado");
-        return string.Join(" · ", partes);
     }
 
     /// <summary>v95.1: Excluir, Remover e Reativar pedem a permissão de sempre: o cadastro (tipo) ou o preço (pacote). A linha geral não sai.</summary>

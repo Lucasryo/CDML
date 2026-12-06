@@ -150,6 +150,7 @@ public sealed class ServicoDoAtendimentoSeguro(IDadosDoFinanceiro dados, IUsuari
 
     private async Task ConcluirSemSalvarAsync(Agendamento a, Autor autor, bool comGuia, CancellationToken ct)
     {
+        await ContaDoAgendamento.LancarSeFaltarSemSalvarAsync(Dados, a, autor, Agora, Hoje, Auditar, "na conclusão automática", ct).ConfigureAwait(false);
         a.MarcarAtendido(autor, Agora);
         Auditar("recepcao.atendido", nameof(Agendamento), a.Id, $"Concluído sozinho às {Agora:HH\\:mm}: passou do prazo do profissional, com chegada registrada");
         await RepasseDaTroca.AbaterAsDevolucoesAnterioresAsync(Dados, a, Hoje, autor, Agora, ct).ConfigureAwait(false);

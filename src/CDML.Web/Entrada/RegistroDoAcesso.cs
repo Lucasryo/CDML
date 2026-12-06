@@ -218,6 +218,9 @@ public static class RegistroDoAcesso
         return app;
     }
 
+    /// <summary>As páginas de etapa da entrada (as que exigem a entrada pela metade: <c>PaginaDaEntrada.ExigirEtapaAsync</c>).</summary>
+    public static readonly string[] EtapasDaEntrada = ["/entrar/nova-senha", "/entrar/codigo", "/entrar/aplicativo", "/entrar/recuperacao"];
+
     /// <summary>
     /// B14 (bug bounty v13): o formulário da entrada enviado com o token antiforgery vencido ou de outra sessão (a página ficou
     /// aberta, a pessoa entrou em outra aba, o servidor reiniciou) caía numa tela técnica em inglês ("A valid antiforgery
@@ -235,6 +238,21 @@ public static class RegistroDoAcesso
             {
                 http.Response.Redirect("/entrar?expirou=1");
                 return;
+            }
+
+            // v114 (uso real, 23/11 e 05/12): o formulário de uma etapa (nova senha, código, aplicativo, recuperação) enviado
+            // depois que a entrada pela metade acabou (a sessão venceu, ou o segundo toque no botão depois da troca aceita). O token
+            // ainda valia, mas sem a etapa a página mandava para a entrada no meio do envio e a resposta saía 400 sem corpo (tela
+            // em branco). Agora volta para a entrada com a frase, antes da página.
+            if (HttpMethods.IsPost(http.Request.Method) && EtapasDaEntrada.Contains(http.Request.Path.Value ?? string.Empty, StringComparer.OrdinalIgnoreCase))
+            {
+                var pendente = await EntradaEmAndamento.LerAsync(http);
+                if (pendente is null || !await EntradaEmAndamento.CarimboValeAsync(http, pendente))
+                {
+                    if (pendente is not null) await EntradaEmAndamento.EncerrarAsync(http);
+                    http.Response.Redirect("/entrar?venceu=1");
+                    return;
+                }
             }
 
             await proximo(http);

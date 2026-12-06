@@ -22,7 +22,7 @@ public class CampoDeArquivoTests : TestContext
         var t = RenderComponent<CampoDeArquivo>(p => p.AddUnmatched("id", "fa-arquivo").Add(x => x.OnChange, (InputFileChangeEventArgs _) => { }));
 
         var campo = t.Find("#fa-arquivo");
-        campo.HasAttribute("disabled").Should().BeTrue("a escolha feita agora se perderia em silêncio");
+        campo.Travado().Should().BeTrue("a escolha feita agora se perderia em silêncio");
         campo.HasAttribute("data-pronto").Should().BeFalse();
     }
 
@@ -37,7 +37,7 @@ public class CampoDeArquivoTests : TestContext
         t.WaitForAssertion(() =>
         {
             var campo = t.Find("#fa-arquivo");
-            campo.HasAttribute("disabled").Should().BeFalse();
+            campo.Travado().Should().BeFalse();
             campo.GetAttribute("data-pronto").Should().Be("true");
             campo.ClassList.Should().Contain("so-leitor", "os atributos de quem usa o campo continuam");
         });

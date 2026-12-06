@@ -107,7 +107,7 @@ public sealed partial class CentralDeRelatorios(
         string? Ponte = null);
 
     private sealed record LinhaDaAgenda(Guid Id, DateOnly Data, Guid ProfissionalId, Guid PacienteId, TipoDeAgendamento Tipo, Guid? ConvenioId, Guid? TipoDeAtendimentoId,
-        SituacaoDoAgendamento Situacao, DateTimeOffset? ChegouEm, DateTimeOffset? AtendimentoIniciadoEm, DateTimeOffset? ChamadoEm, Guid? GuiaId);
+        SituacaoDoAgendamento Situacao, DateTimeOffset? ChegouEm, DateTimeOffset? AtendimentoIniciadoEm, DateTimeOffset? ChamadoEm, Guid? GuiaId, Guid? TabelaDoConvenioId);
 
     // ═════════════ 1. Atendimentos ═════════════
 
@@ -132,8 +132,9 @@ public sealed partial class CentralDeRelatorios(
             ("Cancelados", TipoDaColuna.Inteiro), ("Taxa de faltas", TipoDaColuna.Percentual), ("Espera média", TipoDaColuna.Minutos));
         var total = Linha("Total", contagem.Marcados, contagem.Atendidos, contagem.Faltas, contagem.Cancelados, contagem.TaxaDeFaltas, contagem.EsperaMedia);
 
-        var porTipo = agenda.GroupBy(a => (Pagamento: a.ConvenioId is null ? "Particular" : "Convênio", a.Tipo))
-            .OrderBy(g => g.Key.Pagamento == "Particular" ? 0 : 1).ThenBy(g => g.Key.Tipo)
+        var assistencias = await NomesDasAssistenciasAsync(agenda.Where(a => a.ConvenioId is null).Select(a => a.TabelaDoConvenioId), ct).ConfigureAwait(false);
+        var porTipo = agenda.GroupBy(a => (Pagamento: a.ConvenioId is not null ? "Convênio" : a.TabelaDoConvenioId is { } t ? assistencias.GetValueOrDefault(t, "Assistência") : "Particular", a.Tipo))
+            .OrderBy(g => g.Key.Pagamento == "Particular" ? 0 : g.Key.Pagamento == "Convênio" ? 2 : 1).ThenBy(g => g.Key.Pagamento, StringComparer.Create(PtBr, true)).ThenBy(g => g.Key.Tipo)
             .Select(g =>
             {
                 var c = ContagemDaAgenda.De(g.Select(a => (a.Situacao, Espera(a))));
@@ -186,7 +187,9 @@ public sealed partial class CentralDeRelatorios(
         // Recebido no período, pela mesma conta dos Indicadores: o balcão pela data do recebimento (estorno fora, desconto
         // descontado), por profissional do atendimento; e o convênio pelo retorno registrado da guia no período.
         var recebidoParticular = new Dictionary<Guid, decimal>();
-        if (p.Pagamento != PagamentoDoRelatorio.Convenio && veDinheiro)
+        // v114: o recebido do balcão não se separa por assistência: com esse filtro, a coluna fica sem número (e o aviso diz).
+        var semRecebido = p.Pagamento == PagamentoDoRelatorio.Assistencia;
+        if (p.Pagamento is PagamentoDoRelatorio.Todos or PagamentoDoRelatorio.Particular && veDinheiro)
         {
             var ind = await IndicadoresDoParticularSemBarreiraAsync(p, ct).ConfigureAwait(false);
             foreach (var x in ind)
@@ -196,7 +199,7 @@ public sealed partial class CentralDeRelatorios(
         }
 
         var recebidoConvenio = new Dictionary<Guid, decimal>();
-        if (p.Pagamento != PagamentoDoRelatorio.Particular && veDinheiro)
+        if (p.Pagamento is PagamentoDoRelatorio.Todos or PagamentoDoRelatorio.Convenio && veDinheiro)
         {
             var pagas = await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => g.Situacao != SituacaoDaGuia.Cancelada && g.RetornoEm != null && g.RetornoEm >= p.Inicio && g.RetornoEm <= p.Fim
                     && g.ValorPago != null && g.ProfissionalId != null && (p.ProfissionalId == null || g.ProfissionalId == p.ProfissionalId))
@@ -231,7 +234,7 @@ public sealed partial class CentralDeRelatorios(
         }
 
         IReadOnlyList<object?> Celulas(string nome, int c, int e, int s, decimal prod, decimal rec) =>
-            veDinheiro ? [nome, c, e, s, prod, rec] : [nome, c, e];
+            veDinheiro ? [nome, c, e, s, prod, semRecebido ? null : rec] : [nome, c, e];
         var tabela = new TabelaDoRelatorio("Por profissional", colunas, linhas.Select(x => Celulas(x.Nome, x.consultas, x.exames, x.semConta, x.produzido, x.recebido)).ToList(),
             Celulas("Total", linhas.Sum(x => x.consultas), linhas.Sum(x => x.exames), linhas.Sum(x => x.semConta), linhas.Sum(x => x.produzido), linhas.Sum(x => x.recebido)),
             "Nenhum atendimento no período.");
@@ -244,7 +247,8 @@ public sealed partial class CentralDeRelatorios(
         if (veDinheiro)
         {
             numeros.Add(new("Produzido", linhas.Sum(x => x.produzido), TipoDaColuna.Dinheiro, "conta lançada do particular e valor da guia do convênio"));
-            numeros.Add(new("Recebido dos atendimentos", linhas.Sum(x => x.recebido), TipoDaColuna.Dinheiro, "balcão pela data do recebimento; convênio pelo retorno da guia"));
+            if (!semRecebido) numeros.Add(new("Recebido dos atendimentos", linhas.Sum(x => x.recebido), TipoDaColuna.Dinheiro, "balcão pela data do recebimento; convênio pelo retorno da guia"));
+            else avisos.Add("O recebido não é separado por assistência: veja o Financeiro sem esse filtro.");
             // G23: o "Entrou" do Início, dos Indicadores e do Fluxo, pela mesma regra (BaseDeLeitura.EntrouNoPeriodo). O recebido
             // dos atendimentos é a parte dele ligada a um atendimento; a diferença (conta a receber avulsa, outra receita) fica escrita.
             if (acesso.VeDinheiro && !acesso.SoOProprio && p.ProfissionalId is null && p.Pagamento == PagamentoDoRelatorio.Todos)
@@ -545,10 +549,11 @@ public sealed partial class CentralDeRelatorios(
         {
             PagamentoDoRelatorio.Particular => RegraDosAtendimentos.SoParticular(q),
             PagamentoDoRelatorio.Convenio => RegraDosAtendimentos.SoConvenio(q),
+            PagamentoDoRelatorio.Assistencia => RegraDosAtendimentos.SoAssistencia(q),
             _ => q,
         };
         return await Dados.ListarAsync(q.Select(a => new LinhaDaAgenda(a.Id, a.Data, a.ProfissionalId, a.PacienteId, a.Tipo, a.ConvenioId, a.TipoDeAtendimentoId, a.Situacao,
-            a.ChegouEm, a.AtendimentoIniciadoEm, a.ChamadoEm, a.GuiaId)), ct).ConfigureAwait(false);
+            a.ChegouEm, a.AtendimentoIniciadoEm, a.ChamadoEm, a.GuiaId, a.TabelaDoConvenioId)), ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -598,7 +603,7 @@ public sealed partial class CentralDeRelatorios(
 
         if (p.Pagamento != PagamentoDoRelatorio.Todos && usaAgenda)
         {
-            resumo.Add(p.Pagamento == PagamentoDoRelatorio.Particular ? "Particular" : "Convênio");
+            resumo.Add(p.Pagamento switch { PagamentoDoRelatorio.Particular => "Particular", PagamentoDoRelatorio.Assistencia => "Assistência ou cartão", _ => "Convênio" });
         }
 
         if (p.Forma is { } f && p.Tipo == TipoDeRelatorio.Financeiro)

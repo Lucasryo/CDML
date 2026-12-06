@@ -17,6 +17,7 @@ public partial class RecepcaoDoDia
     {
         if (a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou) yield break;
         if (Usuario.Pode(P.Agendar)) yield return new("trocar-atendimento", "Trocar atendimento", "texto", Cb(() => AbrirTrocaAsync(a, soValor: false)));
+        if (Usuario.Pode(P.Agendar) && TrocaDeFormaNaTela.Cabe(a)) yield return new(TrocaDeFormaNaTela.Chave, TrocaDeFormaNaTela.Acao, "texto", Cb(() => AbrirFormaAsync(a)));
         if (a.Particular && Usuario.Pode(P.AjustarValorDoAtendimento)) yield return new("ajustar-valor", "Ajustar valor", "texto", Cb(() => AbrirTrocaAsync(a, soValor: true)));
         if (PodeAcrescentar(a)) yield return new("acrescentar-procedimento", "Acrescentar procedimento", "texto", Cb(() => AbrirAcrescimoAsync(a)));
     }
@@ -24,9 +25,8 @@ public partial class RecepcaoDoDia
     // v109 (dono, 03/12/2026: "precisa acrescentar procedimento"): o pop-out AcrescentarProcedimento, também daqui (a .razor não cresce).
     private Guid? _acrescentando;
 
-    /// <summary>A linha de hoje de quem chegou, está em atendimento ou foi atendido, antes da saída; com a permissão de receber no balcão.</summary>
-    private bool PodeAcrescentar(AgendamentoNaTela a) => a.Data == Relogio.Hoje && a.SaiuEm is null && Usuario.Pode(P.ReceberNoBalcao)
-        && a.Situacao is SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido;
+    /// <summary>v114: qualquer linha que não foi cancelada nem teve falta, com a permissão de receber no balcão.</summary>
+    private bool PodeAcrescentar(AgendamentoNaTela a) => Usuario.Pode(P.ReceberNoBalcao) && a.Situacao is not (SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou);
 
     /// <summary>O extra acrescentado na chegada se recebe sem dar saída (o paciente ainda vai ser atendido).</summary>
     private static bool AntesDoAtendimento(AgendamentoNaTela a) => a.Situacao == SituacaoDoAgendamento.Chegou;
@@ -50,6 +50,15 @@ public partial class RecepcaoDoDia
     }
 
     private Task TrocaFeitaAsync() => CarregarAsync();
+
+    // v114 (dono, 05/12/2026): "Trocar particular ou convênio" em qualquer situação viva (o pop-out TrocarFormaDoAtendimento).
+    private AgendamentoNaTela? _trocandoForma;
+
+    private async Task AbrirFormaAsync(AgendamentoNaTela a)
+    {
+        await SelecionarAsync(null);
+        _trocandoForma = a;
+    }
 
     /// <summary>
     /// v104 (dono, 02/12/2026): o importado sem tipo não tem preço nem conta; o selo "A receber · escolher o tipo" é um botão que abre a

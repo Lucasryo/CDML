@@ -43,7 +43,7 @@ public class CelulaEditavelTests : ContextoDasTelas
         botao.GetAttribute("aria-label").Should().Be("Consulta fictícia: R$ 120,00. Mudar");
         botao.GetAttribute("data-celula-editavel").Should().Be("linha-1|particular");
         botao.TextContent.Should().Be("120,00");
-        botao.HasAttribute("disabled").Should().BeFalse();
+        botao.Travado().Should().BeFalse();
         c.FindAll("#cel").Should().BeEmpty("o campo só existe com a célula aberta");
     }
 
@@ -52,7 +52,7 @@ public class CelulaEditavelTests : ContextoDasTelas
     {
         var e = new Estado();
         var c = Dinheiro(e, pode: false);
-        c.Find("button.preco-celula").HasAttribute("disabled").Should().BeTrue();
+        c.Find("button.preco-celula").Travado().Should().BeTrue();
         // O navegador não entrega clique de botão desligado; se entregasse (ou por script), a célula também não abre.
         c.Find("button.preco-celula").Click();
         e.Aberta.Should().BeFalse();

@@ -86,13 +86,17 @@ public sealed partial class Agendamento
     /// </summary>
     public Guid? TabelaDoConvenioId { get; private set; }
 
-    /// <summary>"Juntar convênios" (v95): o convênio e a tabela do convênio que sai passam ao que fica. Verdadeiro se mudou.</summary>
-    public bool JuntarConvenio(Guid sai, Guid fica)
+    /// <summary>
+    /// "Juntar convênios" (v95): o convênio e a tabela do que sai passam ao que fica. v114: o horário ainda ABERTO fica na forma do que
+    /// fica (<paramref name="ficaGeraGuia"/>: pela guia, ou particular pela tabela dele); o que já aconteceu guarda a forma do dia.
+    /// </summary>
+    public bool JuntarConvenio(Guid sai, Guid fica, bool? ficaGeraGuia = null)
     {
-        var mudou = false;
-        if (ConvenioId == sai) { ConvenioId = fica; mudou = true; }
-        if (TabelaDoConvenioId == sai) { TabelaDoConvenioId = fica; mudou = true; }
-        return mudou;
+        var antes = (ConvenioId, TabelaDoConvenioId);
+        if (ConvenioId == sai) ConvenioId = fica;
+        if (TabelaDoConvenioId == sai) TabelaDoConvenioId = fica;
+        if (Aberto && ficaGeraGuia is { } guia && (ConvenioId == fica || TabelaDoConvenioId == fica)) (ConvenioId, TabelaDoConvenioId) = guia ? ((Guid?)fica, (Guid?)null) : ((Guid?)null, (Guid?)fica);
+        return antes != (ConvenioId, TabelaDoConvenioId);
     }
 
     /// <summary>Fora da grade (ou por cima de outro horário), marcado de propósito.</summary>
@@ -216,7 +220,7 @@ public sealed partial class Agendamento
     /// </summary>
     public static Agendamento DoHistorico(Guid pacienteId, Guid profissionalId, DateOnly data, TimeOnly inicio, int duracaoEmMinutos, TipoDeAgendamento tipo,
         Guid? convenioId, string? codigoDoProcedimento, string? observacao, SituacaoDoAgendamento situacao, string? motivoDoCancelamento, Autor autor,
-        DateTimeOffset criadoEm, Guid? tipoDeAtendimentoId = null)
+        DateTimeOffset criadoEm, Guid? tipoDeAtendimentoId = null, Guid? tabelaDoConvenioId = null)
     {
         ArgumentNullException.ThrowIfNull(autor);
         if (situacao is not (SituacaoDoAgendamento.Atendido or SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado))
@@ -224,8 +228,9 @@ public sealed partial class Agendamento
             throw new RegraVioladaException("O histórico importado entra atendido, com falta ou cancelado.", "situacao");
         }
 
+        // v114 (Bloco 2g): o convênio sem ANS entra pela tabela dele (ConvenioId nulo), como na marcação de hoje.
         var a = Marcar(pacienteId, profissionalId, data, inicio, duracaoEmMinutos, tipo, convenioId, false, codigoDoProcedimento, observacao, autor, criadoEm,
-            tipoDeAtendimentoId);
+            tipoDeAtendimentoId, tabelaDoConvenioId: tabelaDoConvenioId);
         var quando = criadoEm;
         switch (situacao)
         {
@@ -257,7 +262,7 @@ public sealed partial class Agendamento
     /// registrada, na hora em que a pessoa chegou. Quem chama confere antes que o profissional atende assim.
     /// </summary>
     public static Agendamento ChegadaSemHorario(Guid pacienteId, Guid profissionalId, DateOnly hoje, int duracaoEmMinutos, TipoDeAgendamento tipo,
-        Guid? convenioId, CondicaoDePrioridade prioridade, string? observacao, Autor autor, DateTimeOffset agora)
+        Guid? convenioId, CondicaoDePrioridade prioridade, string? observacao, Autor autor, DateTimeOffset agora, Guid? tabelaDoConvenioId = null)
     {
         var hora = new TimeOnly(agora.Hour, agora.Minute);
         if (hora.AddMinutes(duracaoEmMinutos) <= hora)
@@ -265,7 +270,7 @@ public sealed partial class Agendamento
             duracaoEmMinutos = AgendaDoProfissional.DuracaoMinima;
         }
 
-        var a = Marcar(pacienteId, profissionalId, hoje, hora, duracaoEmMinutos, tipo, convenioId, false, null, observacao, autor, agora);
+        var a = Marcar(pacienteId, profissionalId, hoje, hora, duracaoEmMinutos, tipo, convenioId, false, null, observacao, autor, agora, tabelaDoConvenioId: tabelaDoConvenioId);
         a.SemHorario = true;
         a.Prioridade = prioridade;
         a.RegistrarChegada(hoje, autor, agora);
@@ -536,30 +541,6 @@ public sealed partial class Agendamento
         Situacao = SituacaoDoAgendamento.Chegou;
         MarcarAtendido(autor, agora);
         AtendidoForaDoSistema = true;
-    }
-
-    /// <summary>
-    /// v111: troca o convênio (ou passa a particular) DEPOIS da chegada, pela correção do gerente, enquanto a guia não foi criada.
-    /// No atendido, a guia passa a pendente (convênio) ou deixa de se aplicar (particular). A conta é de quem chama.
-    /// </summary>
-    public void TrocarConvenioDepoisDaChegada(Guid? convenioId, Guid? tabelaDoConvenioId)
-    {
-        if (Situacao is not (SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido))
-        {
-            throw new RegraVioladaException(Aberto ? "Antes da chegada, o convênio se troca na própria chegada." : $"Agendamento {Minusculo(Situacao)}: o convênio não muda mais.", "situacao");
-        }
-
-        if (GuiaId is not null || Guia == GuiaDoAtendimento.Enviada)
-        {
-            throw new RegraVioladaException("A guia deste atendimento já foi criada: cancele a guia no faturamento antes de trocar.", "guia");
-        }
-
-        ConferirConvenios(convenioId, tabelaDoConvenioId);
-        ConvenioId = convenioId;
-        TabelaDoConvenioId = tabelaDoConvenioId;
-        var pendente = Situacao == SituacaoDoAgendamento.Atendido && convenioId is not null;
-        Guia = pendente ? GuiaDoAtendimento.Pendente : GuiaDoAtendimento.NaoSeAplica;
-        MotivoDaGuiaPendente = pendente ? "A guia ainda não foi criada." : null;
     }
 
     public void RegistrarGuia(Guid guiaId)

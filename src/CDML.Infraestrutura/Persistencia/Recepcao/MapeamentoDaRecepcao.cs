@@ -97,6 +97,7 @@ internal sealed class MapeamentoDoAgendamento : IEntityTypeConfiguration<Agendam
     public void Configure(EntityTypeBuilder<Agendamento> b)
     {
         b.ToTable("Agendamentos");
+        b.Property(a => a.SemPacote).HasDefaultValue(false);
         b.HasKey(a => a.Id);
         b.HasOne<Contraparte>().WithMany().HasForeignKey(a => a.PacienteId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(a => a.ProfissionalId).OnDelete(DeleteBehavior.Restrict);

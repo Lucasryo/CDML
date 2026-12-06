@@ -83,6 +83,10 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
                 throw new RegraVioladaException("Escolha a categoria da despesa (na dúvida, Outras despesas).", "categoria");
             }
 
+            // v114 (Chefe, 05/12/2026): a saída ligada a um atendimento devolve dinheiro ao paciente e pede a mesma permissão das
+            // outras devoluções (antes bastava receber no balcão). A saída comum, de despesa, continua da recepção.
+            if (saida.AgendamentoId is not null) Exigir(PermissoesDoFinanceiro.DevolverAoPaciente);
+
             var devolucao = saida.AgendamentoId is { } agId
                 ? await ObterAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agId && x.ConvenioId == null), "Atendimento não encontrado: abra a devolução pela troca de novo.", "motivo", ct)
                     .ConfigureAwait(false)
@@ -124,7 +128,11 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
                 movimento.Descricao);
             // v101 (Chefe, 02/12/2026): o percentual do profissional é sobre o recebido menos o devolvido, em qualquer ordem; com teto
             // no que entrou e só para atendimento que gerou repasse (antes do atendimento, abate quando ele for atendido).
-            if (devolucao is not null) await RepasseDaTroca.DevolverAsync(Dados, devolucao, movimento.Id, saida.Valor, Hoje, Autor, Agora, ct).ConfigureAwait(false);
+            if (devolucao is not null)
+            {
+                await RepasseDaTroca.DevolverAsync(Dados, devolucao, movimento.Id, saida.Valor, Hoje, Autor, Agora, ct).ConfigureAwait(false);
+                await ServicoDasDevolucoesPendentes.BaixarPelaSaidaSemSalvarAsync(Dados, devolucao.Id, movimento, Hoje, Autor, Agora, ct).ConfigureAwait(false);
+            }
 
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return movimento.Id;
@@ -193,6 +201,7 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
             Dados.Adicionar(estorno);
             Auditar("balcao.saida.estornada", nameof(Movimento), saida.Id, $"Saída estornada: {Moeda(Math.Abs(saida.Valor))}, {saida.Descricao}", estorno.MotivoDoEstorno);
             await DesfazerAbateDaDevolucaoAsync(saida.Id, ct).ConfigureAwait(false);
+            await ServicoDasDevolucoesPendentes.VoltarDaSaidaSemSalvarAsync(Dados, estorno, Hoje, Autor, Agora, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return estorno.Id;
         }, ct);

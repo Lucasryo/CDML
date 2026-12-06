@@ -86,7 +86,7 @@
             _conta = await Servico.ContaAsync(Atendimento.Id);
             if (Atendimento.PodeEditar && _conta is { Particular: true } && _opcoes.Count == 0)
             {
-                _opcoes = (await Servico.ProcedimentosDaTabelaAsync()).Select(p => new OpcaoDeEscolha(p.PrecoId.ToString(), p.Descricao, $"{p.Codigo} · {Formato.Dinheiro(p.Valor)}")).ToList();
+                _opcoes = (await Servico.ProcedimentosDaTabelaAsync(Atendimento.Id)).Select(p => new OpcaoDeEscolha(p.PrecoId.ToString(), p.Descricao, $"{p.Codigo} · {Formato.Dinheiro(p.Valor)}")).ToList();
             }
         }
 #pragma warning disable CA1031 // a tela mostra a falha
@@ -105,7 +105,13 @@
         if (!int.TryParse(_quantidade, out var qtd)) faltando["Quantidade"] = "Diga a quantidade (de 1 a 20).";
         if (faltando.Count > 0) { _r = ResultadoDaAcao.Recusado("Nada foi gravado. Corrija os campos marcados.", faltando); return; }
         _r = await Servico.MarcarProcedimentoAsync(Atendimento.Id, preco, qtd);
-        if (!_r.Ok) return;
+        if (!_r.Ok)
+        {
+            // Qualidade (N3): a forma pode ter mudado com o atendimento aberto; a lista é relida da tabela de agora, com a recusa à vista.
+            (_opcoes, _escolhido) = ([], null);
+            await CarregarAsync();
+            return;
+        }
         Notificacoes.Sucesso(_r.Mensagem);
         (_r, _escolhido, _quantidade) = (null, null, "1");
         await CarregarAsync();

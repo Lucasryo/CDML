@@ -85,6 +85,8 @@ public static class PacoteQueCobre
         var resultado = new Dictionary<Guid, CoberturaDoPacote>();
         foreach (var a in particulares)
         {
+            // v114: "Não usar o pacote neste atendimento".
+            if (a.SemPacote) continue;
             if (baixadas.FirstOrDefault(b => b.AgendamentoId == a.Id) is { } b)
             {
                 resultado[a.Id] = new CoberturaDoPacote(b.Id, b.Nome, usadas.GetValueOrDefault(b.Id), b.Sessoes, true, b.ValidoAte, aviso, hoje);
@@ -126,7 +128,7 @@ public static class PacoteQueCobre
         if (todos && ativos.Count > 1)
         {
             var ate = ativos.Max(x => x.ValidoAte);
-            var abertosDeTodos = await dados.ListarAsync(dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && a.ConvenioId == null && a.Data >= hoje && a.Data <= ate
+            var abertosDeTodos = await dados.ListarAsync(dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && a.ConvenioId == null && !a.SemPacote && a.Data >= hoje && a.Data <= ate
                     && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado
                         || a.Situacao == SituacaoDoAgendamento.Chegou || a.Situacao == SituacaoDoAgendamento.EmAtendimento)
                     && !dados.Ler<ConsumoDePacote>().Any(c => c.AgendamentoId == a.Id && c.DevolvidoEm == null)
@@ -138,7 +140,7 @@ public static class PacoteQueCobre
         }
 
         // Os horários por acontecer que este pacote vai cobrir (a sessão sai no atendimento): de hoje em diante, abertos, sem sessão baixada.
-        var abertos = await dados.ListarAsync(dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && a.ConvenioId == null && a.Data >= hoje
+        var abertos = await dados.ListarAsync(dados.Ler<Agendamento>().Where(a => a.PacienteId == pacienteId && a.ConvenioId == null && !a.SemPacote && a.Data >= hoje
                 && a.Data <= p.ValidoAte
                 && (a.Situacao == SituacaoDoAgendamento.Agendado || a.Situacao == SituacaoDoAgendamento.Confirmado
                     || a.Situacao == SituacaoDoAgendamento.Chegou || a.Situacao == SituacaoDoAgendamento.EmAtendimento)

@@ -188,6 +188,7 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
         // v104: a conta cancelada à mão (a chave fica) conta como "tem conta": só o saldo é da viva.
         var contas = chavesP.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Financeiro.Titulo>()
             .Where(t => t.ChaveDeOrigem != null && chavesP.Contains(t.ChaveDeOrigem)), ct).ConfigureAwait(false);
+        foreach (var t in contas.Where(ParcelaNaVez.FaltaParcela)) pagos.Remove(chavesDoPrincipal[t.ChaveDeOrigem!]);
         var comConta = contas.Select(t => chavesDoPrincipal[t.ChaveDeOrigem!]).ToHashSet();
         var semPreco = await SemPrecoAsync(linhas.Select(l => l.A).Where(a => a.ConvenioId == null && !comConta.Contains(a.Id)).ToList(), ct).ConfigureAwait(false);
         var saldos = contas.Where(t => t.CanceladoEm == null).ToDictionary(t => chavesDoPrincipal[t.ChaveDeOrigem!], t => t.Parcelas.Sum(p => p.Saldo));
@@ -198,6 +199,7 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
         var comExtra = chaves.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Financeiro.Titulo>()
             .Where(t => t.ChaveDeOrigem != null && chaves.Contains(t.ChaveDeOrigem) && t.CanceladoEm == null), ct).ConfigureAwait(false))
             .Where(t => t.Parcelas.Sum(p => p.Saldo) > 0m).Select(t => chavesDoExtra[t.ChaveDeOrigem!]).ToHashSet();
+        var aDevolver = await ServicoDasDevolucoesPendentes.PorAtendimentoAsync(Dados, linhas.Select(l => l.A.Id).ToList(), ct).ConfigureAwait(false);
         var hoje = Hoje;
         // B55: o particular com pacote ativo que cobre não é "a receber" (a regra única PacoteQueCobre).
         var semPagar = linhas.Where(l => l.A.ConvenioId == null && !pagos.Contains(l.A.Id)).Select(l => l.A).ToList();
@@ -223,6 +225,7 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
                     SemTipo = a.TipoDeAtendimentoId is null,
                     SemConta = a.ConvenioId is null && !comConta.Contains(a.Id),
                     SemPreco = semPreco.Contains(a.Id),
+                    ADevolver = aDevolver.TryGetValue(a.Id, out var devolver) ? devolver : null,
                 };
             })
             .ToList();

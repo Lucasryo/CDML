@@ -19,6 +19,7 @@ internal sealed class MapeamentoDoTitulo : IEntityTypeConfiguration<Titulo>
         b.Property(t => t.CriadoPorNome).HasMaxLength(200).IsRequired();
         b.Property(t => t.CanceladoPorNome).HasMaxLength(200);
         b.Property(t => t.MotivoDoCancelamento).HasMaxLength(500);
+        b.Property(t => t.ADevolver); // v114: o que falta devolver ao paciente (coluna nova, só acréscimo)
         b.OwnsOne(t => t.Encargos, o =>
         {
             o.Property(x => x.MultaPercentual).HasColumnName("MultaPercentual");

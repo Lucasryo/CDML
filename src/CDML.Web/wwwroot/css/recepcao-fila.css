@@ -184,7 +184,8 @@
 .recepcao-lista tr[data-concluida] .recepcao-paciente__apoio, .recepcao-lista tr[data-concluida] .feito-na-linha__apoio { display: none; }
 .recepcao-lista tr[data-concluida] [data-paciente] { font-weight: var(--peso-medio); color: var(--cor-texto-suave); }
 .recepcao-lista tr[data-agora] > td { border-top: var(--traco-2) solid var(--cor-acao); }
-.marca-agora { display: block; font: var(--tipo-rotulo); font-weight: var(--peso-forte); color: var(--cor-acao-texto); }
+/* v114: a marca diz "Próximo" (o primeiro horário a partir de agora); o nome da classe ficou. */
+.marca-agora { display: block; font: var(--tipo-rotulo); font-weight: var(--peso-forte); color: var(--cor-acao-texto); white-space: nowrap; }
 
 @media (max-width: 767px) {
   .recepcao-lista .tabela thead { display: none; }
@@ -193,6 +194,14 @@
     border-bottom: var(--traco-1) solid var(--cor-borda); }
   .recepcao-lista .tabela tbody td { display: block; min-width: 0; padding: 0; border: 0; height: auto; }
   .recepcao-lista tr > td.col-hora { grid-column: 1 / 2; grid-row: 1 / 3; text-align: left; }
+  /* v114 (CI, recepcao-do-dia-390): a coluna da hora tem 47 px e "Próximo" partia em "Próxim / o". No celular a marca sai da
+     coluna: fica sobre o fio da linha (o mesmo fio do computador), inteira, e a hora volta a alinhar com o nome. */
+  .recepcao-lista .tabela tbody tr[data-agora] { position: relative; border-top: var(--traco-2) solid var(--cor-acao); }
+  .recepcao-lista tr[data-agora] .marca-agora { position: absolute; top: 0; left: var(--esp-16); transform: translateY(-50%);
+    padding-inline: var(--esp-4); background: var(--cor-superficie); white-space: nowrap; line-height: var(--linha-16); }
+  /* Qualidade (revisão de e090ddbb): de manhã o próximo é a primeira linha; a rolagem do celular corta em cima (overflow-y: hidden)
+     e metade da marca sumia. A primeira linha desce o bastante para a marca inteira caber acima do fio. */
+  .recepcao-lista .tabela tbody tr[data-agora]:first-child { margin-top: var(--esp-16); }
   .recepcao-lista tr > td.col-folga { grid-column: 2 / 7; }
   .recepcao-lista tr > td.col-profissional { grid-column: 2 / 7; }
   .recepcao-lista tr > td.slot-recepcao { width: auto; white-space: normal; display: flex; align-items: center; justify-content: center; text-align: center; }
@@ -222,6 +231,60 @@
   .pagina [data-recepcao-lista] .lista--fixa .tabela-caixa { flex: 0 1 auto; min-height: 0; max-height: 100%; }
   .pagina [data-recepcao-lista] .lista--fixa .tabela-rolagem { flex: 1 1 auto; min-height: 0; overflow: auto; }
 } }
+/* v114 (dono, 05/12/2026, num monitor largo: "consegue ampliar?"): de 1680 para cima a Recepção do dia ocupa a janela, sem a
+   faixa vazia dos lados. A lista fica com a largura de leitura (até 1440: o botão não se afasta do nome) e com a altura toda; o
+   "Agora" vai para a coluna da direita, que era faixa vazia; as chamadas, para a linha das vistas; os números e a busca dividem
+   uma linha (as linhas de cima não crescem com o "Agora": ele atravessa a linha da lista, que é a que estica). A coluna do
+   profissional ganha largura (o nome cabe numa linha, a linha fica mais baixa). Abaixo de 1680 nada muda. Noutro dia (sem o "Agora"), carregando ou
+   sem ninguém no filtro, a tela fica no mesmo lugar (a regra olha a marca da vista, não a lista), para nada andar de lado. */
+@media not all and (max-width: 1679px) {
+  .app .app__conteudo > .pagina:has(> [data-lista-do-dia]) { max-width: none; display: grid; column-gap: var(--esp-24);
+    grid-template-columns: auto auto minmax(0, 1fr) max(var(--larg-320), calc(100% - var(--esp-24) - 2 * var(--larg-720)));
+    grid-template-rows: auto auto auto minmax(0, 1fr); align-content: start; }
+  .pagina:has(> [data-lista-do-dia]) > * { grid-column: 1 / 4; }
+  .pagina:has(> [data-lista-do-dia]) > .pagina__cab { grid-column: 1 / -1; grid-row: 1; }
+  .pagina:has(> [data-lista-do-dia]) > .porta-com-visoes { grid-column: 1; grid-row: 2; margin-bottom: 0; }
+  .pagina:has(> [data-lista-do-dia]) > .recepcao-resumo { display: contents; }
+  .pagina:has(> [data-lista-do-dia]) > .recepcao-resumo > .recepcao-resumo__numeros { grid-column: 1; grid-row: 3; align-self: center; }
+  .pagina:has(> [data-lista-do-dia]) > .recepcao-resumo > .linha-de-numeros__mais { grid-column: 2; grid-row: 3; align-self: center; margin-left: 0; }
+  .pagina:has(> [data-lista-do-dia]) > .barra-filtros { grid-column: 3; grid-row: 3; }
+  .pagina:has(> [data-lista-do-dia]) > .recepcao-lista { grid-row: 4; }
+  .pagina:has(> [data-lista-do-dia]) > .recepcao-resumo > .chamadas-agora { grid-column: 2 / 4; grid-row: 2; align-self: center; flex-direction: row; flex-wrap: wrap;
+    align-items: baseline; justify-content: flex-end; gap: var(--esp-4) var(--esp-16); min-width: 0; margin: 0; padding: 0; border: 0; }
+  .pagina:has(> [data-lista-do-dia]) > .recepcao-resumo > .chamadas-agora .chamadas-agora__lista { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; gap: var(--esp-4) var(--esp-24); min-width: 0; }
+  /* O título das chamadas sai da vista (o leitor de tela ainda o lê, e a seção tem nome): "chamou" já diz o que é, e a linha não cresce. */
+  .pagina:has(> [data-lista-do-dia]) > .recepcao-resumo > .chamadas-agora .chamadas-agora__titulo { position: absolute; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .pagina:has(> [data-lista-do-dia]) > .agora-cartao { grid-column: 4; grid-row: 2 / 5; align-self: start; max-height: 100%; margin-bottom: 0; overflow-y: auto; }
+  .recepcao-lista thead th.col-profissional { width: var(--larg-240); }
+}
+/* v114, as vistas irmãs (Chefe, 05/12/2026): de 1680 para cima a Mesa do dia e Salas e painel começam no mesmo lugar da Lista do dia
+   (do menu à borda, sem centrar), para a tela não andar de lado ao trocar de vista. O conteúdo fica com a largura de leitura (até
+   1440) e o que pede atenção ou resume vai para a coluna da direita: os alertas da mesa e os números das salas. Abaixo de 1680
+   nada muda; com uma vista só (sem as pílulas das vistas) vale a regra geral da página. */
+@media not all and (max-width: 1679px) {
+  .app .app__conteudo > .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) { max-width: none; display: grid; column-gap: var(--esp-24);
+    grid-template-columns: minmax(0, 1fr) max(var(--larg-320), calc(100% - var(--esp-24) - 2 * var(--larg-720))); align-content: start; }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) > * { grid-column: 1; }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) > .pagina__cab { grid-column: 1 / -1; grid-row: 1; }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> [data-lista-do-dia])) > .porta-com-visoes { grid-row: 2; margin-bottom: 0; }
+  /* Mesa do dia: a área das abas é a linha que estica; os alertas atravessam as linhas pela direita, sem empurrar nenhuma. */
+  .pagina:has(> [data-porta="recepcao-do-dia"]):has(> .area-fixa) { grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+  .pagina:has(> [data-porta="recepcao-do-dia"]) > .linha-de-numeros { grid-row: 3; }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):has(> .area-fixa) > [data-abas] { grid-row: 4; }
+  .pagina:has(> [data-porta="recepcao-do-dia"]) > .area-fixa { grid-row: 5; }
+  .pagina:has(> [data-porta="recepcao-do-dia"]) > :is(.alertas-da-mesa, .faixa-acao:has([data-alertas-resumo]), [data-mesa-falhou]) { grid-column: 2; grid-row: 2 / 6; align-self: start; max-height: 100%; overflow-y: auto; }
+  /* Na coluna estreita o botão do aviso desce para a linha de baixo: ao lado, espremia o texto e partia o nome no meio. */
+  .pagina:has(> [data-porta="recepcao-do-dia"]) > .alertas-da-mesa .aviso { flex-wrap: wrap; row-gap: var(--esp-8); }
+  .pagina:has(> [data-porta="recepcao-do-dia"]) > .alertas-da-mesa .aviso__texto { flex: 1 1 0; min-width: 75%; }
+  /* Salas e painel: a lista é a linha que estica; os números das salas descem a coluna da direita, um por linha (o fio separa por cima). */
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) { grid-template-rows: auto auto minmax(0, 1fr); }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) > [role=group] { grid-column: 2; grid-row: 2 / 4; align-self: start;
+    grid-template-columns: minmax(0, 1fr); }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) > [role=group] > .indicador + .indicador { border-left: 0; border-top: var(--traco-1) solid var(--cor-borda); }
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) > :is(.lista, .cartao, .estado-vazio, .falha) { grid-row: 3; }
+  /* Qualidade (v114): a falha de leitura não estica com a linha; fica do tamanho do texto, no alto. */
+  .pagina:has(> [data-porta="recepcao-do-dia"]):not(:has(> .area-fixa)):not(:has(> [data-lista-do-dia])) > .falha { align-self: start; }
+}
 
 /* Lição 27 (v89): o toque de 48 do celular vale também no tablet e em toda tela de toque (o robô da Qualidade mede em 768).
    Só as medidas do alvo; o arranjo de cada tela continua abaixo de 768. */

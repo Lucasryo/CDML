@@ -346,7 +346,7 @@ public class GuiasTelaTests : ContextoDasTelas
     {
         var t = RenderComponent<CDML.Web.Telas.Faturamento.NovaGuia>();
         Esperar(t, () => t.FindAll("[data-acao=salvar-rascunho]").Count == 1);
-        t.Find("[data-acao=salvar-rascunho]").HasAttribute("disabled").Should().BeFalse("o botão não fica mudo");
+        t.Find("[data-acao=salvar-rascunho]").Travado().Should().BeFalse("o botão não fica mudo");
         NaFila(t, () => t.Find("[data-acao=salvar-rascunho]").Click());
         Esperar(t, () => t.FindAll("[data-falha]").Count == 1);
         t.Find("[data-falha]").TextContent.Trim().Should().StartWith("Nada foi gravado. Corrija os");

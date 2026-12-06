@@ -78,6 +78,15 @@ public static class RegistroDasTelas
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Radar.IRadarDoDia, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));   // v111
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Radar.IMesQueVemAi, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));   // v111
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Financeiro.Estoque.IServicoDeEstoque, CDML.Aplicacao.Financeiro.Estoque.ServicoDeEstoque>(sp)));
+        // v114: o "atendido sem conta" de Contas a receber lê ao lado da lista: um escopo por chamada.
+        servicos.TryAddScoped<CDML.Aplicacao.Recepcao.ServicoDosAtendidosSemConta>();
+        servicos.TryAddScoped<CDML.Aplicacao.Recepcao.ServicoDasDevolucoesPendentes>();
+        servicos.TryAddScoped<CDML.Aplicacao.Recepcao.ServicoDoUsoDoPacote>();
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Recepcao.IUsoDoPacoteNoAtendimento, CDML.Aplicacao.Recepcao.ServicoDoUsoDoPacote>(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Recepcao.IDevolucoesPendentes, CDML.Aplicacao.Recepcao.ServicoDasDevolucoesPendentes>(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Recepcao.IAtendidosSemConta, CDML.Aplicacao.Recepcao.ServicoDosAtendidosSemConta>(sp)));
+        servicos.TryAddScoped<CDML.Aplicacao.Cadastros.Servicos.ServicoDeJuntarTipos>();
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Cadastros.Servicos.IJuntarTiposDeAtendimento, CDML.Aplicacao.Cadastros.Servicos.ServicoDeJuntarTipos>(sp)));
         Ligar<IContagensDoMenu, Ligacoes.ContagensSobreOMotor>(servicos);
         Ligar<IPainelFinanceiro, Ligacoes.PainelSobreOMotor>(servicos);
         Ligar<IPainelVivo, Ligacoes.PainelVivoSobreOMotor>(servicos);
@@ -184,6 +193,7 @@ public static class RegistroDasTelas
         PelaOperacao<CDML.Aplicacao.Crm.IConversasDoCrm, CDML.Aplicacao.Crm.ServicoDoWhatsAppDoCrm>(servicos);
         PelaOperacao<CDML.Aplicacao.Recursos.IServicoDeNovidades, CDML.Aplicacao.Recursos.ServicoDeNovidades>(servicos);   // v111: O que há de novo
         PelaOperacao<CDML.Aplicacao.Situacao.IServicoDaCaixaDeErros, CDML.Aplicacao.Situacao.ServicoDaCaixaDeErros>(servicos);   // v113: caixa de erros
+        PelaOperacao<CDML.Aplicacao.Situacao.IServicoDasRecusas, CDML.Aplicacao.Situacao.ServicoDasRecusas>(servicos);   // v114: recusas visíveis
         PelaOperacao<CDML.Aplicacao.Analise.Metas.IMetasDaClinica, CDML.Aplicacao.Analise.Metas.ServicoDasMetasDaClinica>(servicos);   // v111: Metas da clínica
         PelaOperacao<CDML.Aplicacao.Recepcao.Retencao.IQuemChamarDeVolta, CDML.Aplicacao.Recepcao.Retencao.ServicoDeQuemChamar>(servicos);   // v111: Quem chamar de volta
         // v111: o "Agora", a história do horário e o melhor horário do paciente (leituras; as peças das telas as injetam direto).
@@ -248,6 +258,10 @@ public static class RegistroDasTelas
         servicos.AddSingleton<CDML.Web.Entrada.Sessao.ILimiteDePermissoes>(sp => sp.GetRequiredService<VerComoNaPrevia>());
         servicos.AddScoped<IUsuarioAtual, UsuarioDaPrevia>();
         servicos.AddScoped<IContagensDoMenu, ContagensDaPrevia>();
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Cadastros.Servicos.IJuntarTiposDeAtendimento, JuntarTiposDaPrevia>());
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recepcao.IAtendidosSemConta, AtendidosSemContaDaPrevia>());
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recepcao.IDevolucoesPendentes, DevolucoesPendentesDaPrevia>());
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recepcao.IUsoDoPacoteNoAtendimento, UsoDoPacoteDaPrevia>());
         servicos.AddScoped<IPainelFinanceiro, PainelDaPrevia>();
         servicos.AddScoped<IPainelVivo, PainelVivoDaPrevia>();
         servicos.AddScoped<Telas.Financeiro.IInicioDoParticular, Telas.Financeiro.InicioDoParticularDaPrevia>();
@@ -355,6 +369,7 @@ public static class RegistroDasTelas
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IConversasDoCrm>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsAppDoCrm(sp)));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recursos.IServicoDeNovidades>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().NovidadesV111(sp)));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Situacao.IServicoDaCaixaDeErros>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().CaixaDeErros(sp)));   // v113
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Situacao.IServicoDasRecusas>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Recusas(sp)));   // v114
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Analise.Metas.IMetasDaClinica>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().MetasDaClinicaV111(sp)));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recepcao.Retencao.IQuemChamarDeVolta>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().QuemChamarV111(sp)));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Crm.IEnvioDeMensagemDoCrm>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().WhatsAppDoCrm(sp)));

@@ -249,7 +249,7 @@ public interface IServicoDoBalcao
 
 public sealed record PrecoNaTabela(Guid PrecoId, TipoDeAgendamento Tipo, string? CodigoDoProcedimento, Guid? ProfissionalId, string? Profissional,
     string Descricao, decimal Valor, DateOnly VigenteDe, DateOnly? VigenteAte, bool Vigente, string CriadoPor, string? Especialidade = null,
-    Guid? TipoDeAtendimentoId = null, string? TipoDeAtendimento = null);
+    Guid? TipoDeAtendimentoId = null, string? TipoDeAtendimento = null, string? Tabela = null);
 
 /// <param name="Especialidade">O nome do cadastro de especialidades (o do profissional); nulo: todas.</param>
 /// <param name="TipoDeAtendimentoId">O tipo de atendimento da agenda (a "modalidade"); nulo: todos.</param>

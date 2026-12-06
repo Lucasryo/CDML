@@ -34,7 +34,7 @@ public class NovoConvenioFocoTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=novo-convenio]").Click());
 
         Esperar(t, () => t.FindAll("[data-acao=criar-convenio]").Count == 1);
-        t.Find("[data-acao=novo-convenio]").HasAttribute("disabled").Should().BeFalse("botão desabilitado perde o foco, e o Esc não o devolve");
+        t.Find("[data-acao=novo-convenio]").Travado().Should().BeFalse("botão desabilitado perde o foco, e o Esc não o devolve");
         _convenios.LeiturasTravadas.Should().Be(0, "o clique não espera leitura nenhuma");
     }
 

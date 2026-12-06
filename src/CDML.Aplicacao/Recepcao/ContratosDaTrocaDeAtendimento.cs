@@ -36,8 +36,20 @@ public sealed record TrocaNaTela(Guid AgendamentoId, string Paciente, string Pro
 /// v101: trocar por um mais barato depois de atendido ou pago é desconto: sem a permissão de ajustar o valor, a prévia explica, a
 /// troca fica desabilitada e a tela oferece "Pedir ao gerente".
 /// </param>
+/// <param name="PedeValor">
+/// v114 (dono, 05/12/2026): o atendimento novo (ou a tabela nova) não tem preço em Serviços e preços: a tela pede o valor combinado,
+/// com o motivo, e chama de novo com ele. Já pago, sem o valor a troca não grava (campo "valor").
+/// </param>
+/// <param name="AjusteDesfeito">
+/// v114: o tamanho do ajuste manual ("Ajustar valor": desconto, cortesia ou acréscimo) que a troca desfaz, porque a conta vai ao
+/// preço novo. A tela avisa antes: "o ajuste de R$ X será desfeito". Nulo: não havia ajuste, ou o valor não muda.
+/// </param>
 public sealed record PreviaDaTroca(string De, string Para, decimal? ValorDe, decimal? ValorPara, decimal Pago, decimal AReceber, decimal ADevolver, bool Convenio,
-    string? Cobertura, string? AvisoDoHorario, string? AvisoDoRepasse = null, string? PedeOGerente = null);
+    string? Cobertura, string? AvisoDoHorario, string? AvisoDoRepasse = null, string? PedeOGerente = null, bool PedeValor = false, decimal? AjusteDesfeito = null,
+    IReadOnlyList<ItemNaTroca>? Itens = null, string? DoExtra = null, decimal NaConsulta = 0m);
+
+/// <summary>v114: um procedimento (ou extra) na troca de tabela: de quanto para quanto, e por que não mudou quando não muda.</summary>
+public sealed record ItemNaTroca(string Descricao, decimal De, decimal Para, string? Aviso);
 
 public interface IServicoDaTrocaDeAtendimento
 {
@@ -53,6 +65,15 @@ public interface IServicoDaTrocaDeAtendimento
     /// registra a devolução). Campos de erro: "tipo", "situacao".
     /// </summary>
     Task<Resultado<PreviaDaTroca>> TrocarAsync(Guid agendamentoId, Guid tipoId, CancellationToken ct = default);
+
+    /// <summary>
+    /// v114. Como <see cref="PreverTrocaAsync(Guid, Guid, CancellationToken)"/>, com o valor combinado para o atendimento novo que não tem
+    /// preço (a prévia sem ele vem com <see cref="PreviaDaTroca.PedeValor"/>). Com preço na tabela, o valor informado não é usado.
+    /// </summary>
+    Task<Resultado<PreviaDaTroca>> PreverTrocaAsync(Guid agendamentoId, Guid tipoId, decimal? valorInformado, CancellationToken ct = default);
+
+    /// <summary>v114. Como <see cref="TrocarAsync(Guid, Guid, CancellationToken)"/>, com o valor combinado quando não há preço. Campo de erro a mais: "valor".</summary>
+    Task<Resultado<PreviaDaTroca>> TrocarAsync(Guid agendamentoId, Guid tipoId, decimal? valorInformado, CancellationToken ct = default);
 
     /// <summary>Recepcao.AjustarValorDoAtendimento. A prévia do ajuste de valor, sem gravar.</summary>
     Task<Resultado<PreviaDaTroca>> PreverAjusteAsync(Guid agendamentoId, decimal valor, CancellationToken ct = default);

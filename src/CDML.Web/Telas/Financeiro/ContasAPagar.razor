@@ -43,7 +43,7 @@
 
 <ContasSimples @ref="_lista" Natureza="NaturezaDoTitulo.Pagar" OnNovaConta="() => _nova = true">
     <AcoesDoDetalhe Context="c">
-        @if (Usuario.Pode(P.Estornar))
+        @if (Usuario.Pode(c.PagaEm is not null ? P.Estornar : P.CancelarDocumentos))
         {
             @if (c.PagaEm is not null)
             {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirSemVolta(c, true)" data-acao="estornar-pagamento">Devolver o pagamento</Botao>}

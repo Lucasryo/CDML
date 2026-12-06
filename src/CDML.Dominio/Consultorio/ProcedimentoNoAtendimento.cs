@@ -34,6 +34,14 @@ public sealed class ProcedimentoNoAtendimento
     /// <summary>v109: acrescentado no balcão (não pelo médico). Já cobrado no ato, na conta do extra; só a recepção tira, antes de receber.</summary>
     public bool AcrescentadoNaRecepcao { get; private set; }
 
+    /// <summary>
+    /// v114: o item está na conta do EXTRA (verdadeiro) ou na do atendimento (falso), gravado por quem o cobrou. Nulo: ainda não
+    /// cobrado, ou anterior à v114 (só neste caso quem lê ainda deduz).
+    /// </summary>
+    public bool? NoExtra { get; private set; }
+
+    public void CobradoNoExtra(bool noExtra) => NoExtra = noExtra;
+
     /// <summary>v109: o motivo do valor fora da tabela (só com a permissão de cobrar fora da tabela); nulo: o da tabela.</summary>
     public string? MotivoDoValor { get; private set; }
 
@@ -109,9 +117,10 @@ public sealed class ProcedimentoNoAtendimento
         ArgumentNullException.ThrowIfNull(agendamento);
         ArgumentNullException.ThrowIfNull(preco);
         ArgumentNullException.ThrowIfNull(autor);
-        if (agendamento.Situacao is not (SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido))
+        // v114 (dono, 05/12/2026): em qualquer situação viva e em qualquer dia.
+        if (!agendamento.Vivo)
         {
-            throw new RegraVioladaException("Só se acrescenta procedimento a quem chegou, está em atendimento ou foi atendido hoje.", "procedimento");
+            throw new RegraVioladaException("Horário cancelado ou com falta: não há procedimento a acrescentar.", "procedimento");
         }
 
         if (string.IsNullOrWhiteSpace(descricao) || descricao.Trim().Length > PrecoDoParticular.DescricaoMaxima)
@@ -145,8 +154,18 @@ public sealed class ProcedimentoNoAtendimento
         {
             Id = Guid.NewGuid(), AtendimentoId = null, AgendamentoId = agendamento.Id, PrecoDoParticularId = preco.Id, Codigo = string.IsNullOrWhiteSpace(codigo) ? null : codigo.Trim(),
             Descricao = descricao.Trim(), Quantidade = quantidade, ValorUnitario = unitario, Valor = RegrasDosProcedimentos.Valor(unitario, quantidade), Ativo = true,
-            MarcadoEm = agora, MarcadoPorNome = autor.Nome, AcrescentadoNaRecepcao = true, MotivoDoValor = unitario == preco.Valor ? null : motivo,
+            MarcadoEm = agora, MarcadoPorNome = autor.Nome, AcrescentadoNaRecepcao = true, NoExtra = true, MotivoDoValor = unitario == preco.Valor ? null : motivo,
         };
+    }
+
+    /// <summary>v114: a troca de tabela leva o item ao preço da tabela nova. O valor combinado (fora da tabela) não muda.</summary>
+    public void PassarParaATabela(PrecoDoParticular preco)
+    {
+        ArgumentNullException.ThrowIfNull(preco);
+        if (!Ativo || MotivoDoValor is not null) return;
+        PrecoDoParticularId = preco.Id;
+        ValorUnitario = preco.Valor;
+        Valor = RegrasDosProcedimentos.Valor(preco.Valor, Quantidade);
     }
 
     /// <summary>v109: a recepção tira o que acrescentou, com o motivo (antes de receber: quem confere o pagamento é o serviço).</summary>

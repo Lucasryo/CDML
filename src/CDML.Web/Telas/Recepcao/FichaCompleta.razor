@@ -72,7 +72,7 @@ else
         @if (_financeiro is { EmAberto: > 0 } && (Usuario.Pode(P.ReceberNoBalcao) || Usuario.Pode(Fin.Receber)))
         {
             @if (Usuario.Pode(P.Agendar)) {<Botao Icone="calendario" Href="@($"recepcao/agenda?acao=agendar&paciente={f.PacienteId}")" data-acao="agendar">Agendar</Botao>}
-            <Botao Tipo="principal" Icone="dinheiro" Href="@(Usuario.Pode(P.ReceberNoBalcao) ? "recepcao/caixa" : $"receber?busca={Uri.EscapeDataString(d.Nome)}")" data-acao="receber">Receber</Botao>
+            <Botao Tipo="principal" Icone="dinheiro" Href="@(Usuario.Pode(P.ReceberNoBalcao) ? "recepcao/caixa" : BuscaNoEndereco.Com("receber", d.Nome))" data-acao="receber">Receber</Botao>
         }
         else if (Usuario.Pode(P.Agendar))
         {
@@ -250,7 +250,8 @@ else
     }
 
     /// <summary>Quem estorna cancela o pacote; a recepção só pede, e uma vez: com o pedido feito, o botão sai (o selo "Cancelamento pedido" fica).</summary>
-    private bool PodeEstornarPacote => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Estornar);
+    private bool PodeEstornarPacote => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.DevolverAoPaciente)
+        || Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.CancelarDocumentos);
 
     private bool VePacotes => Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ReceberNoBalcao) || Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.Ver);
 

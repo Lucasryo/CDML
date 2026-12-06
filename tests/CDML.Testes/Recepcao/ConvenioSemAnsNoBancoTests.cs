@@ -21,7 +21,7 @@ namespace CDML.Testes.Recepcao;
 /// </summary>
 public class ConvenioSemAnsNoBancoTests
 {
-    private static readonly DateOnly Hoje = new(2026, 11, 12);
+    internal static readonly DateOnly Hoje = new(2026, 11, 12);
 
     private static readonly string[] DaRecepcao =
     [
@@ -31,10 +31,10 @@ public class ConvenioSemAnsNoBancoTests
 
     private static readonly ProfissionalDaGuia Medica = new("Dra. Exemplo Cartão", "CRM", "654377", "SP", "225125");
 
-    private sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Paciente, Guid Cartao, Guid Operadora);
+    internal sealed record Cenario(AmbienteComBanco A, Guid Profissional, Guid Paciente, Guid Cartao, Guid Operadora);
 
     /// <summary>Um particular a 280, o cartão sem ANS com a consulta a 173 e uma operadora ANS com a consulta a 151.</summary>
-    private static async Task<Cenario> CenarioAsync()
+    internal static async Task<Cenario> CenarioAsync()
     {
         var a = await AmbienteComBanco.CriarAsync(Hoje);
         await a.PlanoInicialAsync();

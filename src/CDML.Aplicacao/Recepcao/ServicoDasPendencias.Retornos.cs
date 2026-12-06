@@ -199,7 +199,8 @@ public static class RetornoDoAtendimento
         ArgumentNullException.ThrowIfNull(atendido);
         if (atendido.TipoDeAtendimentoId is not { } tipo) return;
         var prazos = await dados.ListarAsync(dados.Ler<PrazoDeRetorno>().Where(p => p.Ativo && p.TipoDeAtendimentoId == tipo), ct).ConfigureAwait(false);
-        if (RegrasDoRetorno.Dias(prazos, tipo, atendido.ConvenioId) is not { } dias || RetornoDevido.DoDireito(atendido, dias, autor, agora) is not { } r) return;
+        // v114 (Bloco 2c): o convênio sem ANS vai pela tabela dele (ConvenioId nulo): o prazo cadastrado para ele vale também.
+        if (RegrasDoRetorno.Dias(prazos, tipo, atendido.ConvenioId ?? atendido.TabelaDoConvenioId) is not { } dias || RetornoDevido.DoDireito(atendido, dias, autor, agora) is not { } r) return;
         dados.Adicionar(r);
         dados.Adicionar(RegistroDeAuditoria.Novo("recepcao.retorno-devido", nameof(RetornoDevido), r.Id, $"Direito a retorno até {r.Prazo:dd/MM/yyyy}", null, autor, agora));
     }

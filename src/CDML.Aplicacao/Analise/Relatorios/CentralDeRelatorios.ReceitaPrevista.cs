@@ -12,6 +12,9 @@ namespace CDML.Aplicacao.Analise.Relatorios;
 /// <param name="Atendimento">v95: o tipo de atendimento do horário ("Consulta de cardiologia", "USG mama"); sem tipo, o rótulo da natureza.</param>
 public sealed record PrevisaoDoHorario(Guid AgendamentoId, DateOnly Data, Guid ProfissionalId, string Atendimento, string Modalidade, decimal? Valor, decimal Pago)
 {
+    /// <summary>v114: o nome da assistência ou do cartão, no particular pela tabela de um convênio sem ANS; nulo nos outros.</summary>
+    public string? Assistencia { get; init; }
+
     public decimal AReceber => Math.Max(0m, (Valor ?? 0m) - Pago);
 }
 
@@ -60,7 +63,7 @@ public sealed partial class CentralDeRelatorios
         {
             new("Por profissional", Colunas([("Profissional", TipoDaColuna.Texto), .. colunas]), Agrupar(h => nomes.GetValueOrDefault(h.ProfissionalId, "Profissional")), total, Vazio),
             new("Por tipo de atendimento", Colunas([("Tipo de atendimento", TipoDaColuna.Texto), .. colunas]), Agrupar(h => h.Atendimento), total, Vazio),
-            new("Por quem paga", Colunas([("Quem paga", TipoDaColuna.Texto), .. colunas]), Agrupar(h => h.Modalidade), total, Vazio),
+            new("Por quem paga", Colunas([("Quem paga", TipoDaColuna.Texto), .. colunas]), Agrupar(h => h.Modalidade == ModalidadeParticular ? h.Assistencia ?? h.Modalidade : h.Modalidade), total, Vazio),
         };
 
         var dias = Dias(p.Inicio, p.Fim);
@@ -101,6 +104,7 @@ public sealed partial class CentralDeRelatorios
         {
             PagamentoDoRelatorio.Particular => RegraDosAtendimentos.SoParticular(q),
             PagamentoDoRelatorio.Convenio => RegraDosAtendimentos.SoConvenio(q),
+            PagamentoDoRelatorio.Assistencia => RegraDosAtendimentos.SoAssistencia(q),
             _ => q,
         };
         var agenda = await Dados.ListarAsync(q.OrderBy(a => a.Data).ThenBy(a => a.Inicio), ct).ConfigureAwait(false);
@@ -111,6 +115,8 @@ public sealed partial class CentralDeRelatorios
         var tiposDeAtendimento = (await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => tiposIds.Contains(t.Id)).Select(t => new { t.Id, t.Nome }), ct)
             .ConfigureAwait(false)).ToDictionary(t => t.Id, t => t.Nome);
         var particulares = agenda.Where(a => a.ConvenioId is null).ToList();
+        var assistencias = await NomesDasAssistenciasAsync(particulares.Select(a => a.TabelaDoConvenioId), ct).ConfigureAwait(false);
+        string? NomeDaTabela(Agendamento a) => a.TabelaDoConvenioId is { } t ? assistencias.GetValueOrDefault(t, "Assistência") : null;
         var cobertura = (await PacoteQueCobre.DosAtendimentosAsync(Dados, particulares, Hoje, ct).ConfigureAwait(false)).ToDictionary(x => x.Key, x => x.Value); // sem particular, vem vazio
         // O atendimento já realizado só é sessão de pacote se a sessão foi usada nele (o pacote vendido depois não cobre o que já foi
         // atendido e pago; RDO, 26/11/2026).
@@ -182,13 +188,13 @@ public sealed partial class CentralDeRelatorios
 
             if (contas.TryGetValue(a.Id, out var conta))
             {
-                lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, atendimento, ModalidadeParticular, conta.Valor, Math.Min(conta.Pago, conta.Valor)));
+                lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, atendimento, ModalidadeParticular, conta.Valor, Math.Min(conta.Pago, conta.Valor)) { Assistencia = NomeDaTabela(a) });
                 continue;
             }
 
             // A mesma regra de ContaDoAgendamento.PrecoPeloCatalogoAsync (v95: tipo + tabela + exceção do profissional, sem especialidade).
             var tabela = TabelaDoParticular.PrecoPara(precosDoParticular, a.Tipo, a.CodigoDoProcedimento, a.ProfissionalId, a.Data, null, a.TipoDeAtendimentoId, a.TabelaDoConvenioId);
-            lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, atendimento, ModalidadeParticular, tabela?.Valor, 0m));
+            lista.Add(new PrevisaoDoHorario(a.Id, a.Data, a.ProfissionalId, atendimento, ModalidadeParticular, tabela?.Valor, 0m) { Assistencia = NomeDaTabela(a) });
         }
 
         return lista;

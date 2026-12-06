@@ -218,8 +218,7 @@ else
         if (_usuario is { } u) q.Append(CultureInfo.InvariantCulture, $"&pessoa={u}");
         if (_area is { } a) q.Append(CultureInfo.InvariantCulture, $"&area={(int)a}");
         if (_paciente is { } p) q.Append(CultureInfo.InvariantCulture, $"&paciente={p.Id}");
-        if (!string.IsNullOrWhiteSpace(_busca)) q.Append("&busca=").Append(Uri.EscapeDataString(_busca.Trim()));
-        return q.ToString();
+        return BuscaNoEndereco.Com(q.ToString(), _busca); // a busca no fragmento, nunca na consulta (v114, LGPD)
     }
 
     private async Task ExportarCsvAsync()

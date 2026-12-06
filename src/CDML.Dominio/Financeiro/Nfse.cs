@@ -76,6 +76,13 @@ public sealed class ConfiguracaoDaNfse
     public string Discriminar(string atendimento) =>
         Descricao.Contains("{atendimento}", StringComparison.Ordinal) ? Descricao.Replace("{atendimento}", atendimento, StringComparison.Ordinal) : $"{Descricao} · {atendimento}";
 
+    /// <summary>
+    /// A descrição como a tela mostra: sem a marca "{atendimento}" das configurações antigas (dono, 27/11: nenhuma
+    /// chave em tela). Sem a marca, a nota acrescenta o atendimento no fim (<see cref="Discriminar"/>).
+    /// </summary>
+    public static string ParaATela(string? descricao) =>
+        (descricao ?? string.Empty).Replace("{atendimento}", string.Empty, StringComparison.Ordinal).Trim().TrimEnd(':', '·', '-', ',').Trim();
+
     /// <summary>O ISS da nota: valor × alíquota, em duas casas, metade para cima.</summary>
     public decimal IssDe(decimal valor) => Math.Round(valor * AliquotaDoIss / 100m, 2, MidpointRounding.AwayFromZero);
 }

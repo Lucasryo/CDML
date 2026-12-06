@@ -60,7 +60,7 @@ public class MovimentoDasListasTests : ContextoDasTelas
 
         var b = botao.Find("button");
         b.GetAttribute("data-estado").Should().Be("feito");
-        b.HasAttribute("disabled").Should().BeTrue();
+        b.Travado().Should().BeTrue();
         b.QuerySelector("svg.botao__check path[pathLength='1']").Should().NotBeNull("o ✓ se desenha pelo CSS, 160 ms");
         b.TextContent.Trim().Should().Be("Baixada");
         b.Click();

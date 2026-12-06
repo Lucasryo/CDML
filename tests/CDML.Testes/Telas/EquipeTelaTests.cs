@@ -211,7 +211,7 @@ public class EquipeTelaTests : ContextoDasTelas
         t.Find("#pr-email").Input("joana@exemplo.com.br");
         Proximo(t);
         EsperarPasso(t, "oquefaz");
-        t.Find("[data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue("sem cartão escolhido, o Próximo fica desligado (QA v89)");
+        t.Find("[data-acao=fluxo-principal]").Travado().Should().BeTrue("sem cartão escolhido, o Próximo fica desligado (QA v89)");
         t.Find("[data-motivo-do-botao]").TextContent.Should().Be("Escolha o que a pessoa faz.");
 
         NaFila(t, () => t.Find("[data-papel='Profissional de saúde']").Click());

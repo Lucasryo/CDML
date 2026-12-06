@@ -226,11 +226,12 @@ public sealed class RegraDeRepasse
 
     /// <summary>
     /// A regra alcança um item do particular (consulta, procedimento ou sessão de pacote) deste tipo, código e tipo de atendimento do
-    /// cadastro?
+    /// cadastro? v114: a regra cadastrada para um convênio sem ANS (a assistência, o cartão) vale para o atendimento que foi pela
+    /// tabela dele (<paramref name="tabelaDoConvenioId"/>): esse atendimento é particular no dinheiro, e a regra era aceita e nunca
+    /// se aplicava. A regra de outro convênio continua de fora.
     /// </summary>
-    public bool AlcancaParticular(Recepcao.TipoDeAgendamento? tipo, string? codigoDoProcedimento, Guid? tipoDeAtendimentoId = null) =>
-        Origem != OrigemDaRegra.Convenio
-        && ConvenioId is null
+    public bool AlcancaParticular(Recepcao.TipoDeAgendamento? tipo, string? codigoDoProcedimento, Guid? tipoDeAtendimentoId = null, Guid? tabelaDoConvenioId = null) =>
+        (ConvenioId is null ? Origem != OrigemDaRegra.Convenio : ConvenioId == tabelaDoConvenioId)
         && (TipoDoAtendimento is null || TipoDoAtendimento == tipo)
         && (TipoDeAtendimentoId is null || TipoDeAtendimentoId == tipoDeAtendimentoId)
         && (CodigoDoProcedimento is null || CodigoDoProcedimento == Procedimento.LimparCodigo(codigoDoProcedimento));
@@ -308,6 +309,14 @@ public sealed class RegraDeRepasse
     public string EmFraseNoParticular() => Tipo == TipoDeRepasse.Percentual
         ? $"{ValorEmTexto(Tipo, Valor)} do {(CalculoDoParticular == CalculoDoParticular.Bruto ? "bruto" : "líquido")} do particular"
         : $"{Dinheiro.Formatar(Valor)} por atendimento particular";
+
+    /// <summary>
+    /// v114: a regra do convênio sem ANS aplicada ao atendimento que foi pela tabela dele (particular no dinheiro): a linha do
+    /// repasse diz que é a regra do convênio, não a do particular. "30% do líquido pela regra do convênio".
+    /// </summary>
+    public string EmFraseNaTabelaDoConvenio() => Tipo == TipoDeRepasse.Percentual
+        ? $"{ValorEmTexto(Tipo, Valor)} do {(CalculoDoParticular == CalculoDoParticular.Bruto ? "bruto" : "líquido")} pela regra do convênio"
+        : $"{Dinheiro.Formatar(Valor)} por atendimento pela regra do convênio";
 }
 
 

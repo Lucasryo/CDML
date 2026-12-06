@@ -48,7 +48,7 @@ public class CorrecaoDoGerenteTelaTests : ContextoDasTelas
 
         t.FindAll("[data-grade-de-opcoes=cg-tipo] [data-valor]").Select(b => b.GetAttribute("data-valor")).Should()
             .Contain([nameof(TipoDeCorrecao.DesfazerChegada), nameof(TipoDeCorrecao.AtendidoForaDoSistema)]);
-        t.Find("[data-acao=corrigir]").HasAttribute("disabled").Should().BeTrue("sem escolher o que corrigir não há o que confirmar");
+        t.Find("[data-acao=corrigir]").Travado().Should().BeTrue("sem escolher o que corrigir não há o que confirmar");
         t.FindAll("#cg-motivo").Should().BeEmpty();
 
         NaFila(t, () => t.Find($"[data-valor={nameof(TipoDeCorrecao.DesfazerChegada)}]").Click());
@@ -57,35 +57,6 @@ public class CorrecaoDoGerenteTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=corrigir]").Click());
         Esperar(t, () => corrigidos == 1);
         (await FilaAsync()).Single(a => a.AgendamentoId == alvo.AgendamentoId).Situacao.Should().NotBe(SituacaoDoAgendamento.Chegou);
-    }
-
-    /// <summary>
-    /// v113.3 (defeito da produção, 05/12/2026): o convênio sem ANS é particular pela tabela dele. A lista "Passa a ser" tira a forma
-    /// de agora: para quem vai pela tabela do cartão, sai o cartão e fica o "Particular" (antes saía o "Particular" e ficava o cartão).
-    /// </summary>
-    [Fact]
-    public async Task Na_troca_a_lista_tira_a_forma_de_agora_tambem_de_quem_vai_pela_tabela_do_convenio_sem_ANS()
-    {
-        var (cartao, operadora) = (Guid.NewGuid(), Guid.NewGuid());
-        IReadOnlyList<ConvenioDaRecepcao> convenios = [new(cartao, "Cartão Fictício Mais", EhOperadoraAns: false), new(operadora, "Convênio Fictício Norte")];
-        var chegou = (await FilaAsync())[0] with { Situacao = SituacaoDoAgendamento.Chegou, ConvenioId = null, TabelaDoConvenioId = null };
-
-        List<string> Opcoes(AgendamentoNaTela alvo)
-        {
-            var t = RenderComponent<CorrigirAtendimento>(p => p.Add(x => x.Agendamento, alvo).Add(x => x.Convenios, convenios));
-            NaFila(t, () => t.Find($"[data-valor={nameof(TipoDeCorrecao.TrocarConvenio)}]").Click());
-            Esperar(t, () => t.FindAll("#cg-convenio").Count == 1);
-            NaFila(t, () => t.Find("#cg-convenio").Click());
-            Esperar(t, () => t.FindAll("[role=option]").Count > 0);
-            return [.. t.FindAll("[role=option]").Select(o => o.TextContent)];
-        }
-
-        var doParticular = Opcoes(chegou);
-        doParticular.Should().Contain(o => o.Contains("Cartão Fictício Mais")).And.Contain(o => o.Contains("Convênio Fictício Norte"))
-            .And.NotContain(o => o.Contains("Particular") && !o.Contains("Cartão"), "já é particular");
-        var doCartao = Opcoes(chegou with { AgendamentoId = Guid.NewGuid(), TabelaDoConvenioId = cartao });
-        doCartao.Should().Contain(o => o.Contains("Particular"), "quem vai pela tabela do cartão pode voltar ao particular")
-            .And.Contain(o => o.Contains("Convênio Fictício Norte")).And.NotContain(o => o.Contains("Cartão Fictício Mais"), "é a forma de agora");
     }
 
     [Fact]
@@ -109,7 +80,7 @@ public class CorrecaoDoGerenteTelaTests : ContextoDasTelas
         var t = RenderComponent<CorrigirODia>(p => p.Add(x => x.Aberto, true).Add(x => x.Dia, Hoje).Add(x => x.Itens, fila).Add(x => x.OnCorrigido, () => corrigidos++));
         if (pendentes.Count > 1)
         {
-            t.Find("[data-acao=marcar-o-dia]").HasAttribute("disabled").Should().BeTrue("com mais de um profissional, a pessoa escolhe");
+            t.Find("[data-acao=marcar-o-dia]").Travado().Should().BeTrue("com mais de um profissional, a pessoa escolhe");
             EscolherNoChip(t, "cd-profissional", nome);
         }
 

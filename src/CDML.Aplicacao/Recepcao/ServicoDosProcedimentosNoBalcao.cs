@@ -41,7 +41,7 @@ public sealed class ServicoDosProcedimentosNoBalcao(IDadosDoFinanceiro dados, IU
             ? ConvenioSemTiss.Etiqueta(await Dados.PrimeiroAsync(
                 from cv in Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == t) join c in Dados.Ler<Contraparte>() on cv.ContraparteId equals c.Id select c.Nome, ct).ConfigureAwait(false) ?? "cartão")
             : "Particular";
-        return new AcrescimoNaTela(a.Id, paciente, profissional, a.ConvenioId is not null, tabela, Bloqueio(a, extra), PodeMudarValor(), opcoes,
+        return new AcrescimoNaTela(a.Id, paciente, profissional, a.ConvenioId is not null, tabela, await BloqueioAsync(a, ct).ConfigureAwait(false), PodeMudarValor(), opcoes,
             feitos.Select(p => new ProcedimentoJaAcrescentado(p.Id, p.Descricao, p.Quantidade, p.Valor, p.MarcadoPorNome, p.MarcadoEm, p.AcrescentadoNaRecepcao, p.MotivoDoValor,
                 p.AcrescentadoNaRecepcao && podeTirar)).ToList(),
             extra?.Parcelas.Sum(p => p.Saldo));
@@ -58,7 +58,7 @@ public sealed class ServicoDosProcedimentosNoBalcao(IDadosDoFinanceiro dados, IU
 
             var a = await ObterAsync(Dados.Ler<Agendamento>().Where(x => x.Id == pedido.AgendamentoId), "Atendimento não encontrado: recarregue a fila.", null, ct).ConfigureAwait(false);
             var extra = await ExtraAsync(a.Id, rastrear: true, ct).ConfigureAwait(false);
-            if (Bloqueio(a, extra) is { } bloqueio) throw new RegraVioladaException(bloqueio, "procedimento");
+            if (await BloqueioAsync(a, ct).ConfigureAwait(false) is { } bloqueio) throw new RegraVioladaException(bloqueio, "procedimento");
             var opcao = (await OpcoesAsync(a, ct).ConfigureAwait(false)).FirstOrDefault(o => o.Id == pedido.OpcaoId)
                 ?? throw new RegraVioladaException("Este procedimento não vale hoje para este atendimento: escolha de novo na lista.", "procedimento");
             var preco = opcao.Preco;
@@ -76,7 +76,15 @@ public sealed class ServicoDosProcedimentosNoBalcao(IDadosDoFinanceiro dados, IU
             await ConferirPeriodoAsync(Hoje, "procedimento", ct).ConfigureAwait(false);
             if (extra is not null)
             {
-                Dados.Adicionar(extra.DevolverAoValor(p.Valor, Hoje, extra.Competencia, ProcedimentosACobrar.Origem, a.Id, item, Autor, Agora));
+                // O que havia "a devolver" neste extra paga primeiro o procedimento novo; o resto soma na conta.
+                var daDevolucao = Math.Min(extra.ADevolver ?? 0m, p.Valor);
+                if (daDevolucao > 0) extra.MarcarADevolver(extra.ADevolver - daDevolucao);
+                if (p.Valor - daDevolucao is > 0 and var soma)
+                {
+                    Dados.Adicionar(extra.Parcelas.Count == 1 ? extra.DevolverAoValor(soma, Hoje, extra.Competencia, ProcedimentosACobrar.Origem, a.Id, item, Autor, Agora)
+                        : extra.SomarNaUltimaParcela(soma, Hoje, extra.Competencia, ProcedimentosACobrar.Origem, a.Id, item, Autor, Agora));
+                }
+
                 var descricao = $"{extra.Descricao}, {item}";
                 if (descricao.Length <= 300) extra.DefinirDescricao(descricao, extra.Documento);
                 Auditar("titulo.valor", nameof(Titulo), extra.Id, $"Procedimento acrescentado na recepção somado ao extra: +{Moeda(p.Valor)} ({item})");
@@ -132,15 +140,18 @@ public sealed class ServicoDosProcedimentosNoBalcao(IDadosDoFinanceiro dados, IU
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
-    /// <summary>Por que não se acrescenta agora; nulo quando pode. A linha de hoje, de quem chegou, está em atendimento ou foi atendido, antes da saída.</summary>
-    private string? Bloqueio(Agendamento a, Titulo? extra) =>
-        a.Data != Hoje ? "Só se acrescenta procedimento no dia do atendimento: o de outro dia se lança em Contas a receber."
-        : a.Situacao is not (SituacaoDoAgendamento.Chegou or SituacaoDoAgendamento.EmAtendimento or SituacaoDoAgendamento.Atendido)
-            ? "Registre a chegada antes de acrescentar procedimento."
-        : a.SaiuEm is not null ? "O paciente já saiu: o procedimento a mais se lança em Contas a receber."
-        : extra is not null && (extra.Parcelas.Count != 1 || Recebido(extra) != 0m)
-            ? "O extra deste atendimento já foi recebido: o procedimento novo se lança em Contas a receber."
-        : null;
+    /// <summary>
+    /// v114 (dono, 05/12/2026: "nada pendente"): em qualquer dia e em qualquer situação viva, também depois da saída e com o extra já
+    /// recebido (a diferença fica a receber). Só não: cancelado, falta e mês fechado.
+    /// </summary>
+    private async Task<string?> BloqueioAsync(Agendamento a, CancellationToken ct)
+    {
+        if (!a.Vivo) return "Horário cancelado ou com falta: não há procedimento a acrescentar.";
+        var (ano, mes) = (a.Data.Year, a.Data.Month);
+        return await Dados.ExisteAsync(Dados.Ler<FechamentoDeMes>().Where(x => x.Ano == ano && x.Mes == mes && x.ReabertoEm == null), ct).ConfigureAwait(false)
+            ? $"O mês de {a.Data:MM/yyyy} já está fechado no Financeiro: peça ao financeiro para reabrir o mês em Fechamento do mês."
+            : null;
+    }
 
     private bool PodeMudarValor() => Usuario.Pode(PermissoesDaRecepcao.CobrarForaDaTabela) || Usuario.Pode(PermissoesDaRecepcao.AjustarValorDoAtendimento);
 

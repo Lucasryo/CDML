@@ -27,6 +27,8 @@ public sealed class PacientesSobreOMotor(IServicoDePacientes servico, IServicoDe
 
     public Task<IReadOnlyList<ConvenioDaRecepcao>> ConveniosAsync(CancellationToken ct = default) => servico.ConveniosAsync(ct);
 
+    public Task<Guid?> ConvenioDaUltimaVezAsync(Guid pacienteId, CancellationToken ct = default) => servico.ConvenioDaUltimaVezAsync(pacienteId, ct);
+
     public async Task<ResultadoDaAcao> SalvarAsync(Guid? pacienteId, DadosDoPaciente dados, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(dados);
@@ -154,7 +156,7 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
         ["duracao"] = "Duracao", ["turnos"] = "Turnos", ["procedimento"] = "Procedimento", ["usuario"] = "Usuario", ["profissional"] = "Profissional",
         ["de"] = "De", ["ate"] = "Ate", ["horaAte"] = "HoraAte", ["motivo"] = "Motivo", ["paciente"] = "Paciente", ["data"] = "Data",
         ["inicio"] = "Inicio", ["tipo"] = "Tipo", ["convenio"] = "Convenio", ["observacao"] = "Observacao", ["telefone"] = "Telefone",
-        ["numero"] = "Carteirinha", ["prioridade"] = "Prioridade", ["endereco"] = "Endereco",
+        ["numero"] = "Carteirinha", ["prioridade"] = "Prioridade", ["endereco"] = "Endereco", ["valor"] = "Valor",
     };
 
     public Task<IReadOnlyList<ProfissionalNaAgenda>> ProfissionaisAsync(CancellationToken ct = default) => consultas.ProfissionaisAsync(ct);
@@ -262,6 +264,18 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
         ArgumentNullException.ThrowIfNull(correcao);
         var r = await atendimento.CorrigirAsync(correcao, ct);
         return DaRecepcao.Traduzir(r, r.Sucesso ? r.Valor ?? "Corrigido." : string.Empty, Campos, correcao.AgendamentoId);
+    }
+
+    public async Task<PreviaDaFormaNaTela> PreverTrocaDeFormaAsync(Guid agendamentoId, Guid? convenioId, decimal? valorInformado = null, CancellationToken ct = default)
+    {
+        var r = await atendimento.PreverTrocaDeFormaAsync(agendamentoId, convenioId, valorInformado, ct);
+        return r.Sucesso ? new PreviaDaFormaNaTela(r.Valor, null) : new PreviaDaFormaNaTela(null, r.Mensagem ?? "Esta troca não pode ser feita agora.");
+    }
+
+    public async Task<ResultadoDaAcao> TrocarFormaAsync(Guid agendamentoId, Guid? convenioId, string? motivo, decimal? valorInformado = null, CancellationToken ct = default)
+    {
+        var r = await atendimento.TrocarFormaAsync(agendamentoId, convenioId, motivo, valorInformado, ct);
+        return DaRecepcao.Traduzir(r, r.Sucesso ? r.Valor?.Feito ?? "Forma trocada." : string.Empty, Campos, agendamentoId);
     }
 
     public async Task<ResultadoDaAcao> CorrigirDiaAsync(Guid profissionalId, DateOnly dia, string? motivo, CancellationToken ct = default)

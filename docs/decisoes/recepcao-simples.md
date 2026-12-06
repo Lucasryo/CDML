@@ -53,4 +53,4 @@ dia). Sem custo, sem migração.
 ## UI — a tela
 
 Lista na largura toda, sem faixas; colunas de largura fixa (o paciente fica com o resto); estado com o visto e o texto (nunca só
-cor); a marca "Agora" é um fio lagoa na largura toda da linha (não é faixa lateral). Só tokens (`recepcao-fila.css`).
+cor); a marca "Próximo" (v114; antes "Agora") é um fio lagoa na largura toda da linha (não é faixa lateral). Só tokens (`recepcao-fila.css`).

@@ -186,6 +186,10 @@
    nunca só por cor: aria-pressed e o visto). */
 .dicom-soltar { min-height: calc(var(--esp-64) * 2); }
 .dicom-contagem { margin: 0; color: var(--cor-texto-suave); }
+/* v114 (D010): no toque, o nome do paciente na lista de exames recentes leva à ficha; o alvo tem 48 de altura como o resto. */
+@media (pointer: coarse), (max-width: 1023px) {
+  [data-exames-recentes] .celula a { display: inline-flex; align-items: center; min-height: var(--controle-48); }
+}
 .dicom-contagem strong { color: var(--cor-texto); }
 .dicom-estudo__titulo { margin: 0; font-size: var(--texto-16); line-height: var(--linha-24); font-weight: var(--peso-forte); }
 .dicom-serie + .dicom-serie { padding-top: var(--esp-16); border-top: var(--traco-1) solid var(--cor-fio); }

@@ -317,7 +317,7 @@ public sealed partial class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioA
         }, ct);
 
     public Task<Resultado> CancelarAsync(Guid pacoteId, string motivo, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
+        ExecutarAsync(PermissoesDoFinanceiro.CancelarDocumentos, async () =>
         {
             var p = await Dados.PrimeiroAsync(Dados.Consultar<PacoteDoPaciente>().Where(x => x.Id == pacoteId), ct).ConfigureAwait(false)
                 ?? throw new NaoEncontradoException("Pacote não encontrado.");

@@ -38,13 +38,15 @@ public sealed partial class ServicoDePacotes
         }, ct);
 
     public Task<Resultado> CancelarComDevolucaoAsync(CancelamentoDoPacote cancelamento, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
+        ExecutarAsync(PodeVerOCancelamento(), async () =>
         {
             ArgumentNullException.ThrowIfNull(cancelamento);
             var m = await MontarAsync(cancelamento.PacoteId, rastrear: true, ct).ConfigureAwait(false);
             var agora = Agora; // um instante só para o ato (o pacote, os estornos e os ajustes)
             var (p, titulo, conta) = (m.Pacote, m.Titulo, m.Conta);
             var devolver = cancelamento.Devolver ?? conta.ADevolver;
+            // v114: com dinheiro voltando é devolução ao paciente; sem devolução é só cancelar o documento.
+            Exigir(devolver > 0 ? PermissoesDoFinanceiro.DevolverAoPaciente : PermissoesDoFinanceiro.CancelarDocumentos);
             p.CancelarComDevolucao(cancelamento.Motivo, conta, devolver, cancelamento.MotivoDoAjuste, Autor, agora);
             await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);
             var motivoDoEstorno = $"Pacote cancelado: {p.MotivoDoCancelamento}";
@@ -164,8 +166,9 @@ public sealed partial class ServicoDePacotes
 
     // ───────────── Apoio ─────────────
 
-    /// <summary>A conta do cancelamento é de quem estorna: a recepção só pede, sem ver valores.</summary>
-    private static string PodeVerOCancelamento() => PermissoesDoFinanceiro.Estornar;
+    /// <summary>A conta do cancelamento é de quem cancela ou devolve: a recepção só pede, sem ver valores.</summary>
+    private string PodeVerOCancelamento() =>
+        Usuario.Pode(PermissoesDoFinanceiro.DevolverAoPaciente) ? PermissoesDoFinanceiro.DevolverAoPaciente : PermissoesDoFinanceiro.CancelarDocumentos;
 
     private async Task<Montagem> MontarAsync(Guid pacoteId, bool rastrear, CancellationToken ct)
     {

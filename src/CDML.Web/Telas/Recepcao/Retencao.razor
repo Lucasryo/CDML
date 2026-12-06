@@ -170,7 +170,7 @@ else
             <Botao OnClick="FecharLote">Voltar</Botao>
             @if (_previa is { Envio.Ligado: true, VaoReceber: > 0 } pe)
             {
-                <Botao Tipo="principal" Icone="enviar" Desabilitado="!_conferi" OnClick="EnviarLoteAsync" RotuloAoGravar="Enviando…" data-acao="enviar-lote">Enviar @Formato.Quantos(pe.VaoReceber, "convite", "convites")</Botao>
+                <Botao Tipo="principal" Icone="enviar" Desabilitado="!_conferi" Dica="@(_conferi ? null : "Marque “Conferi” para enviar.")" LevaA="[data-conferi]" OnClick="EnviarLoteAsync" RotuloAoGravar="Enviando…" data-acao="enviar-lote">Enviar @Formato.Quantos(pe.VaoReceber, "convite", "convites")</Botao>
             }
         }
     </Rodape>

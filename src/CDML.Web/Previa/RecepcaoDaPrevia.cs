@@ -306,7 +306,7 @@ public sealed partial class RecepcaoDaPrevia
                 if (sp.GetService<IConfiguration>()?["Previa:ReservadosDosRobos"] == "true") SemearReservadosDosRobos(_dados, relogio.Hoje, relogio.Agora);
                 // v95: a mesma conversão da partida (o preço por especialidade ganha o tipo de atendimento dele).
                 CDML.Aplicacao.Cadastros.Servicos.ServicosSemEspecialidade.RodarAsync(_dados, relogio.Agora).GetAwaiter().GetResult();
-                _dados.Por(ConfiguracaoDaNfse.Definir(null, "4.01", "040101", 2m, "Serviço médico: {atendimento}", new Autor(null, "Joana Exemplo"), relogio.Agora));
+                _dados.Por(ConfiguracaoDaNfse.Definir(null, "4.01", "040101", 2m, "Serviço médico", new Autor(null, "Joana Exemplo"), relogio.Agora));
                 _pacientesDaSemente = _dados.Ler<CDML.Dominio.Recepcao.Paciente>().Select(p => p.Id).ToHashSet();
             }
         }

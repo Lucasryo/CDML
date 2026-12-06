@@ -91,10 +91,12 @@ public sealed class ServicoDaFila(IDadosDoFinanceiro dados, IUsuarioAtual usuari
                 throw new RegraVioladaException($"{paciente.Nome} já está na fila de hoje com este profissional.", "paciente");
             }
 
-            await TravasDoConvenio.ConferirAsync(Dados, dados.PacienteId, dados.ConvenioId, Hoje, dados.Tipo, null, null, ct).ConfigureAwait(false);
+            // v114: o cartão ou a assistência sem ANS é particular pela tabela dele (como no Agendar e na chegada com horário): sem guia.
+            var (convenioDaGuia, tabela) = await ConvenioSemTiss.SepararAsync(Dados, dados.ConvenioId, ct).ConfigureAwait(false);
+            await TravasDoConvenio.ConferirAsync(Dados, dados.PacienteId, convenioDaGuia, Hoje, dados.Tipo, null, null, ct).ConfigureAwait(false);
             var duracao = (await GradeDaClinica.HorarioAsync(Dados, ct).ConfigureAwait(false)).DuracaoPadraoEmMinutos; // v91: a duração padrão da clínica
-            var a = Agendamento.ChegadaSemHorario(dados.PacienteId, dados.ProfissionalId, Hoje, duracao, dados.Tipo, dados.ConvenioId,
-                dados.Prioridade, dados.Observacao, Autor, Agora);
+            var a = Agendamento.ChegadaSemHorario(dados.PacienteId, dados.ProfissionalId, Hoje, duracao, dados.Tipo, convenioDaGuia,
+                dados.Prioridade, dados.Observacao, Autor, Agora, tabela);
             Dados.Adicionar(a);
             Auditar("recepcao.chegada", nameof(Agendamento), a.Id, $"Chegada sem horário de {paciente.Nome} às {Agora:HH\\:mm}, por ordem de chegada com {profissional.Nome}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);

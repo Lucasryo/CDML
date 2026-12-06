@@ -49,6 +49,10 @@ else
 }
 
 @code {
+    private RenderFragment BotaoReceber() =>
+        @<Botao Tipo="principal" Icone="check" OnClick="ReceberAsync" Desabilitado="@(!PodeReceber)" Dica="@OQueFalta?.Motivo" LevaA="@OQueFalta?.Onde" MotivoVisivel="@(!FaltaConferirPix)"
+                RotuloAoGravar="Recebendo…" data-acao="receber">@TextoDaAcao</Botao>;
+
     /// <summary>O atendimento a receber; nulo fecha.</summary>
     [Parameter] public Guid? AgendamentoId { get; set; }
     [Parameter] public string? Paciente { get; set; }
@@ -276,9 +280,20 @@ else
         {
             @if (!Embutido || RotuloDoCancelar is not null) {<Botao OnClick="FecharAsync">@(Embutido ? RotuloDoCancelar : "Cancelar")</Botao>}
             @* Teste de uso, 24/11/2026: com PIX e a confirmação desmarcada, o Receber não dizia por que não ia; a confirmação ficava
-               fora da vista. O botão espera a confirmação e diz o que falta, ao lado dele. *@
-            @if (FaltaConferirPix) {<span class="t-12 suave balcao-pe__falta" id="rb-falta-pix" data-falta-pix>Marque que o PIX apareceu como pago</span>}
-            <Botao Tipo="principal" Icone="check" OnClick="ReceberAsync" Desabilitado="@(!PodeReceber)" RotuloAoGravar="Recebendo…" data-acao="receber">@TextoDaAcao</Botao>
+               fora da vista. v114 (dono, 05/12/2026): a marca mora aqui, junto do botão, em atenção enquanto falta; o botão travado
+               continua clicável e leva ao que falta (a marca, o valor ou o desconto). *@
+            @if (FormasEmUso.Contains(FormaNoBalcao.Pix))
+            {
+                @* Um bloco só: a marca sempre logo acima do botão, em qualquer largura (no celular o pé quebra em linhas). *@
+                <div class="balcao-pe__pix">
+                    <PixConferido Id="rb-pix-conferido" Valor="_pixConferido" ValorChanged="v => _pixConferido = v" Erro="@_r?.Erro("PixConferido")" />
+                    @BotaoReceber()
+                </div>
+            }
+            else
+            {
+                @BotaoReceber()
+            }
         }
         </text>
     };
@@ -318,6 +333,12 @@ else
 
     private bool PodeReceber => _cobranca is { Impedimento: null, Comprovante: null } && _valor is > 0 && Total > 0 && ErroDoValor is null && ErroDoDesconto is null && !_gravando
         && !FaltaConferirPix;
+
+    /// <summary>v114: o que falta para o Receber valer e onde está (o botão travado leva até lá). Gravando, nada falta.</summary>
+    private (string Motivo, string Onde)? OQueFalta => PodeReceber || _gravando || _cobranca is not { Impedimento: null, Comprovante: null } ? null
+        : _valor is not > 0 || ErroDoValor is not null ? ("Informe o valor a receber.", "#rb-valor")
+        : ErroDoDesconto is not null || Total <= 0 ? ("Corrija o desconto: tem de ser menor que o valor.", "#rb-desconto")
+        : FaltaConferirPix ? (PixConferido.Motivo, PixConferido.Seletor) : null;
 
     /// <summary>PIX na forma de pagamento e a recepção ainda não marcou que ele apareceu como pago.</summary>
     private bool FaltaConferirPix => FormasEmUso.Contains(FormaNoBalcao.Pix) && !_pixConferido;
@@ -438,8 +459,8 @@ else
             {
                 <Aviso Tipo="info">A chave PIX da clínica ainda não está configurada: o paciente faz o PIX pela chave que a clínica informa.</Aviso>
             }
-            <label class="marca" data-pix-conferido><input type="checkbox" id="rb-pix-conferido" checked="@_pixConferido" @onchange="e => _pixConferido = e.Value is true" />O PIX apareceu como pago (no celular do paciente ou no aplicativo do banco)</label>
-            @if (_r?.Erro("PixConferido") is { } e) {<p class="erro-msg"><Icone Nome="erro" /><span>@e</span></p>}
+            @* v114: a marca "O PIX apareceu como pago" desceu para junto do botão Receber (o pé), que ela libera. *@
+            <p class="t-12 suave" data-pix-no-pe>Depois que o paciente pagar, marque “O PIX apareceu como pago”, junto do botão Receber.</p>
         </div>,
         FormaNoBalcao.CartaoDeCredito => @<div class="balcao-extra grade grade--2" data-extra="credito">
             <CampoSelecao Rotulo="Parcelas" Id="rb-parcelas" Opcoes="Parcelas" Valor="@_parcelas" ValorChanged="v => _parcelas = v" Erro="@_r?.Erro("Parcelas")" />

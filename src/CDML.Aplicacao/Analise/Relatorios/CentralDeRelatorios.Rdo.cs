@@ -131,7 +131,7 @@ public sealed partial class CentralDeRelatorios
             var prev = previsoes.GetValueOrDefault(a.Id);
             var pacote = prev?.Modalidade == ModalidadePacote;
             var modalidade = pacote ? ModalidadeSessaoDePacote : a.Tipo switch { TipoDeAgendamento.Retorno => "Retorno", TipoDeAgendamento.Exame => "Exame", TipoDeAgendamento.Sessao => "Sessão", _ => "Consulta" };
-            var segmento = a.ConvenioId is not null ? prev?.Modalidade ?? "Convênio" : pacote ? "Pacote" : "Particular";
+            var segmento = a.ConvenioId is not null ? prev?.Modalidade ?? "Convênio" : pacote ? "Pacote" : prev?.Assistencia ?? "Particular";
             var origem = doPortal.Contains(a.Id) ? "Portal do paciente" : a.Encaixe ? "Encaixe" : a.Tipo == TipoDeAgendamento.Retorno ? "Retorno marcado" : "Recepção";
             return new HorarioDoRdo(a, prev, modalidade, segmento, RegraDosAtendimentos.Atendido(a.Situacao) && primeiroAtendimento.TryGetValue(a.PacienteId, out var pr) && pr == a.Id, origem);
         }).ToList();
@@ -250,7 +250,9 @@ public sealed partial class CentralDeRelatorios
         IReadOnlyList<object?> QtdValor(string rotulo, Func<Corte, List<HorarioDoRdo>> lista, Func<HorarioDoRdo, decimal?> valor) =>
             Linha(rotulo, lista(d).Count, lista(d).Sum(h => valor(h) ?? 0m), lista(acc).Count, lista(acc).Sum(h => valor(h) ?? 0m));
         var segmentos = new List<string> { "Particular" };
-        segmentos.AddRange(acc.Realizados.Where(h => h.A.ConvenioId is not null).Select(h => h.Segmento).Distinct().OrderBy(n => n, StringComparer.Create(PtBr, true)));
+        segmentos.AddRange(acc.Realizados.Where(h => h.A.ConvenioId is null && h.Segmento is not ("Particular" or "Pacote")).Select(h => h.Segmento).Distinct()
+            .OrderBy(n => n, StringComparer.Create(PtBr, true)));
+        segmentos.AddRange(acc.Realizados.Where(h => h.A.ConvenioId is not null).Select(h => h.Segmento).Distinct().Except(segmentos).OrderBy(n => n, StringComparer.Create(PtBr, true)));
         segmentos.Add("Pacote");
         var segmentacao = segmentos.Select(s => QtdValor(s, c => c.Realizados.Where(h => h.Segmento == s).ToList(), h => h.Faturado)).ToList();
         segmentacao.Add(QtdValor("Retorno", c => c.Realizados.Where(h => !h.PrimeiraVez).ToList(), h => h.Faturado));
@@ -352,7 +354,7 @@ public sealed partial class CentralDeRelatorios
         {
             umDia ? $"Dia: {dia:dd/MM/yyyy}. Acumulado: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}." : $"Mês: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}.",
             "Ticket médio: faturado ÷ atendimentos realizados com valor maior que zero; sessão de pacote e convênio sem valor ficam fora.",
-            "Segmentação: Primeira vez é o primeiro atendimento realizado do paciente; todo outro é Retorno (Retorno + Primeira vez = Total realizado). Particular, convênios e Pacote também somam o Total realizado.",
+            "Segmentação: Primeira vez é o primeiro atendimento realizado do paciente; todo outro é Retorno (Retorno + Primeira vez = Total realizado). Particular, assistências (que são particulares), convênios e Pacote também somam o Total realizado.",
             "Faturado (produzido): o valor dos atendimentos realizados. No particular, a conta do atendimento (tabela ou ajuste); sessão de pacote, o preço do pacote ÷ sessões, quando a sessão foi usada; no convênio, o valor da guia ou, sem guia, o preço do convênio.",
             "Ocupação: horários ocupados (agendados) ÷ horários ofertados na grade (sem bloqueio nem feriado). O encaixe conta como ocupado e não aumenta a oferta; pode passar de 100%. A falta ocupa; o cancelado libera.",
             "Frequência: Horários ofertados = Ocupados na grade + Vagos. Encaixes, sem horário e o que passa da oferta ficam à parte (Agendados = Ocupados na grade + Encaixes e fora da grade). Bloqueados ficam fora dos ofertados.",
@@ -413,6 +415,7 @@ public sealed partial class CentralDeRelatorios
         {
             PagamentoDoRelatorio.Particular => RegraDosAtendimentos.SoParticular(q),
             PagamentoDoRelatorio.Convenio => RegraDosAtendimentos.SoConvenio(q),
+            PagamentoDoRelatorio.Assistencia => RegraDosAtendimentos.SoAssistencia(q),
             _ => q,
         };
     }
@@ -454,7 +457,8 @@ public sealed partial class CentralDeRelatorios
         var referidos = candidatos.Select(m => m.Id).Concat(candidatos.Where(m => m.EstornoDeId != null).Select(m => m.EstornoDeId!.Value)).Distinct().ToList();
         var doBalcao = (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().SelectMany(r => r.Partes).Where(x => referidos.Contains(x.MovimentoId)).Select(x => x.MovimentoId), ct)
             .ConfigureAwait(false)).ToHashSet();
-        doBalcao.UnionWith(await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => referidos.Contains(m.Id) && m.Observacao == LeituraDasEntradasESaidas.ObservacaoDaVendaDePacote)
+        doBalcao.UnionWith(await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => referidos.Contains(m.Id)
+                && (m.Observacao == LeituraDasEntradasESaidas.ObservacaoDaVendaDePacote || (m.Observacao != null && m.Observacao.StartsWith(Movimento.ObservacaoDoAjusteDeForma))))
             .Select(m => m.Id), ct).ConfigureAwait(false));
         // v106: a devolução de parte do comprovante é do balcão (a leitura das entradas e saídas já a abate, na forma em que saiu).
         doBalcao.UnionWith(await Dados.ListarAsync(Dados.Ler<DevolucaoNoBalcao>().Where(d => referidos.Contains(d.MovimentoId)).Select(d => d.MovimentoId), ct).ConfigureAwait(false));

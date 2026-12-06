@@ -49,12 +49,12 @@ public class ProfissionalDuplicadoTelaTests : ContextoDasTelas
         aviso.QuerySelectorAll("button").Select(b => b.TextContent.Trim()).Should().Equal("Usar este cadastro", "É outra pessoa");
         aviso.QuerySelector("[data-acao=usar-este-cadastro]")!.ClassList.Should().Contain("botao--principal", "usar o que já existe é a ação principal");
         var proximo = t.Find("[data-acao=fluxo-principal]");
-        proximo.HasAttribute("disabled").Should().BeTrue("enquanto a pessoa não decide, o guia não segue");
+        proximo.Travado().Should().BeTrue("enquanto a pessoa não decide, o guia não segue");
         t.Markup.Should().Contain("Já existe um cadastro parecido: use-o ou diga que é outra pessoa.");
 
         NaFila(t, () => t.Find("[data-acao=e-outra-pessoa]").Click());
         Esperar(t, () => t.FindAll("[data-ja-existe]").Count == 0);
-        t.Find("[data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeFalse();
+        t.Find("[data-acao=fluxo-principal]").Travado().Should().BeFalse();
 
         // No passo do conselho, o MESMO registro não oferece "É outra pessoa": o motor recusaria.
         t.Find("#pr-email").Input("helena.outra@exemplo.com.br");
@@ -67,7 +67,7 @@ public class ProfissionalDuplicadoTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-ja-existe]").Count == 1);
         t.Find("[data-ja-existe]").TextContent.Should().Contain("É o mesmo registro: não dá para cadastrar de novo.");
         t.FindAll("[data-acao=e-outra-pessoa]").Should().BeEmpty();
-        t.Find("[data-acao=fluxo-principal]").HasAttribute("disabled").Should().BeTrue();
+        t.Find("[data-acao=fluxo-principal]").Travado().Should().BeTrue();
 
         // Outro número: é outra pessoa mesmo. Cadastra, e a Equipe não avisa o par (a escolha ficou gravada).
         t.Find("#pr-numero").Input("000606");

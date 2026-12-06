@@ -1,7 +1,8 @@
 @using CDML.Aplicacao.Recepcao
 @* v109: o "Vai por" da conferência da chegada (no detalhe do paciente e no passo 1 do fluxo). Com convênio no horário ou no cadastro,
-   a pergunta "Como vai pagar hoje?" vem sem resposta (PerguntaDoPagamento); sem convênio, o particular segue como antes, com o
-   convênio atrás de "É por convênio?". A carteirinha só aparece no convênio. A RecepcaoDoDia guarda o estado; aqui só se desenha. *@
+   a pergunta "Como vai pagar hoje?" vem sem resposta (PerguntaDoPagamento). v114 (dono, 05/12/2026): sem a pergunta, o "Vai por"
+   fica SEMPRE aberto e em destaque (CampoVaiPor: Particular, cada assistência, cada convênio), nunca atrás de "É por convênio?".
+   A carteirinha só aparece no convênio. A RecepcaoDoDia guarda o estado; aqui só se desenha. *@
 @if (ConvenioDaPergunta is { } daPergunta)
 {
     <CampoSegmentado Rotulo="@PerguntaDoPagamento.Rotulo" Id="ch-pagamento" Opcoes="@PerguntaDoPagamento.Escolhas(Nome(daPergunta))"
@@ -9,21 +10,14 @@
                      Classe="pergunta-pagamento" data-pergunta-pagamento />
     @if (Forma is { } forma && PerguntaDoPagamento.Opcoes(forma, Convenios) is { Count: > 0 } opcoes)
     {
-        <CampoEscolha Rotulo="@(forma == PagamentoNaChegada.Convenio ? "Convênio" : "Tabela")" Id="ch-convenio" Opcoes="@opcoes"
-                      Valor="@(Escolhido?.ToString() ?? PerguntaDoPagamento.Particular)" ValorChanged="OnEscolhido" Erro="@Erro?.Erro("Convenio")"
-                      Dica="@(SemAns ? RotulosDaRecepcao.ApoioDoConvenioSemAns : null)" />
+        <CampoVaiPor Rotulo="@(forma == PagamentoNaChegada.Convenio ? "Convênio" : "Tabela")" Id="ch-convenio" Opcoes="@opcoes" Convenios="Convenios"
+                     Valor="@VaiPorNaTela.Valor(Escolhido)" ValorChanged="OnEscolhido" Erro="@(Erro?.Erro("Convenio") ?? Recusa)" Dica="@(Escolhido != Agendamento.VaiPor ? Troca : null)" />
     }
 }
-else if (Convenios.Count > 0 && !_verConvenio && Agendamento.VaiPor is null && Escolhido is null)
+else
 {
-    @* Particular é o caminho principal (clínica popular): o convênio fica atrás de um clique, ou aberto se o horário já é de convênio. *@
-    <Botao Tipo="texto" Compacto="true" OnClick="() => _verConvenio = true" data-acao="por-convenio">É por convênio?</Botao>
-}
-else if (Convenios.Count > 0)
-{
-    <CampoEscolha Rotulo="Vai por" Id="ch-convenio" Opcoes="@RotulosDaRecepcao.EscolhaDoConvenio(Convenios)" Valor="@(Escolhido?.ToString() ?? PerguntaDoPagamento.Particular)"
-                  ValorChanged="OnEscolhido" Erro="@Erro?.Erro("Convenio")"
-                  Dica="@(Escolhido != Agendamento.VaiPor ? "Muda o convênio deste atendimento." : SemAns ? RotulosDaRecepcao.ApoioDoConvenioSemAns : null)" />
+    <CampoVaiPor Id="ch-convenio" Convenios="Convenios" Valor="@VaiPorNaTela.Valor(Escolhido)" ValorChanged="OnEscolhido" PacienteId="Agendamento.PacienteId"
+                 Erro="@(Erro?.Erro("Convenio") ?? Recusa)" Dica="@(Escolhido != Agendamento.VaiPor ? Troca ?? Mudou : null)" />
 }
 @if (Escolhido is not null && !SemAns && (ConvenioDaPergunta is null || Forma == PagamentoNaChegada.Convenio))
 {
@@ -53,7 +47,15 @@ else if (Convenios.Count > 0)
     [Parameter] public EventCallback<DateOnly?> OnValidade { get; set; }
     [Parameter] public ResultadoDaAcao? Erro { get; set; }
 
-    private bool _verConvenio;
+    /// <summary>v114: o que a troca faz com o valor ("De R$ 350,00 para R$ 300,00."), lido antes de gravar. Nulo: a frase geral.</summary>
+    [Parameter] public string? Troca { get; set; }
+
+    /// <summary>v114: a troca para a forma escolhida não pode ser feita, e por quê (junto do campo).</summary>
+    [Parameter] public string? Recusa { get; set; }
+
+    /// <summary>A escolha difere da do horário: o que a troca faz, dito junto do campo.</summary>
+    private string Mudou => SemAns ? "Troca a forma deste atendimento: particular pela tabela dele, paga no balcão."
+        : Escolhido is null ? "Troca a forma deste atendimento: particular, paga no balcão." : "Troca a forma deste atendimento: vai pelo convênio, sem cobrança no balcão.";
 
     private string Nome(Guid id) => Convenios.FirstOrDefault(c => c.ConvenioId == id)?.Nome ?? Agendamento.Convenio ?? "convênio";
 }

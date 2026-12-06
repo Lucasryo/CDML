@@ -141,6 +141,12 @@ public interface IServicoDePacientes
     Task<IReadOnlyList<ConvenioDaRecepcao>> ConveniosAsync(CancellationToken ct = default);
 
     /// <summary>
+    /// v114 ("da última vez"): Recepcao.Ver. O convênio do último atendimento a que o paciente veio: a operadora, ou o convênio sem
+    /// ANS (assistência ou cartão) da tabela. Nulo: foi particular, nunca veio, ou o convênio não está mais ativo. Só sugestão.
+    /// </summary>
+    Task<Guid?> ConvenioDaUltimaVezAsync(Guid pacienteId, CancellationToken ct = default);
+
+    /// <summary>
     /// Recepcao.CadastrarPaciente. Pré-cadastro rápido no balcão (nome, nascimento e telefone; o responsável, se for menor). A
     /// ficha fica "incompleta" até ser completada. As mesmas conferências do cadastro (homônimo avisa).
     /// </summary>
@@ -251,6 +257,9 @@ public sealed record AgendamentoNaTela(
 
     /// <summary>O pacote que cobre está acabando (restam poucas sessões) ou vencendo em até 7 dias: o selo vem em atenção.</summary>
     public bool PacoteAcabando { get; init; }
+
+    /// <summary>v114: o que falta devolver ao paciente deste atendimento (a conta paga ficou mais barata).</summary>
+    public decimal? ADevolver { get; init; }
 
     /// <summary>O recebimento do balcão (vivo) deste atendimento: o que "Cancelar e estornar o pagamento" devolve.</summary>
     public Guid? RecebimentoId { get; init; }
@@ -426,6 +435,15 @@ public interface IServicoDaAgenda
 
 public interface IServicoDoAtendimento
 {
+    /// <summary>Recepcao.Agendar, v114. A prévia da troca de forma, sem gravar nada: "de R$ X para R$ Y", o que falta receber, o que devolver e os avisos.</summary>
+    Task<Resultado<PreviaDaForma>> PreverTrocaDeFormaAsync(Guid agendamentoId, Guid? convenioId, decimal? valorInformado = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// Recepcao.Agendar, v114. Troca a forma (particular, convênio sem ANS, convênio com guia) em qualquer situação viva, sem registrar
+    /// chegada, e acerta a conta no mesmo salvar. O motivo só é exigido depois da chegada. Campos: motivo, convenio, situacao, guia.
+    /// </summary>
+    Task<Resultado<PreviaDaForma>> TrocarFormaAsync(Guid agendamentoId, Guid? convenioId, string? motivo, decimal? valorInformado = null, CancellationToken ct = default);
+
     /// <summary>Recepcao.CorrigirAtendimento (gerente), v111. Uma correção com motivo; devolve a frase do que foi feito. Campos: motivo, convenio, situacao.</summary>
     Task<Resultado<string>> CorrigirAsync(CorrecaoDoGerente correcao, CancellationToken ct = default);
 

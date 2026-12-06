@@ -40,7 +40,7 @@ public sealed class ConsultorioV8DaPrevia(ConsultorioDaPrevia consultorio, Recep
 
         private Autor Autor => new(usuario.Id, usuario.Nome);
 
-        public Task<IReadOnlyList<ProcedimentoDaTabela>> ProcedimentosDaTabelaAsync(CancellationToken ct = default) => real.ProcedimentosDaTabelaAsync(ct);
+        public Task<IReadOnlyList<ProcedimentoDaTabela>> ProcedimentosDaTabelaAsync(Guid? atendimentoId = null, CancellationToken ct = default) => real.ProcedimentosDaTabelaAsync(atendimentoId, ct);
 
         public async Task<ContaDoAtendimento?> ContaAsync(Guid atendimentoId, CancellationToken ct = default)
         {

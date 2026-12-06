@@ -23,9 +23,9 @@ public class CorrecoesDoGerenteNoBancoTests
     private const string Motivo = "Registrado por engano no balcão";
 
     private static void Gerente(T.Cenario c) =>
-        c.A.Usuario.Entrar("Gerente Exemplo", [.. T.DaRecepcao, PermissoesDaRecepcao.CorrigirAtendimento], Guid.NewGuid());
+        c.A.Usuario.Entrar("Gerente Exemplo", [.. T.DaRecepcao, .. CorrecoesDoGerenteNaLinha.Permissoes], Guid.NewGuid());
 
-    private static void Recepcao(T.Cenario c) => c.A.Usuario.Entrar("Joana Recepção", T.DaRecepcao, Guid.NewGuid());
+    internal static void Recepcao(T.Cenario c) => c.A.Usuario.Entrar("Joana Recepção", T.DaRecepcao, Guid.NewGuid());
 
     private static Task<Agendamento> LerAsync(AmbienteComBanco a, Guid ag) => a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == ag);
 
@@ -38,7 +38,7 @@ public class CorrecoesDoGerenteNoBancoTests
     private static async Task ChegarAsync(T.Cenario c, Guid ag) =>
         (await c.A.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(ag, new ConferenciaDaChegada("(11) 90000-0071", null, null))).Sucesso.Should().BeTrue();
 
-    private static async Task<Guid> ConvenioAsync(T.Cenario c)
+    internal static async Task<Guid> ConvenioAsync(T.Cenario c)
     {
         c.A.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoFaturamento.Configurar, .. T.DaRecepcao]);
         var contraparte = await c.A.ContraparteAsync("Convênio Ômega Exemplo", TipoDeContraparte.Convenio);
@@ -60,7 +60,7 @@ public class CorrecoesDoGerenteNoBancoTests
 
         (await servico.DesfazerChegadaAsync(ag)).Campo.Should().Be("prazo", "a recepção só desfaz em 5 minutos");
         var semPermissao = await servico.CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.DesfazerChegada, ag, Motivo));
-        (semPermissao.Sucesso, semPermissao.Motivo).Should().Be((false, MotivoDaFalha.SemPermissao), "a recepção não tem Recepcao.CorrigirAtendimento");
+        (semPermissao.Sucesso, semPermissao.Motivo).Should().Be((false, MotivoDaFalha.SemPermissao), "a recepção não tem Recepcao.CorrigirSituacao");
 
         Gerente(c);
         (await servico.CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.DesfazerChegada, ag, "  "))).Campo.Should().Be("motivo");
@@ -154,7 +154,7 @@ public class CorrecoesDoGerenteNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Com_recebimento_o_particular_nao_vira_convenio_e_nada_muda()
+    public async Task Com_recebimento_o_particular_vira_convenio_o_recibo_fica_e_a_tela_diz_quanto_devolver()
     {
         var c = await T.CenarioAsync();
         await using var a = c.A;
@@ -164,13 +164,17 @@ public class CorrecoesDoGerenteNoBancoTests
         Gerente(c);
 
         var r = await a.Servico<IServicoDoAtendimento>().CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.TrocarConvenio, ag, Motivo, convenio));
-        (r.Sucesso, r.Campo).Should().Be((false, "convenio"));
-        r.Mensagem.Should().Contain("estorne no caixa");
-        (await LerAsync(a, ag)).ConvenioId.Should().BeNull();
-        (await T.TrilhaAsync(a, "recepcao.convenio-trocado-pelo-gerente")).Should().BeEmpty();
+        // v114 (ordem do dono, 05/12/2026): o recebimento não trava mais a troca. A conta fica no que foi recebido, o recibo fica e
+        // nada se devolve sozinho: a frase diz quanto devolver no caixa.
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        r.Valor.Should().Contain("devolver").And.Contain("250,00").And.Contain("Nada foi devolvido sozinho");
+        (await LerAsync(a, ag)).ConvenioId.Should().Be(convenio);
+        var conta = (await ContasVivasAsync(a, ag)).Should().ContainSingle("a conta já recebida continua, no valor recebido").Subject;
+        (conta.ValorTotal, conta.Parcelas.Sum(p => p.ValorBaixado)).Should().Be((250m, 250m));
+        (await T.TrilhaAsync(a, "recepcao.convenio-trocado-pelo-gerente")).Should().ContainSingle();
     }
 
-    private static void Gestora(T.Cenario c) => c.A.Usuario.Entrar("Renata Gestora",
+    internal static void Gestora(T.Cenario c) => c.A.Usuario.Entrar("Renata Gestora",
         [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular, PermissoesDasEspecialidades.Configurar, PermissoesDoFaturamento.Configurar, .. T.DaRecepcao]);
 
     [FatoComBanco]
@@ -195,9 +199,10 @@ public class CorrecoesDoGerenteNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Atendimento_de_pacote_nao_troca_de_convenio_a_sessao_fica_como_estava()
+    public async Task Atendimento_coberto_por_pacote_passa_para_convenio_e_o_pacote_nao_gasta_sessao()
     {
-        // Revisão da Qualidade: para convênio, a sessão baixada não voltaria ao pacote; para particular, a sessão não sairia.
+        // v114 (Chefe, 05/12/2026): o pacote deixou de travar a troca de forma. Convênio não gasta pacote: a sessão já baixada volta
+        // (ServicoDoAtendimento.MotivoDaSessaoNaTroca) e, depois da troca, nenhuma sessão sai no atendido.
         var c = await T.CenarioAsync();
         await using var a = c.A;
         var convenio = await ConvenioAsync(c);
@@ -211,8 +216,11 @@ public class CorrecoesDoGerenteNoBancoTests
         Gerente(c);
 
         var r = await a.Servico<IServicoDoAtendimento>().CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.TrocarConvenio, ag, Motivo, convenio));
-        (r.Sucesso, r.Campo, r.Mensagem).Should().Be((false, "convenio", ServicoDoAtendimento.FraseDoPacote));
-        (await LerAsync(a, ag)).ConvenioId.Should().BeNull("recusada, nada muda");
-        (await T.TrilhaAsync(a, "recepcao.convenio-trocado-pelo-gerente")).Should().BeEmpty();
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (await LerAsync(a, ag)).ConvenioId.Should().Be(convenio);
+        (await ContasVivasAsync(a, ag)).Should().BeEmpty("convênio não tem conta no balcão");
+        (await T.TrilhaAsync(a, "recepcao.convenio-trocado-pelo-gerente")).Should().ContainSingle();
+        (await a.Servico<IServicoDoAtendimento>().MarcarAtendidoAsync(ag)).Sucesso.Should().BeTrue();
+        (await a.Banco().Set<ConsumoDePacote>().AsNoTracking().CountAsync(x => x.AgendamentoId == ag && x.DevolvidoEm == null)).Should().Be(0, "convênio não gasta sessão do pacote");
     }
 }

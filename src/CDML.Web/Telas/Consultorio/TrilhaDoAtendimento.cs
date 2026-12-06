@@ -31,7 +31,7 @@ public static class TrilhaDoAtendimento
             ? new EtapaDaTrilha("finalizado", "Finalizado", EstadoDaEtapa.Feita, a.FinalizadoEm is { } f ? Formato.Hora(f) : null)
             : new EtapaDaTrilha("finalizado", "Finalizado", EstadoDaEtapa.Pendente, a.Particular ? "o que faltar se recebe na saída" : "a guia vai ao faturamento");
         return new EstadoTrilha("Este atendimento", [new("chegou", "Chegou", EstadoDaEtapa.Feita), chamado, atendendo, evolucao, docs, final],
-            $"{a.Tipo} · {(a.Particular ? "Particular" : a.Convenio)}");
+            $"{a.Tipo} · {(a.Particular ? a.Convenio ?? "Particular" : a.Convenio)}");
     }
 
     private static List<string> Documentos(AtendimentoNaTela a)

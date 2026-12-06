@@ -167,7 +167,7 @@ public class PainelTests : ContextoDasTelas
         Esperar(tela, () => tela.FindAll("[data-popout-recebimento] #r-devedor").Count == 1);
         tela.FindAll("[data-popout-ajuda]").Should().BeEmpty();
         tela.Find("#r-devedor").TextContent.Should().Contain("quem pagou?");
-        tela.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled").Should().BeTrue("sem devedor não se registra");
+        tela.Find("[data-acao=confirmar-baixa]").Travado().Should().BeTrue("sem devedor não se registra");
 
         tela.Find("[data-ajuda-da-tela]").Click();
         Esperar(tela, () => tela.FindAll("[data-popout-ajuda]").Count == 1);
@@ -182,7 +182,7 @@ public class PainelTests : ContextoDasTelas
         tela.Find("[data-acao=registrar-topo]").Click();
         Esperar(tela, () => tela.FindAll("[data-popout-recebimento] #r-devedor").Count == 1);
         var botao = tela.Find("[data-acao=confirmar-baixa]");
-        (botao.HasAttribute("disabled"), botao.TextContent.Trim()).Should().Be((true, "Escolha quem pagou"), "o botão mudo diz o que falta (achado nº 8)");
+        (botao.Travado(), botao.TextContent.Trim()).Should().Be((true, "Escolha quem pagou"), "o botão mudo diz o que falta (achado nº 8)");
 
         // Quem pagou com busca: abre a escolha e a primeira conta em aberto entra na frase.
         NaFila(tela, () => tela.Find("#r-devedor").Click());
@@ -194,7 +194,7 @@ public class PainelTests : ContextoDasTelas
 
         var texto = tela.Find("[data-acao=confirmar-baixa]").TextContent.Trim();
         (texto is "Escolha a forma" or "Escolha a conta" || texto.StartsWith("Registrar R$", StringComparison.Ordinal)).Should().BeTrue(texto);
-        tela.Find("[data-acao=confirmar-baixa]").HasAttribute("disabled").Should().Be(!texto.StartsWith("Registrar", StringComparison.Ordinal));
+        tela.Find("[data-acao=confirmar-baixa]").Travado().Should().Be(!texto.StartsWith("Registrar", StringComparison.Ordinal));
         nome.Should().NotBeNullOrWhiteSpace();
     }
 

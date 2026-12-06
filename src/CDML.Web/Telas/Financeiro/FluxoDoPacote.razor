@@ -18,7 +18,7 @@
 <FluxoGuiado Aberto="Aberto" Id="vender-pacote" Titulo="@(_concluido ? "Pronto: pacote vendido" : "Vender pacote")"
              Passo="_passo" Total="3" Contexto="@ContextoDoPasso" Concluido="_concluido"
              Rodape="@Rodape" RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync"
-             PrincipalDesabilitado="@(MotivoDesabilitado is not null)" MotivoDesabilitado="@MotivoDesabilitado" RotuloAoGravar="@RotuloAoGravar"
+             PrincipalDesabilitado="@(MotivoDesabilitado is not null)" MotivoDesabilitado="@MotivoDesabilitado" OndeFalta="@OndeFalta" RotuloAoGravar="@RotuloAoGravar"
              OnVoltar="@(_passo == 2 && _vendido is null ? EventCallback.Factory.Create(this, () => IrPara(1)) : default)"
              OnPular="@(_passo == 3 && !_concluido && Marcaveis.Count > 0 ? EventCallback.Factory.Create(this, ConcluirSemMarcar) : default)"
              OnFechar="FecharAsync" Lado="Resumo">
@@ -59,7 +59,7 @@
             <CampoSegmentado Rotulo="Forma" Id="fp-forma" Opcoes="FormasDoBalcao" Valor="@_forma" ValorChanged="v => _forma = v" Erro="@ErroDaForma" />
             @if (_forma == nameof(FormaNoBalcao.Pix))
             {
-                <label class="marca" data-pix-conferido><input type="checkbox" id="fp-pix-conferido" checked="@_pixConferido" @onchange="x => _pixConferido = x.Value is true" />O PIX apareceu como pago (no celular do paciente ou no aplicativo do banco)</label>
+                <PixConferido Id="fp-pix-conferido" Valor="_pixConferido" ValorChanged="v => _pixConferido = v" />
             }
         }
     }
@@ -162,6 +162,9 @@
         : _passo == 1 ? (Escolhido is null ? "Escolha o pacote" : null)
         : _passo == 2 ? (ReceberAgora && _forma is null ? "Escolha a forma do pagamento" : ReceberAgora && _forma == nameof(FormaNoBalcao.Pix) && !_pixConferido ? "Marque que o PIX apareceu como pago" : null)
         : null; // com 0 datas para marcar, a ação é "Concluir sem marcar" (o que o Pular fazia): nunca "Marcar as 0 sessões"
+
+    /// <summary>v114: onde está o que falta (o botão travado leva até lá).</summary>
+    private string? OndeFalta => _passo == 1 ? "#fp-pacote" : _passo == 2 ? (ReceberAgora && _forma is null ? "#fp-forma" : PixConferido.Seletor) : null;
 
     private string? Rodape => _vendido is not null ? $"Vendido por {Usuario.Nome}" : null;
 

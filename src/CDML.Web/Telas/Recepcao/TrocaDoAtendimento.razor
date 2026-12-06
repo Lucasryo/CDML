@@ -3,6 +3,7 @@
 @inject ITrocaDeAtendimentoNaTela Servico
 @inject Notificacoes Notificacoes
 @inject ILogger<TrocaDoAtendimento> Log
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @* v100 (cliente, 01/12/2026): "Trocar atendimento" e "Ajustar valor" de um horário já marcado, abertos do detalhe do agendamento
    (Recepção do dia e Agenda). Mesmo paciente, dia, hora e profissional. Antes de confirmar, a prévia diz de quanto para quanto e o
    que acontece com o dinheiro (a receber ou a devolver); nada sai sozinho: a devolução a recepção registra em Entradas e saídas.
@@ -30,7 +31,7 @@
             @if (feito.ADevolver > 0)
             {
                 <p class="t-14" data-devolver="@feito.ADevolver.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)">
-                    Devolva <strong class="num">@Formato.Dinheiro(feito.ADevolver)</strong> ao paciente e registre a saída em Entradas e saídas.
+                    Devolva <strong class="num">@Formato.Dinheiro(feito.ADevolver)</strong> ao paciente@(Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.DevolverAoPaciente) ? " e registre a saída em Entradas e saídas." : ": a saída é lançada por quem tem a permissão de devolver.")
                 </p>
             }
         }
@@ -54,15 +55,22 @@
                 <CampoEscolha Rotulo="Novo atendimento" Id="tr-tipo" Opcoes="Opcoes" Valor="@_tipo?.ToString()" ValorChanged="TrocarTipoAsync" Escolha="Escolha o atendimento"
                               Procurar="Consulta, exame, sessão…" Vazio="Não há outro atendimento ativo em Serviços e preços." Erro="@_resposta?.Resultado.Erro("Tipo")"
                               Dica="Mesmo paciente, dia, hora e profissional. O preço vem de Serviços e preços." data-foco />
+                @if (_pedeValor)
+                {
+                    <CampoDinheiro Rotulo="Valor combinado" Id="tr-valor-combinado" Valor="_combinado" ValorChanged="InformarOValorAsync" Erro="@_resposta?.Resultado.Erro("Valor")"
+                                   Dica="Sem preço na tabela: informe o valor combinado com o paciente." />
+                }
             }
             @if (_previa is { } p) {@Resumo(p)}
         }
+        @if (SoValor && AgendamentoId is { } alvo) {<UsoDoPacoteNaTela AgendamentoId="alvo" OnFeito="RelerAsync" />}
     </ChildContent>
     <Rodape>
         @if (_feito is { ADevolver: > 0 } devolver)
         {
             <Botao OnClick="FecharAsync">Fechar</Botao>
-            <Botao Tipo="principal" Href="@LinkDaDevolucao(devolver)" data-acao="registrar-devolucao">Registrar a devolução</Botao>
+            @if (Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.DevolverAoPaciente))
+            {<Botao Tipo="principal" Href="@LinkDaDevolucao(devolver)" data-acao="registrar-devolucao">Registrar a devolução</Botao>}
         }
         else if (_feito is not null || Bloqueio is not null || _falhou)
         {
@@ -104,6 +112,10 @@
     private PreviaDaTroca? _previa;
     private PreviaDaTroca? _feito;
     private bool _pedido;
+
+    /// <summary>v114: o atendimento novo não tem preço e a conta já tem pagamento: a troca pede o valor combinado.</summary>
+    private bool _pedeValor;
+    private decimal? _combinado;
     private TrocaNaResposta? _resposta;
 
     private static readonly IReadOnlyList<OpcaoDeEscolha> Motivos =
@@ -122,11 +134,19 @@
         ? [.. t.Opcoes.Select(o => new OpcaoDeEscolha(o.TipoId.ToString(), o.Nome, o.Preco is { } preco ? Formato.Dinheiro(preco) : "Sem preço", $"{o.DuracaoEmMinutos} min"))]
         : [];
 
+    private async Task RelerAsync()
+    {
+        _aberto = null;
+        await OnParametersSetAsync();
+        await OnFeito.InvokeAsync();
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         if (_aberto == AgendamentoId) return;
         _aberto = AgendamentoId;
         (_tela, _falhou, _tipo, _valor, _motivo, _detalhe, _previa, _feito, _resposta, _pedido) = (null, false, null, null, null, null, null, null, null, false);
+        (_pedeValor, _combinado) = (false, null);
         if (AgendamentoId is not { } id) return;
         try
         {
@@ -180,10 +200,20 @@
     private async Task TrocarTipoAsync(string? valor)
     {
         _tipo = Guid.TryParse(valor, out var g) ? g : null;
-        (_previa, _pedido) = (null, false);
+        (_previa, _pedido, _pedeValor, _combinado) = (null, false, false, null);
         if (_tipo is null || AgendamentoId is not { } id) return;
         _resposta = await Servico.PreverTrocaAsync(id, _tipo);
         _previa = _resposta.Previa;
+        _pedeValor = _previa?.PedeValor == true;
+    }
+
+    /// <summary>v114: o valor combinado do atendimento sem preço refaz a prévia (o campo fica na tela para corrigir).</summary>
+    private async Task InformarOValorAsync(decimal? valor)
+    {
+        _combinado = valor;
+        if (_tipo is null || AgendamentoId is not { } id) return;
+        _resposta = await Servico.PreverTrocaAsync(id, _tipo, valor);
+        _previa = _resposta.Previa ?? _previa;
     }
 
     private async Task TrocarValorAsync(decimal? valor)
@@ -198,7 +228,7 @@
     private async Task ConfirmarAsync()
     {
         if (AgendamentoId is not { } id) return;
-        _resposta = SoValor ? await Servico.AjustarValorAsync(id, _valor, _motivo, _detalhe) : await Servico.TrocarAsync(id, _tipo);
+        _resposta = SoValor ? await Servico.AjustarValorAsync(id, _valor, _motivo, _detalhe) : await Servico.TrocarAsync(id, _tipo, _combinado);
         if (!_resposta.Resultado.Ok) return;
         _feito = _resposta.Previa;
         Notificacoes.Sucesso(_resposta.Resultado.Mensagem);
@@ -219,8 +249,11 @@
         Notificacoes.Sucesso(r.Mensagem);
     }
 
-    /// <summary>Entradas e saídas com a saída já preenchida: o valor e o motivo (a recepção confere a forma e grava).</summary>
-    private string LinkDaDevolucao(PreviaDaTroca p) =>
-        $"recepcao/caixa?acao=saida&atendimento={AgendamentoId}&valor={p.ADevolver.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}"
-        + $"&motivo={Uri.EscapeDataString($"Devolução a {_tela?.Paciente}: {(SoValor ? "ajuste de valor" : $"troca para {p.Para}")}")}";
+    /// <summary>
+    /// Entradas e saídas com a saída já preenchida: o valor e o motivo (a recepção confere a forma e grava). O motivo traz o nome do
+    /// paciente: vai no fragmento, que não chega ao servidor (v114, LGPD).
+    /// </summary>
+    internal string LinkDaDevolucao(PreviaDaTroca p) => BuscaNoEndereco.NoFragmento(
+        $"recepcao/caixa?acao=saida&atendimento={AgendamentoId}&valor={p.ADevolver.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}",
+        "motivo", $"Devolução a {_tela?.Paciente}: {(SoValor ? "ajuste de valor" : $"troca para {p.Para}")}");
 }

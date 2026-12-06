@@ -37,8 +37,8 @@ public class RelatoriosTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#rel-ate").Change("01/01/2026"));
         Esperar(t, () => t.FindAll("#rel-ate-erro").Count == 1);
         t.Find("#rel-ate-erro").TextContent.Should().Contain("antes da inicial");
-        t.Find("[data-acao=csv]").HasAttribute("disabled").Should().BeTrue();
-        t.Find("[data-acao=pdf]").HasAttribute("disabled").Should().BeTrue();
+        t.Find("[data-acao=csv]").Travado().Should().BeTrue();
+        t.Find("[data-acao=pdf]").Travado().Should().BeTrue();
     }
     [Fact]
     public void Receita_prevista_abre_nos_proximos_30_dias_troca_o_horizonte_e_mostra_as_tres_tabelas()

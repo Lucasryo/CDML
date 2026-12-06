@@ -24,7 +24,7 @@ public sealed class CobrancaPelaTabelaDoParticular : ICobrancaDoParticular
 
         var preco = await Recepcao.ContaDoAgendamento.PrecoDoAgendamentoAsync(dados, atendido, ct).ConfigureAwait(false);
         return preco is null
-            ? new CobrancaDoAtendimento(true, null, null, "A receber no balcão. A tabela do particular não tem preço para este atendimento: o balcão informa o valor.")
+            ? new CobrancaDoAtendimento(true, null, null, $"A receber no balcão. {await Recepcao.ContaDoAgendamento.TabelaDoAtendimentoAsync(dados, atendido, ct).ConfigureAwait(false)} não tem preço para este atendimento: o balcão informa o valor.")
             : new CobrancaDoAtendimento(true, preco.Valor, preco.Descricao, $"A receber no balcão: {preco.Valor.ToString("C", PtBr)} ({preco.Descricao}).");
     }
 }

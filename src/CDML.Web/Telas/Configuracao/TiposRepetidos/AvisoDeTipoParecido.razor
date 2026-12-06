@@ -1,0 +1,36 @@
+@namespace CDML.Web.Telas.Configuracao
+@using CDML.Aplicacao.Cadastros.Servicos
+@inject IJuntarTiposDeAtendimento Servico
+@inject ILogger<AvisoDeTipoParecido> Log
+@* v114: aviso (não trava) de que já existe um serviço com nome parecido. *@
+
+@if (_parecidos.Count > 0)
+{
+    <Aviso Tipo="atencao" Compacto="true" data-tipo-parecido>Já existe parecido: @string.Join(", ", _parecidos.Select(p => p.Nome)). Se for o mesmo serviço, abra a linha dele.</Aviso>
+}
+
+@code {
+    [Parameter] public string? Nome { get; set; }
+
+    private IReadOnlyList<TipoParecido> _parecidos = [];
+    private string? _lido;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var nome = Nome?.Trim();
+        if (nome == _lido) return;
+        _lido = nome;
+        if (nome is not { Length: >= 3 })
+        {
+            _parecidos = [];
+            return;
+        }
+
+        try { _parecidos = await Servico.ParecidosAsync(nome); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Tipo parecido não conferido");
+            _parecidos = [];
+        }
+    }
+}

@@ -150,7 +150,7 @@
             <Linha Context="d">
                 <td class="num">@(d.Agendamento.SemHorario ? "—" : RotulosDaRecepcao.Hora(d.Agendamento.Inicio))</td>
                 <td class="col-folga"><Celula Sub="@(d.Linha is { } apoio ? ApoioDe(apoio) : null)"><span class="forte" data-paciente>@d.Agendamento.Paciente</span></Celula></td>
-                <td>@RotulosDaRecepcao.Tipo(d.Agendamento.Tipo) · @(d.Agendamento.ConvenioId is null ? "Particular" : d.Agendamento.Convenio)</td>
+                <td>@RotulosDaRecepcao.Tipo(d.Agendamento.Tipo) · @(d.Agendamento.Convenio ?? "Particular")</td>
                 <td><span class="linha g-8"><Selo Texto="@Situacao(d)" Tipo="@Tom(d)" />@if (d.Agendamento.AReceber) {<span class="t-12 suave" data-a-receber>A receber na recepção</span>}<MarcaDoWhatsApp Estado="_marcas.Do(d.Agendamento.AgendamentoId)" SoLeitura="true" /></span></td>
                 <td class="consultorio-acoes">
                     <span class="linha g-8">
@@ -301,7 +301,7 @@
         if (d.Linha is { } l) return ApoioDoProximo(l);
         var a = d.Agendamento;
         var quando = a.SemHorario ? "ainda não chegou" : a.Inicio < agora ? $"ainda não chegou · atrasado {Atraso(a.Inicio, agora)}" : "ainda não chegou";
-        return string.Join(" · ", new[] { quando, RotulosDaRecepcao.Tipo(a.Tipo), a.ConvenioId is null ? "Particular" : a.Convenio, a.AReceber ? "A receber na recepção" : null }
+        return string.Join(" · ", new[] { quando, RotulosDaRecepcao.Tipo(a.Tipo), a.Convenio ?? "Particular", a.AReceber ? "A receber na recepção" : null }
             .Where(x => !string.IsNullOrEmpty(x)));
     }
 
@@ -353,7 +353,7 @@
             SituacaoDoAtendimentoClinico.EmAtendimento => "na sala",
             _ => p.EsperaEmMinutos < 1 ? "chegou agora" : $"chegou há {Formato.Minutos(p.EsperaEmMinutos)}",
         };
-        return string.Join(" · ", new[] { quando, p.Tipo, p.Particular ? "Particular" : p.Convenio, p.Prioridades.Count > 0 ? string.Join(", ", p.Prioridades) : null }.Where(x => !string.IsNullOrEmpty(x)));
+        return string.Join(" · ", new[] { quando, p.Tipo, p.Particular ? p.Convenio ?? "Particular" : p.Convenio, p.Prioridades.Count > 0 ? string.Join(", ", p.Prioridades) : null }.Where(x => !string.IsNullOrEmpty(x)));
     }
 
     /// <summary>Quem assina: o profissional de saúde que não é da gestão (Master e Gerente veem todos e não atendem; GestaoNaoAssina).</summary>

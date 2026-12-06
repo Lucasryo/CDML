@@ -37,6 +37,7 @@
     </Acoes>
 </CabecalhoDaPagina>
 <PortaComVisoes Grupo="@PortasDoFinanceiro.EntradasESaidasCom(_radarLigado)" Ativa="lancamentos" />
+<CDML.Web.Telas.Financeiro.DevolucoesPendentesNaTela />
 
 @switch (_leitura.Estado)
 {
@@ -150,7 +151,7 @@
                     @* v106: devolver só uma parte, na forma escolhida, sem estornar tudo e lançar de novo. *@
                     @if (l.Situacao == SituacaoDoLancamento.Valido && PodeEstornar) {<Botao Compacto="true" OnClick="() => _devolvendoParte = l" data-acao="devolver-parte">Devolver parte…</Botao>}
                     @* v112: a forma foi lançada errada (PIX que era cartão): troca sem devolver nem receber de novo, com motivo. *@
-                    @if (l.Situacao == SituacaoDoLancamento.Valido && PodeEstornar) {<Botao Compacto="true" OnClick="() => _trocandoForma = l" data-acao="trocar-forma">Trocar a forma…</Botao>}
+                    @if (l.Situacao == SituacaoDoLancamento.Valido && PodeCorrigirAForma) {<Botao Compacto="true" OnClick="() => _trocandoForma = l" data-acao="trocar-forma">Trocar a forma…</Botao>}
                     <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/comprovante/{rid}")" data-acao="comprovante">Reimprimir o comprovante</Botao>
                 }
             </RodapeDoDetalhe>
@@ -205,7 +206,7 @@
     </ChildContent>
     <Rodape>
         <Botao OnClick="() => _saida = null">Cancelar</Botao>
-        <Botao Tipo="principal" OnClick="LancarSaidaAsync" RotuloAoGravar="Lançando…" Desabilitado="@(_categorias is not { Count: > 0 })" data-acao="confirmar-saida">@(PedeConfirmacao(_saida) is null ? "Lançar saída" : "Lançar mesmo assim")</Botao>
+        <Botao Tipo="principal" OnClick="LancarSaidaAsync" RotuloAoGravar="Lançando…" Desabilitado="@(_categorias is not { Count: > 0 })" Dica="@(_categorias is { Count: 0 } ? "Nenhuma categoria de saída cadastrada." : null)" data-acao="confirmar-saida">@(PedeConfirmacao(_saida) is null ? "Lançar saída" : "Lançar mesmo assim")</Botao>
     </Rodape>
 </Flutuante>
 
@@ -222,7 +223,7 @@
 <DevolverParte RecebimentoId="_devolvendoParte?.RecebimentoId" FormaSugerida="@(_devolvendoParte?.Forma ?? FormaNoBalcao.Dinheiro)" OnFechar="() => _devolvendoParte = null"
                OnDevolvido="DevolveuParteAsync" />
 <TrocarForma RecebimentoId="_trocandoForma?.RecebimentoId" De="@(_trocandoForma?.Forma ?? FormaNoBalcao.Dinheiro)" Valor="@(_trocandoForma?.Valor ?? 0m)"
-             OnFechar="() => _trocandoForma = null" OnTrocada="TrocouAFormaAsync" />
+             CaixaFechado="_leitura.Dado?.Fechado == true" OnFechar="() => _trocandoForma = null" OnTrocada="TrocouAFormaAsync" />
 
 @code {
     [SupplyParameterFromQuery(Name = "dia")] public string? DiaNaUrl { get; set; }
@@ -231,9 +232,28 @@
     /// <summary>v100: a devolução da troca de atendimento chega com o valor e o motivo preenchidos (a pessoa confere a forma e grava).</summary>
     [SupplyParameterFromQuery(Name = "valor")] public string? ValorNaUrl { get; set; }
 
-    [SupplyParameterFromQuery(Name = "motivo")] public string? MotivoNaUrl { get; set; }
+    /// <summary>O motivo pré-preenchido (a devolução da troca) vem no fragmento (#motivo=), nunca na consulta (v114, LGPD).</summary>
+    private string? MotivoNaUrl => BuscaNoEndereco.DoFragmento(Nav.Uri, "motivo");
 
     [SupplyParameterFromQuery(Name = "atendimento")] public Guid? AtendimentoNaUrl { get; set; }
+
+    /// <summary>v114: o comprovante a abrir (o "Registrar a devolução" da faixa), no dia de <see cref="DiaNaUrl"/>.</summary>
+    [SupplyParameterFromQuery(Name = "recibo")] public Guid? ReciboNaUrl { get; set; }
+
+    private Guid? _reciboAberto;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReciboNaUrl is not { } recibo || recibo == _reciboAberto) return;
+        _reciboAberto = recibo;
+        if (DateOnly.TryParseExact(DiaNaUrl, "yyyy-MM-dd", out var dia) && dia <= Relogio.Hoje && dia != _dia)
+        {
+            _dia = dia;
+            await CarregarAsync();
+        }
+
+        _escolhido = _leitura.Dado?.Lancamentos.FirstOrDefault(l => l.RecebimentoId == recibo) is { } l ? ChaveDa(l) : null;
+    }
 
     private static readonly FormaNoBalcao[] Ordem = [FormaNoBalcao.Dinheiro, FormaNoBalcao.Pix, FormaNoBalcao.CartaoDeDebito, FormaNoBalcao.CartaoDeCredito];
     private static readonly IReadOnlyList<Opcao> OpcoesDeForma = Ordem.Select(f => new Opcao(f.ToString(), Rotulo(f))).ToList();
@@ -430,14 +450,15 @@
     // ───── Estornar (no detalhe) ─────
 
     /// <summary>Quem tem Financeiro.Estornar estorna; a recepção pede (o financeiro faz).</summary>
-    private bool PodeEstornar => Usuario.Pode(Fin.Estornar);
+    private bool PodeEstornar => Usuario.Pode(Fin.DevolverAoPaciente);
+    private bool PodeCorrigirAForma => Usuario.Pode(Fin.CorrigirFormaDePagamento);
 
     private void AbrirEstorno(LancamentoDoDia l) => (_estornando, _motivo, _rEstorno) = (l, null, null);
 
     private bool EstornandoSaida => _estornando is { Tipo: TipoDoLancamentoDoDia.Saida };
 
     /// <summary>D5: quem lançou desfaz nos primeiros minutos; depois, quem pode devolver estorna (o motor confere de novo).</summary>
-    private bool PodeDesfazerSaida(LancamentoDoDia l) => PodeEstornar
+    private bool PodeDesfazerSaida(LancamentoDoDia l) => Usuario.Pode(Fin.Estornar)
         || (l.LancadoPorId is { } quem && quem == Usuario.Id && Relogio.Agora - l.Em <= TimeSpan.FromMinutes(CDML.Aplicacao.Recepcao.ServicoDoBalcao.MinutosParaDesfazerSaida));
 
     private string TituloDoEstorno => EstornandoSaida ? "Desfazer a saída?" : PodeEstornar ? "Devolver o recebimento?" : "Pedir a devolução?";

@@ -73,6 +73,11 @@ public sealed record PreviaDaJuncao(Guid SaiId, string Sai, bool SaiEhOperadoraA
 {
     public bool PodeJuntar => Impedimentos.Count == 0;
 
+    /// <summary>v114: o que os horários impedem, conforme o que fica seja (ou não) operadora ANS: a tela mostra antes e trava o botão.</summary>
+    public IReadOnlyList<string> ImpedimentosSeOperadora { get; init; } = [];
+
+    public IReadOnlyList<string> ImpedimentosSeNaoOperadora { get; init; } = [];
+
     public int Total => Precos + Agendamentos + Carteirinhas + Guias + Autorizacoes + RegrasDeRepasse;
 }
 
