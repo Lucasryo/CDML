@@ -159,6 +159,9 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 - Python com `utf-8-sig` grava BOM. Edite sem BOM (skill `edic-a-o-de-arquivos-fonte-do-cdml`) e confira os 3 primeiros
   bytes antes do commit.
 - Um teste local parado com a máquina ociosa é trava, não lentidão. Use `--blame-hang`.
+- A pasta de rascunho (scratchpad) pode ser a mesma para várias frentes da sessão. Script temporário ali leva o nome da
+  frente (v115: um `previa-local.sh` de outra frente apontou a prévia para a worktree errada e falhou com "pending model
+  changes"). Antes de rodar, confira o caminho que ele imprime.
 
 ### Coordenação do time
 - Mensagens soltas e pedidos em fila num agente só atrasam tudo. **Regra:** um pedido completo por agente por rodada;

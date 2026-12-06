@@ -95,9 +95,14 @@ public sealed partial class CentralDeRelatorios
     public const string ModalidadePacote = "Pacote";
 
     /// <summary>A previsão de cada horário marcado no período, com os filtros do pedido (profissional, procedimento, pagamento).</summary>
-    internal async Task<IReadOnlyList<PrevisaoDoHorario>> PrevisaoDosHorariosAsync(PedidoDeRelatorio p, CancellationToken ct)
+    /// <param name="situacoes">
+    /// v115: as situações lidas; sem elas, as da receita prevista (<see cref="SituacoesPrevistas"/>). O resumo da gestão pede só as
+    /// faltas, numa leitura à parte, para o preço da falta ser o mesmo de quando o horário estava marcado sem mudar a receita prevista.
+    /// </param>
+    internal async Task<IReadOnlyList<PrevisaoDoHorario>> PrevisaoDosHorariosAsync(PedidoDeRelatorio p, CancellationToken ct, IReadOnlyCollection<SituacaoDoAgendamento>? situacoes = null)
     {
-        var q = RegraDosAtendimentos.NoPeriodo(Dados.Ler<Agendamento>(), p.Inicio, p.Fim).Where(a => SituacoesPrevistas.Contains(a.Situacao));
+        var lidas = (situacoes ?? SituacoesPrevistas).ToArray();
+        var q = RegraDosAtendimentos.NoPeriodo(Dados.Ler<Agendamento>(), p.Inicio, p.Fim).Where(a => lidas.Contains(a.Situacao));
         if (p.ProfissionalId is { } prof) q = q.Where(a => a.ProfissionalId == prof);
         if (p.TipoDeAtendimentoId is { } tipo) q = q.Where(a => a.TipoDeAtendimentoId == tipo);
         q = p.Pagamento switch
