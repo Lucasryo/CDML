@@ -319,7 +319,7 @@
         p["aba"] = null;
         p["acao"] = null;
         p["origem"] = null;
-        var uri = BuscaNoEndereco.NoEndereco(Nav, p, _filtros.Busca);
+        var uri = BuscaNoEndereco.NoEndereco(Nav, p);   // a busca fica na tela, fora do endereço (v114, LGPD)
         _enderecoAplicado = uri;
         _pedirEscolha = false;
         if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);

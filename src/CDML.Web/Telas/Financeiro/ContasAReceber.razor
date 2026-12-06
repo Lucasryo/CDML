@@ -166,7 +166,7 @@ else
     /// <summary>Escreve o endereço com replace e o marca como aplicado (a tela não reage ao que ela mesma escreveu).</summary>
     private void IrPara(Dictionary<string, object?> parametros, string? busca = null)
     {
-        var uri = BuscaNoEndereco.NoEndereco(Nav, parametros, busca ?? BuscaNoEndereco.Ler(Nav.Uri));
+        var uri = BuscaNoEndereco.NoEndereco(Nav, parametros, busca);
         _enderecoAplicado = uri;
         if (uri != Nav.Uri) Nav.NavigateTo(uri, replace: true);
     }

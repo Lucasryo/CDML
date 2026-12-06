@@ -100,7 +100,7 @@ public class GuiasEnderecoTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-trilha-guia]").Count == 1);
         t.FindAll("li[data-guia]").Should().ContainSingle(l => l.GetAttribute("data-guia") == guia.Id.ToString());
         t.Find("li[data-aberta] .titulo__nome").TextContent.Should().Be(guia.PacienteNome);
-        Nav.Uri.Should().NotContain("guia=").And.Contain("busca=159");
+        Nav.Uri.Should().NotContain("guia=").And.NotContain("busca=", "a busca fica na tela, fora do endereço (v114, LGPD)");
     }
 
     [Fact]

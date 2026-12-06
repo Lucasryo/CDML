@@ -199,13 +199,13 @@ public class ContasAReceberEnderecoTests : ContextoDasTelas
         Nav.Uri.Should().EndWith("/receber?situacao=vencido", "a aba escreve a mesma palavra que a porta do Painel");
 
         NaFila(t, () => t.Find("#cs-busca").Input("Carlos"));
-        Esperar(t, () => Nav.Uri.Contains("busca=Carlos", StringComparison.Ordinal));
-        Nav.Uri.Should().Contain("situacao=vencido");
+        Esperar(t, () => t.Find("#cs-busca").GetAttribute("value") == "Carlos");
+        Nav.Uri.Should().EndWith("situacao=vencido", "a busca digitada fica na tela, fora do endereço (v114, LGPD: BuscaNoEndereco)");
         Nav.History.Take(2).Should().OnlyContain(h => h.Options.ReplaceHistoryEntry, "a troca de filtro não empilha o histórico: o voltar sai da tela");
 
         // De volta à lista de partida, o endereço fica limpo: só entra nele o que foge do padrão.
         NaFila(t, () => t.Find("#cs-busca").Input(string.Empty));
-        Esperar(t, () => !Nav.Uri.Contains("busca=", StringComparison.Ordinal));
+        Esperar(t, () => string.IsNullOrEmpty(t.Find("#cs-busca").GetAttribute("value")));
         NaFila(t, () => t.Find("#aba-AVencer").Click());
         Esperar(t, () => AbaAtiva(t) == "aba-AVencer");
         Nav.Uri.Should().EndWith("/receber");
@@ -382,8 +382,8 @@ public class ContasAPagarEnderecoTests : ContextoDasTelas
         Nav.Uri.Should().EndWith("/pagar?situacao=vencida");
 
         NaFila(t, () => t.Find("#cs-busca").Input("NetFibra"));
-        Esperar(t, () => Nav.Uri.Contains("busca=NetFibra", StringComparison.Ordinal));
-        Nav.Uri.Should().Contain("situacao=vencida");
+        Esperar(t, () => t.Find("#cs-busca").GetAttribute("value") == "NetFibra");
+        Nav.Uri.Should().EndWith("situacao=vencida", "a busca digitada fica na tela, fora do endereço (v114, LGPD: BuscaNoEndereco)");
         Nav.History.Take(2).Should().OnlyContain(h => h.Options.ReplaceHistoryEntry, "a troca de filtro não empilha o histórico: o voltar sai da tela");
 
         NaFila(t, () => t.Find("#cs-busca").Input(string.Empty));

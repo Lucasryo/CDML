@@ -26,8 +26,8 @@ public sealed record DefinicaoDeFiltro(string Chave, string Rotulo, IReadOnlyLis
 
 /// <summary>
 /// O que a pessoa escolheu nos filtros de uma tela: a busca de texto e, por filtro, os valores. Imutável (cada mudança é um
-/// estado novo) e com o endereço como memória: <see cref="DoEndereco"/> lê "?profissional=a,b#busca=ana" (a busca no fragmento,
-/// que não vai ao servidor: <see cref="BuscaNoEndereco"/>) e
+/// estado novo) e com o endereço como memória: <see cref="DoEndereco"/> lê "?profissional=a,b" (e a busca de chegada do fragmento,
+/// "#busca=ana", que não vai ao servidor: <see cref="BuscaNoEndereco"/>) e
 /// <see cref="NoEndereco"/> escreve de volta, para o Voltar e o link copiado abrirem a lista do mesmo jeito. Só tradução: o que
 /// cada valor quer dizer é do filtro tipado da camada de aplicação.
 /// </summary>
@@ -143,8 +143,8 @@ public sealed class EstadoDosFiltros
         foreach (var d in definicoes) parametros[d.Chave] = De(d.Chave) is { Count: > 0 } v ? string.Join(',', v) : null;
         // Outro filtro é outra visão: a lista volta à página 1, e a página sai do endereço (docs/design-system/listas.md).
         parametros[ChaveDaPagina] = null;
-        // A busca vai no fragmento (v114, LGPD); sem a busca nesta barra, o fragmento de agora fica como está.
-        return BuscaNoEndereco.NoEndereco(nav, parametros, comBusca ? Busca : BuscaNoEndereco.Ler(nav.Uri));
+        // A busca digitada fica na tela, fora do endereço (v114, LGPD: BuscaNoEndereco); o fragmento de chegada sai.
+        return BuscaNoEndereco.NoEndereco(nav, parametros);
     }
 
     private static Dictionary<string, string> Parametros(string uri)
