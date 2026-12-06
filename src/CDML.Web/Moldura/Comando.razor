@@ -69,7 +69,7 @@
         @if (_falhaResposta) {<p class="comando__grupo" role="status" data-falha-resposta>Não consegui responder agora. Digite de novo.</p>}
         @if (_buscandoPacientes) {<p class="comando__grupo" role="status" data-buscando-pacientes>Buscando pacientes…</p>}
         @if (_falhaPacientes) {<p class="comando__grupo" role="status" data-falha-pacientes>Não consegui buscar pacientes agora. Digite de novo.</p>}
-        @if (_visiveis.Count == 0 && !_buscandoPacientes && !_respondendo && _resposta is null && _daAgenda is null && !_lendoAgenda) {<p class="comando__vazio" role="status" data-comando-vazio><span class="forte">Nada encontrado para “@_termo”.</span><span class="suave" data-comando-exemplos>Tente o nome da tela, do paciente ou o que quer fazer: @Exemplos.</span></p>}
+        @if (_visiveis.Count == 0 && !_buscandoPacientes && !_respondendo && _resposta is null && _daAgenda is null && !_lendoAgenda) {<p class="comando__vazio" role="status" data-comando-vazio><span class="forte">Nada encontrado para “@_termo”.</span><span class="suave" data-comando-exemplos>@Exemplos</span></p>}
     </div>
 </Flutuante>
 
@@ -351,8 +351,6 @@
         return partes.Count == 0 ? null : string.Join(" · ", partes);
     }
 
-    /// <summary>A entrada que casa com o termo: pelo rótulo, como está; só pelo sinônimo (MenuDoSistema.Sinonimos), com a
-    /// palavra achada ao lado ("receita" mostra Documentos com "receita"). Nulo: não casa.</summary>
     /// <summary>Os exemplos do "Nada encontrado" são só o que esta pessoa acha (v115: "receita" era sugerida a quem não abre Documentos).</summary>
     private string Exemplos
     {
@@ -363,10 +361,12 @@
             string?[] partes = [hrefs.Contains("consultorio/documentos") ? "receita" : null, agenda ? "agendar" : null,
                 hrefs.Contains("recepcao/caixa") || hrefs.Contains("receber") ? "recebimento" : null, agenda ? "“marcar Ana amanhã 14h”" : null];
             var lista = partes.OfType<string>().ToList();
-            return lista.Count == 0 ? "o nome da tela" : string.Join(", ", lista);
+            return lista.Count == 0 ? "Tente o nome da tela ou do paciente." : $"Tente o nome da tela, do paciente ou o que quer fazer: {string.Join(", ", lista)}.";
         }
     }
 
+    /// <summary>A entrada que casa com o termo: pelo rótulo, como está; só pelo sinônimo (MenuDoSistema.Sinonimos), com a
+    /// palavra achada ao lado ("receita" mostra Documentos com "receita"). Nulo: não casa.</summary>
     private static Entrada? Casa(Entrada e, string termo)
     {
         if (Normalizar(e.Rotulo).Contains(termo, StringComparison.Ordinal)) return e;
