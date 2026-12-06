@@ -1,6 +1,7 @@
 using Bunit;
 using CDML.Aplicacao.Consultorio;
 using CDML.Dominio.Consultorio;
+using CDML.Web.Contratos;
 using CDML.Web.Telas.Consultorio;
 using CDML.Web.Telas.Recepcao;
 using FluentAssertions;

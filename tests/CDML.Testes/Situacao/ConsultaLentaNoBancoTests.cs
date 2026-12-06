@@ -174,10 +174,12 @@ public class ConsultaLentaNoBancoTests
         const string Nome = "Maria Fictícia";
         const string Cpf = "000.000.000-00";
         await banco.Database.OpenConnectionAsync();   // a tabela temporária vive na conexão
+#pragma warning disable EF1003 // o nome da tabela é gerado pelo próprio teste (TabelaUnica); os valores vão como parâmetro
         await banco.Database.ExecuteSqlRawAsync("CREATE TEMP TABLE " + tabela + " (nome text, cpf text)");
         // O nome da tabela é do próprio teste; os valores vão como parâmetro (@p0, @p1), como o EF manda.
         await banco.Database.ExecuteSqlRawAsync("INSERT INTO " + tabela + " (nome, cpf) VALUES ({0}, {1})", Nome, Cpf);
         var falha = async () => await banco.Database.ExecuteSqlRawAsync("SELECT nome FROM " + inexistente + " WHERE cpf = {0}", Cpf);
+#pragma warning restore EF1003
         await falha.Should().ThrowAsync<PostgresException>("a tabela não existe: o comando falha no banco");
 
         ouvinte.Tabelas.Count(t => t == tabela).Should().Be(1, "o INSERT real passou do limiar e somou em cdml.banco.lento");
