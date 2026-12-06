@@ -17,8 +17,9 @@ public sealed partial class ServicoDaTrocaDeAtendimento
     /// <summary>Os itens que a troca mexe, calculados sem gravar; <see cref="AplicarOsItensAsync"/> grava.</summary>
     /// <param name="NaConsulta">Quanto muda a soma dos procedimentos que está na conta da consulta.</param>
     /// <param name="NoExtra">Quanto muda a conta do extra.</param>
+    /// <param name="SomaNoExtra">Quanto os itens do extra somam hoje, antes da troca.</param>
     private sealed record ItensDaTroca(IReadOnlyList<ItemNaTroca> Linhas, IReadOnlyList<(ProcedimentoNoAtendimento Item, PrecoDoParticular Preco)> Mudam,
-        decimal NaConsulta, decimal NoExtra, Titulo? Extra);
+        decimal NaConsulta, decimal NoExtra, Titulo? Extra, decimal SomaNoExtra = 0m);
 
     /// <summary>
     /// A prévia (ou o ato, com <paramref name="gravar"/>) dos itens na tabela nova, sem a conta da consulta: para a troca que não passa
@@ -82,7 +83,8 @@ public sealed partial class ServicoDaTrocaDeAtendimento
             else naConsulta += novo - p.Valor;
         }
 
-        return new ItensDaTroca(linhas, mudam, naConsulta, noExtra, extra);
+        var somaNoExtra = itens.Where(p => p.AcrescentadoNaRecepcao || doExtra.Contains(p.Id)).Sum(p => p.Valor);
+        return new ItensDaTroca(linhas, mudam, naConsulta, noExtra, extra, somaNoExtra);
     }
 
     /// <summary>"na tabela de Assistência X" a partir de "A tabela do particular" ou do nome do convênio.</summary>
@@ -120,7 +122,8 @@ public sealed partial class ServicoDaTrocaDeAtendimento
         }
 
         if (itens.NoExtra == 0 || itens.Extra is not { } extra) return null;
-        var total = extra.ValorTotal;
+        // O recebido não se abate: depois de uma troca mais barata a conta paga fica acima dos itens, e a base é a soma deles.
+        var total = extra.ValorTotal <= extra.Parcelas.Sum(x => x.ValorBaixado) && itens.SomaNoExtra < extra.ValorTotal ? itens.SomaNoExtra : extra.ValorTotal;
         var p = await AcertarAsync(a, extra, Math.Max(0m, total + itens.NoExtra), $"{OrigemDaTabela}: {motivo}", OrigemDoExtra, gravar, ct, new Pacotes(null, null))
             .ConfigureAwait(false);
         var frase = $"Extra: de {Moeda(total)} para {Moeda(p.ValorPara ?? 0m)}";

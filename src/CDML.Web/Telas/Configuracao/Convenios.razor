@@ -293,13 +293,13 @@ else
                         <li data-conta="autorizacoes">@Formato.Quantos(pj.Autorizacoes, "autorização", "autorizações")</li>
                         <li data-conta="regras">@Formato.Quantos(pj.RegrasDeRepasse, "regra de repasse", "regras de repasse")</li>
                     </ul>
-                    @foreach (var i in pj.Impedimentos) {<Aviso Tipo="erro" data-impedimento>@i</Aviso>}
+                    @foreach (var i in pj.Impedimentos.Concat(DaForma(pj))) {<Aviso Tipo="erro" Compacto="true" data-impedimento>@i</Aviso>}
                 </div>
             }
         </div>
     </ChildContent>
     <Rodape><Botao OnClick="() => _juntar = false">Voltar</Botao>
-        <Botao Tipo="perigo" OnClick="JuntarAsync" Desabilitado="@(_previaDaJuncao is not { PodeJuntar: true })" RotuloAoGravar="Juntando…" data-acao="confirmar-juntar">Juntar definitivamente</Botao></Rodape>
+        <Botao Tipo="perigo" OnClick="JuntarAsync" Desabilitado="@(!PodeConfirmarAJuncao)" Dica="@DicaDaJuncao" RotuloAoGravar="Juntando…" data-acao="confirmar-juntar">Juntar definitivamente</Botao></Rodape>
 </Flutuante>
 
 @code {
@@ -317,6 +317,10 @@ else
     private IReadOnlyList<ItemDeConvenio> _outros = [];
     private Guid? _fica;
     private bool _ficaEhAns;
+    private IReadOnlyList<string> DaForma(PreviaDaJuncao p) => _ficaEhAns ? p.ImpedimentosSeOperadora : p.ImpedimentosSeNaoOperadora;
+    private string? DicaDaJuncao => _previaDaJuncao is { } p && p.Impedimentos.Count + DaForma(p).Count is > 0 and var n
+        ? $"Resolva {Formato.Quantos(n, "impedimento", "impedimentos")} acima antes de juntar." : null;
+    private bool PodeConfirmarAJuncao => _previaDaJuncao is { PodeJuntar: true } p && DaForma(p).Count == 0;
     private PreviaDaJuncao? _previaDaJuncao;
     private ResultadoDaAcao? _rJuntar;
     private static readonly IReadOnlyList<Opcao> SimOuNao = [new("sim", "Sim"), new("nao", "Não")];
@@ -530,7 +534,7 @@ else
 
     private async Task JuntarAsync()
     {
-        if (_detalhe.Dado is not { } d || _fica is not { } fica || _previaDaJuncao is not { PodeJuntar: true }) return;
+        if (_detalhe.Dado is not { } d || _fica is not { } fica || !PodeConfirmarAJuncao) return;
         _rJuntar = await Servico.JuntarAsync(d.Convenio.ConvenioId, fica, _ficaEhAns);
         if (!_rJuntar.Ok) return;
         _juntar = false;
