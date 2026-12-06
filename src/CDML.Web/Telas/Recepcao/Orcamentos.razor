@@ -55,7 +55,7 @@
             break;
         }
         @* UX 4: o andamento no portal não lido não se parece com "não enviado": um aviso só, acima da tabela, e "Não lido" na célula. *@
-        @if (_portalFalhou) {<Aviso Tipo="atencao" data-portal-nao-lido>@PortalNaoLido</Aviso>}
+        if (_portalFalhou) {<Aviso Tipo="atencao" data-portal-nao-lido>@PortalNaoLido</Aviso>}
         <TabelaExtrato TItem="OrcamentoNaTela" Itens="itens" Chave="o => o.Id" Legenda="Orçamentos do particular" RotuloDoDetalhe="Orçamento" TituloDoDetalhe="@(o => $"Orçamento nº {o.Numero}")"
                        Selecionado="@(_escolhido is { } e ? itens.FirstOrDefault(o => o.Id == e) : null)" SelecionadoChanged="o => { _escolhido = o?.Id; _convertendo = _emPacote = null; _rPortal = null; }"
                        DetalheGrande="true">
