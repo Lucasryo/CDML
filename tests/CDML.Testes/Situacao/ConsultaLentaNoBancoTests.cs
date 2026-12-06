@@ -151,4 +151,47 @@ public class ConsultaLentaNoBancoTests
         registro.Linhas.Where(l => l.Frase.Contains(tabela, StringComparison.Ordinal)).Should().ContainSingle()
             .Which.Nivel.Should().Be(LogLevel.Warning);
     }
+
+    [FatoComBanco]
+    public async Task No_postgres_com_limiar_baixo_o_comando_e_o_que_falha_somam_em_Lentas_sem_SQL_nem_parametro_no_registro()
+    {
+        var registro = new RegistroGuardado();
+        using var ouvinte = new Ouvinte();
+        var configuracao = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Clinica"] = Environment.GetEnvironmentVariable("CDML_TESTES_POSTGRES"),
+            ["Banco:ConsultaLentaMs"] = "0.001",   // qualquer comando real passa do limiar
+        }).Build();
+        var servicos = new ServiceCollection().AddLogging(l => l.AddProvider(registro));
+        servicos.AddInfraestrutura(configuracao);
+        await using var provedor = servicos.BuildServiceProvider();
+        provedor.GetRequiredService<ConsultaLentaNoBanco>().LimiarMs.Should().Be(0.001);
+
+        await using var escopo = provedor.CreateAsyncScope();
+        var banco = escopo.ServiceProvider.GetRequiredService<BancoCdml>();
+        var tabela = TabelaUnica();
+        var inexistente = tabela + "_nao_existe";
+        const string Nome = "Maria Fictícia";
+        const string Cpf = "000.000.000-00";
+        await banco.Database.OpenConnectionAsync();   // a tabela temporária vive na conexão
+        await banco.Database.ExecuteSqlRawAsync("CREATE TEMP TABLE " + tabela + " (nome text, cpf text)");
+        // O nome da tabela é do próprio teste; os valores vão como parâmetro (@p0, @p1), como o EF manda.
+        await banco.Database.ExecuteSqlRawAsync("INSERT INTO " + tabela + " (nome, cpf) VALUES ({0}, {1})", Nome, Cpf);
+        var falha = async () => await banco.Database.ExecuteSqlRawAsync("SELECT nome FROM " + inexistente + " WHERE cpf = {0}", Cpf);
+        await falha.Should().ThrowAsync<PostgresException>("a tabela não existe: o comando falha no banco");
+
+        ouvinte.Tabelas.Count(t => t == tabela).Should().Be(1, "o INSERT real passou do limiar e somou em cdml.banco.lento");
+        ouvinte.Tabelas.Count(t => t == inexistente).Should().Be(1, "o comando que falhou também passa pelo interceptor e soma");
+        var linhas = registro.Linhas.Where(l => l.Frase.Contains(tabela, StringComparison.Ordinal)).ToList();
+        linhas.Should().HaveCount(2).And.OnlyContain(l => l.Nivel == LogLevel.Warning);
+        linhas.Should().ContainSingle(l => l.Frase.Contains("INSERT em " + tabela + ";", StringComparison.Ordinal));
+        linhas.Should().ContainSingle(l => l.Frase.Contains("SELECT em " + inexistente + ";", StringComparison.Ordinal));
+        foreach (var (_, frase) in linhas)
+        {
+            foreach (var proibido in new[] { Nome, "Maria", Cpf, "@p0", "@p1", "$1", "VALUES", "WHERE", "nome", "cpf", "não existe", "does not exist", "42P01" })
+            {
+                frase.Should().NotContain(proibido, "o registro leva só a duração, o tipo e a tabela: nem o texto, nem parâmetro, nem a mensagem do erro");
+            }
+        }
+    }
 }
