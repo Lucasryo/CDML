@@ -130,9 +130,10 @@
 
     private bool Vazio => string.IsNullOrWhiteSpace(Texto);
     private string? DicaDoBotao => Vazio ? "Escreva ou dite a evolução primeiro." : null;
-    private string RotuloDoUsar => _caso == CasoDoAssistente.OrganizarEmSoap ? "Usar na evolução" : "Inserir na evolução";
+    /// <summary>UX 8: o rótulo diz o que acontece com o que o médico já escreveu (troca o rascunho ou acrescenta no fim).</summary>
+    private string RotuloDoUsar => _caso == CasoDoAssistente.OrganizarEmSoap ? "Usar no lugar do rascunho" : "Acrescentar à evolução";
     private string DicaDoUsar => _caso == CasoDoAssistente.OrganizarEmSoap
-        ? "Troca o rascunho por este texto. Ele salva como a evolução, e você ainda pode mudar tudo."
+        ? "O seu rascunho sai e este texto entra como a evolução. Você ainda pode mudar tudo antes de assinar."
         : "Acrescenta os pontos no fim da evolução.";
 
     protected override async Task OnParametersSetAsync()

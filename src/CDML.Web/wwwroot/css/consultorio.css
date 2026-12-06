@@ -31,6 +31,8 @@
 .atendimento-faixa__voltar { display: inline-grid; place-items: center; width: var(--controle-32); height: var(--controle-32); border-radius: var(--raio-pilula); }
 .atendimento-faixa__voltar:hover { background: var(--cor-hover); }
 .atendimento-faixa__quem { display: flex; flex-direction: column; min-width: 0; }
+/* No celular, o nome (com o "?" ao lado) divide a linha com o avatar e quebra dentro dela, em vez de descer inteiro. */
+@media (max-width: 767px) { .atendimento-faixa__quem { flex: 1 1 60%; } .atendimento-faixa .atendimento-faixa__quem > .linha { flex-wrap: nowrap; } .atendimento-faixa__quem > .linha > .atendimento-faixa__nome { min-width: 0; } }
 .atendimento-faixa__nome { font: var(--tipo-titulo-cartao); font-size: var(--texto-20); line-height: var(--linha-24); }
 .atendimento-grade { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--esp-16); align-items: start; }
 .atendimento-lado { grid-column: span 4; position: sticky; top: calc(var(--alt-120) + var(--alt-barra-presa)); }

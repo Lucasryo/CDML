@@ -1067,11 +1067,11 @@ else
     private bool Concluida(AgendamentoNaTela a) =>
         a.Situacao is SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado || (!a.Aberto && !a.AReceber && !ReceberExtra(a));
 
-    /// <summary>A marca "Próximo" (v114: "Agora" sobre 10:00 às 09:33 parecia hora errada): o primeiro marcado a partir de agora (sem horário não conta).</summary>
+    /// <summary>A marca "Próximo" (v114): o primeiro marcado a partir de agora; sem horário e cancelado não contam (quem não vem não é o próximo).</summary>
     private Guid? PrimeiroDepoisDeAgora(IReadOnlyList<AgendamentoNaTela> itens, DateTimeOffset agora)
     {
         var hora = TimeOnly.FromDateTime(Formato.NaClinica(agora).DateTime);
-        return itens.FirstOrDefault(a => !a.SemHorario && a.Inicio >= hora)?.AgendamentoId;
+        return itens.FirstOrDefault(a => !a.SemHorario && a.Situacao != SituacaoDoAgendamento.Cancelado && a.Inicio >= hora)?.AgendamentoId;
     }
 
     /// <summary>Quantos ainda têm o que pagar hoje (particular a receber, extra ou quem saiu sem pagar).</summary>
