@@ -89,6 +89,7 @@ else
         await Task.Yield();
         try
         {
+            _ligouNoNavegador = true;
             var r = await JS.InvokeAsync<string?>("cdmlWebcam.abrir", Id);
             _camera = r is null;
             _erro = r;
@@ -121,16 +122,25 @@ else
     private async Task FecharAsync()
     {
         _aberta = false;
-        try { await JS.InvokeVoidAsync("cdmlWebcam.fechar", Id); }
-        catch (JSException) { }
-        catch (JSDisconnectedException) { }
+        await DesligarACameraAsync();
     }
 
-    public async ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync() => await DesligarACameraAsync();
+
+    /// <summary>Verdadeiro desde que a câmera foi pedida ao navegador; o fechar só vai ao navegador nesse caso.</summary>
+    private bool _ligouNoNavegador;
+
+    /// <summary>
+    /// Desliga a câmera no navegador, se ela foi ligada. v114 (levantamento de uso real, 03/12): sair da tela com a câmera aberta
+    /// disparava "JavaScript interop calls cannot be issued at this time" (InvalidOperationException) no DisposeAsync, porque o
+    /// circuito já estava saindo. Circuito saindo (desconectado, cancelado, descartado ou sem JS) não tem câmera a desligar: o
+    /// navegador solta a câmera ao fechar a página. Nada vai ao log.
+    /// </summary>
+    private async Task DesligarACameraAsync()
     {
+        if (!_ligouNoNavegador) return;
+        _ligouNoNavegador = false;
         try { await JS.InvokeVoidAsync("cdmlWebcam.fechar", Id); }
-        catch (JSException) { }
-        catch (JSDisconnectedException) { }
-        catch (OperationCanceledException) { } // a tela fechou no meio da chamada (circuito saindo): nada a desfazer no navegador
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or InvalidOperationException or ObjectDisposedException) { }
     }
 }

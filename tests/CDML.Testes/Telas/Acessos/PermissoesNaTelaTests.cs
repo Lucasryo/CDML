@@ -30,7 +30,7 @@ public class PermissoesNaTelaTests : ContextoDasTelas
         PermissoesNaTela.Detalhe(anexar).Should().Be(anexar.Descricao);
         PermissoesNaTela.Detalhe(Catalogo.Todas.Single(p => p.Codigo == "Recepcao.Ver")).Should().BeNull("a frase única já está toda à vista");
         PermissoesNaTela.PorSetor(Catalogo.Todas).Select(s => s.Nome).Should().Equal(PermissoesNaTela.Setores, "os setores vêm na ordem do menu");
-        PermissoesNaTela.PorSetor(Catalogo.Todas).Sum(s => s.Permissoes.Count).Should().Be(Catalogo.Todas.Count, "nenhuma permissão some no agrupamento");
+        PermissoesNaTela.PorSetor(Catalogo.Todas).Sum(s => s.Permissoes.Count).Should().Be(Catalogo.Todas.Count(p => !PermissoesNaTela.Aposentada(p, Catalogo.Todas)), "só a antiga que virou outras (e não libera nada) sai da grade");
     }
 
     [Fact]
@@ -42,7 +42,10 @@ public class PermissoesNaTelaTests : ContextoDasTelas
         t.Find("[data-permissoes]").GetAttribute("aria-label").Should().Be("Permissões do perfil Recepção");
         t.FindAll("[data-setor]").Select(s => s.GetAttribute("data-setor")).Should().Equal(PermissoesNaTela.Setores);
         t.FindAll("table").Should().BeEmpty("a grade deixou de ser tabela: são grupos com título");
-        t.FindAll("[data-permissao]").Should().HaveCount(Catalogo.Todas.Count);
+        t.FindAll("[data-permissao]").Should().HaveCount(Catalogo.Todas.Count(p => !PermissoesNaTela.Aposentada(p, Catalogo.Todas)));
+        t.FindAll("[data-permissao='Recepcao.CorrigirAtendimento']").Should().BeEmpty("v114: a antiga não libera nada; quem manda são as quatro que nasceram dela");
+        foreach (var nova in new[] { "Recepcao.CorrigirSituacao", "Recepcao.MarcarAtendidoForaDoSistema", "Recepcao.DesfazerAtendido", "Recepcao.TrocarFormaDoAtendimento" })
+            t.Find($"[data-permissao='{nova}']").Closest("[data-setor]")!.GetAttribute("data-setor").Should().Be("Recepção", "as correções nasceram da Recepção do dia");
         t.FindAll("[data-permissao]").Should().OnlyContain(l => l.QuerySelector("[data-frase-da-permissao]") != null && l.QuerySelector("[data-frase-da-permissao]")!.TextContent.Trim().Length > 10,
             "cada marca diz o que libera, sem precisar parar o ponteiro");
         t.FindAll("[data-permissao]").Should().OnlyContain(l => l.QuerySelector("input")!.GetAttribute("aria-describedby") == l.QuerySelector("[data-frase-da-permissao]")!.Id,

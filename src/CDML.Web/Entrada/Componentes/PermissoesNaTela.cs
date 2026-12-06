@@ -100,8 +100,21 @@ public static class PermissoesNaTela
         return p.Rotulo.Length == 0 ? p.Rotulo : char.ToUpper(p.Rotulo[0], System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) + p.Rotulo[1..];
     }
 
+    /// <summary>
+    /// v114: a permissão que foi separada em outras (elas herdam dela) e ficou marcada "(antiga)" não libera mais nada; fica declarada
+    /// só como origem da herança. A grade não a mostra: marca que não muda nada é marca enganosa.
+    /// </summary>
+    public static bool Aposentada(PermissaoDeclarada p, IEnumerable<PermissaoDeclarada> todas)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return p.Rotulo.EndsWith("(antiga)", StringComparison.Ordinal) && todas.Any(o => o.HerdaDe == p.Codigo);
+    }
+
     /// <summary>As permissões por setor do menu (só os setores com alguma), cada um com as áreas juntas.</summary>
-    public static IReadOnlyList<SetorDasPermissoes> PorSetor(IEnumerable<PermissaoDeclarada> todas) =>
-        todas.GroupBy(Setor).OrderBy(g => Setores.ToList().IndexOf(g.Key))
+    public static IReadOnlyList<SetorDasPermissoes> PorSetor(IEnumerable<PermissaoDeclarada> todas)
+    {
+        var lista = todas as IReadOnlyCollection<PermissaoDeclarada> ?? todas.ToList();
+        return lista.Where(p => !Aposentada(p, lista)).GroupBy(Setor).OrderBy(g => Setores.ToList().IndexOf(g.Key))
             .Select(g => new SetorDasPermissoes(g.Key, g.GroupBy(p => p.Area).SelectMany(a => a).ToList())).ToList();
+    }
 }
