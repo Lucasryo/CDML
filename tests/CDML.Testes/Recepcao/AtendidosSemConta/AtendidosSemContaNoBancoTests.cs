@@ -91,6 +91,7 @@ public class AtendidosSemContaNoBancoTests
         ComoRecepcao(a);
         async Task<Guid> AtenderAsync(TipoDeAgendamento tipo, Guid? convenio, int hora)
         {
+            a.Relogio.Hora = new TimeOnly(hora, 0); // o relógio falso para às 10h: marcar às 9h "já passou". Cada atendimento na sua hora.
             var r = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(hora, 0), tipo, convenio));
             r.Sucesso.Should().BeTrue(r.Mensagem);
             var id = r.Valor!.AgendamentoId;
