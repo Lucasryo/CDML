@@ -68,6 +68,10 @@ abaixo cumprido. A pseudonimização vale nos dois casos: mesmo com contrato, n�
 | `Assistente__ChaveApi` | a chave, do cofre | vazia (sem chave, fica desligado) |
 | `Assistente__Modelo` | o modelo | `claude-haiku-5-5` |
 | `Assistente__TempoLimiteEmSegundos` | espera máxima | 30 |
+| `Assistente__Endereco` | o endereço da API, só https (sem https, a instalação não sobe) | `https://api.anthropic.com` |
+| `Assistente__MaximoDeTokens` | teto da resposta (e do custo de um pedido) | 4000 |
+
+`Falso` só é aceito em Development, Testes ou com `Telas__Previa` / `Telas__PreviaNoBanco`; em produção, impede a subida.
 
 ## Custo (a confirmar no dia da decisão)
 

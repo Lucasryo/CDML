@@ -1,7 +1,7 @@
 namespace CDML.Integracoes.Teleconsulta;
 
 /// <summary>
-/// v115: a configuração "Teleconsulta" do servidor (docs/decisoes/teleconsulta.md; exemplo comentado em deploy/teleconsulta.env.exemplo).
+/// v115: a configuração "Teleconsulta" do servidor (docs/decisoes/teleconsulta.md; exemplo comentado em deploy/config/teleconsulta.env.exemplo).
 /// Sem <see cref="Adaptador"/>, nenhuma sala: o sistema não chama ninguém. A chave do token SÓ por variável de ambiente
 /// (<c>Teleconsulta__Jitsi__Segredo</c>), nunca no repositório, na tela ou no log.
 /// </summary>

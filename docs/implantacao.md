@@ -89,7 +89,10 @@ needrestart -r l
    [banco-desempenho-e-indices.md](decisoes/banco-desempenho-e-indices.md)). Papel de
    replicação: `CREATE ROLE replicacao REPLICATION LOGIN PASSWORD '<gere uma frase longa>'`.
 2. **Configuração.** `deploy/config/cdml.env.exemplo` → `/etc/cdml/cdml.env` (root:cdml, 0640),
-   trocando o nome do sistema e o da clínica. Nunca ponha `*` no `AllowedHosts`: o link de "Esqueci a senha" sai
+   trocando o nome do sistema e o da clínica. Telemetria (`Telemetria__*`, `OTEL_EXPORTER_OTLP_ENDPOINT`), assistente da
+   consulta (`Assistente__*`) e teleconsulta (`deploy/config/teleconsulta.env.exemplo`) ficam DESLIGADOS na instalação: cada um só
+   liga com a decisão registrada do dono e da direção (destino e custo), em `observabilidade-opentelemetry.md`,
+   `assistente-da-consulta-ia.md` e `teleconsulta.md`. Nunca ponha `*` no `AllowedHosts`: o link de "Esqueci a senha" sai
    com o endereço do pedido, e só a lista de nomes (mais o servidor padrão do Nginx) impede um Host forjado. Crie a pasta dos arquivos antes de ligar:
    `install -d -o cdml -g cdml -m 0750 /var/lib/cdml/arquivos` (é a `Arquivos__Pasta`; sem ela, Meu dia, Documentos e
    Conciliação falham com "Read-only file system"). Os arquivos dessa pasta **não** estão no backup do banco: entram na
