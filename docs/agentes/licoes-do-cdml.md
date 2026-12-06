@@ -252,3 +252,5 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 - [ ] Rodou também os testes de regra das telas (`--filter "FullyQualifiedName~CDML.Testes.Telas"`): contrato com verbo de
       gravação sem `[Grava]` (o aviso de "gravou" não dispara), parâmetro novo na consulta do endereço e serviço injetado
       fora do guarda só aparecem ali. Na v115, quatro frentes passaram nos próprios testes e caíram nesses na integração.
+- [ ] O brief das frentes manda carregar as skills de `.claude/skills/` que se aplicam (regra de 19/11) e o relatório diz
+      quais foram usadas. Na v115 o brief comum não mandou, e o PR não pôde dizer quais cada frente usou.
