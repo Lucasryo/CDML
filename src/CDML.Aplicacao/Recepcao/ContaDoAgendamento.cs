@@ -291,8 +291,11 @@ public static class ContaDoAgendamento
     internal static string Referente(Agendamento a, PrecoDoParticular? preco, string profissional) =>
         $"{preco?.Descricao ?? Agendamento.Rotulo(a.Tipo)} com {profissional} em {a.Data:dd/MM/yyyy}";
 
+    /// <summary>O que a frase mostra quando o profissional não é achado.</summary>
+    internal const string ProfissionalSemNome = "o profissional";
+
     internal static async Task<string> NomeDoProfissionalAsync(IDadosDoFinanceiro dados, Guid id, CancellationToken ct) =>
-        await dados.PrimeiroAsync(dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == id).Select(p => p.Nome), ct).ConfigureAwait(false) ?? "o profissional";
+        await dados.PrimeiroAsync(dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == id).Select(p => p.Nome), ct).ConfigureAwait(false) ?? ProfissionalSemNome;
 
     /// <summary>
     /// v114 (bloco 3, h): a tabela que dá o preço do atendimento, para as frases de "sem preço": "A tabela do particular" ou

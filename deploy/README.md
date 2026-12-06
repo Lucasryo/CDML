@@ -15,5 +15,5 @@ instala e opera está em [`docs/implantacao.md`](../docs/implantacao.md), e as d
 | `config/*.env.exemplo` | variáveis de ambiente, sem segredo | `/etc/cdml/` |
 | `nginx/cdml.conf` | HTTPS, WebSocket do Blazor, cabeçalhos | produção, reserva, homologação |
 | `nginx/00-padrao.conf` | servidor padrão: nome desconhecido ou acesso pelo IP não chega à aplicação | as mesmas |
-| `postgres/` | primária, réplica, `pg_hba` e pgBackRest; `unica.conf` e `pgbackrest-unica.conf.exemplo` para uma máquina só | produção e reserva, ou a máquina única |
+| `postgres/` | primária, réplica, `pg_hba` e pgBackRest; `unica.conf` e `pgbackrest-unica.conf.exemplo` para uma máquina só; `desempenho.conf` (memória, registro e pg_stat_statements) nas três | produção e reserva, ou a máquina única |
 | `scripts/` | vigiar, alertar, sincronizar, testar restauração, trocar para a reserva, atualizar | `/opt/cdml/scripts/` |

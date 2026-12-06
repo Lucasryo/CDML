@@ -85,6 +85,9 @@ internal sealed class MapeamentoDoMovimento : IEntityTypeConfiguration<Movimento
         b.HasIndex(m => m.LinhaDoExtratoId);
         b.HasIndex(m => m.SessaoDeCaixaId);
         b.HasIndex(m => m.TransferenciaId);
+        // Desempenho (docs/decisoes/banco-desempenho-e-indices.md): "o último pagamento de quem" (sugestão de forma e conta na lista das contas e no
+        // lançamento) lia a tabela inteira por linha da página; com o índice, uma descida só.
+        b.HasIndex(m => new { m.ContraparteId, m.RegistradoEm });
         Convencoes.AplicarPadroes(b);
 
         // v112: troca de forma, estorno e conciliação mexem no mesmo lançamento; a segunda gravação concorrente é recusada.
@@ -165,6 +168,9 @@ internal sealed class MapeamentoDaAuditoria : IEntityTypeConfiguration<RegistroD
         b.Property(r => r.Motivo).HasMaxLength(500);
         b.HasIndex(r => new { r.Entidade, r.EntidadeId });
         b.HasIndex(r => r.Momento);
+        // Desempenho (docs/decisoes/banco-desempenho-e-indices.md): o histórico do título, da guia e do balcão filtra só pelo EntidadeId (sem a Entidade),
+        // e o índice composto acima começa pela Entidade: o detalhe lia a trilha inteira, a tabela que mais cresce.
+        b.HasIndex(r => r.EntidadeId);
         Convencoes.AplicarPadroes(b);
     }
 }

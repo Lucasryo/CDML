@@ -3,6 +3,7 @@ using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio;
 using CDML.Dominio.Cadastros;
+using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
 
@@ -54,14 +55,21 @@ public sealed class ServicoDosAtendidosSemConta(IDadosDoFinanceiro dados, IUsuar
     {
         ExigirLeitura(PermissoesDoFinanceiro.Ver);
         var lista = new List<AtendidoSemConta>();
-        foreach (var a in (await SemContaAsync(Pendentes(), ct).ConfigureAwait(false)).OrderBy(a => a.Data).ThenBy(a => a.Inicio))
+        var atendidos = await SemContaAsync(Pendentes(), ct).ConfigureAwait(false);
+        // Os nomes de uma vez (antes, duas consultas por linha: o paciente e o profissional).
+        var pacientesIds = atendidos.Select(a => a.PacienteId).Distinct().ToList();
+        var profissionaisIds = atendidos.Select(a => a.ProfissionalId).Distinct().ToList();
+        var pacientes = (await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => pacientesIds.Contains(c.Id)).Select(c => new { c.Id, c.Nome }), ct).ConfigureAwait(false))
+            .ToDictionary(c => c.Id, c => c.Nome);
+        var profissionais = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => profissionaisIds.Contains(p.Id)).Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false))
+            .ToDictionary(p => p.Id, p => p.Nome);
+        foreach (var a in atendidos.OrderBy(a => a.Data).ThenBy(a => a.Inicio))
         {
             var preco = await ContaDoAgendamento.PrecoAsync(Dados, a, ct).ConfigureAwait(false);
             var valor = await ContaDoAgendamento.ValorDaTabelaAsync(Dados, a, preco, ct).ConfigureAwait(false);
             if (valor == 0m) continue; // preço zero na tabela: não há o que cobrar
-            var paciente = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == a.PacienteId).Select(c => c.Nome), ct).ConfigureAwait(false);
-            lista.Add(new AtendidoSemConta(a.Id, a.Data, a.Inicio, paciente ?? "Paciente", await ContaDoAgendamento.NomeDoProfissionalAsync(Dados, a.ProfissionalId, ct).ConfigureAwait(false),
-                preco?.Descricao ?? Agendamento.Rotulo(a.Tipo), valor));
+            lista.Add(new AtendidoSemConta(a.Id, a.Data, a.Inicio, pacientes.GetValueOrDefault(a.PacienteId) ?? "Paciente",
+                profissionais.GetValueOrDefault(a.ProfissionalId) ?? ContaDoAgendamento.ProfissionalSemNome, preco?.Descricao ?? Agendamento.Rotulo(a.Tipo), valor));
         }
 
         return lista;

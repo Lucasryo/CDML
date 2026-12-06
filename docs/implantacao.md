@@ -78,7 +78,9 @@ needrestart -r l
 
 1. **Banco.** `sudo -u postgres createuser cdml && sudo -u postgres createdb -O cdml cdml`,
    `GRANT pg_monitor TO cdml;` (o vigia lê o estado da replicação), as linhas de
-   `deploy/postgres/pg_hba.exemplo` e `deploy/postgres/producao.conf` em `conf.d/`. Papel de
+   `deploy/postgres/pg_hba.exemplo`, `deploy/postgres/producao.conf` e `deploy/postgres/desempenho.conf` em `conf.d/`
+   (este pede reinício e, depois, `CREATE EXTENSION pg_stat_statements;` no banco cdml; ver
+   [banco-desempenho-e-indices.md](decisoes/banco-desempenho-e-indices.md)). Papel de
    replicação: `CREATE ROLE replicacao REPLICATION LOGIN PASSWORD '<gere uma frase longa>'`.
 2. **Configuração.** `deploy/config/cdml.env.exemplo` → `/etc/cdml/cdml.env` (root:cdml, 0640),
    trocando o nome do sistema e o da clínica. Nunca ponha `*` no `AllowedHosts`: o link de "Esqueci a senha" sai
@@ -119,7 +121,8 @@ needrestart -r l
      -D /var/lib/postgresql/16/main -R -C -S reserva -X stream -P
    ```
    (`-C -S reserva` cria o slot na produção; `-R` grava `standby.signal` e a conexão.) Copie
-   `deploy/postgres/reserva.conf` para `conf.d/` e suba o PostgreSQL.
+   `deploy/postgres/reserva.conf` e `deploy/postgres/desempenho.conf` para `conf.d/` e suba o PostgreSQL (a extensão
+   pg_stat_statements chega pela réplica).
 3. **Aplicação desligada.** Mesmo pacote, mesma configuração (vêm pela sincronização), mas
    `systemctl disable cdml@azul cdml@verde`. `operacao.env` próprio com `PAPEL=reserva`.
 4. **SSH da sincronização.** Na produção, uma chave só para isso, autorizada no root da reserva
@@ -234,7 +237,8 @@ Quando a clínica decide não pagar a segunda VPS, a produção roda sozinha. O 
 
 Passos (os da seção 2, com estas trocas):
 
-1. **Banco:** `deploy/postgres/unica.conf` em `conf.d/` (dono postgres, 0644), sem papel de replicação.
+1. **Banco:** `deploy/postgres/unica.conf` e `deploy/postgres/desempenho.conf` em `conf.d/` (dono postgres, 0644), sem papel de
+   replicação.
 2. **Backup:** `deploy/postgres/pgbackrest-unica.conf.exemplo` em `/etc/pgbackrest/pgbackrest.conf`. O `repo1` é local
    (volta rápida de um erro); o `repo2`, no armazenamento de objetos fora do provedor, é o que protege da perda da
    máquina. **Sem o `repo2`, diga à clínica que o backup não está fora da máquina.**

@@ -110,6 +110,14 @@ Os caçadores acharam 35 bugs em um dia (`Shared/CDML/v13/bugs.md`). Quase todos
 - **Regra:** o que o layout e a página precisam ler juntos é lido UMA vez por pedido. Guarde a TAREFA em `HttpContext.Items`
   (não o resultado), e os dois esperam a mesma.
 
+### Lista que fica mais lenta a cada mês (banco, 06/12)
+- Com 4 anos fictícios, as Contas a receber faziam 119 consultas por clique: as contas e formas ativas eram relidas para cada
+  pessoa da página, e "o último pagamento de quem" lia a tabela de movimentos inteira por linha. O histórico do título filtrava
+  só por `EntidadeId`, e o índice da trilha começava por `Entidade`: lia a trilha toda (350 mil linhas).
+- **Regras:** nada de consulta dentro de laço sobre a página (leia antes, de uma vez, e use dicionário); índice novo só com a
+  consulta que o usa e o `EXPLAIN (ANALYZE)` antes e depois, num volume de anos (método em
+  `docs/decisoes/banco-desempenho-e-indices.md`); o índice serve se a consulta filtra pela PRIMEIRA coluna dele.
+
 ### Prévia com fontes diferentes
 - A prévia misturava o motor real, serviços falsos e um serviço próprio do consultório. Por isso os números não batiam.
 - **Plano** (Qualidade, P1–P7, `Shared/CDML/v13/previa-com-motor-real.md`): a prévia roda o motor real sobre um banco
