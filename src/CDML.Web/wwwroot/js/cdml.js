@@ -160,7 +160,8 @@
      do gatilho, e acompanha quando a caixa rola. */
   var MARGEM = 8;
   function caixaVisivel(el) {
-    var c = { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth };
+    // v115: a janela conta com 8 px de folga; colado na borda não "cabe" (Salvar como modelo a 1366).
+    var c = { top: MARGEM, left: MARGEM, bottom: window.innerHeight - MARGEM, right: window.innerWidth - MARGEM };
     for (var p = el.parentElement; p && p !== document.body; p = p.parentElement) {
       var s = getComputedStyle(p);
       if (/(auto|scroll|hidden|clip)/.test(s.overflowY + ' ' + s.overflowX)) {
@@ -171,6 +172,8 @@
     return c;
   }
   function cabe(r, c) { return r.top >= c.top && r.bottom <= c.bottom && r.left >= c.left && r.right <= c.right; }
+  // A caixa sem a escala da entrada (0,96): medida no meio do movimento, parecia caber e saía 5 px da janela ao crescer.
+  function medir(el) { var v = el.style.getPropertyValue('transform'), pr = el.style.getPropertyPriority('transform'); el.style.setProperty('transform', 'none', 'important'); var r = el.getBoundingClientRect(); el.style.setProperty('transform', v, pr); return r; }
   function soltar(el) {
     if (!el.hasAttribute('data-popout-fixo')) return;
     if (window.cdmlCamada) window.cdmlCamada.soltar(el);
@@ -179,7 +182,7 @@
   }
   function prender(el) {
     var a = el.parentElement.getBoundingClientRect();
-    var r = el.getBoundingClientRect();
+    var r = medir(el);
     /* v113: com Popover e âncora em CSS, o pop-out sobe para a camada de cima e o navegador o prende ao gatilho, vira o lado
        e acompanha a rolagem (camada-nativa.css). A largura medida fica fixa pelo mesmo motivo de baixo. */
     if (window.cdmlCamada && window.cdmlCamada.apoia) {
@@ -205,12 +208,12 @@
     el.classList.remove('popout--cima-auto');
     if (getComputedStyle(el).position === 'fixed') return;
     var c = caixaVisivel(el);
-    if (cabe(el.getBoundingClientRect(), c)) return;
+    if (cabe(medir(el), c)) return;
     var ancora = el.parentElement.getBoundingClientRect();
-    var r = el.getBoundingClientRect();
+    var r = medir(el);
     if (r.bottom > c.bottom && ancora.top - c.top > r.height + MARGEM) {
       el.classList.add('popout--cima-auto');
-      if (cabe(el.getBoundingClientRect(), c)) return;
+      if (cabe(medir(el), c)) return;
       el.classList.remove('popout--cima-auto');
     }
     prender(el);
