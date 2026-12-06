@@ -39,7 +39,7 @@
             {
                 <Indicador Rotulo="A cobrar" Indice="1" Apoio="@Formato.Quantos(fila.Quantos(TipoDeSugestao.Cobrar), "conta vencida sem cobrança", "contas vencidas sem cobrança")" data-numero="a-cobrar">@Formato.Dinheiro(fila.ACobrar)</Indicador>
             }
-            <Indicador Rotulo="Adiadas e dispensadas" Indice="2" Apoio="voltam no dia marcado" data-numero="deixadas"><span data-conta>@fila.Deixadas.Count</span></Indicador>
+            <Indicador Rotulo="Adiadas e dispensadas" Indice="2" Apoio="as adiadas voltam no dia marcado" data-numero="deixadas"><span data-conta>@fila.Deixadas.Count</span></Indicador>
         </FaixaDeIndicadores>
         if (fila.Tipos.Count == 0)
         {
