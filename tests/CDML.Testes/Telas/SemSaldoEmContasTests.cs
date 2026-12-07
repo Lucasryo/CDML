@@ -81,7 +81,7 @@ public class SemSaldoEmContasTests : ContextoDasTelas
         dia.Estornado.Should().BeGreaterThan(0m, "o estorno de hoje soma no Estornado");
 
         var t = AbrirEntradasESaidas();
-        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Entrou", "Saiu", "Estornado");
+        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Entrou no balcão", "Saiu", "Estornado");
         t.Find("[data-numero=estornado]").TextContent.Should().Contain(dia.Estornado.ToString("N2", CDML.Web.Design.Formato.PtBr)).And.Contain("já fora do que entrou");
         t.FindAll("[data-numero=saldo], [data-por-forma]").Should().BeEmpty();
         t.FindAll("tr[data-chave]").Should().NotBeEmpty("a lista de lançamentos e estornos fica");
@@ -96,7 +96,7 @@ public class SemSaldoEmContasTests : ContextoDasTelas
     public void Entradas_e_saidas_ligado_mostra_o_saldo_do_dia_por_forma_e_no_lancar_saida()
     {
         var t = AbrirEntradasESaidas();
-        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Entrou", "Saiu", "Saldo do dia");
+        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Entrou no balcão", "Saiu", "Saldo do dia");
         t.FindAll("[data-por-forma]").Should().ContainSingle();
         NaFila(t, () => t.Find("[data-acao=lancar-saida]").Click());
         Esperar(t, () => t.FindAll("#ls-valor").Count == 1);

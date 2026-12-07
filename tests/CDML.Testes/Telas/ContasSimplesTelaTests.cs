@@ -65,8 +65,8 @@ public class ContasSimplesTelaTests : ContextoDasTelas
     [Fact]
     public void Conta_de_paciente_em_aberto_diz_em_aberto_desde_e_nunca_atrasada_e_a_de_convenio_segue_atrasada()
     {
-        ContasSimples.PrazoDe(Conta(-3, dePaciente: true)).Should().Be("em aberto desde 13/11", "o paciente paga no ato: não existe conta de paciente atrasada");
-        ContasSimples.PrazoDe(Conta(-1, dePaciente: true)).Should().Be("em aberto desde 15/11");
+        ContasSimples.PrazoDe(Conta(-3, dePaciente: true)).Should().Be("Paciente · em aberto desde 13/11", "o paciente paga no ato: não existe conta de paciente atrasada; o rótulo diz por que está em A vencer (Chefe, D10)");
+        ContasSimples.PrazoDe(Conta(-1, dePaciente: true)).Should().Be("Paciente · em aberto desde 15/11");
         ContasSimples.PrazoDe(Conta(-3, dePaciente: false)).Should().Be("atrasada há 3 dias", "convênio e fornecedor seguem como estavam");
         ContasSimples.PrazoDe(Conta(-1, dePaciente: false)).Should().Be("atrasada há 1 dia");
         ContasSimples.PrazoDe(Conta(0, dePaciente: true)).Should().Be("vence hoje");
@@ -94,6 +94,29 @@ public class ContasSimplesTelaTests : ContextoDasTelas
         var t = Abrir<ContasAReceber>("receber");
         t.FindAll("[role=tab]").Select(a => a.TextContent).Should().Contain(x => x.StartsWith("Recebidas", StringComparison.Ordinal));
         t.FindAll("#aba-convenio").Should().ContainSingle("a visão Por convênio continua");
+    }
+
+    [Theory]
+    [InlineData("receber")]
+    [InlineData("pagar")]
+    public void No_celular_as_notas_ficam_atras_de_um_botao_e_a_lista_sobe(string tela)
+    {
+        // L11/D7 (v117, Chefe): a 390 o cabeçalho era alto e a primeira conta começava embaixo do botão flutuante.
+        IRenderedFragment t = tela == "receber" ? Abrir<ContasAReceber>(tela) : Abrir<ContasAPagar>(tela);
+        var acoes = t.Find("[data-acoes-da-pagina]");
+        var chave = acoes.QuerySelector("input[data-notas-celular]");
+        chave.Should().NotBeNull("Exportar e Importar notas ficam atrás de um botão \"Notas\" no celular");
+        acoes.QuerySelector($"label[for='{chave!.Id}']")!.TextContent.Should().Contain("Notas");
+        acoes.QuerySelectorAll("[data-acao=exportar-notas], [data-acao=importar-notas]").Should().HaveCount(2, "os botões continuam um só cada, sem cópia para o celular");
+        if (tela == "receber")
+            t.Find("[data-visoes-juntas]").QuerySelector("#aba-convenio").Should().NotBeNull("Títulos e Por convênio dividem a linha da porta no celular");
+
+        var raiz = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(raiz, "CDML.sln"))) raiz = Path.GetDirectoryName(raiz)!;
+        var css = File.ReadAllText(Path.Combine(raiz, "src", "CDML.Web", "wwwroot", "css", "celular.css"));
+        css.Should().Contain("[data-acoes-da-pagina]:has(> .acoes-celular__chave:not(:checked)) > .botao:is([data-acao=exportar-notas], [data-acao=importar-notas]) { display: none; }")
+           .And.Contain(".visoes-juntas { display: flex;")
+           .And.Contain(".barra-filtros[data-barra-filtros=\"cs\"] .barra-filtros__conta { position: absolute;");
     }
 
     [Fact]
@@ -152,6 +175,16 @@ public class ContasSimplesTelaTests : ContextoDasTelas
         linha.QuerySelector("[data-acao=desfazer-na-linha]").Should().BeNull("depois da devolução o Desfazer de 1 clique não vale");
         NaFila(t, () => linha.QuerySelector("[data-acao=recibo]")!.Click());
         Esperar(t, () => t.FindAll("[data-recibo-formal]").Count == 1);
+    }
+
+    [Fact]
+    public void Na_lista_de_contas_a_pagar_o_valor_fica_neutro_sem_sinal_nem_vermelho()
+    {
+        // v117 (QA de Design, teste de leigo): toda linha de contas a pagar é saída; "−" e vermelho em todas eram alarme em tudo.
+        var t = Abrir<ContasAPagar>("pagar");
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0);
+        var valores = t.FindAll("tr[data-linha] [data-valor]");
+        valores.Should().NotBeEmpty().And.OnlyContain(v => !v.ClassList.Contains("valor--saida") && !v.TextContent.Contains('−'));
     }
 
     [Fact]

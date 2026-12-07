@@ -295,13 +295,14 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
 /* ── Celular: a ação principal da tela fica ao alcance do polegar (responsivo.md, "Cabeçalho da página") ──────────────────
    Abaixo de 768, o botão cheio do cabeçalho (Agendar, Novo paciente, Nova guia, Lançar conta) sai do alto da tela e flutua
    embaixo, à direita, logo acima da barra do aplicativo, com a sombra de ação (ele flutua). As outras ações ficam no
-   cabeçalho. O conteúdo e os avisos ganham folga para nada ficar atrás dele. Folha e gaveta abertas o cobrem (véu). */
+   cabeçalho. O conteúdo e os avisos ganham folga para nada ficar atrás dele. Folha e gaveta abertas o cobrem (véu).
+   v117 (QA de Design, D6): a principal TRAVADA não flutua; fica no cabeçalho com o porquê. Travada no polegar cobria a lista à toa. */
 @media (max-width: 767px) {
-  .pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar) { position: fixed; right: calc(var(--esp-16) + var(--seguro-direita));
+  .pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar, :disabled, [data-leva-a]) { position: fixed; right: calc(var(--esp-16) + var(--seguro-direita));
     bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--esp-16)); z-index: var(--z-menu); flex: none; max-width: calc(100% - var(--esp-32));
     min-height: var(--controle-48); padding: 0 var(--esp-24); box-shadow: var(--sombra-acao); }
-  .app__conteudo:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar)) { padding-bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
-  body:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar)) .pilha-de-avisos { bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
+  .app__conteudo:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar, :disabled, [data-leva-a])) { padding-bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
+  body:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar, :disabled, [data-leva-a])) .pilha-de-avisos { bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
   /* Só a principal no cabeçalho: o espaço que ela deixa não fica vazio. */
   .pagina__cab [data-acoes-da-pagina]:not(:has(> :not(.botao--principal))) { display: contents; }
 }
@@ -385,6 +386,40 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .filtros-celular__chave:checked + .filtros-celular__botao { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); color: var(--cor-acao-texto); }
   .barra-filtros__linha:has(> .filtros-celular__chave:not(:checked)) > :not(.busca, .filtros-celular__chave, .filtros-celular__botao, .barra-filtros__conta) { display: none; }
   .barra-filtros__linha:has(> .filtros-celular__chave:checked) > :not(.busca, .filtros-celular__chave, .filtros-celular__botao, .barra-filtros__conta) { flex: 0 1 auto; }
+}
+
+/* L11/D7 (v117, Chefe): no celular, o cabeçalho de Contas a receber e a pagar era alto e a lista começava embaixo do botão
+   flutuante. Exportar e Importar notas ficam atrás de "Notas" (mesmo padrão do "Filtros"), na linha do título; as duas fileiras
+   de abas dividem uma linha; a contagem da busca sai da vista (as abas já contam) e a busca divide a linha com "Filtros";
+   o aviso de devolução fica numa linha. */
+.acoes-celular__chave { position: absolute; top: 0; left: 0; width: var(--traco-1); height: var(--traco-1); margin: 0; overflow: hidden; clip-path: inset(50%); opacity: 0; }
+.acoes-celular__chave, .acoes-celular__botao { display: none; }
+@media (max-width: 767px) {
+  .painel-cab[data-tela-fin] { flex-wrap: wrap; align-items: center; }
+  .painel-cab[data-tela-fin] > .linha:first-child { flex: 1 1 0; }
+  .painel-cab[data-tela-fin] > [data-acoes-da-pagina] { flex: 0 1 auto; justify-content: flex-end; }
+  .painel-cab[data-tela-fin] > [data-acoes-da-pagina]:has(> .acoes-celular__chave:checked) { flex: 1 1 100%; }
+  [data-acoes-da-pagina] > .acoes-celular__chave { display: block; }
+  [data-acoes-da-pagina] > .acoes-celular__botao { display: inline-flex; align-items: center; justify-content: center; gap: var(--esp-8); min-height: var(--controle-48); padding: 0 var(--esp-16);
+    border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-pilula); background: var(--cor-superficie); color: var(--cor-texto); font: var(--tipo-botao); cursor: pointer; }
+  .acoes-celular__chave:focus-visible + .acoes-celular__botao { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
+  .acoes-celular__chave:checked + .acoes-celular__botao { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+  [data-acoes-da-pagina]:has(> .acoes-celular__chave:not(:checked)) > .botao:is([data-acao=exportar-notas], [data-acao=importar-notas]) { display: none; }
+
+  .visoes-juntas { display: flex; align-items: center; gap: var(--esp-8); min-width: 0; }
+  .visoes-juntas > .porta-com-visoes { flex: 0 1 auto; margin-bottom: 0; }
+  .visoes-juntas > .segmentado--abas { flex: 1 1 0; min-width: 0; }
+  .visoes-juntas .porta-com-visoes .segmento { padding: 0 var(--esp-8); }
+  .visoes-juntas > .segmentado--abas { gap: 0; }
+  .visoes-juntas > .segmentado--abas .segmento { padding-inline: var(--esp-8); }
+
+  .barra-filtros[data-barra-filtros="cs"] .barra-filtros__linha { flex-wrap: nowrap; }
+  .barra-filtros[data-barra-filtros="cs"] .barra-filtros__linha:has(> .filtros-celular__chave:checked) { flex-wrap: wrap; }
+  .barra-filtros[data-barra-filtros="cs"] .barra-filtros__linha > .busca { flex: 1 1 0; }
+  .barra-filtros[data-barra-filtros="cs"] .barra-filtros__conta { position: absolute; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .faixa-acao .aviso--compacto[data-a-devolver-pendente] { padding: var(--esp-4) var(--esp-8) var(--esp-4) var(--esp-16); }
+  .faixa-acao .aviso--compacto[data-a-devolver-pendente] .aviso__texto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 }
 
 /* D020 (dossiê, 20/11): exemplo de campo que não cabe termina em reticências, nunca cortado no meio da palavra. */

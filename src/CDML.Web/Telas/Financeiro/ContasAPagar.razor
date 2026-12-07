@@ -24,6 +24,9 @@
     <div class="linha linha--quebra g-8" data-acoes-da-pagina>
         @if (Usuario.Pode(P.Lancar))
         {
+            @* L11/D7 (v117): no celular, Exportar e Importar notas ficam atrás de um botão "Notas", na linha do título. *@
+            <input type="checkbox" class="acoes-celular__chave" id="notas-celular-pagar" aria-label="Notas: exportar e importar" data-notas-celular />
+            <label class="acoes-celular__botao" for="notas-celular-pagar"><Icone Nome="arquivo" /><span>Notas</span></label>
             <Botao Tipo="texto" Icone="baixar" OnClick="() => _exportar = true" data-acao="exportar-notas">Exportar notas</Botao>
             <Botao Icone="arquivo" OnClick="() => _importar = true" data-acao="importar-notas">Importar notas</Botao>
             <span class="acao-do-polegar"><Botao Tipo="principal" Icone="mais" OnClick="() => _nova = true" data-acao="lancar">Nova conta</Botao></span>

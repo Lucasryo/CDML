@@ -57,7 +57,7 @@ public class RevisaoDasTelasDaRecepcaoTests : ContextoDasTelas
     public void Entradas_e_saidas_tem_entrou_saiu_e_saldo_e_a_lista_diz_quem_lancou()
     {
         var t = Abrir<EntradasESaidas>(x => x.FindAll("[data-numero]").Count > 0);
-        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Entrou", "Saiu", "Saldo do dia");
+        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Entrou no balcão", "Saiu", "Saldo do dia");
         t.FindAll("thead th").Select(h => h.TextContent).Should().Contain("Quem lançou");
         t.Markup.Should().NotContain("Recebido às", "rótulo curto: Hora");
     }

@@ -316,6 +316,46 @@ public sealed class LigacoesSobreOMotorTests
         linha.TemVencido.Should().BeTrue();
     }
 
+    /// <summary>
+    /// TOP 5 item 1 (v117, D11): a alçada que já existia no motor ganhou tela. Com R$ 10.000, a conta de R$ 25.000 pede aprovação antes
+    /// de pagar; em branco, desliga (a mesma conta paga direto). Salvar a alçada não apaga o PIX. Dados fictícios.
+    /// </summary>
+    [FatoComBanco]
+    public async Task A_alcada_salva_pela_tela_faz_a_conta_de_25_mil_pedir_aprovacao_e_em_branco_desliga()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync();
+        await a.PlanoInicialAsync();
+        var tela = Integracoes(a);
+        (await tela.SalvarPixAsync(new("financeiro@exemplo.invalid", "CLINICA FICTICIA", "CIDADE EXEMPLO"))).Ok.Should().BeTrue();
+        var banco = await a.ContaAsync("Banco Fictício · movimento", saldoInicial: 50000m);
+        var fornecedor = await a.ContraparteAsync("Fornecedor Fictício de Equipamentos", D.TipoDeContraparte.Fornecedor);
+        var categoria = await a.CategoriaAsync("5.01");
+        var (_, conta) = await a.TituloAsync(new NovoTitulo(CDML.Dominio.Financeiro.NaturezaDoTitulo.Pagar, fornecedor, "Equipamento fictício", null, categoria,
+            new DateOnly(2026, 11, 1), [new ParcelaInformada(25000m, new DateOnly(2026, 11, 20))]));
+
+        var negativa = await tela.SalvarAlcadaAsync(-5m);
+        negativa.Ok.Should().BeFalse("negativo não desliga em silêncio");
+        negativa.Erros["Limite"].Should().Be("Use um valor acima de zero, ou deixe em branco para desligar.");
+        (await tela.LerAsync()).LimiteDeAprovacao.Should().BeNull();
+
+        var salva = await tela.SalvarAlcadaAsync(10000m);
+        salva.Ok.Should().BeTrue(salva.Mensagem);
+        salva.Mensagem.Should().Contain("acima de R$").And.Contain("10.000,00");
+        var lido = await tela.LerAsync();
+        lido.LimiteDeAprovacao.Should().Be(10000m);
+        lido.Pix.Chave.Should().Be("financeiro@exemplo.invalid", "salvar a alçada não apaga o PIX");
+
+        a.Usuario.EntrarComoFinanceiro();
+        var bloqueado = await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(conta, banco, new DateOnly(2026, 11, 12), 25000m));
+        bloqueado.Campo.Should().Be("aprovacao", "R$ 25.000 passa da alçada de R$ 10.000: pede aprovação antes de pagar");
+
+        a.Usuario.EntrarComoGestor();
+        (await tela.SalvarAlcadaAsync(null)).Mensagem.Should().Contain("desligada");
+        (await tela.LerAsync()).LimiteDeAprovacao.Should().BeNull();
+        a.Usuario.EntrarComoFinanceiro();
+        (await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(conta, banco, new DateOnly(2026, 11, 12), 25000m))).Sucesso.Should().BeTrue("sem alçada, paga direto");
+    }
+
     [FatoComBanco]
     public async Task Salvar_o_PIX_nao_apaga_os_dados_da_clinica_e_salvar_a_clinica_nao_apaga_o_PIX()
     {

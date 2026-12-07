@@ -80,6 +80,20 @@
             </section>
         }
 
+        @if (Usuario.Pode(P.Configurar))
+        {
+            @* TOP 5 item 1 (v117, D11): a alçada que já existia no motor ganhou tela. Vazio = desligada, e a frase diz isso. *@
+            <section class="pilha g-8 larg-form" aria-labelledby="rc-alcada" data-alcada>
+                <h2 class="t-16" id="rc-alcada">Aprovação de contas a pagar</h2>
+                <p class="t-14" data-alcada-frase>@(_limite is { } lim ? $"Contas a pagar acima de {Formato.Dinheiro(lim)} pedem aprovação (Aprovar ou Recusar) antes de pagar." : "Desligada: toda conta a pagar vai direto para Pagar, sem aprovação.")</p>
+                <div class="linha g-8 alinha-fim">
+                    <CampoDinheiro Rotulo="Pagar acima de (precisa de aprovação)" Id="rc-alcada-valor" Valor="_novoLimite" ValorChanged="v => _novoLimite = v" Opcional="true"
+                                   Dica="Em branco: sem aprovação." Erro="@_rAlcada?.Erro("Limite")" />
+                    <Botao OnClick="SalvarAlcadaAsync" RotuloAoGravar="Salvando…" data-acao="salvar-alcada">Salvar</Botao>
+                </div>
+            </section>
+        }
+
         @if (_balcao is not null && PodeBalcao)
         {
             <section class="pilha g-8 larg-form" aria-labelledby="rc-pacote" data-aviso-do-pacote>
@@ -174,7 +188,11 @@
         {
             // Em sequência (lição: nunca leituras em paralelo no mesmo contexto).
             if (PodeBalcao) _balcao = (await Tabela.LerAsync()).Contas;
-            if (Usuario.Pode(P.Configurar) || PodeBalcao) _pix = (await Integracoes.LerAsync()).Pix;
+            if (Usuario.Pode(P.Configurar) || PodeBalcao)
+            {
+                var integracoes = await Integracoes.LerAsync();
+                (_pix, _limite, _novoLimite) = (integracoes.Pix, integracoes.LimiteDeAprovacao, integracoes.LimiteDeAprovacao);
+            }
             if (PodeContas || Usuario.Pode(P.Ver)) _contas = await Cadastros.ContasAsync();
             _aviso = _balcao?.AvisoDoPacoteComSessoes?.ToString(Formato.PtBr);
             _estado = EstadoDaLeitura.Pronto;
@@ -224,6 +242,18 @@
         Notificacoes.Sucesso("Recebimento salvo.");
         _trocando = null;
         await CarregarAsync();
+    }
+
+    private decimal? _limite, _novoLimite;
+    private ResultadoDaAcao? _rAlcada;
+    private async Task SalvarAlcadaAsync()
+    {
+        _rAlcada = await Integracoes.SalvarAlcadaAsync(_novoLimite);
+        if (!_rAlcada.Ok) return;
+        Notificacoes.Sucesso(_rAlcada.Mensagem);
+        // Nota 2: o 0 vale como desligado, e o campo volta em branco.
+        _limite = _novoLimite is > 0 ? _novoLimite : null;
+        (_novoLimite, _rAlcada) = (_limite, null);
     }
 
     private async Task SalvarAvisoAsync()

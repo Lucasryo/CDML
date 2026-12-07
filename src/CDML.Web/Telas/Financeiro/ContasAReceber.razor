@@ -26,18 +26,23 @@
     <div class="linha linha--quebra g-8" data-acoes-da-pagina>
         @if (Usuario.Pode(P.Lancar))
         {
+            @* L11/D7 (v117): no celular, Exportar e Importar notas ficam atrás de um botão "Notas", na linha do título. *@
+            <input type="checkbox" class="acoes-celular__chave" id="notas-celular-receber" aria-label="Notas: exportar e importar" data-notas-celular />
+            <label class="acoes-celular__botao" for="notas-celular-receber"><Icone Nome="arquivo" /><span>Notas</span></label>
             <Botao Tipo="texto" Icone="baixar" OnClick="() => _exportar = true" data-acao="exportar-notas">Exportar notas</Botao>
             <Botao Icone="arquivo" OnClick="() => _importar = true" data-acao="importar-notas">Importar notas</Botao>
             <span class="acao-do-polegar"><Botao Tipo="principal" Icone="mais" OnClick="() => _nova = true" data-acao="nova">Nova conta</Botao></span>
         }
     </div>
 </header>
-<PortaComVisoes Grupo="PortasDoFinanceiro.ContasAReceber" Ativa="contas" />
+@* L11/D7 (v117): as duas fileiras de abas (Contas | Notas fiscais e Títulos | Por convênio) dividem uma linha no celular. *@
+<div class="visoes-juntas" data-visoes-juntas>
+    <PortaComVisoes Grupo="PortasDoFinanceiro.ContasAReceber" Ativa="contas" />
+    <Abas Itens="Visoes" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Visões de contas a receber" />
+</div>
 
 <AtendidosSemContaNaTela AoLancar="RelerAsync" />
 <DevolucoesPendentesNaTela />
-
-<Abas Itens="Visoes" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Visões de contas a receber" />
 
 @if (_visao == "convenio")
 {

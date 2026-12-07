@@ -257,6 +257,9 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .barra-filtros__opcoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-4) var(--esp-16); }
 .barra-filtros__pe { justify-content: flex-end; padding-top: var(--esp-8); }
 .filtro--menu { gap: var(--esp-4); max-width: var(--larg-240); }
+/* v117 (QA de Design, D8): no cabeçalho da tela o chip escolhe o contexto (a conta do extrato, o mês), não filtra a lista: cabe o nome
+   inteiro ("Banco fictício · conta movimento"), até 400; o 240 vale na barra de filtros. */
+.painel-cab .filtro--menu { max-width: var(--larg-400); }
 .filtro--menu > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .filtro--menu[data-ativo="true"] { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); color: var(--cor-acao-texto); }
 .filtro--menu[data-ativo="true"] .icone, .filtro--menu[data-ativo="true"] .num { color: var(--cor-acao-texto); }
@@ -296,6 +299,8 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .porta-com-visoes .segmentado::-webkit-scrollbar { display: none; }
 .porta-com-visoes .segmento { flex: none; height: var(--controle-32); padding: 0 var(--esp-16); font-weight: var(--peso-medio); }
 @media (max-width: 599px) { .porta-com-visoes .segmento { height: var(--controle-48); } }
+/* L11/D7 (v117): a porta e as abas da tela juntas numa linha só no celular (celular.css); acima disso, cada uma na sua fileira. */
+.visoes-juntas { display: contents; }
 /* v6: as visões de uma tela são abas sublinhadas, com a contagem ao lado. */
 .segmentado--abas { align-self: stretch; display: flex; gap: var(--esp-24); border-bottom: var(--traco-1) solid var(--cor-borda); }
 /* Onda 5 (20/11): em toda largura a faixa de abas rola DENTRO dela quando não cabe (em 1024, com 8 abas e contagens, passava
@@ -471,6 +476,9 @@ h1, h2, h3, .passo-cartao__texto, .cartao__cab h2 { text-wrap: balance; }
 .grafico { width: 100%; height: auto; display: block; overflow: visible; }
 .grafico__grade { stroke: var(--graf-grade); stroke-width: var(--traco-1); }
 .grafico__eixo { fill: var(--cor-texto-suave); font-size: var(--texto-12); font-family: var(--fonte); }
+/* v117 (QA de Design, D9): o desenho tem 1040 de largura e encolhe com a tela; em 1024 o texto do eixo caía a ~10 px. De 768 a 1279
+   o eixo cresce na mesma razão (1040 ÷ ~830), para ficar em 12 px na tela; abaixo de 768 vale o x3 do celular.css. */
+@media not all and (max-width: 767px) { @media (max-width: 1279px) { .grafico .grafico__eixo { font-size: calc(var(--texto-12) * 1.25); } } }
 .grafico__linha { fill: none; stroke: var(--graf-1); stroke-width: var(--graf-linha); stroke-linecap: round; stroke-linejoin: round; }
 .grafico__linha--meta { stroke: var(--graf-6); stroke-width: var(--graf-linha-fina); stroke-dasharray: var(--esp-4) var(--esp-8); }
 .grafico__area { fill: var(--graf-preenche); } /* plano e leve: sem degradê de enfeite */

@@ -14,6 +14,7 @@
 @inject ILogger<EntradasESaidas> Log
 @inject PrazoDasLeiturasDeApoio Prazo
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
+@inject CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios Relatorios
 @* Entradas e saídas (caixa simples, dono, 26/11/2026: "apenas ter entrada e saída sem isso de caixa … saber o que entrou e quem
    lançou"). Substitui o caixa do balcão e o caixa do dia: nada de abrir, fechar, contar ou gaveta. O dia (com troca de dia), o que
    entrou, saiu e o saldo, por forma (v99: o recurso "Saldo em contas" desligado troca o saldo pelo estornado e tira o por forma); a lista com hora, paciente ou descrição, forma, QUEM LANÇOU, situação e valor; o filtro só
@@ -43,7 +44,7 @@
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando o dia…</p>
-        <FaixaDeIndicadores Colunas="3" Rotulo="O dia">@foreach (var r in new[] { "Entrou", "Saiu", _saldoEmContas ? "Saldo" : "Estornado" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <FaixaDeIndicadores Colunas="3" Rotulo="O dia">@foreach (var r in new[] { "Entrou no balcão", "Saiu", _saldoEmContas ? "Saldo" : "Estornado" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
         <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
         break;
     case EstadoDaLeitura.Falha:
@@ -52,7 +53,7 @@
     default:
         var d = _leitura.Dado!;
         <FaixaDeIndicadores Colunas="3" Rotulo="O dia">
-            <Indicador Rotulo="Entrou" Indice="0" Apoio="@ApoioDoEntrou(d)" data-numero="entrou"><Valor Quantia="d.Entrou" /></Indicador>
+            <Indicador Rotulo="Entrou no balcão" Indice="0" Apoio="@ApoioDoEntrou(d)" data-numero="entrou"><Valor Quantia="d.Entrou" /></Indicador>
             <Indicador Rotulo="Saiu" Indice="1" Apoio="@ApoioDasFormas(d, f => f.Saiu)" data-numero="saiu"><Valor Quantia="d.Saiu" /></Indicador>
             @if (_saldoEmContas)
             {
@@ -64,6 +65,13 @@
                 <Indicador Rotulo="Estornado" Indice="2" Apoio="@ApoioDoEstornado(d)" data-numero="estornado"><Valor Quantia="d.Estornado" /></Indicador>
             }
         </FaixaDeIndicadores>
+        @* Q15 (Chefe, 07/12/2026): o "Entrou" é só o do balcão; o RDO soma também o recebido em Contas a receber e de convênio. A linha diz a
+           diferença, com o valor da mesma leitura do RDO (só para quem vê o financeiro). *@
+        @* Nota 4: o valor de fora não segue os filtros Quem e Forma; com filtro, a linha sai para não parecer filtrada. *@
+        @if (_foraDoBalcao is { } fora && _filtros.Um(FiltroQuem) is null && _filtros.Um(FiltroForma) is null)
+        {
+            <p class="suave" data-recebido-fora-do-balcao>Recebido fora do balcão @(d.Dia == Relogio.Hoje ? "hoje" : "no dia") (convênio e contas): <strong><Valor Quantia="fora" /></strong> · <a href="@($"relatorios/imprimir?tipo=Rdo&de={_dia:yyyy-MM-dd}&ate={_dia:yyyy-MM-dd}")" data-acao="ver-rdo-do-dia">ver no RDO do dia</a></p>
+        }
         @if (_saldoEmContas)
         {
             <div class="es-por-forma" data-por-forma>
@@ -317,7 +325,20 @@
         }
     }
 
-    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.DiaAsync(Filtro(), ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Entradas e saídas: o dia não foi lido"));
+    private decimal? _foraDoBalcao;
+
+    private async Task CarregarAsync()
+    {
+        await _leitura.CarregarAsync(ct => Servico.DiaAsync(Filtro(), ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Entradas e saídas: o dia não foi lido"));
+        // Q15: depois da leitura do dia (nunca em paralelo); sem resposta no prazo, a linha não aparece.
+        // Qualidade, nota 2: a resposta atrasada de outro dia não sobrescreve o dia da tela (geração pelo dia pedido).
+        var dia = _dia;
+        var fora = Usuario.Pode(Fin.Ver)
+            ? await LeituraDeApoio.ComPrazoAsync<decimal?>(async ct => await Relatorios.RecebidoForaDoBalcaoAsync(dia, ct), null, Prazo.Valor,
+                ex => Log.LogWarning(ex, "Entradas e saídas: recebido fora do balcão não lido"))
+            : null;
+        if (dia == _dia) _foraDoBalcao = fora;
+    }
 
     private FiltroDoDia Filtro() => new(_dia, _filtros.Um(FiltroQuem), Enum.TryParse<FormaNoBalcao>(_filtros.Um(FiltroForma), out var f) ? f : null);
 

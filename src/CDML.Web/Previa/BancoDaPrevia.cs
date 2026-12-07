@@ -41,6 +41,9 @@ public sealed class BancoDaPrevia
 
     /// <summary>Os meses reabertos na prévia: quem, quando e o motivo (G16).</summary>
     public Dictionary<(int Ano, int Mes), (string Por, DateTimeOffset Em, string Motivo)> Reaberturas { get; } = [];
+    /// <summary>TOP 5 item 1 (v117): a alçada de aprovação da prévia; nula = desligada.</summary>
+    public decimal? LimiteDeAprovacao { get; set; }
+
     public ChavePixDaClinica Pix { get; set; } = new("financeiro@clinicacdml.exemplo", "CLINICA CDML", "SAO PAULO");
     public List<FeriadoNaTela> Feriados { get; } = [];
 

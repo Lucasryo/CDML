@@ -25,7 +25,7 @@ public class EntradasESaidasTelaTests : ContextoDasTelas
     public void O_dia_tem_entrou_saiu_saldo_por_forma_e_a_lista_com_quem_lancou_sem_nada_de_caixa()
     {
         var t = Abrir();
-        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Entrou", "Saiu", "Saldo do dia");
+        t.FindAll("[data-numero] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Entrou no balcão", "Saiu", "Saldo do dia");
         t.FindAll("[data-por-forma] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Dinheiro", "PIX", "Débito", "Crédito");
         t.FindAll("thead th").Select(h => h.TextContent).Should().Equal("Hora", "Paciente ou descrição", "Forma", "Quem lançou", "Situação", "Valor");
         t.FindAll("[data-lancado-por]").Should().OnlyContain(c => !string.IsNullOrWhiteSpace(c.TextContent));
