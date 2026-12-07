@@ -115,4 +115,7 @@ public interface ICentralDeRelatorios
 
     /// <summary>Monta o relatório. Sem permissão para ele: <see cref="UnauthorizedAccessException"/>.</summary>
     Task<RelatorioPronto> GerarAsync(PedidoDeRelatorio pedido, CancellationToken ct = default);
+
+    /// <summary>O recebido fora do balcão no dia (Contas a receber, convênio, outra receita), a mesma parte do Recebido do RDO. Sem acesso ao RDO: <see cref="UnauthorizedAccessException"/>.</summary>
+    Task<decimal> RecebidoForaDoBalcaoAsync(DateOnly dia, CancellationToken ct = default);
 }

@@ -14,8 +14,10 @@
 else if (_lista.Count > 0)
 {
     <FaixaDeAcao Tipo="atencao" Compacta="true" data-a-devolver-pendente>
-        <ChildContent>Devolver @Formato.Dinheiro(_lista.Sum(d => d.Valor)) a @Formato.Quantos(_lista.Count, "conta paga", "contas pagas")</ChildContent>
-        <Acao><Botao Tipo="texto" OnClick="() => _aberto = true" data-acao="ver-a-devolver">Ver quem</Botao></Acao>
+        @* LQ4 (v117, teste de leigo): "Devolver R$ X" parecia um botão e era só texto. Agora a frase diz o fato e quem devolve; o botão
+           "Devolver" é de quem tem a permissão (abre a lista com "Registrar a devolução"); os outros veem "Ver quem". *@
+        <ChildContent>A clínica deve <strong>@Formato.Dinheiro(_lista.Sum(d => d.Valor))</strong> a @Formato.Quantos(_lista.Select(d => d.Paciente).Distinct().Count(), "paciente", "pacientes")@(PodeDevolver ? null : ". Quem devolve: o gestor")</ChildContent>
+        <Acao><Botao Tipo="texto" OnClick="() => _aberto = true" data-acao="ver-a-devolver">@(PodeDevolver ? "Devolver" : "Ver quem")</Botao></Acao>
     </FaixaDeAcao>
 }
 
@@ -27,7 +29,7 @@ else if (_lista.Count > 0)
             <Linha Context="d">
                 <td data-conta-a-devolver="@d.TituloId"><Celula Sub="@d.Referente">@d.Paciente</Celula></td>
                 <td class="num"><Valor Quantia="d.Valor" /></td>
-                <td class="col-acao">@if (d.RecebimentoId is not null && Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.DevolverAoPaciente)) {<Botao Tipo="texto" OnClick="() => Registrar(d)" data-acao="registrar-devolucao">Registrar a devolução</Botao>}</td>
+                <td class="col-acao">@if (d.RecebimentoId is not null && PodeDevolver) {<Botao Tipo="texto" OnClick="() => Registrar(d)" data-acao="registrar-devolucao">Registrar a devolução</Botao>}</td>
             </Linha>
         </TabelaExtrato>
     </ChildContent>
@@ -36,6 +38,7 @@ else if (_lista.Count > 0)
 @code {
     private IReadOnlyList<DevolucaoPendente> _lista = [];
     private bool _falhou, _aberto;
+    private bool PodeDevolver => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.DevolverAoPaciente);
 
     private void Registrar(DevolucaoPendente d)
     {

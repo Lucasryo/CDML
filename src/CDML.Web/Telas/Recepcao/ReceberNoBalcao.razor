@@ -207,7 +207,7 @@ else
                                         }
                                     </div>
                                 }
-                                <p class="t-12 @(Falta == 0 ? "cor-sucesso" : "suave")" data-falta>@TextoDaFalta</p>
+                                <p class="t-12 @(Falta == 0 ? "cor-sucesso" : "suave")" data-falta>@(_usadas.Count == 0 ? "Escolha as formas: toque em cada uma que a pessoa usa." : TextoDaFalta)</p>
                             </div>
                         }
                         foreach (var forma in FormasEmUso)
@@ -390,11 +390,8 @@ else
     {
         _modo = modo;
         _r = null;
-        if (modo == "dividir" && _usadas.Count == 0 && _cobranca is not null)
-        {
-            // Começa com as duas formas mais comuns do balcão; a pessoa marca e desmarca.
-            foreach (var f in new[] { FormaNoBalcao.Pix, FormaNoBalcao.Dinheiro }.Where(f => _cobranca.Formas.Any(x => x.Forma == f && x.Disponivel))) _usadas.Add(f);
-        }
+        // LQ7 (v117, teste de leigo): o Dividir começava com PIX e dinheiro ligados, e quem tocava em "Dinheiro" para usar o desligava.
+        // Agora começa com nenhuma forma ligada e a frase pede a escolha (nunca palpite).
 
         await PixSeForPreciso();
     }

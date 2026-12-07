@@ -175,7 +175,9 @@ public sealed partial class CentralDeRelatorios
             new("Encaixes", periodo.NaoCancelados.Count(h => h.A.Encaixe), TipoDaColuna.Inteiro),
             new("Ocupação", periodo.Ocupacao, TipoDaColuna.Percentual, periodo.Ofertados == 0 ? "sem horário ofertado na grade" : $"{periodo.Agendados} de {Quantos(periodo.Ofertados, "horário ofertado", "horários ofertados")}"),
             new("Faturado", periodo.Faturado, TipoDaColuna.Dinheiro, semValor > 0 ? Quantos(semValor, "atendimento sem valor", "atendimentos sem valor") : umDia ? $"{Dinheiro(acc.Faturado)} no mês até o dia" : "dos atendimentos realizados"),
-            new("Recebido", periodo.Recebido, TipoDaColuna.Dinheiro, umDia ? $"{Dinheiro(acc.Recebido)} no mês até o dia" : "toda entrada do período menos estornos"),
+            // Q15 (Chefe, 07/12/2026): o Recebido se divide em "no balcão" (o "Entrou no balcão" de Entradas e saídas) e "fora do balcão"
+            // (Contas a receber, convênio, outra receita); as duas partes somam o total.
+            new("Recebido", periodo.Recebido, TipoDaColuna.Dinheiro, $"{Dinheiro(periodo.RecebidoDe(l => !l.ForaDoBalcao))} no balcão + {Dinheiro(periodo.RecebidoDe(l => l.ForaDoBalcao))} fora do balcão"),
             new("A receber", periodo.AReceber, TipoDaColuna.Dinheiro, "dos atendimentos realizados, inclui quem saiu sem pagar"),
             new("Ticket médio", periodo.Ticket, TipoDaColuna.Dinheiro, periodo.Divisor == 0 ? "sem atendimento com valor" : TextoDoTicket(periodo)),
             new("Espera média", espera, TipoDaColuna.Minutos, "da chegada ao início do atendimento"),
@@ -441,6 +443,21 @@ public sealed partial class CentralDeRelatorios
             Colunas(("Dia", TipoDaColuna.Data), ("Agendados", TipoDaColuna.Inteiro), ("Ofertados", TipoDaColuna.Inteiro), ("Ocupação prevista", TipoDaColuna.Percentual),
                 ("A receber previsto", TipoDaColuna.Dinheiro)),
             linhas, Linha("Total", agendados.Count, ofTotal, Pct(agendados.Count, ofTotal), previsao.Sum(h => h.AReceber)));
+    }
+
+    /// <summary>
+    /// Q15 (Chefe, 07/12/2026): o "Recebido fora do balcão" de um dia, a mesma parte do Recebido do RDO (<see cref="EntradasForaDoBalcaoAsync"/>),
+    /// para a linha de Entradas e saídas. Só leitura; pede o mesmo acesso do RDO.
+    /// </summary>
+    public async Task<decimal> RecebidoForaDoBalcaoAsync(DateOnly dia, CancellationToken ct = default)
+    {
+        if (!AcessoAosRelatorios.De(Usuario).Disponiveis.Contains(TipoDeRelatorio.Rdo))
+        {
+            throw new UnauthorizedAccessException(AcessoAosRelatorios.FraseSemAcesso(TipoDeRelatorio.Rdo));
+        }
+
+        return (await EntradasForaDoBalcaoAsync(dia, dia, ct).ConfigureAwait(false))
+            .Where(l => l.Lancamento.Tipo is TipoDoLancamentoDoDia.Entrada or TipoDoLancamentoDoDia.Estorno).Sum(Sinal);
     }
 
     /// <summary>

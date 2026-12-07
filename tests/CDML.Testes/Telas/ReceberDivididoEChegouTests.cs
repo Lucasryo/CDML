@@ -36,6 +36,8 @@ public class ReceberDivididoEChegouTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("[data-acao=dividir]").Click());
         Esperar(t, () => t.FindAll("[data-dividir]").Count == 1);
+        t.FindAll("[data-usar][aria-pressed=true]").Should().BeEmpty("LQ7: o Dividir começa sem forma ligada (era PIX e dinheiro, um palpite)");
+        t.Find("[data-falta]").TextContent.Should().Be("Escolha as formas: toque em cada uma que a pessoa usa.");
         foreach (var ligada in t.FindAll("[data-usar][aria-pressed=true]").Select(b => b.GetAttribute("data-usar")).ToList())
             NaFila(t, () => t.Find($"[data-usar={ligada}]").Click());
         t.FindAll("[data-usar][aria-pressed=true]").Should().BeEmpty();
@@ -47,7 +49,7 @@ public class ReceberDivididoEChegouTests : ContextoDasTelas
         t.FindAll($"[data-lado-do-receber] [data-resumo=forma-{primeira}]").Should().ContainSingle("cada forma usada aparece no resumo");
 
         NaFila(t, () => t.Find($"[data-usar={primeira}]").Click());
-        t.Find("[data-falta]").TextContent.Should().StartWith("Faltam", "prova negativa: desligada, a forma deixa de contar");
+        t.Find("[data-falta]").TextContent.Should().Be("Escolha as formas: toque em cada uma que a pessoa usa.", "prova negativa: desligada, a forma deixa de contar e nenhuma fica ligada");
     }
 
     [Fact]
