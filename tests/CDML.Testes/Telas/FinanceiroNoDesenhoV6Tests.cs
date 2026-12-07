@@ -229,6 +229,8 @@ public class FinanceiroNoDesenhoV6Tests : ContextoDasTelas
         t.FindAll(".indicador .icone").Should().BeEmpty();
         t.FindAll(".botao--principal").Should().BeEmpty("tela de leitura");
         t.FindAll("header.painel-cab #fluxo-periodo, header.painel-cab [id^=fluxo-periodo]").Should().NotBeEmpty("o período fica no título");
+        // v117 (teste de leigo): os lançamentos do dia ficam no balcão; o fluxo leva até eles por um link de texto, sem rota duplicada.
+        t.Find("[data-atalho-lancamentos] a").GetAttribute("href").Should().Be("recepcao/caixa");
 
         NaFila(t, () => t.Find("#aba-resultado").Click());
         Esperar(t, () => t.FindAll(".indicador__rotulo").Any(r => r.TextContent == "Resultado do mês"));
