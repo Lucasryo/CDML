@@ -69,11 +69,10 @@ public class PermissoesNoCatalogoTests
             [PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada, PermissoesDaRecepcao.ConfigurarAgenda,
                 PermissoesDaRecepcao.Chamar, PermissoesDaRecepcao.VerPainel,
                 PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao,
-                PermissoesDaRecepcao.DarDesconto, PermissoesDaRecepcao.CobrarForaDaTabela, PermissoesDaRecepcao.AjustarValorDoAtendimento,
                 PermissoesDaRecepcao.ListaDeEspera, PermissoesDaRecepcao.AutorizacaoPrevia,
                 PermissoesDaRecepcao.RegistrarPresencaDoProfissional, PermissoesDaRecepcao.RegistrarImprevisto, PermissoesDaRecepcao.ResolverEmLote],
-            "o balcão (dono, 15/11/2026): receber e abrir/fechar o próprio caixa; e, pela ordem do dono de 05/12/2026 (v114, \"correção de valor sem trava\"), "
-            + "também o desconto, o valor fora da tabela e o ajuste do valor do atendimento. A mesa da secretária (presença, imprevisto, lote) é o dia da recepção");
+            "o balcão (dono, 15/11/2026): receber e abrir/fechar o próprio caixa; desde 07/12/2026 (v117) a recepcionista não muda valor: "
+            + "desconto, valor fora da tabela e ajuste do valor são do Gerente e do Master. A mesa da secretária (presença, imprevisto, lote) é o dia da recepção");
         porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.Profissional)).Select(p => p.Key).Should().BeEquivalentTo(
             [PermissoesDaRecepcao.VerPropriaAgenda, PermissoesDaRecepcao.Chamar], "o profissional vê a própria agenda e chama os próprios pacientes");
         porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.PainelDeChamada)).Select(p => p.Key).Should().Equal(PermissoesDaRecepcao.VerPainel);
@@ -81,8 +80,9 @@ public class PermissoesNoCatalogoTests
         porCodigo.Where(p => p.Value == PerfilDePartida.Gerente).Select(p => p.Key).Should().BeEquivalentTo(
             [PermissoesDaRecepcao.MesclarPacientes, PermissoesDaRecepcao.LiberarTravaDeConsulta, PermissoesDaRecepcao.CorrigirAtendimento,
                 PermissoesDaRecepcao.CorrigirSituacao, PermissoesDaRecepcao.MarcarAtendidoForaDoSistema, PermissoesDaRecepcao.DesfazerAtendido,
-                PermissoesDaRecepcao.TrocarFormaDoAtendimento],
-            "mesclar cadastros, liberar a trava de consulta e corrigir atendimento (v111; v114, separada em quatro) nascem só com o Gerente");
+                PermissoesDaRecepcao.TrocarFormaDoAtendimento, PermissoesDaRecepcao.DarDesconto, PermissoesDaRecepcao.CobrarForaDaTabela,
+                PermissoesDaRecepcao.AjustarValorDoAtendimento],
+            "mudar valor (v117), mesclar cadastros, liberar a trava de consulta e corrigir atendimento (v111; v114, separada em quatro) nascem só com o Gerente");
         porCodigo.Values.Should().NotContain(p => p.HasFlag(PerfilDePartida.Financeiro));
     }
 }

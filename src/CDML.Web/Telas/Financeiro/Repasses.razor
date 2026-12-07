@@ -77,7 +77,7 @@
             <div class="tabela-caixa"><div class="tabela-rolagem">
                 <table class="tabela tabela--clicavel" data-profissionais>
                     <caption class="so-leitor">Repasse de cada profissional em @NomeDoMes</caption>
-                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Atendimentos</th><th scope="col" class="num">Repasse do particular</th><th scope="col" class="num">Repasse do convênio</th><th scope="col" class="num">Repasse total</th><th scope="col">Situação</th></tr></thead>
+                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Com repasse</th><th scope="col" class="num">Repasse do particular</th><th scope="col" class="num">Repasse do convênio</th><th scope="col" class="num">Repasse total</th><th scope="col">Situação</th></tr></thead>
                     <tbody>
                         @foreach (var p in visiveis)
                         {
@@ -85,7 +85,7 @@
                             <tr @key="p.ProfissionalId" data-linha-profissional="@p.Nome" @onclick="() => EscolherAsync(p.ProfissionalId)">
                                 <td><button type="button" class="link-linha" data-profissional="@p.Nome" @onclick="() => EscolherAsync(p.ProfissionalId)" @onclick:stopPropagation="true">
                                     <span class="pessoa"><span class="iniciais" aria-hidden="true">@Iniciais(p.Nome)</span><Celula><span class="forte">@p.Nome</span></Celula></span></button></td>
-                                <td class="num" data-rotulo="Atendimentos">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
+                                <td class="num" data-rotulo="Com repasse">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
                                 <td class="num" data-rotulo="Particular"><Valor Quantia="p.DoParticular" /></td>
                                 <td class="num" data-rotulo="Convênio"><Valor Quantia="p.DoConvenio" /></td>
                                 <td class="num forte" data-rotulo="Repasse"><Valor Quantia="p.Valor" /></td>

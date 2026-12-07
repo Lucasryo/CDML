@@ -816,7 +816,7 @@
             <div class="marcacao-popout__acoes">
                 @if (a.Situacao == SituacaoDoAgendamento.Agendado && Usuario.Pode(P.Agendar)) {<Botao Tipo="secundario" Compacto="true" OnClick="() => ConfirmarAsync(a)" data-acao="confirmar">Confirmar presença</Botao>}
                 @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirContato(a)" data-acao="contato">Registrar contato</Botao>}
-                @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirRemarcarAsync(a)" data-acao="remarcar">Remarcar</Botao>}@foreach (var (chave, rotulo, abrir) in AcoesDaTroca(a)) {<Botao Tipo="texto" Compacto="true" OnClick="abrir" data-acao="@chave">@rotulo</Botao>}
+                @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirRemarcarAsync(a)" data-acao="remarcar">Remarcar</Botao>}@foreach (var (chave, rotulo, abrir, motivo) in AcoesDaTroca(a)) {<Botao Tipo="texto" Compacto="true" OnClick="abrir" Desabilitado="@(motivo is not null)" Dica="@motivo" data-acao="@chave">@rotulo</Botao>}
                 @if (a.Data == Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao?ag={a.AgendamentoId}")" data-acao="na-recepcao">Abrir na recepção</Botao>}
                 <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={a.PacienteId}")" data-acao="ficha">Ficha</Botao>
                 @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/agendamento/{a.AgendamentoId}/comprovante")" data-acao="comprovante">Comprovante</Botao>}

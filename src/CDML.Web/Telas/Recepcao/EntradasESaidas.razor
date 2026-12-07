@@ -52,7 +52,7 @@
     default:
         var d = _leitura.Dado!;
         <FaixaDeIndicadores Colunas="3" Rotulo="O dia">
-            <Indicador Rotulo="Entrou" Indice="0" Apoio="@ApoioDasFormas(d, f => f.Entrou)" data-numero="entrou"><Valor Quantia="d.Entrou" /></Indicador>
+            <Indicador Rotulo="Entrou" Indice="0" Apoio="@ApoioDoEntrou(d)" data-numero="entrou"><Valor Quantia="d.Entrou" /></Indicador>
             <Indicador Rotulo="Saiu" Indice="1" Apoio="@ApoioDasFormas(d, f => f.Saiu)" data-numero="saiu"><Valor Quantia="d.Saiu" /></Indicador>
             @if (_saldoEmContas)
             {
@@ -355,6 +355,11 @@
         : d.Dia == Relogio.Hoje ? "fecha sozinho à meia-noite" : null;
 
     /// <summary>"PIX R$ 1.150,00 · dinheiro R$ 420,00" (só as formas com valor; nenhuma: nada).</summary>
+    /// <summary>v117: "Entrou" já vem sem o que foi devolvido no dia (a mesma conta do RDO); com devolução, a tela diz isso (senão um número negativo não se explica).</summary>
+    public static string? ApoioDoEntrou(DiaDasEntradasESaidas d) => d.Estornado > 0
+        ? $"já tirando {Formato.Dinheiro(d.Estornado)} devolvidos hoje"
+        : ApoioDasFormas(d, f => f.Entrou);
+
     private static string? ApoioDasFormas(DiaDasEntradasESaidas d, Func<TotalPorForma, decimal> valor)
     {
         var partes = Ordem.Select(o => d.PorForma.FirstOrDefault(x => x.Forma == o)).Where(x => x is not null && valor(x) > 0)

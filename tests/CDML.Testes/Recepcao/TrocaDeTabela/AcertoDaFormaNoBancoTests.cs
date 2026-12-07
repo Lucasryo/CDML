@@ -81,6 +81,10 @@ public class AcertoDaFormaNoBancoTests
     internal static void ComoRecepcao(AmbienteComBanco a) => a.Usuario.Entrar("Joana Recepção",
         [.. PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Recepcao, a.Servico<CatalogoDePermissoes>())], Guid.NewGuid());
 
+    /// <summary>v117 (dono, 07/12/2026): quem muda valor é o Gerente; as permissões saem do catálogo.</summary>
+    internal static void ComoGerente(AmbienteComBanco a) => a.Usuario.Entrar("Renata Gerente",
+        [.. PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Gerente, a.Servico<CatalogoDePermissoes>())], Guid.NewGuid());
+
     internal static async Task<Guid> MarcarAsync(Cenario c, Guid? convenio, int hora = 10, DateOnly? dia = null)
     {
         var r = await c.A.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, dia ?? Hoje, new TimeOnly(hora, 0), TipoDeAgendamento.Consulta, convenio));
@@ -141,14 +145,15 @@ public class AcertoDaFormaNoBancoTests
         (await a.Banco().Set<Movimento>().CountAsync(), await a.Banco().Set<RecebimentoNoBalcao>().CountAsync(r => r.AgendamentoId == id && r.EstornadoEm == null));
 
     [FatoComBanco]
-    public async Task O_perfil_Recepcao_nasce_ajustando_o_valor_dando_desconto_e_cobrando_fora_da_tabela_e_a_instalacao_antiga_recebe_o_ajuste()
+    public async Task O_perfil_Recepcao_nasce_sem_mudar_valor_e_a_instalacao_antiga_nao_perde_nem_ganha_nada()
     {
         await using var a = await AmbienteComBanco.CriarAsync(Hoje);
         var daRecepcao = PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Recepcao, a.Servico<CatalogoDePermissoes>());
-        string[] novas = [PermissoesDaRecepcao.AjustarValorDoAtendimento, PermissoesDaRecepcao.DarDesconto, PermissoesDaRecepcao.CobrarForaDaTabela];
-        daRecepcao.Should().Contain(novas);
-        daRecepcao.Should().NotContain(PermissoesDoFinanceiro.Estornar, "o estorno não mudou");
-        PerfisDoSistema.Ajustes.Where(x => x.Partida == PerfilDePartida.Recepcao).Select(x => x.Permissao).Should().Contain(novas, "quem já está instalado recebe uma vez");
+        var doGerente = PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Gerente, a.Servico<CatalogoDePermissoes>());
+        string[] deValor = [PermissoesDaRecepcao.AjustarValorDoAtendimento, PermissoesDaRecepcao.DarDesconto, PermissoesDaRecepcao.CobrarForaDaTabela];
+        daRecepcao.Should().NotContain(deValor, "v117 (dono, 07/12/2026): a recepcionista não muda valor");
+        doGerente.Should().Contain(deValor);
+        PerfisDoSistema.Ajustes.Select(x => x.Permissao).Should().NotContain(deValor, "instalação existente: o dono ajusta na tela de Acessos");
     }
 
     [FatoComBanco]
@@ -158,6 +163,7 @@ public class AcertoDaFormaNoBancoTests
         await using var a = c.A;
         var id = await MarcarAsync(c, null);
         await ChegarAsync(c, id);
+        ComoGerente(a);
         var ajuste = await a.Servico<IServicoDaTrocaDeAtendimento>().AjustarValorAsync(id, 250m, MotivoDoAjusteDeValor.Desconto, "Combinado com a paciente");
         ajuste.Sucesso.Should().BeTrue(ajuste.Mensagem);
         // Antes de receber, a conta iria de R$ 250 para R$ 173: a prévia avisa que o desconto de R$ 30 será desfeito.

@@ -68,7 +68,7 @@ public class RepassesTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         t.FindAll("[data-profissionais] thead th").Select(th => th.TextContent).Should().Equal(
-            "Profissional", "Atendimentos", "Repasse do particular", "Repasse do convênio", "Repasse total", "Situação");
+            "Profissional", "Com repasse", "Repasse do particular", "Repasse do convênio", "Repasse total", "Situação");
 
         NaFila(t, () => t.Find("[data-linha-profissional='Dr. Rafael Moura'] td.num").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional] h2").Count == 1 && t.FindAll("[data-detalhe] [data-regra]").Count == 1);

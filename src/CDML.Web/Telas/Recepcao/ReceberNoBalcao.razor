@@ -159,6 +159,10 @@ else
                         <CampoDinheiro Rotulo="Desconto" Id="rb-desconto" Valor="_desconto" ValorChanged="async v => { _desconto = v; await PixSeForPreciso(); }" Erro="@(_r?.Erro("Desconto") ?? ErroDoDesconto)" Opcional="true" />
                     }
                     </div>
+                    @if (!cb.PodeDarDesconto && !cb.PodeCobrarForaDaTabela && cb.ValorSugerido is not null)
+                    {
+                        <p class="suave t-12" data-valor-travado>Desconto ou outro valor: peça ao gerente.</p>
+                    }
                     @if ((_desconto ?? 0) > 0 || (cb.PodeCobrarForaDaTabela && _valor != cb.ValorDaTabela))
                     {
                         <CampoTexto Rotulo="@((_desconto ?? 0) > 0 ? "Motivo do desconto" : "Motivo do valor fora da tabela")" Id="rb-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v"
@@ -326,8 +330,8 @@ else
 
     private string TextoDaFalta => Falta switch
     {
-        > 0 => $"Faltam {Formato.Dinheiro(Falta)} para o total.",
-        < 0 => $"Passam {Formato.Dinheiro(-Falta)} do total.",
+        > 0 => $"Falta {Formato.Dinheiro(Falta)} para fechar {Formato.Dinheiro(Total)}. Some mais uma forma: o paciente paga tudo agora.",
+        < 0 => $"Passou {Formato.Dinheiro(-Falta)} de {Formato.Dinheiro(Total)}. Diminua uma das formas.",
         _ => "As formas fecham o total.",
     };
 

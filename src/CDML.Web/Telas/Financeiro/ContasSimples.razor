@@ -243,7 +243,7 @@
             Aba A(AbaDasContas a, string rotulo) => totais.FirstOrDefault(t => t.Aba == a) is { } t
                 ? new Aba(a.ToString(), rotulo, t.Quantidade, Apoio: Formato.Dinheiro(t.Soma))
                 : new Aba(a.ToString(), rotulo);
-            return [A(AbaDasContas.AVencer, "A vencer"), A(AbaDasContas.Vencidas, "Vencidas"), A(AbaDasContas.Pagas, Pagar ? "Pagas" : "Recebidas")];
+            return [A(AbaDasContas.AVencer, Pagar ? "A vencer" : "Em aberto"), A(AbaDasContas.Vencidas, "Vencidas"), A(AbaDasContas.Pagas, Pagar ? "Pagas" : "Recebidas")];
         }
     }
 

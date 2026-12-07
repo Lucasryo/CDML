@@ -79,15 +79,14 @@ public class TrocaDoAtendimentoTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task A_recepcao_abre_o_ajuste_de_valor_sem_bloqueio()
+    public async Task A_recepcao_abre_o_ajuste_de_valor_bloqueado()
     {
-        // v114 (dono, 05/12/2026): a permissão de ajustar o valor nasce com a Recepção. A recusa de quem não a tem segue provada no
-        // banco (TrocaDeAtendimentoNoBancoTests) e na frase do serviço.
+        // v117 (dono, 07/12/2026): a recepcionista não muda valor; a tela abre bloqueada, com o caminho.
         var (a, _, _) = await ParticularMarcadoAsync();
         VerComoRecepcao();
         var t = RenderComponent<TrocaDoAtendimento>(p => p.Add(x => x.AgendamentoId, a.AgendamentoId).Add(x => x.SoValor, true));
-        Esperar(t, () => t.FindAll("#tr-valor").Count == 1);
-        t.FindAll("[data-troca-bloqueada]").Should().BeEmpty();
+        Esperar(t, () => t.FindAll("[data-troca-bloqueada]").Count == 1);
+        t.FindAll("#tr-valor").Should().BeEmpty();
     }
 
     [Fact]

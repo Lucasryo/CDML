@@ -1,6 +1,7 @@
 using Bunit;
 using CDML.Web.Design;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Tela = CDML.Web.Telas.Faturamento.PainelDoFaturamento;
 
 namespace CDML.Testes.Telas;
@@ -16,6 +17,27 @@ public class PainelDoFaturamentoTelaTests : ContextoDasTelas
         var t = RenderComponent<Tela>();
         Esperar(t, () => t.FindAll("[data-heroi-faturamento]").Count == 1);
         return t;
+    }
+
+    /// <summary>v117: sem guia pronta não há o que registrar em lote; o botão cheio não aparece.</summary>
+    [Fact]
+    public void Sem_guia_pronta_o_registrar_em_lote_nao_aparece()
+    {
+        var original = Services.Last(d => d.ServiceType == typeof(CDML.Web.Contratos.IPainelDoFaturamento));
+        Services.AddScoped<CDML.Web.Contratos.IPainelDoFaturamento>(sp => new SemProntas((CDML.Web.Contratos.IPainelDoFaturamento)(original.ImplementationFactory?.Invoke(sp)
+            ?? original.ImplementationInstance ?? Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance(sp, original.ImplementationType!))));
+        var t = Abrir();
+        t.Find(Prontas).TextContent.Should().StartWith("0 ");
+        t.FindAll("[data-acao=baixar-em-lote]").Should().BeEmpty();
+    }
+
+    private sealed class SemProntas(CDML.Web.Contratos.IPainelDoFaturamento motor) : CDML.Web.Contratos.IPainelDoFaturamento
+    {
+        public async Task<CDML.Web.Contratos.PainelDoFaturamento> LerAsync(CDML.Web.Contratos.AbaDoPainel aba, CancellationToken ct = default)
+        {
+            var p = await motor.LerAsync(aba, ct);
+            return p with { Ciclo = p.Ciclo.Select(c => c.Situacao == CDML.Dominio.Faturamento.SituacaoDaGuia.Pronta ? c with { Quantidade = 0, Valor = 0m } : c).ToList() };
+        }
     }
 
     [Fact]
