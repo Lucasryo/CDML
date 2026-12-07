@@ -17,6 +17,18 @@ public sealed class FatoComPostgresAttribute : FactAttribute
     }
 }
 
+/// <summary>v117: a teoria que só roda com um PostgreSQL de verdade, como <see cref="FatoComPostgresAttribute"/>.</summary>
+public sealed class TeoriaComPostgresAttribute : TheoryAttribute
+{
+    public TeoriaComPostgresAttribute()
+    {
+        if (string.IsNullOrWhiteSpace(BancoDeTeste.ConexaoBase))
+        {
+            Skip = "Sem CDML_TESTES_POSTGRES: rode tools/postgres-local.sh (no CI, o serviço postgres do workflow).";
+        }
+    }
+}
+
 /// <summary>
 /// Um banco novo por teste, copiado de um modelo criado uma vez por rodada (EnsureCreated + o
 /// gatilho da trilha). Copiar do modelo leva milissegundos; cada teste começa vazio e não vê o outro.
