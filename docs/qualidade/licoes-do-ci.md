@@ -610,3 +610,10 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - Ao devolver, confira por FORMA, e não só pelo total: o que volta no cartão não passa do que entrou no cartão.
   - Na prévia, o robô que grava dinheiro usa o paciente reservado dele (lição 65) e confere o recibo, porque é o papel que o paciente leva.
 - Como provar: `FullyQualifiedName~PagamentosDoBalcaoV117` com `CDML_ROBOS=roteiro`. Na main 8572255b, o pedido de devolução e a devolução no crédito caem; o dividido em 3 formas passa.
+
+## 95. Teste de idas ao banco com relógio real: o mês muda o número, e o bisect não acha commit
+
+- **O que houve (07/12/2026):** a bateria da main 8572255b caiu em `IdasAoBancoPorTelaTests` (moldura 223 > 200; Recepção do dia 307 > 250). O bisect até a v115 não tinha culpado: a v115 dava os mesmos 223 no mesmo dia. O teste usa o relógio real, e a semente fictícia tem 30 dias de histórico; em dezembro, o "mês anterior" (novembro) está cheio.
+- **Causa:** o "Precisa de você" do sino pedia `IServicoDeRepasses.ResumirAsync(mês anterior)` a cada abertura da moldura, e ele calcula o repasse de cada profissional (umas 12 consultas por profissional) mesmo sem nenhuma regra de repasse, quando nada pode dar valor a fechar.
+- **Correção:** `PodeTerAFecharAsync` (uma leitura: existe regra? existe ajuste positivo no mês?) antes do cálculo. A moldura foi a 177 comandos.
+- **Regra:** quando um teste de contagem cai sem commit novo, compare a base no MESMO dia antes de bisectar; e meça por texto de comando (`ContadorDoBanco.Textos`): o que se repete N vezes com o mesmo parâmetro de laço é N+1.

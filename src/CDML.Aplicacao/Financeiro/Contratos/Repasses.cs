@@ -253,6 +253,13 @@ public interface IServicoDeRepasses
     /// <summary>Os indicadores e os profissionais com repasse na competência.</summary>
     Task<ResumoDosRepasses> ResumirAsync(int ano, int mes, CancellationToken ct = default);
 
+    /// <summary>
+    /// v117 (idas ao banco da moldura): a competência PODE ter valor a fechar? Sem nenhuma regra de repasse e sem ajuste positivo no
+    /// mês, nenhum cálculo dá valor (as linhas sem regra ficam "sem valor" e o abatimento só tira): não. Uma leitura, em vez do
+    /// cálculo de cada profissional que o "Precisa de você" pedia a cada abertura da moldura. Na dúvida (implementação antiga): sim.
+    /// </summary>
+    Task<bool> PodeTerAFecharAsync(int ano, int mes, CancellationToken ct = default) => Task.FromResult(true);
+
     /// <summary>O repasse de um profissional na competência; nulo quando o profissional não existe.</summary>
     Task<PreviaDoRepasse?> CalcularPreviaAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default);
 

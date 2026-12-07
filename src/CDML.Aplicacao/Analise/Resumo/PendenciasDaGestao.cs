@@ -71,6 +71,7 @@ public sealed class ServicoDasPendenciasDaGestao(IUsuarioAtual usuario, IRelogio
 
         var anterior = relogio.Hoje.AddMonths(-1);
         if (repasses is not null && usuario.Pode(PermissoesDoFinanceiro.Ver)
+            && await repasses.PodeTerAFecharAsync(anterior.Year, anterior.Month, ct).ConfigureAwait(false)
             && RegrasDasPendenciasDaGestao.DeRepasses(await repasses.ResumirAsync(anterior.Year, anterior.Month, ct).ConfigureAwait(false)) is { } repasse)
         {
             lista.Add(repasse);
