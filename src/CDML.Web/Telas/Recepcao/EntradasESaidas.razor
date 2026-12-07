@@ -152,7 +152,7 @@
                     @* v106: devolver só uma parte, na forma escolhida, sem estornar tudo e lançar de novo. *@
                     @if (l.Situacao is SituacaoDoLancamento.Valido or SituacaoDoLancamento.EstornoPedido && PodeEstornar) {<Botao Compacto="true" OnClick="() => _devolvendoParte = l" data-acao="devolver-parte">Devolver parte…</Botao>}
                     @* v112: a forma foi lançada errada (PIX que era cartão): troca sem devolver nem receber de novo, com motivo. *@
-                    @if (l.Situacao is SituacaoDoLancamento.Valido or SituacaoDoLancamento.EstornoPedido && PodeCorrigirAForma) {<Botao Compacto="true" OnClick="() => _trocandoForma = l" data-acao="trocar-forma">Trocar a forma…</Botao>}
+                    @if (l.Situacao is SituacaoDoLancamento.Valido or SituacaoDoLancamento.EstornoPedido && PodeCorrigirAForma && !l.TeveParteDevolvida) {<Botao Compacto="true" OnClick="() => _trocandoForma = l" data-acao="trocar-forma">Trocar a forma…</Botao>}
                     <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/comprovante/{rid}")" data-acao="comprovante">Reimprimir o comprovante</Botao>
                 }
             </RodapeDoDetalhe>

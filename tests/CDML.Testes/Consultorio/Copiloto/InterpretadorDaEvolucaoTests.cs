@@ -27,11 +27,11 @@ public class InterpretadorDaEvolucaoTests
     [InlineData("Sem febre, retorno em 7 dias", 7)]
     [InlineData("Retorno em 1 ano", 365)]
     [InlineData("Revisão em uma semana", 7)]
-    public void Retorno_com_prazo_escrito_vira_ficha_com_os_dias(string frase, int dias)
+    public void Retorno_escrito_nao_vira_mais_ficha(string frase, int dias)
     {
-        var i = InterpretadorDaEvolucao.Ler(frase).Should().ContainSingle(x => x.Tipo == TipoDeIntencao.Retorno).Subject;
-        i.Dias.Should().Be(dias);
-        i.Trecho.Should().Be(frase.Trim().TrimEnd('.'), "a ficha mostra a frase do médico, como ele escreveu");
+        // 07/12/2026 (dono): o pedido de retorno saiu do sistema; o prazo escrito (dias) fica só no texto da evolução.
+        dias.Should().BePositive();
+        InterpretadorDaEvolucao.Ler(frase).Should().BeEmpty();
     }
 
     [Theory]
@@ -161,19 +161,18 @@ public class InterpretadorDaEvolucaoTests
             Solicito TSH.
             """;
         var lidas = InterpretadorDaEvolucao.Ler(evolucao);
-        lidas.Select(i => i.Tipo).Should().Equal(TipoDeIntencao.PedidoDeExame, TipoDeIntencao.Encaminhamento, TipoDeIntencao.Atestado, TipoDeIntencao.Retorno);
+        lidas.Select(i => i.Tipo).Should().Equal(TipoDeIntencao.PedidoDeExame, TipoDeIntencao.Encaminhamento, TipoDeIntencao.Atestado);
         lidas[0].Exames.Should().Equal("hemograma", "TSH", "glicemia de jejum");
         lidas[0].Trecho.Should().Be("Solicito hemograma, TSH e glicemia de jejum");
         lidas[1].ParaQuem.Should().Be("Neurologista");
         lidas[2].Dias.Should().Be(2);
-        lidas[3].Dias.Should().Be(30);
     }
 
     [Fact]
     public void Na_mesma_frase_cabem_duas_intencoes()
     {
         var lidas = InterpretadorDaEvolucao.Ler("Encaminho ao cardiologista e solicito ECG, retorno em 15 dias");
-        lidas.Select(i => i.Tipo).Should().BeEquivalentTo([TipoDeIntencao.Retorno, TipoDeIntencao.PedidoDeExame, TipoDeIntencao.Encaminhamento]);
+        lidas.Select(i => i.Tipo).Should().BeEquivalentTo([TipoDeIntencao.PedidoDeExame, TipoDeIntencao.Encaminhamento]);
         lidas.Single(i => i.Tipo == TipoDeIntencao.PedidoDeExame).Exames.Should().Equal("ECG");
         lidas.Single(i => i.Tipo == TipoDeIntencao.Encaminhamento).ParaQuem.Should().Be("Cardiologista");
     }
@@ -181,13 +180,11 @@ public class InterpretadorDaEvolucaoTests
     [Fact]
     public void O_rotulo_e_a_chave_da_ficha_dizem_so_o_que_foi_lido()
     {
-        InterpretadorDaEvolucao.Ler("retorno em 1 dia").Single().Rotulo.Should().Be("Retorno em 1 dia");
         InterpretadorDaEvolucao.Ler("solicito hemograma, TSH").Single().Rotulo.Should().Be("Pedir exames: hemograma, TSH");
         InterpretadorDaEvolucao.Ler("solicito hemograma, TSH, T4 livre, ferritina, ureia").Single().Rotulo.Should().Be("Pedir exames: hemograma, TSH, T4 livre e mais 2");
-        InterpretadorDaEvolucao.Ler("Retorno em 3 meses").Single().Rotulo.Should().Be("Retorno em 90 dias (3 meses)");
         InterpretadorDaEvolucao.Ler("Afasto por uma semana").Single().Rotulo.Should().Be("Atestado de 7 dias (uma semana)");
         InterpretadorDaEvolucao.Ler("peço TSH").Single().Rotulo.Should().Be("Pedir exame: TSH");
         InterpretadorDaEvolucao.Ler("atestado de 3 dias").Single().Rotulo.Should().Be("Atestado de 3 dias");
-        InterpretadorDaEvolucao.Ler("Retorno em 30 dias").Single().Chave.Should().Be(InterpretadorDaEvolucao.Ler("RETORNO EM TRINTA DIAS!").Single().Chave);
+        InterpretadorDaEvolucao.Ler("Atestado de 2 dias").Single().Chave.Should().Be(InterpretadorDaEvolucao.Ler("ATESTADO DE DOIS DIAS!").Single().Chave);
     }
 }

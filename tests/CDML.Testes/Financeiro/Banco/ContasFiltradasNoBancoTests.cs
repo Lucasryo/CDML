@@ -45,7 +45,7 @@ public class ContasFiltradasNoBancoTests
         var recebida = await ContaAsync(operadora, 300m, 1, convenios, "Lote fictício 002");
         await ContaAsync(inquilino, 500m, 3, sublocacao, "Aluguel fictício da sala");    // outra categoria: nunca aparece no filtro
         var parcelaRecebida = (await a.Banco().Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.Id == recebida)).Parcelas.Single().Id;
-        (await contas.PagarAsync(parcelaRecebida, Guid.NewGuid())).Sucesso.Should().BeTrue();
+        (await contas.PagarAsync(parcelaRecebida, Guid.NewGuid(), formaId: await a.FormaAsync())).Sucesso.Should().BeTrue();
 
         // A conta prevista do particular (aberta ao marcar a consulta do cenário) fica na categoria do particular.
         var previstas = await a.Banco().Set<Titulo>().CountAsync(t => t.Natureza == NaturezaDoTitulo.Receber && t.CategoriaId == particular && t.CanceladoEm == null);

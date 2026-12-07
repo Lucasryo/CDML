@@ -23,12 +23,6 @@ public sealed record ProcedimentoMarcado(Guid Id, string? Codigo, string Descric
 /// </summary>
 public sealed record ContaDoAtendimento(bool Particular, decimal? Consulta, string? DescricaoDaConsulta, IReadOnlyList<ProcedimentoMarcado> Procedimentos, decimal? Total, bool Finalizado);
 
-/// <summary>"Retorno em N dias": o pedido do profissional que vira retorno devido para a recepção agendar.</summary>
-public sealed record RetornoInformado(int? EmDias, string? Orientacao);
-
-/// <summary>O retorno já pedido neste atendimento (para a tela não pedir duas vezes).</summary>
-public sealed record RetornoPedido(Guid Id, int EmDias, DateOnly APartirDe, DateOnly Prazo, string? Orientacao);
-
 /// <summary>Uma medida ao longo do tempo (um ponto do gráfico). <paramref name="Valor2"/>: a diastólica, na pressão.</summary>
 public sealed record PontoDeSinal(DateTimeOffset Em, decimal Valor, decimal? Valor2 = null, string? Nota = null);
 
@@ -60,12 +54,6 @@ public interface IServicoDoAtendimentoV8
 
     /// <summary>Tira o procedimento marcado errado (atendimento aberto). Fica guardado como removido.</summary>
     Task<Resultado> RemoverProcedimentoAsync(Guid atendimentoId, Guid procedimentoId, CancellationToken ct = default);
-
-    /// <summary>Pede o retorno em N dias: vira retorno devido na lista da recepção. Um por atendimento. Campos: dias, orientacao.</summary>
-    Task<Resultado<Guid>> PedirRetornoAsync(Guid atendimentoId, RetornoInformado retorno, CancellationToken ct = default);
-
-    /// <summary>O retorno já pedido neste atendimento; nulo se ainda não.</summary>
-    Task<RetornoPedido?> RetornoAsync(Guid atendimentoId, CancellationToken ct = default);
 
     /// <summary>Registra a glicemia capilar (mg/dL) no atendimento aberto. Campo: glicemia.</summary>
     Task<Resultado<Guid>> RegistrarGlicemiaAsync(Guid atendimentoId, int? valor, bool jejum, CancellationToken ct = default);
@@ -106,8 +94,7 @@ public sealed record ResumoDoDia(
     int Receitas,
     int Atestados,
     int PedidosDeExame,
-    int Procedimentos,
-    int RetornosPedidos)
+    int Procedimentos)
 {
     public int Documentos => Receitas + Atestados + PedidosDeExame;
 }

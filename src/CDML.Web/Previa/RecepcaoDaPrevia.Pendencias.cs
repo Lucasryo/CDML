@@ -35,7 +35,6 @@ public sealed partial class RecepcaoDaPrevia
         var convenios = d.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Convenio).ToDictionary(c => c.Nome, c => d.Ler<ConvenioDeFaturamento>().First(v => v.ContraparteId == c.Id).Id);
         DateTimeOffset Em(DateOnly dia, int h, int m) => new(dia.ToDateTime(new TimeOnly(h, m)), Fuso);
         var joana = autor;
-        var caioUsuario = new Autor(null, "Dr. Caio Bittencourt");
 
         // O cadastro do prazo de retorno: a consulta dá retorno em 30 dias; pela Convênio Fictício E, 20; a Convênio Fictício G não dá retorno.
         d.Por(PrazoDeRetorno.Definir(tipos["Consulta"].Id, null, 30, joana, agora.AddDays(-60)));
@@ -83,8 +82,8 @@ public sealed partial class RecepcaoDaPrevia
         var lorena = Novo("Lorena Bastos Quirino", 1989);
         var matias = Novo("Matias Oliveira Sá", 1962);
         var noemi = Novo("Noemi Freitas Lago", 1999);
-        var pietra = Novo("Pietra Cardoso Vilela", 1985);
-        var ulisses = Novo("Ulisses Ramos Teixeira", 1957);
+        _ = Novo("Pietra Cardoso Vilela", 1985);
+        _ = Novo("Ulisses Ramos Teixeira", 1957);
 
         // Atendimentos que já aconteceram e geraram o direito a retorno (os dias de trás são fictícios).
         Agendamento Atendido(Guid paciente, ProfissionalDaClinica p, DateOnly dia, TimeOnly hora, TipoDeAtendimentoDaAgenda tipo, Guid? convenio)
@@ -105,12 +104,7 @@ public sealed partial class RecepcaoDaPrevia
             Em(hoje.AddDays(-25), 15, 30))!);
         comContato.RegistrarContato("Não atendeu; deixei recado na caixa postal.", Em(hoje.AddDays(-2), 10, 0));
 
-        // Pedidos do profissional e encaminhamentos.
-        d.Por(RetornoDevido.Pedir(pietra, livia.Id, null, null, 30, "Trazer o holter e os exames de sangue.", null, hoje.AddDays(-2),
-            new Autor(UsuarioDaPrevia.IdFixo, "Dra. Lívia Moraes"), Em(hoje.AddDays(-2), 9, 10)));
-        d.Por(RetornoDevido.Pedir(ulisses, livia.Id, null, "Fonoaudiologia", 10, "Dez sessões de fonoaudiologia.", null, hoje.AddDays(-1),
-            new Autor(UsuarioDaPrevia.IdFixo, "Dra. Lívia Moraes"), Em(hoje.AddDays(-1), 9, 40)));
-        d.Por(RetornoDevido.Pedir(Pessoa("Tiago Leal Pires"), caio.Id, teresa.Id, null, 7, null, null, hoje.AddDays(-3), caioUsuario, Em(hoje.AddDays(-3), 8, 50)));
+        // O pedido de retorno do profissional saiu em 07/12/2026 (dono): a prévia não semeia mais pedidos.
 
         // Documentos para entregar, em todos os estados.
         DocumentoParaEntregar Documento(string paciente, TipoDoDocumentoParaEntregar tipo, string descricao, InicioDoDocumento inicio, ProfissionalDaClinica? p, DateOnly? prometido,

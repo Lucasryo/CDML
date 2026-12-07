@@ -37,4 +37,7 @@ public sealed record TrechoNotado(string Texto, bool Destaque);
 public interface IPainelFinanceiro
 {
     Task<PainelDoFinanceiro> LerAsync(int ano, int mes, CancellationToken ct = default);
+
+    /// <summary>v117: a leitura do sino (a cada moldura): sem os alertas do dinheiro, que só o "Precisa de você" do Início lê.</summary>
+    Task<PainelDoFinanceiro> LerParaOSinoAsync(int ano, int mes, CancellationToken ct = default) => LerAsync(ano, mes, ct);
 }

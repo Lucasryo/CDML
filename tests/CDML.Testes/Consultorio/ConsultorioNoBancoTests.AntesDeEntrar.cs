@@ -65,13 +65,12 @@ public partial class ConsultorioNoBancoTests
         var c = await CenarioAsync();
         await using var a = c.A;
 
-        // A primeira vinda: atestado, pedido de exame, retorno em 30 dias e a evolução finalizada.
+        // A primeira vinda: atestado, pedido de exame e a evolução finalizada (o pedido de retorno saiu em 07/12/2026, dono).
         var ag1 = await ChegouAsync(c, 14);
         Dra(c);
         var id1 = (await Atos(a).IniciarAsync(ag1)).Valor;
         (await Atos(a).EmitirAtestadoAsync(id1, new AtestadoInformado(2, null, false, null))).Sucesso.Should().BeTrue();
         (await Atos(a).PedirExameAsync(id1, new PedidoDeExameInformado(null, "Hemograma completo", null))).Sucesso.Should().BeTrue();
-        (await V8(a).PedirRetornoAsync(id1, new RetornoInformado(30, "Trazer o hemograma"))).Sucesso.Should().BeTrue();
         (await Atos(a).FinalizarAsync(id1, Evolucao())).Sucesso.Should().BeTrue();
 
         // Uma semana depois: falta a um horário; no dia seguinte, a médica registra uma alergia grave.
@@ -107,8 +106,7 @@ public partial class ConsultorioNoBancoTests
         Linha(r, ParteDoAntesDeEntrar.OQueMudou).Texto.Should().Contain("1 alergia nova").And.Contain("1 exame ou arquivo");
         Linha(r, ParteDoAntesDeEntrar.Alergias).Should().Be(new LinhaDoAntesDeEntrar(ParteDoAntesDeEntrar.Alergias, "Alergia", "Dipirona (grave)", Tom: TomDaLinha.Erro));
         Linha(r, ParteDoAntesDeEntrar.Exames).Texto.Should().Be("hemograma-ficticio");
-        r.Linhas.Where(l => l.Parte == ParteDoAntesDeEntrar.Retorno).Should().Contain(l =>
-            l.Texto.StartsWith("Pedido em 12/11/2026 por Dra. Ana Exemplo") && l.Texto.Contains("marcado para 17/12/2026"));
+        r.Linhas.Where(l => l.Parte == ParteDoAntesDeEntrar.Retorno).Should().NotContain(l => l.Texto.StartsWith("Pedido em"), "o pedido de retorno saiu do sistema");
         Linha(r, ParteDoAntesDeEntrar.Documentos).Texto.Should().Contain("Atestado de 2 dias").And.Contain("Exame: Hemograma completo");
         Linha(r, ParteDoAntesDeEntrar.Faltas).Should().Match<LinhaDoAntesDeEntrar>(l => l.Rotulo == "Falta recente" && l.Texto.StartsWith("1 em 6 meses") && l.Tom == TomDaLinha.Atencao);
         r.Mudou!.AlergiasNovas.Should().Equal("Dipirona");

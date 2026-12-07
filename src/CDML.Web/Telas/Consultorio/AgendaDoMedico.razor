@@ -70,7 +70,7 @@
                     <Indicador Rotulo="Atendidos" Indice="0" Apoio="@($"de {s.Agendados} marcados")" data-resumo="atendidos"><span data-conta>@s.Atendidos</span></Indicador>
                     <Indicador Rotulo="Faltas" Indice="1" Apoio="@(s.Cancelados > 0 ? $"{s.Cancelados} cancelados" : "sem cancelamento")" data-resumo="faltas"><span class="@(s.Faltas > 0 ? "cor-atencao" : null)" data-conta>@s.Faltas</span></Indicador>
                     <Indicador Rotulo="Documentos" Indice="2" Apoio="@($"{s.Receitas} receitas · {s.Atestados} atestados · {s.PedidosDeExame} exames")" data-resumo="documentos"><span data-conta>@s.Documentos</span></Indicador>
-                    <Indicador Rotulo="Procedimentos" Indice="3" Apoio="@Formato.Quantos(s.RetornosPedidos, "retorno pedido", "retornos pedidos")" data-resumo="procedimentos"><span data-conta>@s.Procedimentos</span></Indicador>
+                    <Indicador Rotulo="Procedimentos" Indice="3" Apoio="marcados nos atendimentos" data-resumo="procedimentos"><span data-conta>@s.Procedimentos</span></Indicador>
                 </FaixaDeIndicadores>
                 @if (s.PorAtender > 0) {<Aviso Tipo="atencao" data-por-atender>@Formato.Quantos(s.PorAtender, "paciente ainda não foi atendido", "pacientes ainda não foram atendidos") hoje.</Aviso>}
             }

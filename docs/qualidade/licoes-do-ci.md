@@ -595,6 +595,7 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - O que muda com a largura se decide pela largura do robô (`if (largura >= 1024)`) e se espera com `Expect(...).ToBeVisibleAsync`, nunca com `IsVisibleAsync` logo depois de abrir a tela (passo da skill de robôs).
   - Robô que abre um pop-out para conferir algo o fecha (Esc, conferindo `aria-expanded="false"`) antes de clicar no resto da tela.
   - "Está à vista?" em JS é `el.getClientRects().length`, não `offsetParent` (que some com `fixed`).
+  - Token novo no `tokens.css` (como o `--linhas-evolucao` da v116): rode `python3 tools/gerar-tokens-w3c.py` e ponha o `cdml.tokens.json` no MESMO commit; sem isso o `TokensW3cTests` derruba o CI (caiu na v116, consertado em db24b366).
   - Ao mudar onde um painel aparece, procure nos robôs o atributo do botão que o abre (`ver-paciente`) e o do painel, e rode todos juntos.
 - Como provar: `FullyQualifiedName~PainelDoPaciente|FullyQualifiedName~CopilotoDoConsultorio|FullyQualifiedName~LinhaDoTempo` com `CDML_ROBOS=roteiro`, nas larguras de cada um.
 
@@ -622,3 +623,12 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - **Causa:** o "Precisa de você" do sino pedia `IServicoDeRepasses.ResumirAsync(mês anterior)` a cada abertura da moldura, e ele calcula o repasse de cada profissional (umas 12 consultas por profissional) mesmo sem nenhuma regra de repasse, quando nada pode dar valor a fechar.
 - **Correção:** `PodeTerAFecharAsync` (uma leitura: existe regra? existe ajuste positivo no mês?) antes do cálculo. A moldura foi a 177 comandos.
 - **Regra:** quando um teste de contagem cai sem commit novo, compare a base no MESMO dia antes de bisectar; e meça por texto de comando (`ContadorDoBanco.Textos`): o que se repete N vezes com o mesmo parâmetro de laço é N+1.
+
+## 96. Função que sai, sai pela LEITURA: o dado antigo fica no banco e não pode esconder nada em outra tela
+- O que aconteceu (v117): o dono tirou o "pedido de retorno" do profissional (07/12). As linhas antigas de `RetornoDevido` com origem "pedido" ficam no banco (migração só acrescenta). Tirar só os botões deixaria três sobras: a lista de Retornos e o "A fazer" mostrando pedidos que ninguém mais cria nem trata; a retenção tirando da lista quem tinha um pedido antigo em aberto (o paciente sumia para sempre, sem tela onde resolver); e a ficha "Retorno em N dias" do Copiloto, que os robôs do dia da clínica e do Copiloto liam por `data-ficha=Retorno`.
+- Regra:
+  - Ao tirar uma função, toda LEITURA do dado dela filtra o que fica (aqui `Origem == DireitoDeRetorno`), inclusive as leituras de OUTRAS telas que usam o dado para excluir ou pontuar alguém (retenção, "Quem chamar", alertas). Procure por `Ler<Entidade>` e `Consultar<Entidade>` no `src` inteiro.
+  - Valor de enum que sai não é reaproveitado (comentário no lugar); o banco pode guardar o número antigo.
+  - Teste que fazia o dado pela função que saiu passa a semear direto no banco o que continua existindo (`DireitoDeRetornoNoBanco`), e um teste prova que a linha antiga não aparece nem esconde ninguém.
+  - Robôs: procure pelo atributo (`data-ficha=Retorno`, `agendar-retorno`), pela aba (`Retornos` da Mesa) e pelo texto ("Pedir retorno"), também nos laços de cliques rápidos.
+- Como provar: `FullyQualifiedName~QuemChamarNoBanco` cai sem o filtro da retenção (a Ana do pedido antigo não aparece na lista da regra); robôs `RoteiroDoDiaDaClinica|CopilotoDoConsultorio|CliquesRapidosNaRecepcao` com `CDML_ROBOS=roteiro`; `grep -rn "Pedir retorno" src` só acha o comentário de quando saiu.

@@ -131,12 +131,10 @@ public sealed class ServicoDaAgendaDoMedico(IDadosDoFinanceiro dados, IUsuarioAt
             var atestados = await Dados.ContarAsync(Dados.Ler<Atestado>().Where(p => p.AtendimentoId != null && atendimentos.Contains(p.AtendimentoId.Value)), ct).ConfigureAwait(false);
             var exames = await Dados.ContarAsync(Dados.Ler<PedidoDeExame>().Where(p => p.AtendimentoId != null && atendimentos.Contains(p.AtendimentoId.Value)), ct).ConfigureAwait(false);
             var procedimentos = await Dados.ContarAsync(Dados.Ler<ProcedimentoNoAtendimento>().Where(p => p.AtendimentoId != null && atendimentos.Contains(p.AtendimentoId.Value) && p.Ativo), ct).ConfigureAwait(false);
-            var retornos = await Dados.ContarAsync(Dados.Ler<RetornoDevido>().Where(r => r.AgendamentoDeOrigemId != null && ids.Contains(r.AgendamentoDeOrigemId.Value)
-                && r.PedidoPorProfissionalId == eu.Id), ct).ConfigureAwait(false);
             int Conta(params SituacaoDoAgendamento[] s) => ags.Count(a => s.Contains(a.Situacao));
             return new ResumoDoDia(dia, ags.Count, Conta(SituacaoDoAgendamento.Atendido), Conta(SituacaoDoAgendamento.Faltou), Conta(SituacaoDoAgendamento.Cancelado),
                 Conta(SituacaoDoAgendamento.Agendado, SituacaoDoAgendamento.Confirmado, SituacaoDoAgendamento.Chegou, SituacaoDoAgendamento.EmAtendimento),
-                receitas, atestados, exames, procedimentos, retornos);
+                receitas, atestados, exames, procedimentos);
         }, ct);
 
     private sealed record Calculo((Guid Id, string Nome) Eu, DateOnly Data, TipoDeImprevisto Tipo, TimeOnly? FimDoTurno, IReadOnlyList<AfetadoPrevisto> Afetados, string Descricao);

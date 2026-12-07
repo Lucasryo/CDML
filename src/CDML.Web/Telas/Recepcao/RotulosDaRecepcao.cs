@@ -70,6 +70,21 @@ public static class RotulosDaRecepcao
         : a.SaiuEm is not null ? (a.ValorAReceber is { } s ? $"Saiu sem pagar {Formato.Dinheiro(s)}" : "Saiu sem pagar", "erro")
         : (a.ValorAReceber is { } c ? $"A receber {Formato.Dinheiro(c)}" : "A receber", "atencao");
 
+    /// <summary>
+    /// Q5 (v117): o aviso de "Cancelar o horário" quando o atendimento já foi pago (o mesmo na Agenda e na Recepção do dia). Nulo: nada
+    /// recebido. Só cancelar deixa todo o recebido em "Devolver" (a conta guarda a pendência; Entradas e saídas avisa).
+    /// </summary>
+    public static string? AvisoDoCancelarPago(AgendamentoNaTela a, bool podeEstornar)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        if (a.ValorRecebido is not { } recebido || recebido <= 0m) return null;
+        var forma = a.FormaPaga is { Length: > 0 } fp ? $" ({fp})" : string.Empty;
+        var acao = a.RecebimentoId is null ? "Ao cancelar, o valor fica em Devolver, nas Entradas e saídas."
+            : podeEstornar ? $"\"Cancelar e devolver\" devolve agora, com o mesmo motivo; \"Só cancelar\" deixa os {Formato.Dinheiro(recebido)} em Devolver."
+            : $"\"Cancelar e pedir a devolução\" manda o pedido ao financeiro, com o mesmo motivo; \"Só cancelar\" deixa os {Formato.Dinheiro(recebido)} em Devolver.";
+        return $"Já recebido {Formato.Dinheiro(recebido)}{forma}: devolva ao paciente (ou peça a devolução). {acao}";
+    }
+
     /// <summary>v104: o selo do particular sem tipo e sem conta.</summary>
     public const string EscolherOTipo = "A receber · escolher o tipo";
 

@@ -125,6 +125,10 @@ public class ContasSimplesTelaTests : ContextoDasTelas
         var r = Abrir<ContasAReceber>("receber");
         r.FindAll("tr[data-linha] [data-acao=recibo]").Should().BeEmpty("em aberto não há recibo de quitação na linha; o de cobrança com PIX fica no detalhe");
         NaFila(r, () => r.FindAll("[data-acao=pagar-1-clique]")[0].Click());
+        // TOP5 item 5 (v117): o receber pergunta "Como pagou?" antes de gravar (a forma nunca é adivinhada).
+        Esperar(r, () => r.FindAll("[data-formas-do-receber] [data-forma]").Count > 0);
+        r.FindAll("[data-pago-agora]").Should().BeEmpty("nada foi recebido antes de escolher a forma");
+        NaFila(r, () => r.FindAll("[data-formas-do-receber] [data-forma]")[0].Click());
         Esperar(r, () => r.FindAll("[data-pago-agora] [data-acao=recibo-do-recebido]").Count == 1);
         NaFila(r, () => r.Find("[data-acao=recibo-do-recebido]").Click());
         Esperar(r, () => r.FindAll("[data-recibo-formal]").Count == 1);

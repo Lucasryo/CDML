@@ -202,7 +202,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
         var recebido = await Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null)
             .OrderByDescending(r => r.RecebidoEm).Select(r => (Guid?)r.Id), ct).ConfigureAwait(false);
         string? impedimento = await ImpedimentoAsync(a, titulo, ct).ConfigureAwait(false)
-            ?? (emAberto == 0 ? (recebido is null ? "Este atendimento já foi pago (registrado pelo financeiro)." : "Este atendimento já foi recebido.") : null);
+            ?? (emAberto == 0 ? (recebido is null ? "Este atendimento já foi pago (registrado pelo financeiro)." : await JaRecebidoAsync(a.Id, ct).ConfigureAwait(false)) : null);
         // Caixa simples (26/11/2026): receber nunca pede caixa aberto; a sessão do dia nasce no recebimento.
 
         var foraDaTabela = Usuario.Pode(PermissoesDaRecepcao.CobrarForaDaTabela);
@@ -346,7 +346,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
             sugerido = ParcelaNaVez.De(titulo).Saldo;
             if (sugerido == 0)
             {
-                throw new RegraVioladaException("Este atendimento já foi recebido.", "atendimento");
+                throw new RegraVioladaException(await JaRecebidoAsync(a.Id, ct).ConfigureAwait(false), "atendimento");
             }
         }
         else
@@ -659,7 +659,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
         var procedimentos = await Dados.ListarAsync(Dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo && (doExtra || !p.AcrescentadoNaRecepcao))
             .OrderBy(p => p.MarcadoEm).Select(p => new ItemDaCobranca(p.Descricao, p.Valor)), ct).ConfigureAwait(false);
         if (doExtra || preco is null) return procedimentos;
-        return [new ItemDaCobranca(preco.Descricao, preco.Valor), .. procedimentos];
+        return [new ItemDaCobranca(ContaDoAgendamento.NomeNoRecibo(preco.Descricao)!, preco.Valor), .. procedimentos];
     }
 
     private Task<Titulo?> TituloDoAtendimentoAsync(Guid agendamentoId, bool rastrear, CancellationToken ct)

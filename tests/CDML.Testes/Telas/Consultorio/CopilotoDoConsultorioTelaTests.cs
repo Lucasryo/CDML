@@ -57,12 +57,6 @@ public class CopilotoDoConsultorioTelaTests : ContextoDasTelas
         Services.AddScoped(_ => Dubles.Criar<IServicoDeRecursos>((m, args) => m.Name == nameof(IServicoDeRecursos.EstaLigadoAsync)
             ? Task.FromResult(!_desligados.Contains((string)args[0]!))
             : throw new NotSupportedException(m.Name)));
-        Services.AddScoped(_ => Dubles.Criar<IConsultorioV8NaTela>((m, args) => m.Name switch
-        {
-            nameof(IConsultorioV8NaTela.RetornoAsync) => Task.FromResult<RetornoPedido?>(null),
-            nameof(IConsultorioV8NaTela.PedirRetornoAsync) => Feito("retorno", args[1], "Retorno pedido: a recepção agenda."),
-            _ => throw new NotSupportedException(m.Name),
-        }));
         Services.AddScoped(_ => Dubles.Criar<IConsultorioNaTela>((m, args) => m.Name switch
         {
             nameof(IConsultorioNaTela.PedirExameAsync) => Feito("exame", args[1], "Exame pedido."),
@@ -89,7 +83,7 @@ public class CopilotoDoConsultorioTelaTests : ContextoDasTelas
         new(ParteDoAntesDeEntrar.OQueMudou, "Desde então", "Peso +2 kg · 1 exame ou arquivo"),
         new(ParteDoAntesDeEntrar.Alergias, "Alergia", "Dipirona (grave)", Tom: TomDaLinha.Erro),
         new(ParteDoAntesDeEntrar.Exames, "Trouxe hoje", "Hemograma"),
-        new(ParteDoAntesDeEntrar.Retorno, "Retorno", "Pedido em 03/10/2026 por Dra. Ana Exemplo · até 12/11/2026 · marcado para 12/11/2026, no prazo"),
+        new(ParteDoAntesDeEntrar.Retorno, "Retorno", "Da consulta de 03/10/2026 · até 12/11/2026 · marcado para 12/11/2026, no prazo"),
         new(ParteDoAntesDeEntrar.Documentos, "Saiu na última vinda", "Prescrição (2 itens)"),
         new(ParteDoAntesDeEntrar.Faltas, "Falta recente", "1 em 6 meses · 20/10/2026", Tom: TomDaLinha.Atencao),
     ], null);
@@ -180,27 +174,21 @@ public class CopilotoDoConsultorioTelaTests : ContextoDasTelas
     {
         var c = Fichas("Retorno em 30 dias. Solicito hemograma, TSH. Prescrevo dipirona 500 mg por 3 dias. Sem necessidade de atestado. Encaminho ao cardiologista.");
         Esperar(c, () => c.FindAll("[data-acoes-do-texto]").Count == 1);
-        Rotulos(c).Should().Equal("Retorno em 30 dias", "Pedir exames: hemograma, TSH", "Encaminhar: Cardiologista");
+        Rotulos(c).Should().Equal("Pedir exames: hemograma, TSH", "Encaminhar: Cardiologista");
+        c.FindAll("[data-ficha=Retorno]").Should().BeEmpty("o pedido de retorno saiu do sistema em 07/12/2026 (dono)");
         c.Markup.Should().NotContain("{").And.NotContain("✨");
         _atos.Should().BeEmpty("nada é gravado sem a confirmação do médico");
     }
 
     [Fact]
-    public void A_ficha_do_retorno_mostra_o_trecho_e_so_grava_ao_confirmar()
+    public void Retorno_escrito_na_evolucao_nao_vira_mais_ficha()
     {
-        var releu = 0;
-        var c = Fichas("Paciente estável. Retorno em trinta dias.", aoFazer: () => releu++);
-        Esperar(c, () => Rotulos(c).Count == 1);
-        c.Find("[data-ficha=Retorno] [data-acao=abrir-ficha]").Click();
-        c.Find("[data-ficha-aberta=Retorno] [data-trecho] q").TextContent.Should().Be("Retorno em trinta dias");
-        c.Find("#ficha-dias").GetAttribute("value").Should().Be("30");
+        // 07/12/2026 (dono: "retire isso de pedido de retorno do sistema"): o texto continua livre, mas "retorno em N dias" não
+        // vira ficha nem pedido; a recepção marca pelo direito de retorno do cadastro.
+        var c = Fichas("Paciente estável. Retorno em trinta dias.");
+        c.WaitForAssertion(() => c.FindAll("[data-acoes-do-texto]").Should().BeEmpty());
+        c.Markup.Should().NotContain("Pedir retorno");
         _atos.Should().BeEmpty();
-
-        c.Find("[data-acao=confirmar-ficha]").Click();
-        Esperar(c, () => releu == 1);
-        _atos.Should().ContainSingle().Which.Should().Be(("retorno", (object?)new RetornoInformado(30, null)));
-        c.FindAll("[data-ficha-aberta]").Should().BeEmpty("gravou, o pop-out fecha");
-        Rotulos(c).Should().BeEmpty("o retorno é um por atendimento: a ficha não volta");
     }
 
     [Fact]
@@ -240,9 +228,9 @@ public class CopilotoDoConsultorioTelaTests : ContextoDasTelas
     [Fact]
     public void Dispensar_tira_a_ficha_sem_gravar_nada()
     {
-        var c = Fichas("Retorno em 15 dias. Atestado de 2 dias.");
+        var c = Fichas("Encaminho à ortopedia. Atestado de 2 dias.");
         Esperar(c, () => Rotulos(c).Count == 2);
-        c.Find("[data-ficha=Retorno] [data-acao=dispensar-ficha]").Click();
+        c.Find("[data-ficha=Encaminhamento] [data-acao=dispensar-ficha]").Click();
         Rotulos(c).Should().Equal("Atestado de 2 dias");
         _atos.Should().BeEmpty();
     }
@@ -257,8 +245,8 @@ public class CopilotoDoConsultorioTelaTests : ContextoDasTelas
 
     [Theory]
     [InlineData("Sem necessidade de retorno. Não solicito exames.", true, false)]
-    [InlineData("Retorno em 30 dias.", false, false)]
-    [InlineData("Retorno em 30 dias.", true, true)]
+    [InlineData("Atestado de 3 dias.", false, false)]
+    [InlineData("Atestado de 3 dias.", true, true)]
     public void Negativa_atendimento_fechado_e_recurso_desligado_nao_mostram_ficha(string texto, bool podeEditar, bool desligado)
     {
         if (desligado) _desligados.Add(RecursosDoConsultorioCopiloto.AcoesDoQueEscreveu);

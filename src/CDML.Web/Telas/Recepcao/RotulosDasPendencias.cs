@@ -22,16 +22,12 @@ public static class RotulosDasPendencias
     };
 
     /// <summary>
-    /// Os retornos que o profissional pediu (ou o encaminhamento que fez) e que ainda não foram marcados, do prazo mais curto ao
-    /// mais longo: o bloco "Retornos a marcar" da Recepção do dia. O direito a retorno pelo cadastro fica de fora (não é pedido).
+    /// Os retornos que a recepção ainda precisa marcar: o direito de retorno do cadastro (convênio ou particular), nem marcado nem
+    /// dispensado, do prazo mais curto ao mais longo. O pedido de retorno do profissional saiu em 07/12/2026 (dono); os antigos
+    /// ficam no banco, sem tela (o serviço já não os lê).
     /// </summary>
-    /// <summary>
-    /// Os retornos que a recepção ainda precisa marcar: pedidos pelo profissional (ou encaminhamento), nem marcados nem
-    /// dispensados. O "direito de retorno" (a janela sem cobrança da última consulta) não é pedido. Uma regra só para o cartão de
-    /// Recados e pendências e para a aba Retornos da Recepção do dia (B33): o mesmo número nas duas telas.
-    /// </summary>
-    public static IEnumerable<RetornoNaTela> PedidosAMarcar(IEnumerable<RetornoNaTela> retornos) =>
-        retornos.Where(r => r.Estado is not (EstadoDoRetorno.Marcado or EstadoDoRetorno.Dispensado) && r.Origem != OrigemDoRetorno.DireitoDeRetorno).OrderBy(r => r.Prazo).ThenBy(r => r.Paciente, StringComparer.Ordinal);
+    public static IEnumerable<RetornoNaTela> AMarcar(IEnumerable<RetornoNaTela> retornos) =>
+        retornos.Where(r => r.Estado is not (EstadoDoRetorno.Marcado or EstadoDoRetorno.Dispensado)).OrderBy(r => r.Prazo).ThenBy(r => r.Paciente, StringComparer.Ordinal);
 
     /// <summary>A agenda já com o paciente, o profissional e o dia para marcar o retorno (o mesmo endereço da lista e do bloco).</summary>
     public static string EnderecoDeAgendar(RetornoNaTela r) =>

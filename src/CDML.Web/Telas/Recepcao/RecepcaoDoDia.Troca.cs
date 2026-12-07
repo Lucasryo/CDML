@@ -20,6 +20,7 @@ public partial class RecepcaoDoDia
         if (Usuario.Pode(P.Agendar) && TrocaDeFormaNaTela.Cabe(a)) yield return new(TrocaDeFormaNaTela.Chave, TrocaDeFormaNaTela.Acao, "texto", Cb(() => AbrirFormaAsync(a)));
         // v117 (dono, 07/12/2026): quem não pode mudar o valor vê o botão travado, com o porquê, e não um botão que sumiu.
         if (a.Particular) yield return new("ajustar-valor", "Ajustar valor", "texto", Cb(() => AbrirTrocaAsync(a, soValor: true)), Motivo: Usuario.Pode(P.AjustarValorDoAtendimento) ? null : TrocaDoAtendimento.SoOGerenteMudaOValor);
+        if (PacoteNaLinha.Cabe(a, Usuario)) yield return new(PacoteNaLinha.Chave(a), PacoteNaLinha.Rotulo(a), "texto", Cb(() => AbrirPacoteAsync(a)));
         if (PodeAcrescentar(a)) yield return new("acrescentar-procedimento", "Acrescentar procedimento", "texto", Cb(() => AbrirAcrescimoAsync(a)));
     }
 
@@ -51,6 +52,15 @@ public partial class RecepcaoDoDia
     }
 
     private Task TrocaFeitaAsync() => CarregarAsync();
+
+    // v117 (Chefe, LQ2): "Não usar o pacote" / "Usar o pacote de novo", ação própria da linha (era de dentro do Ajustar valor).
+    private AgendamentoNaTela? _pacoteDoAtendimento;
+
+    private async Task AbrirPacoteAsync(AgendamentoNaTela a)
+    {
+        await SelecionarAsync(null);
+        _pacoteDoAtendimento = a;
+    }
 
     // v114 (dono, 05/12/2026): "Trocar particular ou convênio" em qualquer situação viva (o pop-out TrocarFormaDoAtendimento).
     private AgendamentoNaTela? _trocandoForma;

@@ -24,11 +24,6 @@ public interface IConsultorioV8NaTela
 
     Task<ResultadoDaAcao> RemoverProcedimentoAsync(Guid atendimentoId, Guid procedimentoId, CancellationToken ct = default);
 
-    /// <summary>Campos: dias, orientacao.</summary>
-    Task<ResultadoDaAcao> PedirRetornoAsync(Guid atendimentoId, RetornoInformado retorno, CancellationToken ct = default);
-
-    Task<RetornoPedido?> RetornoAsync(Guid atendimentoId, CancellationToken ct = default);
-
     /// <summary>Campo: glicemia.</summary>
     Task<ResultadoDaAcao> RegistrarGlicemiaAsync(Guid atendimentoId, int? valor, bool jejum, CancellationToken ct = default);
 

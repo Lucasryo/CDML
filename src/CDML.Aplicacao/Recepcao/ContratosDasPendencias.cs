@@ -46,14 +46,7 @@ public sealed record ProfissionalDestinatario(Guid ProfissionalId, string Nome, 
 /// <summary>Um prazo de retorno do cadastro, como a tela de configuração mostra.</summary>
 public sealed record PrazoDeRetornoNaTela(Guid PrazoId, Guid TipoDeAtendimentoId, string Tipo, Guid? ConvenioId, string Convenio, int Dias, DateTimeOffset DefinidoEm, string DefinidoPor);
 
-/// <summary>O pedido de retorno ou de encaminhamento. <paramref name="PedidoPorProfissionalId"/>: só quando a recepção registra em nome de um profissional.</summary>
-public sealed record PedidoDeRetorno(Guid PacienteId, Guid? ComProfissionalId, string? Especialidade, int EmDias, string? Orientacao, Guid? AgendamentoDeOrigemId = null,
-    Guid? PedidoPorProfissionalId = null);
-
 public sealed record DadosDoPrazoDeRetorno(Guid TipoDeAtendimentoId, Guid? ConvenioId, int Dias);
-
-/// <summary>O que o profissional ligado a quem entrou vê de si: o nome dele e os pacientes que ele atendeu ou vai atender (para pedir retorno).</summary>
-public sealed record PacienteDoProfissional(Guid PacienteId, string Nome, Guid? AgendamentoId, DateOnly Data);
 
 /// <summary>
 /// Recados, retornos devidos e documentos para entregar: o que circula entre a recepção, os profissionais e o paciente. Cada ato
@@ -76,8 +69,6 @@ public interface IServicoDasPendencias
     Task<Resultado> ResolverRecadoAsync(Guid recadoId, string? desfecho, CancellationToken ct = default);
 
     Task<IReadOnlyList<RetornoNaTela>> RetornosAsync(bool soOsMeus, CancellationToken ct = default);
-
-    Task<Resultado<Guid>> PedirRetornoAsync(PedidoDeRetorno pedido, CancellationToken ct = default);
 
     Task<Resultado> RegistrarContatoDoRetornoAsync(Guid retornoId, MeioDeContato meio, string? resumo, CancellationToken ct = default);
 
@@ -106,7 +97,4 @@ public interface IServicoDasPendencias
     Task<PendenciasDoPaciente> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default);
 
     Task<IReadOnlyList<ProfissionalDestinatario>> ProfissionaisAsync(CancellationToken ct = default);
-
-    /// <summary>Os pacientes do profissional ligado a quem entrou (atendidos nos últimos 30 dias e marcados nos próximos 7).</summary>
-    Task<IReadOnlyList<PacienteDoProfissional>> MeusPacientesAsync(CancellationToken ct = default);
 }

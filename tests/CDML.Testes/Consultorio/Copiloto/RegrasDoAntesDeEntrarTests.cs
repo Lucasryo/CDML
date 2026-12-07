@@ -31,7 +31,7 @@ public class RegrasDoAntesDeEntrarTests
     private static PedidoDoAntesDeEntrar Pedido(string? motivo = null) => new(Paciente, Agora, Guid.NewGuid(), new HorarioDeHoje("Consulta", motivo));
 
     private static RetornoNaTela Retorno(EstadoDoRetorno estado, DateOnly? marcadoPara = null, Guid? paciente = null) =>
-        new(Guid.NewGuid(), paciente ?? Paciente, "Paciente Exemplo", null, OrigemDoRetorno.PedidoDoProfissional, null, "Dra. Ana Exemplo", "Dra. Ana Exemplo",
+        new(Guid.NewGuid(), paciente ?? Paciente, "Paciente Exemplo", null, OrigemDoRetorno.DireitoDeRetorno, null, "Dra. Ana Exemplo", "Dra. Ana Exemplo",
             Hoje.AddDays(-40), Hoje.AddDays(-10), Hoje.AddDays(5), estado, null, 0, null, null, marcadoPara, Hoje);
 
     private static AlergiaOuProblemaNaTela Problema(TipoDeProblema tipo, string nome, GravidadeDaAlergia? gravidade = null, bool acompanhar = false,
@@ -88,7 +88,7 @@ public class RegrasDoAntesDeEntrarTests
             "a grave vem primeiro; a resolvida não aparece");
         linha[ParteDoAntesDeEntrar.Acompanhar].Texto.Should().Be("Hipertensão", "só o problema que o médico marcou para acompanhar");
         linha[ParteDoAntesDeEntrar.Exames].Texto.Should().Be("Hemograma de outubro");
-        linha[ParteDoAntesDeEntrar.Retorno].Texto.Should().Be("Pedido em 13/10/2026 por Dra. Ana Exemplo · até 27/11/2026 · marcado para 22/11/2026, no prazo");
+        linha[ParteDoAntesDeEntrar.Retorno].Texto.Should().Be("Da consulta de 13/10/2026 · até 27/11/2026 · marcado para 22/11/2026, no prazo");
         linha[ParteDoAntesDeEntrar.Documentos].Texto.Should().Be("Atestado de 2 dias · Exame: Hemograma");
         linha[ParteDoAntesDeEntrar.Faltas].Should().Be(new LinhaDoAntesDeEntrar(ParteDoAntesDeEntrar.Faltas, "Falta recente", "1 em 6 meses · 02/11/2026", Tom: TomDaLinha.Atencao),
             "a falta de 300 dias atrás não é recente");

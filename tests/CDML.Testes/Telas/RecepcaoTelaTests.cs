@@ -90,6 +90,15 @@ public class RecepcaoTelaTests : ContextoDasTelas
     public void Pacote_no_lugar_do_pagamento_e_curto_com_a_sessao_embaixo(string frase, string curto, string? sessao) =>
         RecepcaoDoDia.PacoteNoLugar(frase).Should().Be((curto, sessao));
 
+    /// <summary>Q12 (Qualidade, v116, 390): o pago em três formas cobria o nome; no lugar do Pagamento fica "Pago · 3 formas".</summary>
+    [Theory]
+    [InlineData("Pago · PIX + cartão de crédito + dinheiro", "Pago · 3 formas")]
+    [InlineData("Pago · PIX + dinheiro", "Pago · 2 formas")]
+    [InlineData("Pago · PIX", null)]
+    [InlineData("Pago", null)]
+    public void Pago_em_varias_formas_fica_curto_no_lugar_do_pagamento(string frase, string? curto) =>
+        RecepcaoDoDia.PagoNoLugar(frase).Should().Be(curto);
+
     [Fact]
     public void Linha_com_pacote_nao_repete_o_pacote_em_selo_ao_lado_do_nome()
     {

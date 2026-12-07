@@ -1,11 +1,8 @@
 @using CDML.Aplicacao.Recepcao
 @inject IPendenciasNaTela Servico
-@inject CDML.Aplicacao.Portas.IRelogio Relogio
-@inject Notificacoes Notificacoes
 @inject ILogger<PendenciasNaMinhaAgenda> Log
 @* O que a recepção pede ao profissional, na Minha agenda: a contagem dos recados e dos documentos pedidos (a porta é Início ›
-   Recados) e "Pedir retorno": o profissional diz que quer ver o paciente de novo em X dias (com ele ou com outro profissional;
-   v95: sem especialidade) e a recepção liga e marca. Só os pacientes dele; nada de outro profissional. *@
+   Recados). O "Pedir retorno" saiu em 07/12/2026 (pedido do dono). *@
 
 <div class="pendencias-faixa" data-pendencias-da-agenda>
     @if (_avisos is { } a)
@@ -23,68 +20,11 @@
     {
         <span class="t-12 suave" data-falha-pendencias>Os recados não foram lidos agora. <a href="recados">Abrir os recados</a></span>
     }
-    <Botao Compacto="true" Icone="mais" OnClick="AbrirAsync" data-acao="pedir-retorno">Pedir retorno</Botao>
 </div>
 
-<Flutuante Aberto="_form is not null" OnFechar="() => _form = null" Id="pedir-retorno" Tipo="modal modal--acao modal--detalhe" Titulo="Pedir retorno"
-           Subtitulo="A recepção liga para o paciente e marca. Ele aparece na lista dela até o horário ser marcado.">
-    <Miniatura><Icone Nome="calendario" /></Miniatura>
-    <ChildContent>
-        @if (_form is { } f)
-        {
-            @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
-            @if (_pacientes.Count == 0)
-            {
-                <EstadoVazio Titulo="Nenhum paciente seu nos últimos 30 dias" Texto="O retorno se pede para quem você atendeu ou vai atender." />
-            }
-            else
-            {
-                <CampoSelecao Rotulo="Paciente" Id="pr-paciente" Opcoes="_opcoesDePaciente" Valor="@f.PacienteId?.ToString()" ValorChanged="v => f.PacienteId = Guid.TryParse(v, out var g) ? g : null"
-                              Erro="@_r?.Erro("paciente")" />
-                <fieldset class="escolha-em-linha" data-com-quem>
-                    <legend class="rotulo">Com quem</legend>
-                    <div class="linha linha--quebra g-8">
-                        <label class="marca marca--chip"><input type="radio" name="pr-com" checked="@(f.Com == "eu")" @onchange="@(() => f.Com = "eu")" />Comigo</label>
-                        <label class="marca marca--chip"><input type="radio" name="pr-com" checked="@(f.Com == "outro")" @onchange="@(() => f.Com = "outro")" />Outro profissional</label>
-                    </div>
-                </fieldset>
-                @if (f.Com == "outro")
-                {
-                    <CampoSelecao Rotulo="Profissional" Id="pr-outro" Opcoes="_opcoesDeProfissional" Valor="@f.Outro?.ToString()" ValorChanged="v => f.Outro = Guid.TryParse(v, out var g) ? g : null"
-                                  Erro="@_r?.Erro("comProfissional")" />
-                }
-                <fieldset class="escolha-em-linha" data-em-dias>
-                    <legend class="rotulo">Em quantos dias</legend>
-                    <div class="linha linha--quebra g-8">
-                        @foreach (var d in Dias)
-                        {
-                            <label class="marca marca--chip"><input type="radio" name="pr-dias" checked="@(f.Dias == d.ToString(Formato.PtBr))" @onchange="() => f.Dias = d.ToString(Formato.PtBr)" />@d</label>
-                        }
-                    </div>
-                </fieldset>
-                <CampoTexto Rotulo="Ou escreva os dias" Id="pr-dias" Numerico="true" Maximo="3" Valor="@f.Dias" ValorChanged="v => f.Dias = v" Erro="@_r?.Erro("dias")" />
-                <CampoTexto Rotulo="Orientação para a recepção passar" Id="pr-orientacao" Opcional="true" Valor="@f.Orientacao" ValorChanged="v => f.Orientacao = v"
-                            Maximo="CDML.Dominio.Recepcao.RetornoDevido.OrientacaoMaxima" Erro="@_r?.Erro("orientacao")"
-                            Exemplo="Trazer os exames de sangue" Dica="Administrativa: o que trazer, jejum. Nunca diagnóstico (a recepção e o paciente leem)." />
-            }
-        }
-    </ChildContent>
-    <Rodape><Botao OnClick="() => _form = null">Cancelar</Botao><Botao Tipo="principal" OnClick="PedirAsync" RotuloAoGravar="Pedindo…" Desabilitado="SemPaciente"
-                                                                                 Dica="@(SemPaciente ? "Nenhum paciente seu nos últimos 30 dias para pedir retorno." : null)" data-acao="salvar-retorno">Pedir à recepção</Botao></Rodape>
-</Flutuante>
-
 @code {
-    private static readonly int[] Dias = [7, 15, 30, 60, 90];
-
     private AvisosDasPendencias? _avisos;
     private bool _falhou;
-    private IReadOnlyList<PacienteDoProfissional> _pacientes = [];
-    private List<Opcao> _opcoesDePaciente = [], _opcoesDeProfissional = [];
-    private FormularioDoRetorno? _form;
-
-    // Sem paciente para escolher, o pedido não tem o que gravar: o botão fica desligado e diz por quê (nada de botão mudo).
-    private bool SemPaciente => _pacientes.Count == 0;
-    private ResultadoDaAcao? _r;
 
     protected override async Task OnInitializedAsync()
     {
@@ -92,59 +32,5 @@
 #pragma warning disable CA1031 // a faixa diz que não leu e leva aos recados; a agenda continua
         catch (Exception ex) { _falhou = true; Log.LogWarning(ex, "Minha agenda: recados não lidos"); }
 #pragma warning restore CA1031
-    }
-
-    private async Task AbrirAsync()
-    {
-        _r = null;
-        try
-        {
-            _pacientes = await Servico.MeusPacientesAsync();
-            var profissionais = await Servico.ProfissionaisAsync();
-            _opcoesDePaciente = [.. _pacientes.Select(p => new Opcao(p.PacienteId.ToString(), $"{p.Nome} · {Formato.DataRelativa(p.Data, Relogio.Hoje)}"))];
-            _opcoesDeProfissional = [.. profissionais.Select(p => new Opcao(p.ProfissionalId.ToString(), p.Nome))];
-        }
-#pragma warning disable CA1031 // sem as listas, o formulário mostra o vazio e o motor recusa com a frase
-        catch (Exception ex) { Log.LogWarning(ex, "Pedir retorno: listas não lidas"); }
-#pragma warning restore CA1031
-        var hoje = _pacientes.Where(p => p.Data <= Relogio.Hoje).OrderByDescending(p => p.Data).FirstOrDefault();
-        _form = new FormularioDoRetorno { PacienteId = hoje?.PacienteId, Dias = "30" };
-    }
-
-    private async Task PedirAsync()
-    {
-        if (_form is not { } f) return;
-        if (f.PacienteId is not { } paciente)
-        {
-            _r = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["paciente"] = "Escolha o paciente." });
-            return;
-        }
-
-        if (!int.TryParse(f.Dias, out var dias))
-        {
-            _r = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["dias"] = "Escreva em quantos dias (por exemplo: 30)." });
-            return;
-        }
-
-        if (f.Com == "outro" && f.Outro is null)
-        {
-            _r = ResultadoDaAcao.Recusado("Nada foi gravado.", new Dictionary<string, string> { ["comProfissional"] = "Escolha o profissional." });
-            return;
-        }
-
-        var origem = _pacientes.FirstOrDefault(p => p.PacienteId == paciente)?.AgendamentoId;
-        _r = await Servico.PedirRetornoAsync(new PedidoDeRetorno(paciente, f.Com == "outro" ? f.Outro : null, null, dias, f.Orientacao, origem));
-        if (!_r.Ok) return;
-        Notificacoes.Sucesso(_r.Mensagem);
-        _form = null;
-    }
-
-    private sealed class FormularioDoRetorno
-    {
-        public Guid? PacienteId { get; set; }
-        public string Com { get; set; } = "eu";
-        public Guid? Outro { get; set; }
-        public string? Dias { get; set; }
-        public string? Orientacao { get; set; }
     }
 }

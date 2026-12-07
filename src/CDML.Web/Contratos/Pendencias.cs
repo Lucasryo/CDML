@@ -25,8 +25,6 @@ public interface IPendenciasNaTela
 
     Task<IReadOnlyList<RetornoNaTela>> RetornosAsync(bool soOsMeus, CancellationToken ct = default);
 
-    Task<ResultadoDaAcao> PedirRetornoAsync(PedidoDeRetorno pedido, CancellationToken ct = default);
-
     Task<ResultadoDaAcao> RegistrarContatoDoRetornoAsync(Guid retornoId, MeioDeContato meio, string? resumo, CancellationToken ct = default);
 
     Task<ResultadoDaAcao> DispensarRetornoAsync(Guid retornoId, string? motivo, CancellationToken ct = default);
@@ -55,6 +53,4 @@ public interface IPendenciasNaTela
     Task<PendenciasDoPaciente> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default);
 
     Task<IReadOnlyList<ProfissionalDestinatario>> ProfissionaisAsync(CancellationToken ct = default);
-
-    Task<IReadOnlyList<PacienteDoProfissional>> MeusPacientesAsync(CancellationToken ct = default);
 }

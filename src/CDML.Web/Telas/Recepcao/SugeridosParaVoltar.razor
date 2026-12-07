@@ -50,8 +50,7 @@
                                             <td>
                                                 <div class="linha g-8">
                                                     <Botao Compacto="true" OnClick="() => CopiarAsync(s)" RotuloAcessivel="@($"Copiar a mensagem para {s.Paciente}")" data-acao="copiar-mensagem">@(_copiada == s.PacienteId ? "Copiada" : "Copiar a mensagem")</Botao>
-                                                    @if (s.NaLista) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirNaListaAsync(s)" RotuloAcessivel="@($"Abrir {s.Paciente} na lista")" data-acao="abrir-na-lista">Abrir na lista</Botao>}
-                                                    else if (PermissaoDasTelas.PodeAbrir(Usuario, "recepcao/pendencias")) {<Botao Tipo="texto" Compacto="true" Href="recepcao/pendencias" RotuloAcessivel="@($"Ver o retorno de {s.Paciente}")" data-acao="ver-retorno">Ver em Retornos</Botao>}
+                                                    <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirNaListaAsync(s)" RotuloAcessivel="@($"Abrir {s.Paciente} na lista")" data-acao="abrir-na-lista">Abrir na lista</Botao>
                                                 </div>
                                             </td>
                                         </tr>

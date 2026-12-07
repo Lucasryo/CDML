@@ -42,13 +42,23 @@ public static class TiposDePendencia
     /// <summary>v115: repasses do mês que acabou ainda sem fechamento → Repasses (Analise.Resumo.RegrasDasPendenciasDaGestao).</summary>
     public const string RepassesAFechar = "repasses-a-fechar";
 
+    /// <summary>v117 (TOP5 item 3): particulares atendidos sem conta a receber → Contas a receber (a faixa dos atendidos sem conta).</summary>
+    public const string AtendidosSemConta = "atendidos-sem-conta";
+
+    /// <summary>v117 (TOP5 item 3): o que falta devolver a pacientes → Contas a receber (a faixa das devoluções).</summary>
+    public const string DevolverAPacientes = "devolver-a-pacientes";
+
+    /// <summary>v117 (TOP5 item 3): contas a pagar que vencem em até 3 dias → Contas a pagar (A vencer).</summary>
+    public const string PagarVencendo = "pagar-vencendo";
+
     /// <summary>Só no próximo passo: nenhuma conta financeira cadastrada → cadastro de contas.</summary>
     public const string CadastrarContas = "cadastrar-contas";
 
     /// <summary>Só no próximo passo: plano de contas vazio → criar o plano inicial.</summary>
     public const string CriarPlanoDeContas = "criar-plano-de-contas";
 
-    public static IReadOnlyList<string> Todos { get; } = [ReceberVencidas, PagarVencidas, Aprovar, Conciliar, CaixaAberto, FecharMes, ConfigurarPix, CadastrarContas, CriarPlanoDeContas, GlosasComPrazo, RepassesAFechar];
+    public static IReadOnlyList<string> Todos { get; } = [ReceberVencidas, PagarVencidas, Aprovar, Conciliar, CaixaAberto, FecharMes, ConfigurarPix, CadastrarContas, CriarPlanoDeContas, GlosasComPrazo, RepassesAFechar,
+        AtendidosSemConta, DevolverAPacientes, PagarVencendo];
 }
 
 /// <summary>O próximo passo do painel: frase, botão e a chave que a tela usa para montar o destino.</summary>

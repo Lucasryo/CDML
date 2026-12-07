@@ -156,4 +156,25 @@ public class FluxoDaChegadaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-chegada]").Count == 1);
         t.FindAll("[data-fluxo=fluxo-chegada]").Should().BeEmpty();
     }
+
+    /// <summary>
+    /// v117 (Qualidade, LQ3): a chegada com pagamento pelo DETALHE da linha (clicar no nome) também oferece "Imprimir recibo"; antes só
+    /// o fluxo do Chegou oferecia, e pelo detalhe o recibo ficava só em Entradas e saídas.
+    /// </summary>
+    [Fact]
+    public void Receber_na_chegada_pelo_detalhe_oferece_imprimir_o_recibo()
+    {
+        var t = Recepcao();
+        var linha = t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(CDML.Web.Previa.RecepcaoDaPrevia.PacienteSemPacote, StringComparison.Ordinal));
+        NaFila(t, () => linha.QuerySelector("[data-paciente]")!.Click());
+        Esperar(t, () => t.FindAll("[data-receber-na-chegada] #aba-dinheiro").Count == 1);
+        t.FindAll("[data-recibo-da-chegada]").Should().BeEmpty("antes de receber, nada de recibo");
+        NaFila(t, () => t.Find("[data-receber-na-chegada] #aba-dinheiro").Click());
+        Esperar(t, () => t.FindAll("[data-receber-na-chegada] [data-acao=receber]:not([disabled])").Count == 1);
+        NaFila(t, () => t.Find("[data-receber-na-chegada] [data-acao=receber]").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe-grande] [data-acao=imprimir-recibo]").Count == 1);
+
+        t.Find("[data-detalhe-grande] [data-acao=imprimir-recibo]").GetAttribute("href").Should().StartWith("recepcao/comprovante/");
+        t.Find("[data-detalhe-grande] [data-acao=imprimir-recibo]").TextContent.Trim().Should().Be("Imprimir recibo");
+    }
 }

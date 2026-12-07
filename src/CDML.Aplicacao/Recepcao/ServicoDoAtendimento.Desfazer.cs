@@ -65,6 +65,15 @@ public sealed partial class ServicoDoAtendimento
         // A conta que o cancelamento cancelou volta como estava (o valor combinado e a cortesia também), uma só, no mesmo salvar.
         await ContaDoAgendamento.VoltarDaFaltaSemSalvarAsync(Dados, a, Autor, Agora, Hoje, Trilha, motivo, ct, ContaDoAgendamento.MotivoDoCancelamento, "no cancelamento desfeito")
             .ConfigureAwait(false);
+        // Q5 (v117, Qualidade): o cancelamento do horário pago deixou todo o recebido para devolver; desfeito, a pendência volta ao
+        // que a conta vale (o paciente vai ser atendido: nada a devolver por causa do cancelamento).
+        var chave = ServicoDoBalcao.ChaveDoAtendimento(a.Id);
+        if (await Dados.PrimeiroAsync(Dados.Consultar<Titulo>().Where(t => t.ChaveDeOrigem == chave && t.CanceladoEm == null && t.ADevolver > 0m), ct).ConfigureAwait(false) is { } paga)
+        {
+            await ServicoDasDevolucoesPendentes.MarcarSemSalvarAsync(Dados, paga, a.Id, paga.ValorTotal, ct).ConfigureAwait(false);
+            Auditar("titulo.a-devolver", nameof(Titulo), paga.Id, $"Cancelamento desfeito: a devolver {paga.ADevolver ?? 0m:N2}", motivo);
+        }
+
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
         return $"Cancelamento desfeito: o horário de {a.Data:dd/MM} às {a.Inicio:HH\\:mm} voltou a {volta}.";
     }

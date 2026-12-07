@@ -142,7 +142,7 @@ public class ConvenioDePontaAPontaNoBancoTests
         var contas = a.Servico<IServicoDasContasSimples>();
         var doConvenio = (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.AVencer, CategoriaId: await a.CategoriaAsync("1.03")))).Linhas.Single();
         (doConvenio.Quem, doConvenio.Valor, doConvenio.Categoria).Should().Be(("Operadora Exemplo Saúde", 240m, "1.03 Convênios"));
-        (await contas.PagarAsync(doConvenio.ParcelaId, Guid.NewGuid())).Sucesso.Should().BeTrue();
+        (await contas.PagarAsync(doConvenio.ParcelaId, Guid.NewGuid(), formaId: await a.FormaAsync())).Sucesso.Should().BeTrue();
         (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.Pagas, CategoriaId: await a.CategoriaAsync("1.03")))).Linhas.Single().Valor.Should().Be(240m);
     }
 

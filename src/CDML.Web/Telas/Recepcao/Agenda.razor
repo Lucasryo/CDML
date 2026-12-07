@@ -115,7 +115,7 @@
 @* ───────────── Remarcar (guia, v88) ───────────── *@
 <GuiaDeRemarcar Aberto="_remarcar is not null" Agendamento="_remarcar" TipoId="_tipoDoRemarcar" OnFechar="FecharRemarcarAsync" OnRemarcado="RemarcadoAsync"
                 NovoDia="_remarcarPara?.Dia" NovaHora="_remarcarPara?.Hora" DoComando="_remarcarPara?.Conferir"
-                Origem="@(_bloqueando ? "Fechar volta ao bloqueio" : null)" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="RecarregarAsync" /><TrocarFormaDoAtendimento Agendamento="_trocandoForma" Convenios="_convenios" OnFechar="() => _trocandoForma = null" OnFeito="RecarregarAsync" />
+                Origem="@(_bloqueando ? "Fechar volta ao bloqueio" : null)" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="RecarregarAsync" /><TrocarFormaDoAtendimento Agendamento="_trocandoForma" Convenios="_convenios" OnFechar="() => _trocandoForma = null" OnFeito="RecarregarAsync" /><PacoteDoAtendimento AgendamentoId="_pacoteDoAtendimento?.AgendamentoId" Paciente="@_pacoteDoAtendimento?.Paciente" SemPacote="_pacoteDoAtendimento?.SemPacote == true" OnFechar="() => _pacoteDoAtendimento = null" OnFeito="RecarregarAsync" />
 
 @* ───────────── Cancelar (ação sem volta: sempre na confirmação, com o motivo; na série, só este ou os próximos) ───────────── *@
 <Flutuante Aberto="_cancelando is not null" OnFechar="() => _cancelando = null" Id="cancelar" Tipo="modal modal--dialogo" Titulo="@(_cancelarSerie ? "Cancelar a série?" : "Cancelar o horário?")"
@@ -133,10 +133,10 @@
             </fieldset>
         }
         <CampoTexto Rotulo="Motivo" Id="ag-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rCancelar?.Erro("Motivo")" Dica="Por exemplo: o paciente pediu, o profissional não atende." data-foco />
-        @if (_cancelando is { Pago: true, RecebimentoId: not null } pagoAoCancelar && !_cancelarSerie)
+        @if (_cancelando is { } pagoAoCancelar && !_cancelarSerie && RotulosDaRecepcao.AvisoDoCancelarPago(pagoAoCancelar, PodeEstornar) is { } avisoDoPago)
         {
-            @* Dono, 20/11: cancelar o que foi pago devolve o dinheiro pelo estorno (motivo, trilha); a recepção pede, o financeiro estorna. *@
-            <Aviso Tipo="atencao" data-cancelar-pago>@($"Esta consulta foi paga{(pagoAoCancelar.FormaPaga is { } fp ? $" ({fp})" : string.Empty)}.") @(PodeEstornar ? "\"Cancelar e devolver\" devolve o pagamento com o mesmo motivo." : "\"Cancelar e pedir a devolução\" manda o pedido ao financeiro, com o mesmo motivo.")</Aviso>
+            @* Dono, 20/11: o pago se devolve pelo estorno (motivo, trilha). Q5 (v117): o aviso diz quanto foi recebido; só cancelar deixa em Devolver. *@
+            <Aviso Tipo="atencao" data-cancelar-pago>@avisoDoPago</Aviso>
         }
     </ChildContent>
     <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao>

@@ -71,37 +71,29 @@ public class PainelTrocaNaChamadaTests : ContextoDasTelas
     }
 }
 
-/// <summary>Os retornos que o médico pediu aparecem na Mesa do dia (Recepção), com "Agendar" que abre a agenda já preenchida.</summary>
+/// <summary>
+/// A Mesa do dia sem os "retornos a marcar": saíram em 07/12/2026 com o pedido de retorno (dono). O "Agendar o retorno" do
+/// direito de retorno (Recados e pendências › Retornos) continua abrindo a agenda pelo endereço, uma vez só.
+/// </summary>
 public class RetornosAMarcarTelaTests : ContextoDasTelas
 {
     [Fact]
-    public void A_mesa_do_dia_mostra_os_retornos_pedidos_com_medico_prazo_orientacao_e_agendar()
+    public void A_mesa_do_dia_nao_tem_mais_a_aba_dos_retornos_pedidos()
     {
-        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("recepcao/mesa");   // os retornos moram na Mesa do dia (26/11/2026)
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("recepcao/mesa");
         var t = RenderComponent<RecepcaoDoDia>();
-        Esperar(t, () => t.FindAll("#aba-retornos").Count == 1);
-        NaFila(t, () => t.Find("#aba-retornos").Click());
-        Esperar(t, () => t.FindAll("[data-retornos-a-marcar] [data-retorno]").Count > 0);
-        var itens = t.FindAll("[data-retornos-a-marcar] [data-retorno]");
-        itens.Should().OnlyContain(i => !string.IsNullOrWhiteSpace(i.QuerySelector("[data-paciente]")!.TextContent));
-        t.FindAll("[data-retornos-a-marcar] [data-orientacao]").Select(o => o.TextContent).Should().Contain("Trazer o holter e os exames de sangue.");
-        t.FindAll("[data-retornos-a-marcar] [data-prazo]").Should().OnlyContain(p => p.TextContent.StartsWith("até ", StringComparison.Ordinal));
-        var agendar = t.Find("[data-retornos-a-marcar] [data-acao=agendar-retorno]").GetAttribute("href")!;
-        agendar.Should().StartWith("recepcao/agenda?acao=agendar&paciente=").And.Contain("&retorno=1");
-        t.Find("[data-retornos-a-marcar] [data-conta]").TextContent.Should().Be(itens.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Esperar(t, () => t.FindAll("#aba-profissionais").Count == 1);
+        t.FindAll("#aba-retornos").Should().BeEmpty();
+        t.FindAll("[data-retornos-a-marcar]").Should().BeEmpty();
+        t.Markup.Should().NotContain("Pedir retorno");
     }
 
     [Fact]
     public void Agendar_pelo_endereco_abre_uma_vez_e_tira_a_acao_do_endereco()
     {
-        // B28: depois de abrir o Agendar pelo endereço (do "Agendar retorno"), recarregar ou voltar não reabre nem marca outro.
-        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("recepcao/mesa");   // os retornos moram na Mesa do dia (26/11/2026)
-        var t = RenderComponent<RecepcaoDoDia>();
-        Esperar(t, () => t.FindAll("#aba-retornos").Count == 1);
-        NaFila(t, () => t.Find("#aba-retornos").Click());
-        Esperar(t, () => t.FindAll("[data-retornos-a-marcar] [data-acao=agendar-retorno]").Count > 0);
-        var agendar = t.Find("[data-retornos-a-marcar] [data-acao=agendar-retorno]").GetAttribute("href")!;
-
+        // B28: depois de abrir o Agendar pelo endereço (do "Agendar o retorno"), recarregar ou voltar não reabre nem marca outro.
+        var paciente = Guid.NewGuid();
+        var agendar = $"recepcao/agenda?acao=agendar&paciente={paciente}&dia=2026-11-20&retorno=1";
         var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
         nav.NavigateTo(agendar);
         var agenda = RenderComponent<CDML.Web.Telas.Recepcao.Agenda>();

@@ -94,12 +94,12 @@ public sealed class ServicoDepoisDaConsulta(IDadosDoFinanceiro dados, IRelogio r
         return doPortal.Where(d => d.Tipo != "recibo" && doAtendimento.Contains(d.Id)).ToList();
     }
 
-    /// <summary>O retorno aberto que nasceu desta consulta (o pedido do profissional antes do direito de retorno) e o horário que já o cumpre.</summary>
+    /// <summary>O direito de retorno aberto que nasceu desta consulta e o horário que já o cumpre (o pedido do profissional saiu em 07/12/2026, dono).</summary>
     private async Task<RetornoCombinado?> RetornoAsync(Agendamento consulta, CancellationToken ct)
     {
         var retornos = await dados.ListarAsync(dados.Ler<RetornoDevido>().Where(r => r.AgendamentoDeOrigemId == consulta.Id && r.PacienteId == consulta.PacienteId
-            && r.Situacao == SituacaoDoRetorno.Aberto), ct).ConfigureAwait(false);
-        var r = retornos.OrderBy(x => x.Origem == OrigemDoRetorno.DireitoDeRetorno ? 1 : 0).ThenBy(x => x.Prazo).FirstOrDefault();
+            && r.Situacao == SituacaoDoRetorno.Aberto && r.Origem == OrigemDoRetorno.DireitoDeRetorno), ct).ConfigureAwait(false);
+        var r = retornos.OrderBy(x => x.Prazo).FirstOrDefault();
         if (r is null) return null;
         var depois = await dados.ListarAsync(dados.Ler<Agendamento>().Where(a => a.PacienteId == consulta.PacienteId && a.Data > r.DataDeOrigem), ct).ConfigureAwait(false);
         var marcado = depois.Where(a => RegrasDoRetorno.Cumpre(r, a)).OrderBy(a => a.Data).ThenBy(a => a.Inicio).Select(a => (DateOnly?)a.Data).FirstOrDefault();

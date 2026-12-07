@@ -17,8 +17,8 @@ public interface IContasSimplesNaTela
     /// <summary>Id = o título criado.</summary>
     Task<ResultadoDaAcao> CriarAsync(ContaNova conta, CancellationToken ct = default);
 
-    /// <summary>Id = o movimento (para o Desfazer).</summary>
-    Task<ResultadoDaAcao> PagarAsync(Guid parcelaId, Guid chave, CancellationToken ct = default);
+    /// <summary>Id = o movimento (para o Desfazer). No receber, <paramref name="formaId"/> é obrigatória (a tela pergunta "Como pagou?").</summary>
+    Task<ResultadoDaAcao> PagarAsync(Guid parcelaId, Guid chave, Guid? formaId = null, CancellationToken ct = default);
 
     Task<ResultadoDaAcao> DesfazerAsync(Guid movimentoId, CancellationToken ct = default);
 }

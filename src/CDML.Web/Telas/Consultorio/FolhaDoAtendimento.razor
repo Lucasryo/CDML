@@ -4,12 +4,11 @@
 @using CDML.Dominio.Consultorio
 @using CDML.Web.Telas.Consultorio.Documentos
 @inject IConsultorioNaTela Servico
-@inject IConsultorioV8NaTela V8
 @inject IDocumentosNaTela Documentos
 @inject IJSRuntime JS
 @inject ILogger<FolhaDoAtendimento> Log
-@* A folha A4 do atendimento (dono, 20/11/2026): o atendimento inteiro (queixa, sinais, evolução, receitas, exames, atestados,
-   retorno) ou só a evolução com os adendos ("/evolucao"). Imprime e salva em PDF pelo diálogo do navegador; só o documento vai ao
+@* A folha A4 do atendimento (dono, 20/11/2026): o atendimento inteiro (queixa, sinais, evolução, receitas, exames e
+   atestados; o retorno pedido saiu em 07/12, pedido do dono) ou só a evolução com os adendos ("/evolucao"). Imprime e salva em PDF pelo diálogo do navegador; só o documento vai ao
    papel (recepcao.css @media print). Quem não lê o prontuário não vê nada (o núcleo devolve nulo). O CID só aparece quando o
    paciente autorizou (o do atestado); o da evolução é do prontuário e não vai à folha. *@
 
@@ -134,13 +133,6 @@ else
                     <ul>@foreach (var t in a.Atestados) {<li>@(t.Dias == 1 ? "1 dia" : $"{t.Dias} dias") de afastamento · Nº @t.Codigo</li>}</ul>
                 </section>
             }
-            @if (_retorno is { } r)
-            {
-                <section class="documento-clinico__parte" data-parte="retorno">
-                    <h3>Retorno</h3>
-                    <p>Em @r.EmDias dias: de @Formato.Data(r.APartirDe) até @Formato.Data(r.Prazo).@(r.Orientacao is { } ro ? $" {ro}" : null)</p>
-                </section>
-            }
         }
 
         <AssinaturaDaFolha Profissional="@a.Profissional" ProfissionalId="a.ProfissionalId" Registro="@Conselho(a)" Data="a.Data" />
@@ -159,7 +151,6 @@ else
     private string Titulo => SoEvolucao ? "Evolução" : "Folha do atendimento";
 
     private AtendimentoNaTela? _a;
-    private RetornoPedido? _retorno;
     private FichaPreenchidaNaTela? _fichaDaEvolucao;
     private ClinicaNoDocumento? _clinica;
     private bool _carregando = true, _falhou;
@@ -175,19 +166,12 @@ else
             // Uma leitura de cada vez (o DbContext é um só por circuito).
             _a = await Servico.AtendimentoAsync(Id);
             _clinica = _a is null ? null : await Documentos.ClinicaAsync();
-            _retorno = null;
             _fichaDaEvolucao = null;
             if (_a is not null)
             {
                 // A ficha do modelo da especialidade (fase 2). Falhar aqui não impede a folha: sai sem o modelo.
                 try { _fichaDaEvolucao = (await Documentos.ExtrasAsync(Id))?.Fichas.FirstOrDefault(f => f.Uso == UsoDoModeloDeFicha.Evolucao); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Folha do atendimento: ficha da evolução não lida"); }
-            }
-
-            if (_a is not null && !SoEvolucao)
-            {
-                try { _retorno = await V8.RetornoAsync(Id); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Folha do atendimento: retorno não lido"); }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

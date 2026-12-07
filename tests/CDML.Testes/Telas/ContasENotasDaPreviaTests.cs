@@ -50,9 +50,18 @@ public class ContasENotasDaPreviaTests : ContextoDasTelas
         recibo.Should().NotBeNull("a parcela recebida tem o recibo do último recebimento");
         recibo!.Pagador.Should().Be(recebida.Quem);
 
-        var aberta = (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber))).Linhas[0];
-        var pago = await contas.PagarAsync(aberta.ParcelaId, Guid.NewGuid());
+        var abertas = await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber));
+        var aberta = abertas.Linhas[0];
+        // TOP5 item 5 (v117): o receber não adivinha a forma; sem ela, recusa e não grava nada.
+        (aberta.FormaSugeridaId, aberta.FormaSugerida).Should().Be(((Guid?)null, (string?)null));
+        var semForma = await contas.PagarAsync(aberta.ParcelaId, Guid.NewGuid());
+        (semForma.Ok, semForma.Erro("Forma")).Should().Be((false, "Escolha como o paciente pagou (a forma): nada foi recebido."));
+        abertas.Formas.Should().NotBeEmpty("a tela pergunta \"Como pagou?\" com as formas ativas");
+        var pago = await contas.PagarAsync(aberta.ParcelaId, Guid.NewGuid(), abertas.Formas[0].Id);
         pago.Ok.Should().BeTrue(pago.Mensagem);
+        var naRecebida = (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.Pagas, TamanhoDaPagina: 200))).Linhas.Single(l => l.ParcelaId == aberta.ParcelaId);
+        (naRecebida.FormaPaga, naRecebida.ContaPaga is not null, naRecebida.PagoPor is not null).Should().Be((abertas.Formas[0].Nome, true, true),
+            "o detalhe da recebida diz a forma, a conta e quem recebeu (D13)");
         (await recibos.ReciboDoRecebimentoAsync(pago.Id!.Value)).Should().NotBeNull("logo depois do 1 clique o recibo já sai");
     }
 }

@@ -16,11 +16,6 @@ public sealed class ConsultorioV8SobreOMotor(IServicoDoAtendimentoV8 atendimento
     public async Task<ResultadoDaAcao> RemoverProcedimentoAsync(Guid atendimentoId, Guid procedimentoId, CancellationToken ct = default) =>
         Traducao.Acao(await atendimento.RemoverProcedimentoAsync(atendimentoId, procedimentoId, ct), "Procedimento tirado da conta.");
 
-    public async Task<ResultadoDaAcao> PedirRetornoAsync(Guid atendimentoId, RetornoInformado retorno, CancellationToken ct = default) =>
-        Traducao.Acao(await atendimento.PedirRetornoAsync(atendimentoId, retorno, ct), "Retorno pedido: a recepção agenda.");
-
-    public Task<RetornoPedido?> RetornoAsync(Guid atendimentoId, CancellationToken ct = default) => atendimento.RetornoAsync(atendimentoId, ct);
-
     public async Task<ResultadoDaAcao> RegistrarGlicemiaAsync(Guid atendimentoId, int? valor, bool jejum, CancellationToken ct = default) =>
         Traducao.Acao(await atendimento.RegistrarGlicemiaAsync(atendimentoId, valor, jejum, ct), "Glicemia registrada.");
 

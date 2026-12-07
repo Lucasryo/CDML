@@ -38,6 +38,28 @@
     </Aviso>
 }
 
+@* TOP5 item 5 (v117, D12): o receber não adivinha a forma; pergunta "Como pagou?" com o valor, um botão grande por forma. *@
+<Flutuante Aberto="_comoPagou is not null" OnFechar="() => _comoPagou = null" Id="como-pagou" Tipo="modal modal--dialogo"
+           Titulo="@(_comoPagou is { } cp ? $"Como {cp.Quem} pagou?" : "Como pagou?")"
+           Subtitulo="@(_comoPagou is { } cps ? $"Receber {Formato.Dinheiro(cps.Saldo)} hoje{(cps.ContaSugerida is { } cs ? $", em {cs}" : null)}." : null)">
+    <ChildContent>
+        @if (_formasDoReceber.Count == 0)
+        {
+            <Aviso Tipo="atencao">Nenhuma forma de pagamento ativa: cadastre em Configuração › Cadastros › Formas de pagamento.</Aviso>
+        }
+        else
+        {
+            <div class="pilha g-8" role="group" aria-label="Forma de pagamento" data-formas-do-receber>
+                @foreach (var forma in _formasDoReceber)
+                {
+                    <Botao Tipo="secundario" Largo="true" OnClick="() => ReceberComAFormaAsync(forma)" RotuloAoGravar="Recebendo…" data-forma="@forma.Nome">@forma.Nome</Botao>
+                }
+            </div>
+        }
+    </ChildContent>
+    <Rodape><Botao OnClick="() => _comoPagou = null">Voltar</Botao></Rodape>
+</Flutuante>
+
 @switch (_leitura.Estado)
 {
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
@@ -130,6 +152,13 @@
                         <dt>Valor</dt><dd class="num">@Formato.Dinheiro(c.Valor)</dd>
                         @if (c.PagaEm is null) {<dt>Saldo</dt><dd class="num">@Formato.Dinheiro(c.Saldo)</dd>}
                         @if (ComoSai(c) is { } como && c.PagaEm is null) {<dt>@(Pagar ? "Sai de" : "Entra em")</dt><dd>@como</dd>}
+                        @* TOP5 item 5 (v117, D13): a conta paga ou recebida diz a forma, a conta e quem registrou. *@
+                        @if (c.PagaEm is not null)
+                        {
+                            <dt>Forma</dt><dd data-forma-paga>@(c.FormaPaga ?? "Não informada")</dd>
+                            @if (c.ContaPaga is { } contaPaga) {<dt>@(Pagar ? "Saiu de" : "Entrou em")</dt><dd data-conta-paga>@contaPaga</dd>}
+                            @if (c.PagoPor is { } por) {<dt>@(Pagar ? "Pago por" : "Recebido por")</dt><dd data-pago-por>@por</dd>}
+                        }
                     </dl>
                 </div>
                 @if (c.TemNota)
@@ -223,6 +252,8 @@
     /// <summary>O último pagamento de 1 clique, para o "Desfazer" à vista (some ao trocar de aba ou ao desfazer).</summary>
     private sealed record PagoAgora(Guid MovimentoId, string Quem, decimal Valor, string? Forma);
     private PagoAgora? _ultimo;
+    private ContaNaLista? _comoPagou;
+    private IReadOnlyList<FormaParaEscolher> _formasDoReceber = [];
 
     private const string Periodo = "periodo", Categoria = "categoria";
 
@@ -379,14 +410,36 @@
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Contas: notas da conta não lidas"); _notas = []; }
     }
 
-    /// <summary>Pagar (ou receber) o saldo em 1 clique, com a forma e a conta sugeridas; a chave impede o duplo clique.</summary>
+    /// <summary>
+    /// Pagar (ou receber) o saldo em 1 clique, com a forma e a conta sugeridas; a chave impede o duplo clique. TOP5 item 5 (v117): o
+    /// receber sem forma sabida não grava: pergunta "Como pagou?" (a forma escolhida vai junto).
+    /// </summary>
     private async Task PagarAsync(ContaNaLista c)
     {
-        var r = await Contas.PagarAsync(c.ParcelaId, Guid.NewGuid());
-        if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
-        _ultimo = r.Id is { } mov ? new PagoAgora(mov, c.Quem, c.Saldo, c.FormaSugerida) : null;
+        if (!Pagar && c.FormaSugeridaId is null)
+        {
+            _formasDoReceber = _leitura.Dado?.Formas ?? [];
+            _comoPagou = c;
+            return;
+        }
+
+        await GravarPagamentoAsync(c, c.FormaSugeridaId, c.FormaSugerida);
+    }
+
+    private async Task ReceberComAFormaAsync(FormaParaEscolher forma)
+    {
+        if (_comoPagou is not { } c) return;
+        if (await GravarPagamentoAsync(c, forma.Id, forma.Nome)) _comoPagou = null;
+    }
+
+    private async Task<bool> GravarPagamentoAsync(ContaNaLista c, Guid? formaId, string? forma)
+    {
+        var r = await Contas.PagarAsync(c.ParcelaId, Guid.NewGuid(), formaId);
+        if (!r.Ok) { Notificacoes.Erro(r.Erros.Values.FirstOrDefault() ?? r.Mensagem); return false; }
+        _ultimo = r.Id is { } mov ? new PagoAgora(mov, c.Quem, c.Saldo, forma) : null;
         (_mudou, _selecionada) = (c.ParcelaId, null);
         await CarregarAsync();
+        return true;
     }
 
     private Task DesfazerUltimoAsync() => _ultimo is { } u ? DesfazerMovimentoAsync(u.MovimentoId) : Task.CompletedTask;
