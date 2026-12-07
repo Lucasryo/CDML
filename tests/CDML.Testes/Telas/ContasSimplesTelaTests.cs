@@ -113,6 +113,26 @@ public class ContasSimplesTelaTests : ContextoDasTelas
         Esperar(r, () => r.FindAll("[data-recibo-formal]").Count == 1);
     }
 
+    /// <summary>v116: a prévia tem recebidas com devolução de parte. A linha segue sendo o recebimento: mostra o devolvido, abre o recibo e não oferece o Desfazer.</summary>
+    [Fact]
+    public async Task Recebida_com_devolucao_de_parte_mostra_o_devolvido_abre_o_recibo_e_nao_oferece_desfazer()
+    {
+        var contas = Services.GetRequiredService<CDML.Web.Contratos.IContasSimplesNaTela>();
+        var devolvida = (await contas.ListarAsync(new CDML.Aplicacao.Financeiro.Contas.FiltroDasContas(CDML.Dominio.Financeiro.NaturezaDoTitulo.Receber, CDML.Aplicacao.Financeiro.Contas.AbaDasContas.Pagas)))
+            .Linhas.Where(l => l.Devolvido > 0).ToList();
+        devolvida.Should().NotBeEmpty("a prévia semeia recebidas com devolução de parte");
+        var recibo = await Services.GetRequiredService<CDML.Web.Contratos.IReciboDaConta>().ReciboDoRecebimentoAsync(devolvida[0].MovimentoId!.Value);
+        recibo.Should().NotBeNull("o movimento da linha é o do recebimento, não o da devolução");
+
+        var t = Abrir<ContasAReceber>("receber?aba=Pagas");
+        Esperar(t, () => t.FindAll("tr[data-linha] [data-devolvido]").Count > 0);
+        var linha = t.FindAll("tr[data-linha]").First(l => l.QuerySelector("[data-devolvido]") is not null);
+        linha.TextContent.Should().Contain("devolvido");
+        linha.QuerySelector("[data-acao=desfazer-na-linha]").Should().BeNull("depois da devolução o Desfazer de 1 clique não vale");
+        NaFila(t, () => linha.QuerySelector("[data-acao=recibo]")!.Click());
+        Esperar(t, () => t.FindAll("[data-recibo-formal]").Count == 1);
+    }
+
     [Fact]
     public void O_prazo_vem_escrito_na_linha_e_nao_so_na_cor()
     {
