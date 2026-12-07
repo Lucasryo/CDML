@@ -6,10 +6,28 @@
    escrito (no tablet e no celular, uma embaixo da outra). Imprimir esta, as marcadas ou todas vai para a folha A4. Só lê: cada
    abertura fica em "Quem leu o prontuário" (no motor). *@
 
-<Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="evolucoes-anteriores" Tipo="modal modal--detalhe evolucoes-popout" Titulo="Evoluções anteriores"
-           Subtitulo="@(_lista is { } l0 ? $"{l0.Paciente} · {Formato.Quantos(l0.Itens.Count, "evolução", "evoluções")}" : null)" data-evolucoes-anteriores>
-    <Miniatura><Icone Nome="arquivo" /></Miniatura>
-    <ChildContent>
+@* v116 (dono): no atendimento, as mesmas evoluções numa aba ("Evoluções anteriores"), no lugar, sem o pop-out. *@
+@if (NoLugar)
+{
+    <section class="cartao pilha g-16" aria-labelledby="ea-titulo" data-evolucoes-anteriores data-no-lugar>
+        <h2 id="ea-titulo" class="cartao__titulo">Evoluções anteriores@(_lista is { } l1 ? $" · {Formato.Quantos(l1.Itens.Count, "evolução", "evoluções")}" : null)</h2>
+        @Corpo
+        <div class="linha linha--quebra g-8">@Acoes</div>
+    </section>
+}
+else
+{
+    <Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="evolucoes-anteriores" Tipo="modal modal--detalhe evolucoes-popout" Titulo="Evoluções anteriores"
+               Subtitulo="@(_lista is { } l0 ? $"{l0.Paciente} · {Formato.Quantos(l0.Itens.Count, "evolução", "evoluções")}" : null)" data-evolucoes-anteriores>
+        <Miniatura><Icone Nome="arquivo" /></Miniatura>
+        <ChildContent>@Corpo</ChildContent>
+        <Rodape>@Acoes</Rodape>
+    </Flutuante>
+}
+
+@code {
+    private RenderFragment Corpo => __builder =>
+    {
         @if (_falhou)
         {
             <FalhaAoCarregar Titulo="Não consegui ler as evoluções" Texto="Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
@@ -89,8 +107,10 @@
                 }
             </div>
         }
-    </ChildContent>
-    <Rodape>
+    };
+
+    private RenderFragment Acoes => __builder =>
+    {
         @if (_lista is { Itens.Count: > 0 } l)
         {
             var atual = l.Itens[_indice];
@@ -99,18 +119,19 @@
             <Botao Tipo="texto" Href="@Imprimir([])" target="_blank" data-acao="imprimir-todas">Imprimir todas</Botao>
             @if (TextoDeHoje is not null)
             {
-                <Botao Tipo="principal" Icone="ajustes" OnClick="() => _comparando = !_comparando" aria-pressed="@(_comparando ? "true" : "false")" data-acao="comparar">@(_comparando ? "Ver só a anterior" : "Comparar com a de hoje")</Botao>
+                <Botao Tipo="@(NoLugar ? "secundario" : "principal")" Icone="ajustes" OnClick="() => _comparando = !_comparando" aria-pressed="@(_comparando ? "true" : "false")" data-acao="comparar">@(_comparando ? "Ver só a anterior" : "Comparar com a de hoje")</Botao>
             }
         }
-        else
+        else if (!NoLugar)
         {
             <Botao OnClick="FecharAsync">Fechar</Botao>
         }
-    </Rodape>
-</Flutuante>
+    };
 
-@code {
     [Parameter] public bool Aberto { get; set; }
+
+    /// <summary>No lugar (a aba do atendimento): lê ao abrir, sem pop-out e sem "Fechar".</summary>
+    [Parameter] public bool NoLugar { get; set; }
 
     [Parameter] public EventCallback OnFechar { get; set; }
 
@@ -130,9 +151,9 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (Aberto && !_lido) await CarregarAsync();
+        if ((Aberto || NoLugar) && !_lido) await CarregarAsync();
         if (Aberto && Inicial is { } id && _lista?.Itens.ToList().FindIndex(e => e.AtendimentoId == id) is >= 0 and var i) _indice = i;
-        if (!Aberto) _lido = false;
+        if (!Aberto && !NoLugar) _lido = false;
     }
 
     private async Task CarregarAsync()

@@ -5,17 +5,17 @@ using Microsoft.Playwright;
 namespace CDML.Robos.Roteiro;
 
 /// <summary>
-/// Os modelos de evolução por especialidade (fase 2 da nova evolução, dono, 20/11/2026) num navegador de verdade, em 390,
-/// 768, 1024 e 1366: o atendimento abre na evolução, "Trocar modelo" mostra os 12 do catálogo, a Pediatria entra, grava e sai
-/// na folha A4 com os rótulos dela. Nada cortado nem espremido em nenhuma largura. Com CDML_CAPTURAS, guarda as capturas em
-/// &lt;pasta&gt;/&lt;largura&gt;-{evolucao,trocar-modelo,folha-a4}.png.
+/// A evolução sem a ficha por modelo (v116, dono) num navegador de verdade, em 390, 768, 1024 e 1366: o atendimento abre só com
+/// o texto da evolução (a ficha estruturada e o "Trocar modelo" saíram dela; os modelos ficam em Meus modelos › Fichas) e a
+/// folha A4 da evolução continua. Nada cortado nem espremido em nenhuma largura. Com CDML_CAPTURAS, guarda as capturas em
+/// &lt;pasta&gt;/&lt;largura&gt;-{evolucao,folha-a4}.png.
 /// </summary>
 public sealed class ModelosPorEspecialidadeTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
     private static readonly (int Largura, int Altura)[] Tamanhos = [(390, 844), (768, 1024), (1024, 768), (1366, 800)];
 
     [FatoDoRoteiro]
-    public async Task Evolucao_no_modelo_da_especialidade_troca_grava_e_sai_na_folha_inteira_em_cada_largura()
+    public async Task A_evolucao_abre_sem_a_ficha_por_modelo_e_a_folha_sai_inteira_em_cada_largura()
     {
         var pasta = Environment.GetEnvironmentVariable("CDML_CAPTURAS");
         var problemas = new List<string>();
@@ -34,30 +34,18 @@ public sealed class ModelosPorEspecialidadeTests(AmbienteDosRobos ambiente) : Ro
                 await abrir.First.ClickAsync();
                 await s.EsperarAsync();
 
-                s.Passo("A evolução vem no modelo, com Trocar modelo");
-                var ficha = p.Locator("[data-ficha-estruturada]");
-                await ficha.ScrollIntoViewIfNeededAsync();
-                (await p.Locator("[data-uso=Evolucao][aria-pressed=true]").CountAsync()).Should().Be(1, "o cartão abre na evolução");
+                // v116 (dono): a ficha estruturada (anamnese/evolução por modelo) saiu da tela do atendimento. Os modelos de ficha
+                // ficam em Meus modelos › Fichas; o componente e a folha com os campos do modelo têm o teste de tela (DocumentosTelaTests).
+                s.Passo("A evolução abre só com o texto, sem a ficha por modelo");
+                await p.Locator("main [data-campo-evolucao]").WaitForAsync(new() { Timeout = 15_000 });
+                (await p.Locator("[data-ficha-estruturada], [data-acao=trocar-modelo], [data-opcao^='ficha:']").CountAsync()).Should().Be(0, "a ficha estruturada saiu da evolução");
                 await Medir(s, "evolucao");
 
-                await p.Locator("[data-acao=trocar-modelo]").ClickAsync();
-                await s.EsperarAsync();
-                (await p.Locator("[data-modelo-ficha^='Evolução · ']").CountAsync()).Should().Be(12, "as 12 especialidades do cadastro");
-                await Medir(s, "trocar-modelo");
-
-                s.Passo("Escolhe a Pediatria, preenche e grava");
-                await p.Locator("[data-modelo-ficha='Evolução · Pediatria']").ClickAsync();
-                await s.EsperarAsync();
-                await p.GetByLabel("Perímetro cefálico (cm)").FillAsync("51");
-                await p.Locator("[data-acao=salvar-ficha]").ClickAsync();
-                await s.EsperarAsync();
-                await p.Locator("[data-ficha-salva]").WaitForAsync();
-
-                s.Passo("A folha A4 da evolução");
+                s.Passo("A folha A4 da evolução continua");
+                await p.Locator("#aba-atestado").ClickAsync(); // v116 (dono): a folha fica na parte Atestado e declaração
                 await p.Locator("[data-acao=folha-da-evolucao]").ClickAsync();
                 await s.EsperarAsync();
                 await p.Locator("[data-folha=evolucao]").WaitForAsync();
-                (await p.Locator("[data-campos-do-modelo]").InnerTextAsync()).Should().Contain("Perímetro cefálico").And.Contain("51 cm");
                 await Medir(s, "folha-a4");
                 await p.GotoAsync("/previa/ver-como?perfil=master");
             }, largura, altura, toque: largura < 1024);

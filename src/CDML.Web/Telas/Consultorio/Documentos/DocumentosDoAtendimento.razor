@@ -56,7 +56,7 @@
                 {
                     case TipoDeDocumentoClinico.ReceitaDeControleEspecial:
                         <Campo Rotulo="Medicamentos (um por linha)" Id="doc-itens" Erro="@_r?.Erro("Itens")" Dica="Nome, dose e quantidade por extenso. Sai em 2 vias: farmácia e paciente.">
-                            <textarea class="entrada" id="doc-itens" rows="3" value="@_itens" @oninput="e => _itens = e.Value?.ToString()"
+                            <textarea class="entrada" id="doc-itens" rows="6" value="@_itens" @oninput="e => _itens = e.Value?.ToString()"
                                       placeholder="Sertralina 50 mg, 30 (trinta) comprimidos. Tomar 1 pela manhã." data-campo-itens-controle></textarea>
                         </Campo>
                         <CDML.Web.Telas.Consultorio.Clinico.AvisoDeNotificacao Itens="@_itens" />
@@ -72,7 +72,7 @@
                         }
                         <Campo Rotulo="@(t == TipoDeDocumentoClinico.Encaminhamento ? "Motivo" : "Texto")" Id="doc-texto" Erro="@_r?.Erro("Texto")"
 >
-                            <textarea class="entrada atendimento-texto" id="doc-texto" rows="6" value="@_texto" @oninput="e => _texto = e.Value?.ToString()" data-campo-texto-doc></textarea>
+                            <textarea class="entrada atendimento-texto" id="doc-texto" rows="8" value="@_texto" @oninput="e => _texto = e.Value?.ToString()" data-campo-texto-doc></textarea>
                         </Campo>
                         @if (t != TipoDeDocumentoClinico.TermoDeConsentimento)
                         {

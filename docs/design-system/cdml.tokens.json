@@ -723,6 +723,13 @@
         "br.com.cdml.css": "160px"
       }
     },
+    "linhas-evolucao": {
+      "$type": "number",
+      "$value": 64,
+      "$extensions": {
+        "br.com.cdml.css": "64"
+      }
+    },
     "larg-200": {
       "$type": "dimension",
       "$value": {

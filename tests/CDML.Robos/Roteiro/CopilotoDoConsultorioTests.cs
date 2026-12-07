@@ -97,16 +97,26 @@ public sealed class CopilotoDoConsultorioTests(AmbienteDosRobos ambiente) : Robo
 
                 var campo = p.Locator("main [data-campo-evolucao]");
                 await Expect(campo).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                // v116: de 1024 para cima o painel do paciente fica no "Paciente" da faixa (pop-out); a tela já montou (campo à vista).
+                var verPaciente = p.Locator("main [data-acao=ver-paciente]");
+                if (await verPaciente.IsVisibleAsync()) { await verPaciente.ClickAsync(); await Expect(verPaciente).ToHaveAttributeAsync("aria-expanded", "true"); }
                 var resumo = p.Locator("main [data-antes-de-entrar=com-historico], main [data-antes-de-entrar=primeira-vez]");
                 await Expect(resumo).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 await ConferirAsync("atendimento-antes-de-entrar", "main [data-antes-de-entrar]");
+                // v116: de 1024 para cima o painel é um pop-out sobre a página; fecha (Esc) antes de escrever, para não cobrir as fichas.
+                if (await verPaciente.GetAttributeAsync("aria-expanded") == "true")
+                {
+                    await p.Keyboard.PressAsync("Escape");
+                    await Expect(verPaciente).ToHaveAttributeAsync("aria-expanded", "false");
+                }
 
                 s.Passo("Evolução: o que o médico escreve vira ficha");
-                var retornoJaPedido = await p.Locator("main [data-retorno-pedido]").CountAsync() > 0;
                 await campo.FillAsync($"Paciente estável, sem queixas novas. Prescrevo dipirona 500 mg se dor. Solicito {exame1}, {exame2}. Retorno em 30 dias.");
                 var fichaDoExame = p.Locator("main [data-ficha=PedidoDeExame]");
                 await Expect(fichaDoExame).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 await Expect(fichaDoExame.Locator("[data-acao=abrir-ficha]")).ToHaveTextAsync($"Pedir exames: {exame1}, {exame2}");
+                // v116 (dono): o cartão Retorno saiu da evolução; a ficha do retorno some quando ele já foi pedido neste atendimento.
+                var retornoJaPedido = await p.Locator("main [data-ficha=Retorno]").CountAsync() == 0;
                 await Expect(p.Locator("main [data-ficha]")).ToHaveCountAsync(retornoJaPedido ? 1 : 2);
                 await ConferirAsync("fichas", "main [data-acoes-do-texto]");
 
@@ -136,8 +146,7 @@ public sealed class CopilotoDoConsultorioTests(AmbienteDosRobos ambiente) : Robo
                     await Expect(retorno.Locator("#ficha-dias")).ToHaveValueAsync("30");
                     await retorno.Locator("[data-acao=cancelar-ficha]").ClickAsync();
                     await Expect(p.Locator("[data-ficha-aberta]")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
-                    await Expect(p.Locator("main [data-retorno-pedido]")).ToHaveCountAsync(0);
-                    await Expect(p.Locator("main [data-ficha=Retorno]")).ToHaveCountAsync(1);
+                    await Expect(p.Locator("main [data-ficha=Retorno]")).ToHaveCountAsync(1); // cancelar não pede o retorno: a ficha continua
                 }
 
                 await ConferirAsync("depois-das-fichas", "main [data-campo-evolucao]");

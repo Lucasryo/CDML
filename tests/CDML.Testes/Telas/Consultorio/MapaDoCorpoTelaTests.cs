@@ -31,14 +31,14 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
     private IRenderedComponent<Atendimento> AbrirOMapa(Guid id)
     {
         var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
-        Esperar(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]").Count == 3);
-        NaFila(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]")[1].Click());
+        Esperar(t, () => t.FindAll("#aba-mapa").Count == 1);
+        NaFila(t, () => t.Find("#aba-mapa").Click());
         Esperar(t, () => t.FindAll("[data-mapa-do-corpo]").Count == 1);
         return t;
     }
 
     [Fact]
-    public async Task A_aba_do_mapa_avalia_a_regiao_com_frase_pronta_e_o_exame_aparece_na_evolucao()
+    public async Task A_aba_do_mapa_avalia_a_regiao_com_frase_pronta_e_o_exame_fica_no_mapa_nao_na_escrita()
     {
         var id = await AtendimentoAbertoAsync();
         var t = AbrirOMapa(id);
@@ -68,11 +68,13 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
         t.Find("[data-regiao-escolhida=pulmoes] [data-achado]").TextContent.Should().Contain("Sibilos.");
         t.Find("[data-regiao=pulmoes] .regiao-ponto").ClassList.Should().Contain("regiao-ponto--alterado");
 
-        NaFila(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]")[0].Click());
-        Esperar(t, () => t.FindAll("[data-exame-por-regiao]").Count == 1);
-        t.Find("[data-achado-regiao=pulmoes]").TextContent.Should().Contain("Pulmões").And.Contain("Sibilos.").And.Contain("Alterado");
-        NaFila(t, () => t.Find("[data-achado-regiao=pulmoes] [data-acao=editar-regiao]").Click());
-        Esperar(t, () => t.FindAll("[data-regiao-escolhida=pulmoes]").Count == 1);
+        // v116 (dono): o "Exame por região / Abrir o mapa do corpo" saiu da escrita da evolução; o avaliado fica no mapa (a aba
+        // conta as regiões) e aparece na leitura do atendimento finalizado e na folha.
+        NaFila(t, () => t.Find("#aba-evolucao").Click());
+        Esperar(t, () => t.FindAll("[data-campo-evolucao]").Count == 1);
+        t.FindAll("[data-exame-por-regiao]").Should().BeEmpty("v116 (dono): fora da escrita da evolução");
+        t.FindAll("[data-acao=abrir-mapa]").Should().BeEmpty();
+        t.Find("#aba-mapa").TextContent.Should().Contain("1", "a aba do mapa conta a região avaliada");
     }
 
     [Fact]
@@ -123,7 +125,8 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
         VerComoProfissional();
         var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
         Esperar(t, () => t.FindAll("[data-evolucao]").Count == 1);
-        t.FindAll("[data-abas-do-atendimento]").Should().BeEmpty();
+        t.FindAll("#aba-mapa").Should().BeEmpty("sem o recurso, a aba do mapa some; as outras partes ficam");
+        t.FindAll("[data-abas-do-atendimento] [role=tab]").Should().NotBeEmpty("controle: as abas das partes continuam");
         t.FindAll("[data-exame-por-regiao]").Should().BeEmpty();
     }
     [Fact]
@@ -165,8 +168,8 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
     {
         var id = await AtendimentoAbertoAsync();
         var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
-        Esperar(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]").Count == 3);
-        NaFila(t, () => t.FindAll("[data-abas-do-atendimento] [role=tab]")[2].Click());
+        Esperar(t, () => t.FindAll("#aba-mapa").Count == 1);
+        NaFila(t, () => t.Find("#aba-anteriores").Click());
         Esperar(t, () => t.FindAll("[data-evolucao-antiga]").Count == 2);
         NaFila(t, () => t.FindAll("[data-evolucao-antiga]")[1].Click());
         Esperar(t, () => t.FindAll("[data-dia-escolhido]").Count == 1);
@@ -188,6 +191,11 @@ public class MapaDoCorpoTelaTests : ContextoDasTelas
     {
         var id = await AtendimentoAbertoAsync();
         (await Servico.AvaliarRegiaoAsync(id, new AvaliacaoDaRegiao("coracao", "Sopro sistólico.", null, EstadoDaRegiao.Acompanhar))).Ok.Should().BeTrue();
+        // v116 (dono): na escrita não aparece; na leitura do finalizado, o exame com o mapa pequeno numerado continua.
+        var aberto = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
+        Esperar(aberto, () => aberto.FindAll("[data-campo-evolucao]").Count == 1);
+        aberto.FindAll("[data-exame-por-regiao]").Should().BeEmpty();
+        (await Servico.FinalizarAsync(id, new EvolucaoInformada(null, null, null, "Evolução fictícia do teste.", null))).Resultado.Ok.Should().BeTrue();
         var t = RenderComponent<Atendimento>(p => p.Add(a => a.Id, id));
         Esperar(t, () => t.FindAll("[data-exame-por-regiao] [data-mapa-parado]").Count == 1);
         t.Find("[data-exame-por-regiao] [data-ponto=coracao]").TextContent.Should().Be("1");

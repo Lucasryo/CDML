@@ -45,7 +45,8 @@ public sealed record ContaNaLista(
     Guid? ContaSugeridaId,
     string? ContaSugerida,
     bool PodeDesfazer,
-    bool DePaciente = false);
+    bool DePaciente = false,
+    decimal Devolvido = 0m);
 
 public sealed record FiltroDasContas(
     NaturezaDoTitulo Natureza,
@@ -229,9 +230,15 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
         var comNota = (await Dados.ListarAsync(Dados.Ler<NotaFiscalImportada>().Where(n => titulosDaPagina.Contains(n.TituloId)).Select(n => n.TituloId), ct).ConfigureAwait(false))
             .ToHashSet();
         var parcelas = pagina.Select(l => l.ParcelaId).ToList();
-        var ultimos = (await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => m.ParcelaId != null && parcelas.Contains(m.ParcelaId!.Value) && m.EstornoDeId == null && m.EstornadoPorId == null)
+        // v116: o "último" é o PAGAMENTO ou RECEBIMENTO vivo da parcela. A devolução de parte também é um movimento da parcela (tipo
+        // Estorno, sem EstornoDeId) e, sem este filtro, tomava o lugar do recebimento: o Recibo não montava e o Desfazer apontava para ela.
+        var ultimos = (await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => m.ParcelaId != null && parcelas.Contains(m.ParcelaId!.Value) && m.EstornoDeId == null && m.EstornadoPorId == null
+                    && (m.Tipo == TipoDeMovimento.Pagamento || m.Tipo == TipoDeMovimento.Recebimento))
                 .Select(m => new { ParcelaId = m.ParcelaId!.Value, m.Id, m.RegistradoEm, m.RegistradoPorId }), ct).ConfigureAwait(false))
             .GroupBy(m => m.ParcelaId).ToDictionary(g => g.Key, g => g.OrderByDescending(m => m.RegistradoEm).First());
+        var devolvidos = (await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => m.ParcelaId != null && parcelas.Contains(m.ParcelaId!.Value) && m.Tipo == TipoDeMovimento.Estorno
+                    && m.EstornoDeId == null && m.Observacao == Movimento.ObservacaoDaDevolucaoParcial).Select(m => new { ParcelaId = m.ParcelaId!.Value, m.Valor }), ct).ConfigureAwait(false))
+            .GroupBy(m => m.ParcelaId).ToDictionary(g => g.Key, g => -g.Sum(m => m.Valor));
         var sugestoes = await FormasEContasAsync(natureza, pagina.Select(l => l.ContraparteId).Distinct().ToList(), ct).ConfigureAwait(false);
 
         var eu = Usuario.Id;
@@ -243,8 +250,8 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
             return new ContaNaLista(l.ParcelaId, l.TituloId, natureza, l.Quem ?? "—", l.Descricao, l.Documento,
                 categorias.GetValueOrDefault(l.CategoriaId) ?? "—", l.Numero, parcelasDoTitulo.GetValueOrDefault(l.TituloId), l.Vencimento, l.Vencimento.DayNumber - hoje.DayNumber,
                 l.Valor, l.Valor - l.ValorBaixado, l.ValorBaixado >= l.Valor ? l.UltimaBaixaEm : null, ultimo?.Id, comNota.Contains(l.TituloId), s.FormaId, s.Forma, s.ContaId,
-                s.Conta, ultimo is not null && eu is not null && ultimo.RegistradoPorId == eu && agora - ultimo.RegistradoEm <= TimeSpan.FromMinutes(MinutosParaDesfazer),
-                natureza == NaturezaDoTitulo.Receber && l.TipoDeQuem == TipoDeContraparte.Paciente);
+                s.Conta, ultimo is not null && !devolvidos.ContainsKey(l.ParcelaId) && eu is not null && ultimo.RegistradoPorId == eu && agora - ultimo.RegistradoEm <= TimeSpan.FromMinutes(MinutosParaDesfazer),
+                natureza == NaturezaDoTitulo.Receber && l.TipoDeQuem == TipoDeContraparte.Paciente, devolvidos.GetValueOrDefault(l.ParcelaId));
         }).ToList();
         return new ListaDasContas(abas, linhas, totalDaAba);
     }
@@ -409,6 +416,13 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
             if (m.TituloId is not { } tituloId || m.Tipo is not (TipoDeMovimento.Pagamento or TipoDeMovimento.Recebimento) || !m.Vivo)
             {
                 throw new RegraVioladaException("Este pagamento não pode ser desfeito (já foi devolvido ou não é de uma conta).", (string?)null);
+            }
+
+            // v116: depois de "Devolver parte" o 1 clique não desfaz o recebimento (a conta já desceu pela devolução): o caminho é explícito.
+            if (m.ParcelaId is { } parcelaDoMovimento && await Dados.ExisteAsync(Dados.Ler<Movimento>().Where(x => x.ParcelaId == parcelaDoMovimento && x.Tipo == TipoDeMovimento.Estorno
+                    && x.EstornoDeId == null && x.Observacao == Movimento.ObservacaoDaDevolucaoParcial), ct).ConfigureAwait(false))
+            {
+                throw new RegraVioladaException("Esta conta teve devolução de parte: o Desfazer não vale mais. Use \"Estornar\" no detalhe da conta.", (string?)null);
             }
 
             var titulo = await ObterAsync(Dados.Consultar<Titulo>().Where(t => t.Id == tituloId), "Conta não encontrada.", null, ct).ConfigureAwait(false);

@@ -39,10 +39,26 @@ public class ConsultorioV8TelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public async Task Procedimentos_e_retorno_sairam_da_tela_do_atendimento()
+    {
+        // v116 (dono): "Procedimentos" e "Retorno" saíram do atendimento; os componentes ficam no sistema (testados abaixo).
+        var id = await AtendimentoParticularAsync();
+        var t = Abrir<Atendimento>(x => x.FindAll("[data-campo-evolucao]").Count > 0, p => p.Add(a => a.Id, id));
+        t.FindAll("[data-procedimentos]").Should().BeEmpty();
+        t.FindAll("[data-retorno]").Should().BeEmpty();
+        t.FindAll("[data-pedir-retorno]").Should().BeEmpty();
+        t.FindAll(".botao--principal").Should().ContainSingle("Finalizar continua a única ação principal")
+            .Which.GetAttribute("data-acao").Should().Be("finalizar");
+    }
+
+    private async Task<AtendimentoNaTela> NaTelaAsync(Guid id) => (await Services.GetRequiredService<IConsultorioNaTela>().AtendimentoAsync(id))!;
+
+    [Fact]
     public async Task Procedimento_marcado_entra_na_conta_que_vai_ao_balcao()
     {
         var id = await AtendimentoParticularAsync();
-        var t = Abrir<Atendimento>(x => x.FindAll("[data-marcar-procedimento]").Count > 0, p => p.Add(a => a.Id, id));
+        var at = await NaTelaAsync(id);
+        var t = Abrir<ProcedimentosDoAtendimento>(x => x.FindAll("[data-marcar-procedimento]").Count > 0, p => p.Add(a => a.Atendimento, at));
         var antes = t.Find("[data-total-do-atendimento]").TextContent;
 
         t.Find("[data-acao=marcar-procedimento]").Click();
@@ -58,14 +74,14 @@ public class ConsultorioV8TelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-procedimento='30101310']").Count == 1);
         t.Find("[data-procedimento='30101310']").TextContent.Should().Contain("2 × " + Formato.Dinheiro(45.50m)).And.Contain(Formato.Dinheiro(91m));
         t.Find("[data-total-do-atendimento]").TextContent.Should().NotBe(antes, "o total soma a consulta e os procedimentos");
-        t.FindAll(".botao--principal").Should().ContainSingle("Finalizar continua a única ação principal");
     }
 
     [Fact]
     public async Task Retorno_em_30_dias_fica_pedido_para_a_recepcao()
     {
         var id = await AtendimentoParticularAsync();
-        var t = Abrir<Atendimento>(x => x.FindAll("[data-pedir-retorno]").Count > 0, p => p.Add(a => a.Id, id));
+        var at = await NaTelaAsync(id);
+        var t = Abrir<RetornoDoAtendimento>(x => x.FindAll("[data-pedir-retorno]").Count > 0, p => p.Add(a => a.Atendimento, at));
 
         t.Find("[data-acao=pedir-retorno]").Click();
         Esperar(t, () => t.FindAll("#at-retorno-dias-erro").Count == 1);

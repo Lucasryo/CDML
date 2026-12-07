@@ -36,7 +36,9 @@ public sealed class DigitadoVoltaTests(AmbienteDosRobos ambiente) : RoboBase(amb
         await s.EsperarAsync();
 
         s.Passo("digitar a receita e o exame, sem emitir");
+        await p.Locator("#aba-receita").ClickAsync(); // v116 (dono): o atendimento em partes, uma aba por parte
         await p.Locator("#at-itens").FillAsync(Receita);
+        await p.Locator("#aba-exames").ClickAsync();
         await p.Locator("#at-exame").FillAsync(Exame);
         await p.Locator("#at-exame").PressAsync("Tab"); // o campo grava o valor na tela ao sair dele
         await s.EsperarAsync();
@@ -53,10 +55,12 @@ public sealed class DigitadoVoltaTests(AmbienteDosRobos ambiente) : RoboBase(amb
         await Expect(p.Locator("#components-reconnect-modal")).ToBeHiddenAsync(new() { Timeout = 15_000 });
         await Expect(p.Locator("#at-itens:not([data-antes-da-queda])")).ToHaveValueAsync(Receita, new() { Timeout = 15_000 });
         await Expect(p.Locator("#at-exame")).ToHaveValueAsync(Exame);
+        await Expect(p.Locator("#aba-exames")).ToHaveAttributeAsync("aria-selected", "true"); // volta na parte em que estava
         (await p.EvaluateAsync<bool>("() => window.cdmlAntesDaQueda === true")).Should().BeTrue("a página não recarregou: o circuito foi retomado");
         await p.WaitForFunctionAsync("() => document.querySelector('[inert]') === null"); // nada fica bloqueado depois de voltar (a folga é de menos de 1 s)
 
         s.Passo("a tela retomada grava: emitir a receita");
+        await p.Locator("#aba-receita").ClickAsync();
         await p.Locator("[data-acao=gerar-receita]").ClickAsync();
         await p.Locator("[data-flutuante=confirmacao] [data-sim]").ClickAsync(new() { Timeout = 15_000 }); // "Emitir a receita de …?"
         await Expect(p.Locator("[data-acao=imprimir-receita]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });

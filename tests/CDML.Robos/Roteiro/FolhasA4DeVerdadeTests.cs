@@ -36,12 +36,14 @@ public sealed partial class FolhasA4DeVerdadeTests(AmbienteDosRobos ambiente) : 
             var atendimento = p.Url;
 
             s.Passo("emitir a receita");
+            await p.Locator("#aba-receita").ClickAsync(); // v116 (dono): o atendimento em partes, uma aba por parte
             await p.Locator("#at-itens").FillAsync("Paracetamol 750 mg, 1 comprimido de 8 em 8 horas se dor\nOmeprazol 20 mg, 1 cápsula em jejum, por 14 dias");
             await p.Locator("[data-acao=gerar-receita]").ClickAsync();
             await ConfirmarSePerguntarAsync(p);
             await Expect(p.Locator("[data-acao=imprimir-receita]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
 
             s.Passo("emitir o atestado");
+            await p.Locator("#aba-atestado").ClickAsync();
             await p.Locator("#at-dias").FillAsync("2");
             await p.Locator("[data-acao=emitir-atestado]").ClickAsync();
             await ConfirmarSePerguntarAsync(p);
@@ -52,6 +54,7 @@ public sealed partial class FolhasA4DeVerdadeTests(AmbienteDosRobos ambiente) : 
                 s.Passo($"abrir a folha: {nome}");
                 await p.GotoAsync(atendimento);
                 await s.EsperarAsync();
+                await p.Locator(acao == "imprimir-receita" ? "#aba-receita" : "#aba-atestado").ClickAsync(); // v116: a parte do documento
                 await p.Locator($"[data-acao={acao}]").First.ClickAsync();
                 await p.WaitForURLAsync(u => u != atendimento);
                 await Expect(p.Locator(".declaracao [data-timbre]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });

@@ -82,6 +82,7 @@ public sealed class DiaDoMedicoResponsivoTests(AmbienteDosRobos ambiente) : Robo
 
                 if (await p.Locator("#at-itens").CountAsync() > 0)
                 {
+                    await p.Locator("#aba-receita").ClickAsync(); // v116 (dono): o atendimento em partes, uma aba por parte
                     await p.Locator("#at-itens").FillAsync("Paracetamol 750 mg, 1 comprimido de 8/8 h por 3 dias");
                     if (await ClicarSeHouverAsync("[data-acao=gerar-receita]", "06-receita")) await ConfirmarSePerguntarAsync();
                     await FotoAsync("06-receita");
@@ -89,6 +90,7 @@ public sealed class DiaDoMedicoResponsivoTests(AmbienteDosRobos ambiente) : Robo
 
                 if (await p.Locator("#at-dias").CountAsync() > 0)
                 {
+                    await p.Locator("#aba-atestado").ClickAsync(); // v116 (dono): o atendimento em partes, uma aba por parte
                     await p.Locator("#at-dias").FillAsync("1");
                     if (await ClicarSeHouverAsync("[data-acao=emitir-atestado]", "06-atestado")) await ConfirmarSePerguntarAsync();
                     await FotoAsync("06-atestado");
@@ -96,12 +98,14 @@ public sealed class DiaDoMedicoResponsivoTests(AmbienteDosRobos ambiente) : Robo
 
                 if (await p.Locator("#at-exame").CountAsync() > 0)
                 {
+                    await p.Locator("#aba-exames").ClickAsync(); // v116 (dono): o atendimento em partes, uma aba por parte
                     await p.Locator("#at-exame").FillAsync("Hemograma completo");
                     if (await ClicarSeHouverAsync("[data-acao=pedir-exame]", "06-exame")) await ConfirmarSePerguntarAsync();
                     await FotoAsync("06-exame");
                 }
 
                 var atendimento = p.Url;
+                await p.Locator("#aba-atestado").ClickAsync(); // a folha do atendimento fica na parte Atestado e declaração
                 if (await ClicarSeHouverAsync("[data-acao=folha-do-atendimento]", "08-folha"))
                 {
                     await FotoAsync("08-folha-do-atendimento");

@@ -98,7 +98,7 @@
                         <Celula Sub="@PrazoDe(c)"><span class="num">@Formato.Data(c.Vencimento)</span></Celula>
                     }
                 </td>
-                <td class="num"><Valor Quantia="@(ValorDaLinha(c) * (Pagar ? -1 : 1))" />@if (c.Saldo != c.Valor && c.PagaEm is null) {<span class="celula__sub">de @Formato.Dinheiro(c.Valor)</span>}</td>
+                <td class="num"><Valor Quantia="@(ValorDaLinha(c) * (Pagar ? -1 : 1))" />@if (c.Saldo != c.Valor && c.PagaEm is null) {<span class="celula__sub">de @Formato.Dinheiro(c.Valor)</span>}@if (c.Devolvido > 0) {<span class="celula__sub" data-devolvido>@Formato.Dinheiro(c.Devolvido) devolvido</span>}</td>
                 <td class="col-acao">
                     <span class="linha g-8 fim" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
                         @if (AcoesDaLinha is not null) {@AcoesDaLinha(c)}

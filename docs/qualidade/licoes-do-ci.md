@@ -533,3 +533,67 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (v115): a conta de paciente deixou de "vencer" (ficou em A vencer). O robô `Receber_em_1_clique_recebe_uma_vez_e_desfazer_devolve` abria a aba Vencidas de Contas a receber e esperava uma linha de paciente com `[data-acao=pagar-1-clique]`. Sem a linha, esperou 15 s e caiu no CI. Os testes de unidade foram ajustados; o robô não, porque nenhuma busca por "vencido" o achava: ele só clica `#aba-Vencidas`.
 - Regra: ao tirar ou mudar um comportamento visível, procure em `tests/CDML.Robos` por tudo o que o robô usa para chegar ali: o id da aba (`#aba-Vencidas`), o filtro (`situacao=vencido`), o texto e o atributo `data-acao`. Ajuste o robô à regra nova mantendo o que ele prova (aqui: recebe uma vez só e o desfazer devolve).
 - Como provar: rode só esse robô com `CDML_ROBOS=roteiro` e `--logger "console;verbosity=normal"` (lição 22) e mostre os "Passo …" e a duração em segundos.
+
+## 87. Tirar um cartão da tela: o teste do componente faz o papel do pai, e a prova do "vazio" não confia na prévia
+- O que aconteceu (v116, evolução enxuta): a ficha estruturada saiu do atendimento. O teste passou a renderizar `FichasDoAtendimento`
+  sozinho e esperava `[data-ficha-salva]` depois de salvar. Nunca chegava: quem relia os extras e os devolvia ao componente era o
+  atendimento (o `AoSalvar`). Na mesma rodada, a prova de que "Sinais de hoje" some sem medida passou com a tela errada: a prévia
+  inventa uma série de sinais para todo paciente, então "sem medida" não existe nela.
+- Regra: ao testar sozinho um componente que saiu de uma tela, o teste faz o papel do pai: no `AoSalvar`, relê e devolve os
+  parâmetros (`SetParametersAndRender`). Para provar o "vazio" de um cartão alimentado pela prévia, troque só a leitura por um
+  `DispatchProxy` que devolve vazio e repassa o resto. Espere a leitura acontecer (conte as chamadas) antes de afirmar a ausência:
+  antes da leitura, o cartão também não aparece.
+- Como provar: `SinaisSemMedidaNoAtendimentoTests` cai se o `SoComMedida="true"` sair do atendimento (prova negativa feita na v116);
+  `DocumentosTelaTests.FichaAsync` mostra o pai de mentira.
+
+## 88. Tela que não rola: o que era `sticky` passa a grudar no contêiner, e o bUnit acha o que o `hidden` esconde
+- O que aconteceu (v116, atendimento em partes): em 1024 e acima a `.pagina` virou o contêiner que rola (altura da tela). A faixa do
+  paciente seguia `position: sticky; top: var(--alt-barra-presa)`: o `top` passou a contar a partir da `.pagina`, a faixa desceu a
+  altura da barra do setor e cobriu as abas. Os testes de tela (bUnit) passaram; os robôs caíram com "a faixa intercepta o clique".
+  Na mesma rodada, as partes escondidas com `hidden` continuam no DOM: no bUnit `Count == 0` de um campo da parte escondida nunca
+  acontece, e no navegador o `FillAsync` espera o campo ficar visível.
+- Regra: ao prender a página na altura da tela (`.pagina:has(...) { height: var(--alt-tela) }`), desligue o `sticky` dos filhos
+  (`position: relative; top: auto`) e meça no navegador a posição do que vinha logo abaixo. Em tela com abas que só escondem, o
+  teste prova a parte à vista pelo atributo (`hidden` dela e dos pais, `aria-selected` da aba), não pela contagem; o robô clica a
+  aba (`#aba-...`) antes de preencher.
+- Como provar: `AtendimentoEmPartesTelaTests.PartesAVista` (uma parte à vista por vez) e o script de medida da prévia (faixa acima
+  das abas, página sem rolagem em 1366 e 1024).
+
+## 89. Coluna "que fica com o resto" em tela larga vira faixa branca; e max() com % na tabela de layout fixo vira 0
+- O que aconteceu (v116, Recepção do dia de 1680 para cima): a lista parava na medida de leitura (2 × 720) e a coluna da direita levava TODO o resto (`100% − 24 − 1440`) para um cartão "Agora" pequeno. Em 2144 e 2560 sobravam 600 a 1000 px de branco; sem o "Agora" (outro dia, nada pendente), a coluna ficava vazia. Na correção, `th { width: max(var(--larg-240), 16%) }` numa tabela `table-layout: fixed` deu 0 px no Chrome e as colunas de dados sumiram.
+- Regra: coluna lateral só existe quando tem conteúdo (`:has()`), com medida própria (`max(320, 16%)`); a lista é quem fica com o resto. Tabela que cresce com a tela mede as colunas em `cqi` (contêiner na caixa da lista), nunca em `%` dentro de `max()`; a coluna que respira (Paciente) tem teto, e a sobra se divide entre as outras. E `:has()` dentro de `:has()` é inválido: dentro de `:is()` o navegador descarta o ramo calado (a faixa de 3 ou mais avisos da Mesa do dia caiu numa coluna solta de 880 px); use o combinador de descendente (`:has(> .faixa-acao [data-alertas-resumo])`).
+- Como provar: medir as `th` em 1680, 1920, 2144 e 2560 (`getBoundingClientRect().width`): nenhuma 0, Paciente ≤ 720, e em 1680/1920 iguais às de antes; o robô `AjustesDaV114Tests` (1920 e 2144) confere o Paciente ≤ 720, o conteúdo indo até a coluna da direita ou a borda (folga ≤ 25), a coluna da direita ≤ max(320, 16%), outro dia sem o "Agora" e nada rolando de lado.
+
+## 90. Robô que espera "qualquer item" passa por sorte; regra nova do componente pede o robô nas larguras dele
+- O que aconteceu (v115, CI da rodada 47c458dc): dois robôs caíram depois dos ajustes de design.
+  - `PergunteAoCdmlTests` digitava "receita" no Ctrl K da recepção e esperava `[data-comando-item]` à vista. A recepção não abre Documentos: "receita" nunca achou nada para ela, nem na v114. O robô passava porque a resposta do passo anterior ainda estava na tela quando ele olhou; com a busca de pacientes esperando a digitação parar (150 ms), a lista some antes e o "Nada encontrado" aparece.
+  - O robô da vitrine passou a exigir 8 px de folga do pop-out, mas abaixo de 600 o pop-out é uma folha de borda a borda (outra regra do CSS). Só o robô de 390 caiu, e ele não roda na máquina.
+- Regra:
+  - O robô espera o item CERTO (atributo e texto: `[data-comando-item='Ir para'][href=recepcao]` com "chegada"), nunca "o primeiro item", que pode ser o do passo anterior.
+  - Exemplo na tela ("Tente: receita…") só com o que aquele perfil acha.
+  - Mudou a regra de um componente (folga, tamanho, lugar): ache cada `@media` desse componente e rode o robô dele nas larguras do roteiro (com o Chefe autorizando) antes de mandar o SHA.
+- Como provar: `ComandoComServidorLentoTests.Na_recepcao_o_nada_encontrado_so_sugere_o_que_ela_acha`; os robôs `PergunteAoCdmlTests` e `VitrineDeComponentesTests` com `CDML_ROBOS=roteiro` (com a folha de borda a borda, o de 390 cai; com o passo antigo, o Ctrl K cai a 1366).
+
+## 91. "Cai depois da meia-noite" pode ser a ORDEM dos robôs: prove a hora antes de culpar o relógio
+- O que aconteceu (v116): o `DocumentosA4EmPdfTests` caiu na bateria inteira da Clínica, cada vez num caso (recibo, agenda impressa), e a suspeita foi o fuso ou a virada do dia. Não era: com o relógio da clínica às 00:20, às 23:59 (virando o dia no meio) e com o UTC já no dia seguinte, os 4 casos passaram. Eram duas causas, nenhuma de hora:
+  - **Estado da prévia deixado por outro robô.** O recibo usava a 1ª linha de Recebidas. O `DevolverParteTests`, que roda antes (ordem alfabética), devolve R$ 5 do recebimento do Otávio, a 1ª linha do dia; depois disso o "Recibo" dessa linha não monta. Rodar `Devolver_parte_em_1366` e o recibo juntos reproduz sempre.
+  - **Atributo lido antes da tela trocar.** O robô lia o `href` do "Imprimir agenda" logo depois de clicar no nome do profissional; com o servidor carregado ainda vinha o do dia de todos, e o "dia de um profissional" abria a folha de todos (`ToHaveCount(1)` caía).
+- Regra:
+  - Antes de dizer "depende da hora", rode o robô com `CDML_RELOGIO=aaaa-MM-ddTHH:mm` na hora suspeita e virando o dia. Se passar, procure quem roda ANTES na bateria (`--filter` com o robô anterior e o que cai).
+  - O robô escolhe um dado que nenhum outro robô toca (aqui: recebimento de outro dia, das sementes), nunca a "1ª linha" de uma lista que outros robôs mexem.
+  - Atributo que depende de um clique anterior (href, data-*) se lê depois de `Expect(...).ToHaveAttributeAsync` com o valor novo, nunca logo depois do clique.
+- Como provar: `FILTRO='FullyQualifiedName~Devolver_parte_em_1366|FullyQualifiedName~Recibo_do_financeiro'` cai com o robô antigo e passa com o novo; `DocumentosA4EmPdfTests` com `CDML_RELOGIO` às 00:20 e às 23:59.
+
+## 92. "O último movimento da parcela" não é "o recebimento": filtre pelo TIPO
+- O que aconteceu (v116): depois de "Devolver parte", a linha de Contas a receber › Recebidas tomou o movimento da devolução (tipo Estorno, sem `EstornoDeId`) por ser o último "vivo" da parcela. O Recibo não montava e o Desfazer de 5 min apontava para a devolução. O teste do "Desfazer" só tinha o caso feliz: recebimento sem devolução.
+- Regra: consulta que escolhe "o movimento da linha" diz o tipo que quer (`Pagamento` ou `Recebimento`), não só "não estornado". Toda ação de 1 clique de uma linha tem teste com a conta que JÁ teve devolução ou estorno, e o servidor recusa por regra (não só a tela esconde o botão).
+- Como provar: `DevolucaoNaListaDeRecebidasNoBancoTests` (banco) e `Recebida_com_devolucao_de_parte_mostra_o_devolvido_abre_o_recibo_e_nao_oferece_desfazer` (tela, sobre a prévia com recebida devolvida); sem o filtro de tipo, os dois caem.
+
+## 93. Coluna que vira pop-out: o robô decide pela LARGURA, espera o botão, e fecha antes de clicar embaixo
+- O que aconteceu (v116): a coluna do paciente passou a ficar no botão "Paciente" (primeiro de 1024 a 1279, depois em toda largura ≥ 1024). O `PainelDoPacienteTests` decidia abrir com `if (await verPaciente.IsVisibleAsync())`; com a tela ainda montando, o `IsVisible` (que responde na hora) deu falso, o robô não abriu e o painel estava "hidden" no CI. Depois, com o painel em pop-out sobre a página, o `CopilotoDoConsultorio` abria o "Paciente" e seguia escrevendo: o pop-out interceptou o clique na ficha "Retorno". E o JS que levava o foco ao pop-out usava `offsetParent`, que é `null` em elemento `position: fixed`.
+- Regra:
+  - O que muda com a largura se decide pela largura do robô (`if (largura >= 1024)`) e se espera com `Expect(...).ToBeVisibleAsync`, nunca com `IsVisibleAsync` logo depois de abrir a tela (passo da skill de robôs).
+  - Robô que abre um pop-out para conferir algo o fecha (Esc, conferindo `aria-expanded="false"`) antes de clicar no resto da tela.
+  - "Está à vista?" em JS é `el.getClientRects().length`, não `offsetParent` (que some com `fixed`).
+  - Ao mudar onde um painel aparece, procure nos robôs o atributo do botão que o abre (`ver-paciente`) e o do painel, e rode todos juntos.
+- Como provar: `FullyQualifiedName~PainelDoPaciente|FullyQualifiedName~CopilotoDoConsultorio|FullyQualifiedName~LinhaDoTempo` com `CDML_ROBOS=roteiro`, nas larguras de cada um.
