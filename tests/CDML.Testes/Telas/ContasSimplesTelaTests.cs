@@ -48,8 +48,8 @@ public class ContasSimplesTelaTests : ContextoDasTelas
     [Fact]
     public void Conta_de_paciente_em_aberto_diz_em_aberto_desde_e_nunca_atrasada_e_a_de_convenio_segue_atrasada()
     {
-        ContasSimples.PrazoDe(Conta(-3, dePaciente: true)).Should().Be("em aberto desde 13/11", "o paciente paga no ato: não existe conta de paciente atrasada");
-        ContasSimples.PrazoDe(Conta(-1, dePaciente: true)).Should().Be("em aberto desde 15/11");
+        ContasSimples.PrazoDe(Conta(-3, dePaciente: true)).Should().Be("Paciente · em aberto desde 13/11", "o paciente paga no ato: não existe conta de paciente atrasada; o rótulo diz por que está em A vencer (Chefe, D10)");
+        ContasSimples.PrazoDe(Conta(-1, dePaciente: true)).Should().Be("Paciente · em aberto desde 15/11");
         ContasSimples.PrazoDe(Conta(-3, dePaciente: false)).Should().Be("atrasada há 3 dias", "convênio e fornecedor seguem como estavam");
         ContasSimples.PrazoDe(Conta(-1, dePaciente: false)).Should().Be("atrasada há 1 dia");
         ContasSimples.PrazoDe(Conta(0, dePaciente: true)).Should().Be("vence hoje");
