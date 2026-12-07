@@ -11,12 +11,6 @@ public partial class Atendimento
         public string? Queixa, Pas, Pad, Fc, Temp, Sat, Peso, Texto, Cid;
     }
 
-    private sealed class FormularioDoResumo
-    {
-        public string? Alergias { get; set; }
-        public string? Remedios { get; set; }
-    }
-
     // ───────── v113 (.NET 10): o que está digitado e ainda não foi emitido volta depois da queda da conexão (GuardaDoDigitado). ─────────
     // A evolução não entra: ela se grava sozinha a cada pausa. Entram a receita, o atestado, o pedido de exame, o adendo e a aba.
 
@@ -48,7 +42,7 @@ public partial class Atendimento
         (_itens, _orientacoes, _cidAtestado, _exame, _indicacao, _adendo) = (d.Itens, d.Orientacoes, d.CidAtestado, d.Exame, d.Indicacao, d.Adendo);
         if (!string.IsNullOrWhiteSpace(d.Dias)) _dias = d.Dias;
         _itensMudou = !string.IsNullOrWhiteSpace(d.Itens);
-        if (d.Aba is AbaAtendimento or AbaEvolucoes || (d.Aba == AbaMapa && _mapaLigado)) _aba = d.Aba!;
+        if (d.Aba is { } aba && AbaValida(aba)) _aba = aba;
         Notificacoes.Sucesso("A conexão voltou. O que você estava digitando continua aqui.");
     }
 }

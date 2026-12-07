@@ -6,17 +6,17 @@ using static Microsoft.Playwright.Assertions;
 namespace CDML.Robos.Roteiro;
 
 /// <summary>
-/// O ditado por voz e as calculadoras no atendimento (pedido do dono, 22/11/2026), num navegador de verdade, pelo menu, em
-/// 390, 1024 e 1366: o microfone aparece só se o navegador tem reconhecimento de voz (a fala em si não se testa aqui); as
-/// calculadoras abrem em pop-out grande, calculam o IMC e inserem o texto na evolução. Nada cortado nem espremido. Com
-/// CDML_CAPTURAS, guarda &lt;largura&gt;-{microfone,calculadoras-imc,calculadoras-clearance,inserido-na-evolucao}.png.
+/// O ditado por voz no atendimento (pedido do dono, 22/11/2026), num navegador de verdade, pelo menu, em 390, 1024 e 1366: o
+/// microfone aparece só se o navegador tem reconhecimento de voz (a fala em si não se testa aqui). As calculadoras saíram da
+/// evolução na v116 (dono): o robô confere que o botão não volta. Nada cortado nem espremido. Com CDML_CAPTURAS, guarda
+/// &lt;largura&gt;-{microfone,microfone-ouvindo,microfone-sem-permissao}.png.
 /// </summary>
 public sealed class VozECalculadorasTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
     private static readonly (int Largura, int Altura)[] Tamanhos = [(390, 844), (1024, 768), (1366, 800)];
 
     [FatoDoRoteiro]
-    public async Task Microfone_aparece_conforme_o_navegador_e_calculadoras_inserem_na_evolucao()
+    public async Task Microfone_aparece_conforme_o_navegador_e_as_calculadoras_nao_estao_mais_na_evolucao()
     {
         var pasta = Environment.GetEnvironmentVariable("CDML_CAPTURAS");
         var problemas = new List<string>();
@@ -76,26 +76,9 @@ public sealed class VozECalculadorasTests(AmbienteDosRobos ambiente) : RoboBase(
                 await Medir(s, "microfone-sem-permissao");
                 await p.EvaluateAsync("() => { window.__semMicrofone = false; }");
 
-                s.Passo("Calculadoras: IMC e inserir na evolução");
-                await p.Locator("[data-acao=calculadoras]").ClickAsync();
-                await p.Locator("[data-calculadoras]").WaitForAsync();
-                await p.Locator("#calc-peso").FillAsync("70");
-                await p.Locator("#calc-altura").FillAsync("175");
-                await Expect(p.Locator("[data-valor-do-calculo]")).ToHaveTextAsync("22,9 kg/m²");
-                await Medir(s, "calculadoras-imc");
-
-                await p.Locator("[data-calculadora=clearance]").ClickAsync();
-                await p.Locator("#calc-creatinina").FillAsync("1,0");
-                await Medir(s, "calculadoras-clearance");
-                await p.Locator("[data-calculadora=imc]").ClickAsync();
-
-                var antes = await evolucao.InputValueAsync();
-                await p.Locator("[data-acao=inserir-na-evolucao]").ClickAsync();
-                await p.Locator("[data-calculadoras]").WaitForAsync(new() { State = WaitForSelectorState.Detached });
-                await Expect(evolucao).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("IMC: 22,9 kg/m²"));
-                (await evolucao.InputValueAsync()).Should().StartWith(antes, "o resultado entra no fim; o que estava escrito fica");
-                await evolucao.ScrollIntoViewIfNeededAsync();
-                await Medir(s, "inserido-na-evolucao");
+                s.Passo("Calculadoras: saíram da evolução (v116, dono); o componente tem o próprio teste de tela");
+                (await p.Locator("main [data-acao=calculadoras]").CountAsync()).Should().Be(0, "v116 (dono): o botão Calculadoras saiu da evolução");
+                (await p.Locator("main [data-ditar='at-texto']").CountAsync()).Should().Be(temVoz ? 1 : 0, "o ditado fica");
                 await p.GotoAsync("/previa/ver-como?perfil=master");
             }, largura, altura, toque: largura < 1024);
 

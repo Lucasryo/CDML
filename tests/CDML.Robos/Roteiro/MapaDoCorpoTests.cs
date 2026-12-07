@@ -124,8 +124,8 @@ public sealed class MapaDoCorpoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
             await p.Keyboard.PressAsync("Escape");
             await Expect(p.Locator(".sobreposto .modal")).ToHaveCountAsync(0);
 
-            s.Passo("Fase 2: aba Evoluções acende as regiões do dia");
-            await p.Locator("main [data-abas-do-atendimento] [role=tab]", new() { HasText = "Evoluções" }).ClickAsync();
+            s.Passo("Fase 2: aba Evoluções anteriores acende as regiões do dia");
+            await p.Locator("main #aba-anteriores").ClickAsync();
             await Expect(p.Locator("main [data-evolucao-antiga]").First).ToBeVisibleAsync();
             await p.Locator("main [data-evolucao-antiga]").Nth(1).ClickAsync();
             await Expect(p.Locator("main [data-dia-escolhido] [data-mapa-parado]")).ToBeVisibleAsync();
@@ -136,11 +136,12 @@ public sealed class MapaDoCorpoTests(AmbienteDosRobos ambiente) : RoboBase(ambie
             await p.Locator("main [data-acao=voltar-ao-de-hoje]").ClickAsync();
             await Expect(p.Locator("main [data-historico-no-mapa]")).ToHaveCountAsync(0);
 
-            s.Passo("Exame por região na evolução");
-            await p.Locator("main [data-abas-do-atendimento] [role=tab]").First.ClickAsync();
-            await Expect(p.Locator("main [data-achado-regiao=coracao]")).ToBeVisibleAsync();
-            await p.Locator("main [data-exame-por-regiao]").ScrollIntoViewIfNeededAsync();
-            await ConferirAsync("Evolucao exame por regiao");
+            s.Passo("Exame por região: fica no mapa, não na escrita da evolução (v116, dono)");
+            await p.Locator("main #aba-evolucao").ClickAsync();
+            await Expect(p.Locator("main [data-campo-evolucao]")).ToBeVisibleAsync();
+            await Expect(p.Locator("main [data-exame-por-regiao], main [data-acao=abrir-mapa]")).ToHaveCountAsync(0);
+            await Expect(p.Locator("main [data-abas-do-atendimento] [role=tab]", new() { HasText = "Mapa do corpo" })).ToContainTextAsync("1");
+            await ConferirAsync("Evolucao sem exame por regiao");
 
             var url = p.Url.Split('#')[0].Split('?')[0];
             s.Passo("Reduzir movimento: a imagem parada e a lista continuam");

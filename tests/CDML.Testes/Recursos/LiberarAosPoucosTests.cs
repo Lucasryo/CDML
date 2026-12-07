@@ -44,6 +44,16 @@ public class CatalogoDaLiberacaoTests
     }
 
     [Fact]
+    public void Calculadoras_e_o_que_mudou_sairam_da_tela_de_recursos()
+    {
+        // v116 (Chefe): o botão e o cartão saíram do atendimento; o recurso não fazia mais nada e a chave não aparece mais.
+        CatalogoDeRecursos.Todos.Select(r => r.Chave).Should().NotContain([CatalogoDeRecursos.CalculadorasClinicas, CatalogoDeRecursos.OQueMudou]);
+        CatalogoDeRecursos.Achar(CatalogoDeRecursos.CalculadorasClinicas).Should().BeNull();
+        CatalogoDeRecursos.Achar(CatalogoDeRecursos.OQueMudou).Should().BeNull();
+        CatalogoDeRecursos.Achar(CatalogoDeRecursos.MapaDoCorpo).Should().NotBeNull("controle: o mapa do corpo continua na lista");
+    }
+
+    [Fact]
     public void O_alcance_conta_pela_mesma_decisao_usuario_perfil_ambiente()
     {
         var autor = new Autor(Guid.NewGuid(), "Dona Exemplo");

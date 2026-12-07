@@ -152,7 +152,7 @@ else
     private RenderFragment Fichas(ModelosDoProfissional m) => __builder =>
     {
         <div class="linha g-8">
-            <p class="t-12 suave cresce">O modelo aparece ao abrir o atendimento. Marcado para todos, vale para os colegas de @(m.Especialidade ?? "sua área").</p>
+            <p class="t-12 suave cresce">O modelo fica guardado aqui; a ficha não aparece mais na evolução do atendimento. Marcado para todos, vale para os colegas de @(m.Especialidade ?? "sua área").</p>
             <Botao Tipo="principal" Icone="mais" OnClick="NovaFicha" data-acao="nova-ficha">Novo modelo de ficha</Botao>
         </div>
         @if (_ficha is { } f)
@@ -194,7 +194,7 @@ else
         }
         @if (m.Fichas.Count == 0)
         {
-            <EstadoVazio Titulo="Nenhum modelo de ficha" Texto="Crie a anamnese que você repete em toda primeira consulta: os campos aparecem prontos no atendimento." />
+            <EstadoVazio Titulo="Nenhum modelo de ficha" Texto="Guarde aqui a anamnese que você repete em toda primeira consulta, com os campos dela." />
         }
         else
         {
@@ -266,7 +266,7 @@ else
         </form>
         @if (m.Cids.Count == 0)
         {
-            <EstadoVazio Titulo="Nenhum CID favorito" Texto="Os CIDs que você usa sempre ficam a um clique, embaixo do campo CID do atendimento." />
+            <EstadoVazio Titulo="Nenhum CID favorito" Texto="Os CIDs que você usa sempre ficam a um clique, embaixo do campo CID dos problemas do paciente." />
         }
         else
         {

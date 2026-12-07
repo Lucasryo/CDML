@@ -44,7 +44,9 @@ public static partial class CatalogoDeRecursos
     public const string LeituraDoBoleto = "leitura-do-boleto";
     public const string MapaDoCorpo = "mapa-do-corpo";
     public const string DitadoPorVoz = "ditado-por-voz";
+    // v116 (Chefe): saiu da lista de Recursos (o botão saiu da evolução e o recurso não fazia mais nada). A chave fica para as regras gravadas.
     public const string CalculadorasClinicas = "calculadoras-clinicas";
+    // v116 (Chefe): saiu da lista de Recursos (o cartão saiu do atendimento). A chave fica para as regras gravadas.
     public const string OQueMudou = "o-que-mudou";
     public const string LinhaDoTempo = "linha-do-tempo";
     public const string Crm = "crm";
@@ -114,8 +116,8 @@ public static partial class CatalogoDeRecursos
         new(ModelosDoMedico, "Modelos da evolução do médico",
             "O médico salva a evolução do atendimento como modelo (o nome do paciente sai) e pode compartilhar com a clínica; no atendimento, \"Usar modelo\" lista os dele, os da clínica e os do catálogo. O que muda a cada paciente é a lacuna ___, percorrida com F2.",
             "Consultório", "Consultório › Meus modelos · Atendimento › Usar modelo · Atendimento › Salvar como modelo"),
-        new(KitsPorDiagnostico, "Kits por diagnóstico", "O médico salva kits (evolução, receita, exames, orientações e retorno) e aplica no atendimento como rascunho editável; nada é emitido sozinho.",
-            "Consultório", "Consultório › Meus modelos › Kits · Atendimento › Aplicar kit"),
+        new(KitsPorDiagnostico, "Kits por diagnóstico", "O médico salva kits (evolução, receita, exames, orientações e retorno) em Meus modelos. O \"Aplicar kit\" saiu da evolução do atendimento (decisão do dono, v116).",
+            "Consultório", "Consultório › Meus modelos › Kits"),
         new(BuscaDePacientesNoComando, "Busca de pacientes no Ctrl K",
             "Ao digitar no Ctrl K, a busca traz pacientes pelo nome, CPF ou telefone, além das telas.", "Equipe", "Ctrl K, em todas as telas"),
         new(LeituraDoBoleto, "Leitura do boleto",
@@ -125,12 +127,6 @@ public static partial class CatalogoDeRecursos
         new(DitadoPorVoz, "Ditado por voz",
             "No atendimento, o microfone ao lado da evolução e do adendo escreve o que o profissional fala. O reconhecimento é do navegador (no Chrome, o Google processa o áudio); o sistema não grava nem envia áudio. Sem suporte no navegador, o botão não aparece.",
             "Consultório", "Consultório › Atendimento › Evolução"),
-        new(CalculadorasClinicas, "Calculadoras clínicas",
-            "No atendimento, IMC, dose por peso, clearance de creatinina, idade gestacional e superfície corporal, com o resultado inserido na evolução. Apoio ao cálculo: o profissional confere.",
-            "Consultório", "Consultório › Atendimento › Calculadoras"),
-        new(OQueMudou, "O que mudou desde a última consulta",
-            "No topo do atendimento, o que aconteceu desde a última consulta: exames, documentos, remédios, alergias, medidas, retornos e faltas.",
-            "Consultório", "Consultório › Atendimento, no topo"),
         new(LinhaDoTempo, "Linha do tempo do paciente",
             "Um fio só com consultas, evoluções, documentos, arquivos, procedimentos, mapa do corpo e faltas, com filtros.",
             "Consultório", "Consultório › Atendimento › Ver tudo e ficha do paciente › Linha do tempo"),
