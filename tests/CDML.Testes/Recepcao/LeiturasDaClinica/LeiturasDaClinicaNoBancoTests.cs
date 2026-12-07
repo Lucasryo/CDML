@@ -4,6 +4,7 @@ using CDML.Dominio.Recepcao;
 using CDML.Infraestrutura.Persistencia;
 using CDML.Infraestrutura.Persistencia.Financeiro;
 using CDML.Testes.Financeiro.Apoio;
+using CDML.Testes.Telas.Apoio;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +15,9 @@ namespace CDML.Testes.Recepcao;
 /// v117 (Chefe, teto da Recepção do dia): o horário da clínica é lido UMA vez por circuito (LeiturasDaClinica), e quem grava o
 /// horário, em qualquer circuito, faz o retrato guardado vencer na hora. Cada operação abre um escopo (um banco) novo; o retrato
 /// é do circuito. Aqui, dois "circuitos" e operações em escopos próprios, sobre o banco de verdade.
+/// Roda sozinho (SemParalelo): a versão é do processo, e outro teste gravando em paralelo vence o retrato no meio (CI da v117, 07/12).
 /// </summary>
+[Collection(SemParalelo.Nome)]
 public class LeiturasDaClinicaNoBancoTests
 {
     [FatoComBanco]
