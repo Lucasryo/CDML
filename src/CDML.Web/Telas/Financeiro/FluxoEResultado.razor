@@ -43,6 +43,9 @@
                 <Indicador Rotulo="Saiu" Indice="2" Apoio="@($"de {Formato.Dinheiro(f.SaidasPrevistas)} previstos")"><Valor Quantia="f.SaidasRealizadas" Contar="true" /></Indicador>
                 <Indicador Rotulo="Saldo previsto no fim do mês" Indice="3" Apoio="@($"hoje: {Formato.Dinheiro(f.SaldoHoje)}")"><Valor Quantia="f.SaldoPrevistoNoFim" /></Indicador>
             </FaixaDeIndicadores>
+            @* v117 (Chefe, teste de leigo L1): os lançamentos de cada dia moram no balcão (Recepção › Entradas e saídas), sem rota
+               duplicada no menu; quem é do financeiro chega a eles daqui. *@
+            <p class="suave" data-atalho-lancamentos>Os lançamentos do balcão ficam em <a href="recepcao/caixa">Recepção › Entradas e saídas</a>; o recebido pelo financeiro, em <a href="receber">Contas a receber</a>.</p>
             <div class="cartao">
                 <ParteSegura Nome="O gráfico">
                     <GraficoDeBarras Grupos="f.Semanas.Select(s => (IReadOnlyList<decimal?>)[s.EntradasPrevistas, s.EntradasRealizadas, s.SaidasPrevistas, s.SaidasRealizadas]).ToList()"

@@ -78,7 +78,7 @@ Sobre o mockup do Design (`mockup-atendimento-em-partes.pdf`), aprovado pelo don
 | Kits | Meus modelos › Kits (criar e editar). Hoje não há outro lugar para aplicar. |
 | Modelos de ficha | Meus modelos › Fichas (criar e editar). Hoje não há outro lugar para preencher. |
 | CIDs favoritos | Meus modelos › CIDs favoritos; campo CID dos problemas em "Alergias e problemas" |
-| Retorno | A ficha "Pedir retorno" do que o médico escreve na evolução; "Pedir retorno" da Minha agenda |
+| Retorno | Saiu do sistema em 07/12/2026 (dono): fica só o direito de retorno do prazo do cadastro, na lista de Retornos da recepção |
 | Procedimentos | A recepção acrescenta na chegada |
 | Calculadoras, O que mudou | Sem lugar na tela e fora da tela de Recursos. O componente ficou no código. |
 

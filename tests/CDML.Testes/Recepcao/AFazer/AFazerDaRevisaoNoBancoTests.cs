@@ -56,8 +56,7 @@ public class AFazerDaRevisaoNoBancoTests
         await banco.SaveChangesAsync();
         (await F.LerAsync(a)).Itens.Should().NotContain(i => i.PacienteId == c.Paciente, "ninguém liga para oferecer horário a quem faleceu");
 
-        var pedido = await a.Servico<IServicoDasPendencias>().PedirRetornoAsync(new PedidoDeRetorno(c.Outro, c.Profissional, null, 2, null, null, c.Profissional));
-        pedido.Sucesso.Should().BeTrue(pedido.Mensagem);
+        await DireitoDeRetornoNoBanco.SemearAsync(a, c.Outro, c.Profissional, T.Hoje.AddDays(-1), 10);
         a.Relogio.Hoje = new DateOnly(2026, 11, 16);
         (await F.LerAsync(a)).Itens.Should().ContainSingle(i => i.Tipo == TipoDeSugestao.Retorno && i.PacienteId == c.Outro);
 

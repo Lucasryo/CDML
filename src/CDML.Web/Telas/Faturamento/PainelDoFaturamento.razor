@@ -24,7 +24,7 @@
     </div>
     <div class="linha g-8">
         <Abas Itens="AbasDoPeriodo" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="Período do painel" Seletor="true" />
-        @if (_leitura.Dado is not { NenhumaGuia: true })
+        @if (_leitura.Dado is { NenhumaGuia: false } lido && (lido.Da(SituacaoDaGuia.Pronta)?.Quantidade ?? 0) > 0)
         {
             <span class="acao-do-polegar"><Botao Tipo="principal" Icone="check" Href="faturamento/guias?lote=1" data-acao="baixar-em-lote">Registrar em lote</Botao></span>
         }

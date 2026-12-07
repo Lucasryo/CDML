@@ -59,7 +59,25 @@ public static class ContaDoAgendamento
 
         if (motivoParaCancelar is not null)
         {
-            if (titulo is null || titulo.Parcelas.Any(p => p.ValorBaixado != 0)) return;
+            if (titulo is null) return;
+            if (titulo.Parcelas.Any(p => p.ValorBaixado != 0))
+            {
+                // Q5 (v117): o horário pago que se cancela deixa TODO o recebido para devolver (a conta fica, com a trilha); a devolução
+                // pelo recibo ou pela saída do caixa baixa a pendência. A falta não devolve nada sozinha (regra da clínica, à parte).
+                if (a.Situacao == SituacaoDoAgendamento.Cancelado)
+                {
+                    var antes = titulo.ADevolver ?? 0m;
+                    await ServicoDasDevolucoesPendentes.MarcarSemSalvarAsync(dados, titulo, a.Id, 0m, ct).ConfigureAwait(false);
+                    if ((titulo.ADevolver ?? 0m) != antes)
+                    {
+                        auditar("titulo.a-devolver", nameof(Titulo), titulo.Id,
+                            $"Horário cancelado com a conta paga: a devolver {titulo.ADevolver:N2} (antes {antes:N2})", motivoParaCancelar);
+                    }
+                }
+
+                return;
+            }
+
             titulo.Cancelar(motivoParaCancelar, autor, agora);
             titulo.LiberarChaveDeOrigem();
             auditar("titulo.cancelado", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento cancelada com o horário: {titulo.Descricao}", motivoParaCancelar);
@@ -174,7 +192,7 @@ public static class ContaDoAgendamento
         var preco = await PrecoAsync(dados, a, ct).ConfigureAwait(false);
         var valor = valorCombinado ?? await ValorDaTabelaAsync(dados, a, preco, ct).ConfigureAwait(false);
         if (valor is not > 0m) return null;
-        var categoria = await dados.PrimeiroAsync(dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico).Select(c => c.CategoriaDaReceitaId), ct).ConfigureAwait(false);
+        var categoria = (await LeiturasDaClinica.BalcaoAsync(dados, ct).ConfigureAwait(false))?.CategoriaDaReceitaId;
         if (categoria is not { } categoriaId) return null;
         if (await MesFechadoAsync(dados, a.Data, ct).ConfigureAwait(false)) return null;
         try
@@ -307,7 +325,16 @@ public static class ContaDoAgendamento
         dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.Ativo && !p.AcrescentadoNaRecepcao);
 
     internal static string Referente(Agendamento a, PrecoDoParticular? preco, string profissional) =>
-        $"{preco?.Descricao ?? Agendamento.Rotulo(a.Tipo)} com {profissional} em {a.Data:dd/MM/yyyy}";
+        $"{NomeNoRecibo(preco?.Descricao) ?? Agendamento.Rotulo(a.Tipo)} com {profissional} em {a.Data:dd/MM/yyyy}";
+
+    /// <summary>
+    /// v117 (Qualidade, Q13): o preço geral do tipo ("Consulta (qualquer)", da tabela antiga) não leva o "(qualquer)" ao recibo nem a
+    /// Entradas e saídas: o nome é o do tipo ("Consulta"). O "(qualquer)" é da tela de Serviços e preços, não do paciente.
+    /// </summary>
+    internal static string? NomeNoRecibo(string? descricao) =>
+        descricao is { } d && d.EndsWith(SufixoDoGeral, StringComparison.Ordinal) ? d[..^SufixoDoGeral.Length] : descricao;
+
+    private const string SufixoDoGeral = " (qualquer)";
 
     /// <summary>O que a frase mostra quando o profissional não é achado.</summary>
     internal const string ProfissionalSemNome = "o profissional";

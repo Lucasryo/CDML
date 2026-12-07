@@ -97,3 +97,13 @@
 .botao__motivo--atencao .icone { flex: none; }
 .botao[data-leva-a] { cursor: pointer; }
 [data-falta-aqui] { outline: var(--traco-2) solid var(--cor-atencao); outline-offset: var(--esp-4); border-radius: var(--raio-8); }
+
+/* v117: ajustes do teste do financeiro que vivem fora do componentes.css (ele não cresce; este arquivo carrega logo depois dele e antes do celular.css). */
+/* v117 (QA de Design, D8): no cabeçalho da tela o chip escolhe o contexto (a conta do extrato, o mês), não filtra a lista: cabe o nome
+   inteiro ("Banco fictício · conta movimento"), até 400; o 240 vale na barra de filtros. */
+.painel-cab .filtro--menu { max-width: var(--larg-400); }
+/* L11/D7 (v117): a porta e as abas da tela juntas numa linha só no celular (celular.css); acima disso, cada uma na sua fileira. */
+.visoes-juntas { display: contents; }
+/* v117 (QA de Design, D9): o desenho tem 1040 de largura e encolhe com a tela; em 1024 o texto do eixo caía a ~10 px. De 768 a 1279
+   o eixo cresce na mesma razão (1040 ÷ ~830), para ficar em 12 px na tela; abaixo de 768 vale o x3 do celular.css. */
+@media not all and (max-width: 767px) { @media (max-width: 1279px) { .grafico .grafico__eixo { font-size: calc(var(--texto-12) * 1.25); } } }

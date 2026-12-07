@@ -90,7 +90,7 @@ public class ExtraDoAtendimentoNoBancoTests
         // Prova negativa do defeito: a tabela diz 350 e a conta paga 250; antes, nascia um extra de R$ 100 sem item.
         (await FinalizarAsync(a, c.Agendamento)).Should().BeNull("sem procedimento, nada a cobrar a mais: o valor combinado manda");
         (await ExtrasAsync(a, c.Agendamento)).Should().BeEmpty();
-        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!.Impedimento.Should().Be("Este atendimento já foi recebido.", "não há \"Receber extra\"");
+        (await a.Servico<IServicoDoBalcao>().CobrancaAsync(c.Agendamento))!.Impedimento.Should().StartWith("Já recebido por ", "não há \"Receber extra\"");
     }
 
     [FatoComBanco]

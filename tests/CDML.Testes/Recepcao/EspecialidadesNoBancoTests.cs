@@ -120,11 +120,7 @@ public class EspecialidadesNoBancoTests
             PagamentoNaRetencao.Qualquer, null, ModeloDaRetencao.ConviteDeRetorno, 45, 21, new DateOnly(2026, 11, 1), null));
         regra.Sucesso.Should().BeTrue(regra.Mensagem);
         (await a.Banco().Set<RegraDeRetencao>().AsNoTracking().SingleAsync()).Especialidade.Should().BeNull();
-
-        var pendencias = a.Servico<IServicoDasPendencias>();
-        (await pendencias.PedirRetornoAsync(new PedidoDeRetorno(paciente, null, "Cardiologia", 30, null, PedidoPorProfissionalId: prof.Valor))).Sucesso.Should().BeTrue();
-        var r = await a.Banco().Set<RetornoDevido>().AsNoTracking().SingleAsync();
-        (r.Especialidade, r.ProfissionalId).Should().Be(((string?)null, (Guid?)prof.Valor), "sem especialidade, o retorno é com quem pediu");
+        // O pedido de retorno (que também ignorava a especialidade) saiu do sistema em 07/12/2026 (dono).
     }
 
     [FatoComBanco]

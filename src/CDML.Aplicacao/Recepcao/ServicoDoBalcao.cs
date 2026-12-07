@@ -46,7 +46,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
             throw new UnauthorizedAccessException(FraseSemPermissao(PermissoesDaRecepcao.ReceberNoBalcao));
         }
 
-        var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+        var config = await LeiturasDaClinica.BalcaoAsync(Dados, ct).ConfigureAwait(false);
         var formasCadastradas = await FormasCadastradasAsync(ct).ConfigureAwait(false);
         var disponivel = Disponibilidade(forma, await FormasDesativadasAsync(ct).ConfigureAwait(false));
         if (!disponivel.Disponivel) throw new RegraVioladaException(disponivel.Motivo!, "forma");
@@ -83,7 +83,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
     {
         var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), ct).ConfigureAwait(false);
         if (a is null || a.ConvenioId is not null || await CobertoPorPacoteAsync(a.Id, ct).ConfigureAwait(false) is not null) return null;
-        var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+        var config = await LeiturasDaClinica.BalcaoAsync(Dados, ct).ConfigureAwait(false);
         if (config?.CategoriaDaReceitaId is not { } categoria) return null; // sem a categoria, o balcão cobra o todo na saída
 
         var principal = await TituloDoAtendimentoAsync(a.Id, rastrear: true, ct).ConfigureAwait(false);
@@ -202,7 +202,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
         var recebido = await Dados.PrimeiroAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == a.Id && r.EstornadoEm == null)
             .OrderByDescending(r => r.RecebidoEm).Select(r => (Guid?)r.Id), ct).ConfigureAwait(false);
         string? impedimento = await ImpedimentoAsync(a, titulo, ct).ConfigureAwait(false)
-            ?? (emAberto == 0 ? (recebido is null ? "Este atendimento já foi pago (registrado pelo financeiro)." : "Este atendimento já foi recebido.") : null);
+            ?? (emAberto == 0 ? (recebido is null ? "Este atendimento já foi pago (registrado pelo financeiro)." : await JaRecebidoAsync(a.Id, ct).ConfigureAwait(false)) : null);
         // Caixa simples (26/11/2026): receber nunca pede caixa aberto; a sessão do dia nasce no recebimento.
 
         var foraDaTabela = Usuario.Pode(PermissoesDaRecepcao.CobrarForaDaTabela);
@@ -211,7 +211,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
               + (foraDaTabela ? "Informe o valor e o motivo." : "Peça ao financeiro para cadastrar o preço; só quem tem a permissão cobra fora da tabela.")
             : null;
 
-        var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+        var config = await LeiturasDaClinica.BalcaoAsync(Dados, ct).ConfigureAwait(false);
         var formasCadastradas = await FormasCadastradasAsync(ct).ConfigureAwait(false);
         var desativadas = await FormasDesativadasAsync(ct).ConfigureAwait(false);
         var formas = Enum.GetValues<FormaNoBalcao>().Select(f => Disponibilidade(f, desativadas)).ToList();
@@ -346,7 +346,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
             sugerido = ParcelaNaVez.De(titulo).Saldo;
             if (sugerido == 0)
             {
-                throw new RegraVioladaException("Este atendimento já foi recebido.", "atendimento");
+                throw new RegraVioladaException(await JaRecebidoAsync(a.Id, ct).ConfigureAwait(false), "atendimento");
             }
         }
         else
@@ -387,7 +387,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
             throw new RegraVioladaException("Confira que o PIX foi pago (no celular do paciente ou no aplicativo do banco) e marque a confirmação.", "pixConferido");
         }
 
-        var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+        var config = await LeiturasDaClinica.BalcaoAsync(Dados, ct).ConfigureAwait(false);
         var formasCadastradas = await FormasCadastradasAsync(ct).ConfigureAwait(false);
         var desativadasDoRecebimento = await FormasDesativadasAsync(ct).ConfigureAwait(false);
         await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);
@@ -659,7 +659,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
         var procedimentos = await Dados.ListarAsync(Dados.Ler<Dominio.Consultorio.ProcedimentoNoAtendimento>().Where(p => p.AgendamentoId == a.Id && p.Ativo && (doExtra || !p.AcrescentadoNaRecepcao))
             .OrderBy(p => p.MarcadoEm).Select(p => new ItemDaCobranca(p.Descricao, p.Valor)), ct).ConfigureAwait(false);
         if (doExtra || preco is null) return procedimentos;
-        return [new ItemDaCobranca(preco.Descricao, preco.Valor), .. procedimentos];
+        return [new ItemDaCobranca(ContaDoAgendamento.NomeNoRecibo(preco.Descricao)!, preco.Valor), .. procedimentos];
     }
 
     private Task<Titulo?> TituloDoAtendimentoAsync(Guid agendamentoId, bool rastrear, CancellationToken ct)

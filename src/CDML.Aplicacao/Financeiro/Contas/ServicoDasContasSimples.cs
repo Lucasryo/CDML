@@ -46,7 +46,18 @@ public sealed record ContaNaLista(
     string? ContaSugerida,
     bool PodeDesfazer,
     bool DePaciente = false,
-    decimal Devolvido = 0m);
+    decimal Devolvido = 0m)
+{
+    /// <summary>TOP5 item 5 (v117): na conta paga ou recebida, a forma, a conta e quem registrou (o último pagamento vivo da parcela).</summary>
+    public string? FormaPaga { get; init; }
+
+    public string? ContaPaga { get; init; }
+
+    public string? PagoPor { get; init; }
+}
+
+/// <summary>Uma forma de pagamento ativa: os botões de "Como pagou?" do receber em 1 clique.</summary>
+public sealed record FormaParaEscolher(Guid Id, string Nome);
 
 public sealed record FiltroDasContas(
     NaturezaDoTitulo Natureza,
@@ -58,7 +69,11 @@ public sealed record FiltroDasContas(
     int Pagina = 1,
     int TamanhoDaPagina = 50);
 
-public sealed record ListaDasContas(IReadOnlyList<TotalDaAba> Abas, IReadOnlyList<ContaNaLista> Linhas, int TotalDeLinhas);
+public sealed record ListaDasContas(IReadOnlyList<TotalDaAba> Abas, IReadOnlyList<ContaNaLista> Linhas, int TotalDeLinhas)
+{
+    /// <summary>TOP5 item 5 (v117): as formas ativas, para perguntar "Como pagou?" quando o receber não sabe a forma.</summary>
+    public IReadOnlyList<FormaParaEscolher> Formas { get; init; } = [];
+}
 
 /// <summary>O formulário enxuto. Os detalhes (descrição, documento, competência) são opcionais.</summary>
 public sealed record ContaNova(
@@ -88,7 +103,8 @@ public interface IServicoDasContasSimples
 
     /// <summary>
     /// Financeiro.Pagar (a pagar) ou Financeiro.Receber (a receber). Baixa o SALDO da parcela hoje, com a forma e a conta sugeridas (ou as
-    /// informadas). A chave impede o duplo clique. Devolve o Id do movimento (para o Desfazer).
+    /// informadas). A chave impede o duplo clique. Devolve o Id do movimento (para o Desfazer). TOP5 item 5 (v117): o RECEBER nunca
+    /// adivinha a forma (regra do dono "nunca palpite"): sem forma informada, recusa no campo "forma" e a tela pergunta.
     /// </summary>
     Task<Resultado<Guid>> PagarAsync(Guid parcelaId, Guid chave, Guid? contaId = null, Guid? formaId = null, CancellationToken ct = default);
 
@@ -234,12 +250,19 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
         // Estorno, sem EstornoDeId) e, sem este filtro, tomava o lugar do recebimento: o Recibo não montava e o Desfazer apontava para ela.
         var ultimos = (await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => m.ParcelaId != null && parcelas.Contains(m.ParcelaId!.Value) && m.EstornoDeId == null && m.EstornadoPorId == null
                     && (m.Tipo == TipoDeMovimento.Pagamento || m.Tipo == TipoDeMovimento.Recebimento))
-                .Select(m => new { ParcelaId = m.ParcelaId!.Value, m.Id, m.RegistradoEm, m.RegistradoPorId }), ct).ConfigureAwait(false))
+                .Select(m => new { ParcelaId = m.ParcelaId!.Value, m.Id, m.RegistradoEm, m.RegistradoPorId, m.RegistradoPorNome, m.FormaDePagamentoId, m.ContaFinanceiraId }), ct).ConfigureAwait(false))
             .GroupBy(m => m.ParcelaId).ToDictionary(g => g.Key, g => g.OrderByDescending(m => m.RegistradoEm).First());
         var devolvidos = (await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => m.ParcelaId != null && parcelas.Contains(m.ParcelaId!.Value) && m.Tipo == TipoDeMovimento.Estorno
                     && m.EstornoDeId == null && m.Observacao == Movimento.ObservacaoDaDevolucaoParcial).Select(m => new { ParcelaId = m.ParcelaId!.Value, m.Valor }), ct).ConfigureAwait(false))
             .GroupBy(m => m.ParcelaId).ToDictionary(g => g.Key, g => -g.Sum(m => m.Valor));
         var sugestoes = await FormasEContasAsync(natureza, pagina.Select(l => l.ContraparteId).Distinct().ToList(), ct).ConfigureAwait(false);
+        var (_, formasAtivas) = await ContasEFormasAtivasAsync(ct).ConfigureAwait(false);
+        var formasDosPagos = ultimos.Values.Where(m => m.FormaDePagamentoId != null).Select(m => m.FormaDePagamentoId!.Value).Distinct().ToList();
+        var nomesDasFormas = formasDosPagos.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<FormaDePagamento>().Where(f => formasDosPagos.Contains(f.Id)).Select(f => new { f.Id, f.Nome }), ct)
+            .ConfigureAwait(false)).ToDictionary(f => f.Id, f => f.Nome);
+        var contasDosPagos = ultimos.Values.Select(m => m.ContaFinanceiraId).Distinct().ToList();
+        var nomesDasContas = (await Dados.ListarAsync(Dados.Ler<ContaFinanceira>().Where(c => contasDosPagos.Contains(c.Id)).Select(c => new { c.Id, c.Nome }), ct)
+            .ConfigureAwait(false)).ToDictionary(c => c.Id, c => c.Nome);
 
         var eu = Usuario.Id;
         var agora = Agora;
@@ -251,9 +274,14 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
                 categorias.GetValueOrDefault(l.CategoriaId) ?? "—", l.Numero, parcelasDoTitulo.GetValueOrDefault(l.TituloId), l.Vencimento, l.Vencimento.DayNumber - hoje.DayNumber,
                 l.Valor, l.Valor - l.ValorBaixado, l.ValorBaixado >= l.Valor ? l.UltimaBaixaEm : null, ultimo?.Id, comNota.Contains(l.TituloId), s.FormaId, s.Forma, s.ContaId,
                 s.Conta, ultimo is not null && !devolvidos.ContainsKey(l.ParcelaId) && eu is not null && ultimo.RegistradoPorId == eu && agora - ultimo.RegistradoEm <= TimeSpan.FromMinutes(MinutosParaDesfazer),
-                natureza == NaturezaDoTitulo.Receber && l.TipoDeQuem == TipoDeContraparte.Paciente, devolvidos.GetValueOrDefault(l.ParcelaId));
+                natureza == NaturezaDoTitulo.Receber && l.TipoDeQuem == TipoDeContraparte.Paciente, devolvidos.GetValueOrDefault(l.ParcelaId))
+            {
+                FormaPaga = ultimo?.FormaDePagamentoId is { } fp ? nomesDasFormas.GetValueOrDefault(fp) : null,
+                ContaPaga = ultimo is null ? null : nomesDasContas.GetValueOrDefault(ultimo.ContaFinanceiraId),
+                PagoPor = string.IsNullOrWhiteSpace(ultimo?.RegistradoPorNome) ? null : ultimo.RegistradoPorNome,
+            };
         }).ToList();
-        return new ListaDasContas(abas, linhas, totalDaAba);
+        return new ListaDasContas(abas, linhas, totalDaAba) { Formas = formasAtivas.OrderBy(f => f.Nome, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), true)).Select(f => new FormaParaEscolher(f.Id, f.Nome)).ToList() };
     }
 
     /// <summary>
@@ -287,7 +315,7 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
     /// <summary>A forma e a conta do último pagamento/recebimento de quem; senão a primeira conta bancária ativa e o PIX.</summary>
     private async Task<SugestaoDaConta> FormaEContaAsync(NaturezaDoTitulo natureza, Guid? contraparteId, CancellationToken ct)
     {
-        if (contraparteId is not { } cp) return Sugestao(null, await ContasEFormasAtivasAsync(ct).ConfigureAwait(false));
+        if (contraparteId is not { } cp) return SemPalpiteNoReceber(natureza, Sugestao(null, await ContasEFormasAtivasAsync(ct).ConfigureAwait(false)));
         return (await FormasEContasAsync(natureza, [cp], ct).ConfigureAwait(false))[cp];
     }
 
@@ -308,8 +336,15 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
             .Select(g => g.OrderByDescending(m => m.RegistradoEm).ThenByDescending(m => m.Id)
                 .Select(m => new { ContraparteId = m.ContraparteId!.Value, m.ContaFinanceiraId, m.FormaDePagamentoId, m.RegistradoEm }).First()), ct).ConfigureAwait(false);
         var ultimos = pagamentos.ToDictionary(m => m.ContraparteId, m => (UltimoPagamento?)new UltimoPagamento(m.ContraparteId, m.ContaFinanceiraId, m.FormaDePagamentoId, m.RegistradoEm));
-        return contrapartes.Distinct().ToDictionary(cp => cp, cp => Sugestao(ultimos.GetValueOrDefault(cp), ativas));
+        return contrapartes.Distinct().ToDictionary(cp => cp, cp => SemPalpiteNoReceber(natureza, Sugestao(ultimos.GetValueOrDefault(cp), ativas)));
     }
+
+    /// <summary>
+    /// TOP5 item 5 (v117, D12): no receber, a forma do último recebimento (ou o PIX) era palpite e o 1 clique gravava com ela. Agora o
+    /// receber não sugere forma: a tela pergunta "Como pagou?". A conta (onde entra) continua sugerida; o pagar continua como era.
+    /// </summary>
+    private static SugestaoDaConta SemPalpiteNoReceber(NaturezaDoTitulo natureza, SugestaoDaConta s) =>
+        natureza == NaturezaDoTitulo.Receber ? s with { FormaId = null, Forma = null } : s;
 
     private static SugestaoDaConta Sugestao(UltimoPagamento? ultimo, (List<ContaAtiva> Contas, List<FormaAtiva> Formas) ativas)
     {
@@ -396,6 +431,11 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
         if (saldo <= 0)
         {
             return Resultado.Falha<Guid>(p.Natureza == NaturezaDoTitulo.Pagar ? "Esta conta já está paga." : "Esta conta já foi recebida.", null);
+        }
+
+        if (p.Natureza == NaturezaDoTitulo.Receber && formaId is null)
+        {
+            return Resultado.Falha<Guid>("Escolha como o paciente pagou (a forma): nada foi recebido.", "forma");
         }
 
         var sugestao = await FormaEContaAsync(p.Natureza, p.ContraparteId, ct).ConfigureAwait(false);

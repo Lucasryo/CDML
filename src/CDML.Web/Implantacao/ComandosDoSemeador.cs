@@ -100,7 +100,10 @@ public static class ComandosDoSemeador
         return servicos.BuildServiceProvider();
     }
 
-    public static async Task<int> SemearAsync(IConfiguration configuracao, string[] args, TextWriter saida, TextWriter erro)
+    public static Task<int> SemearAsync(IConfiguration configuracao, string[] args, TextWriter saida, TextWriter erro) => SemearAsync(configuracao, args, saida, erro, null);
+
+    /// <param name="agora">v117 (lição 95): o "agora" da semente; nulo = o relógio de verdade. Os testes de contagem fixam o dia, para o número não mudar com o mês.</param>
+    public static async Task<int> SemearAsync(IConfiguration configuracao, string[] args, TextWriter saida, TextWriter erro, DateTimeOffset? agora)
     {
         if (Opcao(args, "--confirmar") != SemeadorFicticio.PalavraDeConfirmacao)
         {
@@ -108,7 +111,7 @@ public static class ComandosDoSemeador
             return 2;
         }
 
-        var relogio = new RelogioDoSemeador(DateTimeOffset.UtcNow);
+        var relogio = new RelogioDoSemeador(agora ?? DateTimeOffset.UtcNow);
         await using var provedor = Conteiner(configuracao, relogio);
         await using var escopo = provedor.CreateAsyncScope();
         var dados = escopo.ServiceProvider.GetRequiredService<IDadosDoFinanceiro>();

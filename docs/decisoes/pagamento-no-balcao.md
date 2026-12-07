@@ -163,7 +163,8 @@ Nenhuma coluna existente muda. Permissões novas entram pelo catálogo (sem migr
    outra frente.
 2. **Mais de um procedimento na mesma cobrança** (consulta + eletrocardiograma, como na proposta): hoje é um atendimento, um
    preço. Somar procedimentos pede o agendamento com vários itens.
-3. **Pagamento parcial** ("paga metade hoje"): hoje o balcão recebe o total; o resto é do financeiro (Contas a receber).
+3. **Pagamento parcial** ("paga metade hoje"): **decidido pelo dono em 07/12/2026: "Não, paga tudo no ato."** O balcão não recebe
+   só parte. Dividir vale entre formas de pagamento (ex.: cartão + dinheiro), sempre no valor total.
 4. **Mais de uma gaveta** (dois guichês): já funciona com duas contas de caixa em espécie (cada recepcionista abre a sua); a
    clínica precisa cadastrá-las.
 5. **Desconto por percentual ou com teto por perfil** (ex.: recepção até 10% com motivo): hoje desconto é só de quem tem a

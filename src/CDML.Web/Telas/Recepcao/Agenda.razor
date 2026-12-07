@@ -115,7 +115,7 @@
 @* ───────────── Remarcar (guia, v88) ───────────── *@
 <GuiaDeRemarcar Aberto="_remarcar is not null" Agendamento="_remarcar" TipoId="_tipoDoRemarcar" OnFechar="FecharRemarcarAsync" OnRemarcado="RemarcadoAsync"
                 NovoDia="_remarcarPara?.Dia" NovaHora="_remarcarPara?.Hora" DoComando="_remarcarPara?.Conferir"
-                Origem="@(_bloqueando ? "Fechar volta ao bloqueio" : null)" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="RecarregarAsync" /><TrocarFormaDoAtendimento Agendamento="_trocandoForma" Convenios="_convenios" OnFechar="() => _trocandoForma = null" OnFeito="RecarregarAsync" />
+                Origem="@(_bloqueando ? "Fechar volta ao bloqueio" : null)" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="RecarregarAsync" /><TrocarFormaDoAtendimento Agendamento="_trocandoForma" Convenios="_convenios" OnFechar="() => _trocandoForma = null" OnFeito="RecarregarAsync" /><PacoteDoAtendimento AgendamentoId="_pacoteDoAtendimento?.AgendamentoId" Paciente="@_pacoteDoAtendimento?.Paciente" SemPacote="_pacoteDoAtendimento?.SemPacote == true" OnFechar="() => _pacoteDoAtendimento = null" OnFeito="RecarregarAsync" />
 
 @* ───────────── Cancelar (ação sem volta: sempre na confirmação, com o motivo; na série, só este ou os próximos) ───────────── *@
 <Flutuante Aberto="_cancelando is not null" OnFechar="() => _cancelando = null" Id="cancelar" Tipo="modal modal--dialogo" Titulo="@(_cancelarSerie ? "Cancelar a série?" : "Cancelar o horário?")"
@@ -133,10 +133,10 @@
             </fieldset>
         }
         <CampoTexto Rotulo="Motivo" Id="ag-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rCancelar?.Erro("Motivo")" Dica="Por exemplo: o paciente pediu, o profissional não atende." data-foco />
-        @if (_cancelando is { Pago: true, RecebimentoId: not null } pagoAoCancelar && !_cancelarSerie)
+        @if (_cancelando is { } pagoAoCancelar && !_cancelarSerie && RotulosDaRecepcao.AvisoDoCancelarPago(pagoAoCancelar, PodeEstornar) is { } avisoDoPago)
         {
-            @* Dono, 20/11: cancelar o que foi pago devolve o dinheiro pelo estorno (motivo, trilha); a recepção pede, o financeiro estorna. *@
-            <Aviso Tipo="atencao" data-cancelar-pago>@($"Esta consulta foi paga{(pagoAoCancelar.FormaPaga is { } fp ? $" ({fp})" : string.Empty)}.") @(PodeEstornar ? "\"Cancelar e devolver\" devolve o pagamento com o mesmo motivo." : "\"Cancelar e pedir a devolução\" manda o pedido ao financeiro, com o mesmo motivo.")</Aviso>
+            @* Dono, 20/11: o pago se devolve pelo estorno (motivo, trilha). Q5 (v117): o aviso diz quanto foi recebido; só cancelar deixa em Devolver. *@
+            <Aviso Tipo="atencao" data-cancelar-pago>@avisoDoPago</Aviso>
         }
     </ChildContent>
     <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao>
@@ -816,7 +816,7 @@
             <div class="marcacao-popout__acoes">
                 @if (a.Situacao == SituacaoDoAgendamento.Agendado && Usuario.Pode(P.Agendar)) {<Botao Tipo="secundario" Compacto="true" OnClick="() => ConfirmarAsync(a)" data-acao="confirmar">Confirmar presença</Botao>}
                 @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirContato(a)" data-acao="contato">Registrar contato</Botao>}
-                @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirRemarcarAsync(a)" data-acao="remarcar">Remarcar</Botao>}@foreach (var (chave, rotulo, abrir) in AcoesDaTroca(a)) {<Botao Tipo="texto" Compacto="true" OnClick="abrir" data-acao="@chave">@rotulo</Botao>}
+                @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirRemarcarAsync(a)" data-acao="remarcar">Remarcar</Botao>}@foreach (var (chave, rotulo, abrir, motivo) in AcoesDaTroca(a)) {<Botao Tipo="texto" Compacto="true" OnClick="abrir" Desabilitado="@(motivo is not null)" Dica="@motivo" data-acao="@chave">@rotulo</Botao>}
                 @if (a.Data == Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao?ag={a.AgendamentoId}")" data-acao="na-recepcao">Abrir na recepção</Botao>}
                 <Botao Tipo="texto" Compacto="true" Href="@($"recepcao/pacientes?paciente={a.PacienteId}")" data-acao="ficha">Ficha</Botao>
                 @if (a.Aberto && Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" Href="@($"recepcao/agendamento/{a.AgendamentoId}/comprovante")" data-acao="comprovante">Comprovante</Botao>}

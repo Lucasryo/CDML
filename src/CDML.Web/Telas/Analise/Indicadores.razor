@@ -377,7 +377,7 @@
     private static string ApoioDaMeta(ReceitaSobreAMeta m)
     {
         var periodo = m.Meta.Tipo == TipoDeMeta.Semanal ? "esta semana" : "este mês";
-        if (m.Progresso is not { } p) return $"para {periodo} · entrou {Formato.Dinheiro(m.Realizado)}";
+        if (m.Progresso is not { } p) return $"para {periodo} · entrou {Formato.Dinheiro(m.Realizado)} em todas as entradas";
         var dias = p.Alcancada ? "meta alcançada" : p.DiasUteisQueFaltam == 0 ? "sem dia útil restante" : p.DiasUteisQueFaltam == 1 ? "falta 1 dia útil" : $"faltam {p.DiasUteisQueFaltam} dias úteis";
         return $"{Formato.Dinheiro(m.Realizado)} de {Formato.Dinheiro(p.Meta)}, {dias}";
     }

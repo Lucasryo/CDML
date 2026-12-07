@@ -180,24 +180,6 @@ public class ConsultorioV8NoBancoTests
         (await V8(a).ContaAsync(id))!.Particular.Should().BeFalse();
     }
 
-    [FatoComBancoV8]
-    public async Task Retorno_em_N_dias_vira_retorno_devido_que_a_recepcao_ve_e_nao_se_pede_duas_vezes()
-    {
-        var c = await CenarioAsync();
-        await using var a = c.A;
-        var (_, id) = await EmAtendimentoAsync(c, 11);
-
-        (await V8(a).PedirRetornoAsync(id, new RetornoInformado(null, null))).Mensagem.Should().Contain("em quantos dias");
-        var r = await V8(a).PedirRetornoAsync(id, new RetornoInformado(30, "Trazer o hemograma."));
-        r.Sucesso.Should().BeTrue(r.Mensagem);
-        (await V8(a).PedirRetornoAsync(id, new RetornoInformado(15, null))).Mensagem.Should().Contain("já foi pedido");
-        var pedido = (await V8(a).RetornoAsync(id))!;
-        (pedido.EmDias, pedido.APartirDe, pedido.Prazo).Should().Be((30, Hoje.AddDays(23), Hoje.AddDays(37)));
-
-        Recepcao(c);
-        var naRecepcao = (await a.Servico<IServicoDasPendencias>().RetornosAsync(false)).Single();
-        (naRecepcao.RetornoId, naRecepcao.Origem, naRecepcao.Paciente).Should().Be((r.Valor, OrigemDoRetorno.PedidoDoProfissional, "Marta Exemplo Siqueira"));
-    }
 
     [FatoComBancoV8]
     public async Task Sinais_no_tempo_com_imc_e_glicemia_so_para_o_profissional()

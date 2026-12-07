@@ -27,13 +27,12 @@ public class DepoisDaConsultaNoBancoTests
 {
     private const string Evolucao = "EVOLUCAO-SIGILOSA paciente refere dor ha tres dias";
     private const string Queixa = "QUEIXA-SIGILOSA";
-    private const string Orientacao = "ORIENTACAO-DO-RETORNO trazer exames";
 
     private sealed record Cena(AmbienteComBanco A, Guid Profissional, Guid Paciente, Guid Outro, Guid Consulta, DateOnly Dia, Guid Receita);
 
     private static readonly Autor Dra = new(null, "Dra. Exemplo Balcão");
 
-    /// <summary>A consulta do cenário paga no balcão e atendida, com evolução escrita, uma receita e um retorno pedido em 30 dias.</summary>
+    /// <summary>A consulta do cenário paga no balcão e atendida, com evolução escrita, uma receita e o direito de retorno em 30 dias (o pedido do profissional saiu em 07/12/2026).</summary>
     private static async Task<Cena> CenaAsync(bool paga = true)
     {
         var c = await BalcaoNoBancoTests.CenarioAsync();
@@ -53,7 +52,7 @@ public class DepoisDaConsultaNoBancoTests
         var receita = Prescricao.Emitir(atendimento, ["Dipirona 500 mg, 1 comprimido se dor"], null, Dra, agora);
         banco.Add(atendimento);
         banco.Add(receita);
-        banco.Add(RetornoDevido.Pedir(c.Paciente, c.Profissional, null, null, 30, Orientacao, ag.Id, dia, Dra, agora));
+        banco.Add(RetornoDevido.DoDireito(ag, 30, Dra, agora)!);
         ag.MarcarAtendido(Dra, agora);
         var outra = CDML.Dominio.Cadastros.Contraparte.Criar(CDML.Dominio.Cadastros.TipoDeContraparte.Paciente, "Outra Paciente Fictícia", null, agora);
         banco.Add(outra);
@@ -87,14 +86,14 @@ public class DepoisDaConsultaNoBancoTests
         r.Documentos.Should().ContainSingle(d => d.Tipo == "receita" && d.Id == c.Receita, "a mesma receita que a aba Documentos deixa abrir");
         r.Retorno.Should().NotBeNull();
         (r.Retorno!.Ate, r.Retorno.Com, r.Retorno.ProfissionalId, r.Retorno.MarcadoPara, r.Retorno.Vencido, r.Retorno.Origem)
-            .Should().Be((c.Dia.AddDays(30 + RetornoDevido.FolgaDoPedido), "Dra. Exemplo Balcão", (Guid?)c.Profissional, (DateOnly?)null, false, OrigemDoRetorno.PedidoDoProfissional));
+            .Should().Be((c.Dia.AddDays(30), "Dra. Exemplo Balcão", (Guid?)c.Profissional, (DateOnly?)null, false, OrigemDoRetorno.DireitoDeRetorno));
         r.Pagamentos.Should().ContainSingle().Which.Valor.Should().Be(350m);
         (await a.Servico<CDML.Aplicacao.Portal.IServicoDoPortalDoPaciente>().DocumentoAsync(c.Paciente, "recibo", r.Pagamentos[0].ReciboId)).Should().NotBeNull("o recibo abre pela rota de documentos que já existe");
         r.FaltaPagar.Should().Be(0m);
         r.Proxima.Should().BeNull();
         r.Pergunta.Should().Be(new PerguntaDaConsulta(true, c.Dia.AddDays(7), false, null));
 
-        // Nada do prontuário sai no resumo: nem a evolução, nem a queixa, nem a orientação que o profissional escreveu no retorno.
+        // Nada do prontuário sai no resumo: nem a evolução, nem a queixa, nem orientação de retorno.
         var tudo = JsonSerializer.Serialize(r);
         tudo.Should().NotContain("SIGILOSA").And.NotContain("ORIENTACAO-DO-RETORNO").And.NotContain("Dipirona", "o conteúdo da receita só abre no documento");
 

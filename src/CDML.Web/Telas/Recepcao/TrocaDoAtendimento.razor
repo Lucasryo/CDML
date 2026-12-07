@@ -63,7 +63,7 @@
             }
             @if (_previa is { } p) {@Resumo(p)}
         }
-        @if (SoValor && AgendamentoId is { } alvo) {<UsoDoPacoteNaTela AgendamentoId="alvo" OnFeito="RelerAsync" />}
+        @* v117 (LQ2): o "Não usar o pacote" saiu daqui: é ação própria da linha (PacoteDoAtendimento), com a permissão de agendar. *@
     </ChildContent>
     <Rodape>
         @if (_feito is { ADevolver: > 0 } devolver)
@@ -93,6 +93,9 @@
 @code {
     /// <summary>O horário a trocar; nulo: fechado.</summary>
     [Parameter] public Guid? AgendamentoId { get; set; }
+
+    /// <summary>v117: o porquê do "Ajustar valor" travado para quem não tem a permissão, com o caminho.</summary>
+    public const string SoOGerenteMudaOValor = "Só o gerente muda o valor: peça ao gerente.";
 
     /// <summary>Verdadeiro: "Ajustar valor" (só o valor, com motivo); falso: "Trocar atendimento".</summary>
     [Parameter] public bool SoValor { get; set; }

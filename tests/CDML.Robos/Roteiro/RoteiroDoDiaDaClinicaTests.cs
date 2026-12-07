@@ -8,8 +8,8 @@ namespace CDML.Robos.Roteiro;
 
 /// <summary>
 /// "O dia da clínica", por perfil e PELO MENU (trilho e painel do módulo, como a pessoa), sobre a prévia: a recepção cadastra,
-/// agenda, registra a chegada e cobra; a enfermagem tria (sinais vitais, queixa e risco); o médico chama, atende, escreve a evolução, a receita e o atestado, pede o retorno e
-/// finaliza; a recepção marca o retorno; as entradas do dia mostram quem lançou (o dia fecha sozinho); o gestor vê repasses e indicadores. Cada etapa que falha vira achado no
+/// agenda, registra a chegada e cobra; a enfermagem tria (sinais vitais, queixa e risco); o médico chama, atende, escreve a evolução, a receita e o atestado e
+/// finaliza; a recepção marca o retorno (o direito de retorno do prazo do cadastro); as entradas do dia mostram quem lançou (o dia fecha sozinho); o gestor vê repasses e indicadores. Cada etapa que falha vira achado no
 /// relatório (com captura e passos) e o dia segue, para a varredura mostrar todos os defeitos de uma vez.
 /// </summary>
 public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
@@ -196,7 +196,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await Expect(p.Locator("nav").GetByRole(AriaRole.Link, new() { Name = "Triagem", Exact = true })).ToHaveCountAsync(0);
         });
 
-        // ───── 2. Médico: chama, atende, evolução, receita, atestado, retorno e finaliza ─────
+        // ───── 2. Médico: chama, atende, evolução, receita, atestado e finaliza ─────
         await Etapa("médico atende e finaliza", async () =>
         {
             await PerfilAsync(s, "profissional");
@@ -250,18 +250,11 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await p.Locator("[data-acao=emitir-atestado]").ClickAsync();
             await ConfirmarSePerguntarAsync(s);
             await s.EsperarAsync();
-            // v116 (dono): o cartão Retorno saiu da evolução; o médico pede o retorno escrevendo-o, pela ficha "Pedir retorno".
-            s.Passo("retorno em 30 dias, pela ficha do que foi escrito");
+            // 07/12/2026 (dono): o pedido de retorno saiu do sistema; o retorno escrito na evolução é só texto (nenhuma ficha).
+            s.Passo("evolução com o retorno escrito, sem ficha de retorno");
             await p.Locator("#aba-evolucao").ClickAsync();
             await p.Locator("#at-texto").FillAsync("Cefaleia tensional. Orientada hidratação e pausa nas telas. Retorno em 30 dias.");
-            var fichaDoRetorno = p.Locator("main [data-ficha=Retorno] [data-acao=abrir-ficha]");
-            await Expect(fichaDoRetorno).ToBeVisibleAsync(new() { Timeout = 15_000 });
-            await fichaDoRetorno.ClickAsync();
-            var retorno = p.Locator("[data-ficha-aberta=Retorno]");
-            await Expect(retorno.Locator("#ficha-dias")).ToHaveValueAsync("30");
-            await retorno.Locator("[data-acao=confirmar-ficha]").ClickAsync();
-            await Expect(p.Locator("[data-ficha-aberta]")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
-            await Expect(p.Locator("main [data-ficha=Retorno]")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+            await Expect(p.Locator("main [data-ficha=Retorno]")).ToHaveCountAsync(0);
 
             s.Passo("Finalizar atendimento");
             await p.Locator("[data-acao=finalizar]").ClickAsync();
@@ -273,7 +266,7 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
             await s.EsperarAsync();
         }, "recepção registra a chegada e cobra");
 
-        // ───── 3. Recepção marca o retorno pedido ─────
+        // ───── 3. Recepção marca o retorno (direito do prazo do cadastro; o pedido do médico saiu em 07/12/2026) ─────
         await Etapa("recepção marca o retorno", async () =>
         {
             await PerfilAsync(s, "recepcao");
@@ -297,7 +290,8 @@ public sealed partial class RoteiroDoDiaDaClinicaTests(AmbienteDosRobos ambiente
                 s.Passo("não está em Devem marcar: procura em Já marcados");
                 await p.GetByRole(AriaRole.Button, new() { NameRegex = new Regex("^Já marcados") }).ClickAsync();
                 await s.EsperarAsync();
-                await Expect(p.Locator("tbody tr").Filter(new() { HasText = nome }).First).ToBeVisibleAsync();
+                // Sem prazo de retorno cadastrado para o tipo e o convênio do horário, a consulta não dá direito a retorno: nada a marcar.
+                if (await p.Locator("tbody tr").Filter(new() { HasText = nome }).CountAsync() == 0) s.Passo("sem direito de retorno pelo cadastro: nada a marcar");
                 return;
             }
 

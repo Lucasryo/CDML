@@ -43,7 +43,7 @@
     var documentos = _documentos.Dado ?? [];
     var abertos = recados.Count(r => r.Situacao != SituacaoDoRecado.Resolvido);
     var atrasados = recados.Count(r => r.Atrasado);
-    var aMarcar = RotulosDasPendencias.PedidosAMarcar(retornos).ToList();
+    var aMarcar = RotulosDasPendencias.AMarcar(retornos).ToList();
     var devem = aMarcar.Count;
     var vencendo = aMarcar.Count(r => r.Estado is EstadoDoRetorno.Vencendo or EstadoDoRetorno.Vencido);
     var parados = documentos.Count(d => d.Parado is not null);

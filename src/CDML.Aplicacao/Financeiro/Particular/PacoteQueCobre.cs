@@ -67,8 +67,7 @@ public static class PacoteQueCobre
             where ids.Contains(c.AgendamentoId) && c.DevolvidoEm == null
             select new { c.AgendamentoId, p.Id, p.Nome, p.Sessoes, p.ValidoAte }, ct).ConfigureAwait(false);
 
-        var aviso = await dados.PrimeiroAsync(dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico).Select(c => c.AvisoDoPacoteComSessoes), ct)
-            .ConfigureAwait(false) ?? PacoteDoPaciente.AvisoPadraoComSessoes;
+        var aviso = (await LeiturasDaClinica.BalcaoAsync(dados, ct).ConfigureAwait(false))?.AvisoDoPacoteComSessoes ?? PacoteDoPaciente.AvisoPadraoComSessoes;
         // 2. Os pacotes dos pacientes, com as sessões já usadas de cada um.
         var pacientes = particulares.Select(a => a.PacienteId).Distinct().ToList();
         var pacotes = await dados.ListarAsync(dados.Ler<PacoteDoPaciente>().Where(p => pacientes.Contains(p.PacienteId) && p.CanceladoEm == null)

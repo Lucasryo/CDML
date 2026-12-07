@@ -145,6 +145,10 @@ public sealed class AmbienteComBanco : IAsyncDisposable
         return Guid.Empty;
     }
 
+    /// <summary>Uma forma de pagamento do plano inicial (o receber em 1 clique não adivinha a forma: TOP5 item 5, v117).</summary>
+    public Task<Guid> FormaAsync(TipoDeFormaDePagamento tipo = TipoDeFormaDePagamento.Pix) =>
+        Banco().Set<FormaDePagamento>().Where(f => f.Tipo == tipo && f.Ativa).Select(f => f.Id).FirstAsync();
+
     public async Task<Guid> CategoriaAsync(string codigo)
     {
         var plano = await Servico<IServicoDeCadastrosFinanceiros>().ListarPlanoDeContasAsync(true);

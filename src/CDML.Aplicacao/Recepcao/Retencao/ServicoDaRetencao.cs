@@ -367,7 +367,9 @@ public sealed class ServicoDaRetencao(IDadosDoFinanceiro dados, IUsuarioAtual us
                 Mesclado = f != null && f.MescladoNoId != null, ConsenteWhatsApp = c.Consentimento.WhatsApp, Aceita = pr != null && pr.AceitaConvites,
                 NaoRecebe = pr != null && pr.NaoRecebe,
             }, ct).ConfigureAwait(false);
-        var retornos = Dados.Ler<RetornoDevido>().Where(r => r.Situacao == SituacaoDoRetorno.Aberto);
+        // 07/12/2026 (dono): o pedido de retorno do profissional saiu; o pedido antigo em aberto, sem tela onde ser tratado, não esconde mais
+        // o paciente da retenção. Só o direito de retorno do cadastro (a porta dele é Retornos) tira da lista.
+        var retornos = Dados.Ler<RetornoDevido>().Where(r => r.Situacao == SituacaoDoRetorno.Aberto && r.Origem == OrigemDoRetorno.DireitoDeRetorno);
         if (lista is not null) retornos = retornos.Where(r => lista.Contains(r.PacienteId));
         var comRetorno = (await Dados.ListarAsync(retornos.Select(r => r.PacienteId), ct).ConfigureAwait(false)).ToHashSet();
         var hoje = Hoje;

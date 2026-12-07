@@ -118,7 +118,7 @@ else
             var cb = _cobranca;
             if (cb.Comprovante is { } ja)
             {
-                <Aviso Tipo="sucesso" data-ja-recebido><ChildContent>Este atendimento já foi recebido.</ChildContent>
+                <Aviso Tipo="sucesso" data-ja-recebido><ChildContent>@(cb.Impedimento is { } quemRecebeu && quemRecebeu.StartsWith("Já recebido", StringComparison.Ordinal) ? quemRecebeu : "Este atendimento já foi recebido.")</ChildContent>
                     <Acao><Botao Compacto="true" Href="@($"recepcao/comprovante/{ja}")">Ver o comprovante</Botao></Acao></Aviso>
             }
             else if (cb.Impedimento is { } impedimento)
@@ -159,6 +159,10 @@ else
                         <CampoDinheiro Rotulo="Desconto" Id="rb-desconto" Valor="_desconto" ValorChanged="async v => { _desconto = v; await PixSeForPreciso(); }" Erro="@(_r?.Erro("Desconto") ?? ErroDoDesconto)" Opcional="true" />
                     }
                     </div>
+                    @if (!cb.PodeDarDesconto && !cb.PodeCobrarForaDaTabela && cb.ValorSugerido is not null)
+                    {
+                        <p class="suave t-12" data-valor-travado>Desconto ou outro valor: peça ao gerente.</p>
+                    }
                     @if ((_desconto ?? 0) > 0 || (cb.PodeCobrarForaDaTabela && _valor != cb.ValorDaTabela))
                     {
                         <CampoTexto Rotulo="@((_desconto ?? 0) > 0 ? "Motivo do desconto" : "Motivo do valor fora da tabela")" Id="rb-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v"
@@ -207,7 +211,7 @@ else
                                         }
                                     </div>
                                 }
-                                <p class="t-12 @(Falta == 0 ? "cor-sucesso" : "suave")" data-falta>@TextoDaFalta</p>
+                                <p class="t-12 @(Falta == 0 ? "cor-sucesso" : "suave")" data-falta>@(_usadas.Count == 0 ? "Escolha as formas: toque em cada uma que a pessoa usa." : TextoDaFalta)</p>
                             </div>
                         }
                         foreach (var forma in FormasEmUso)
@@ -326,18 +330,22 @@ else
 
     private string TextoDaFalta => Falta switch
     {
-        > 0 => $"Faltam {Formato.Dinheiro(Falta)} para o total.",
-        < 0 => $"Passam {Formato.Dinheiro(-Falta)} do total.",
+        > 0 => $"Falta {Formato.Dinheiro(Falta)} para fechar {Formato.Dinheiro(Total)}. Some mais uma forma: o paciente paga tudo agora.",
+        < 0 => $"Passou {Formato.Dinheiro(-Falta)} de {Formato.Dinheiro(Total)}. Diminua uma das formas.",
         _ => "As formas fecham o total.",
     };
 
     private bool PodeReceber => _cobranca is { Impedimento: null, Comprovante: null } && _valor is > 0 && Total > 0 && ErroDoValor is null && ErroDoDesconto is null && !_gravando
-        && !FaltaConferirPix;
+        && !FaltaConferirPix && !DivisaoAberta;
+
+    /// <summary>Qualidade, nota 1 da v117 (LQ7): no Dividir, sem forma escolhida ou com as formas fora do total, o Receber fica travado e diz o porquê.</summary>
+    private bool DivisaoAberta => _modo == "dividir" && (_usadas.Count == 0 || Falta != 0);
 
     /// <summary>v114: o que falta para o Receber valer e onde está (o botão travado leva até lá). Gravando, nada falta.</summary>
     private (string Motivo, string Onde)? OQueFalta => PodeReceber || _gravando || _cobranca is not { Impedimento: null, Comprovante: null } ? null
         : _valor is not > 0 || ErroDoValor is not null ? ("Informe o valor a receber.", "#rb-valor")
         : ErroDoDesconto is not null || Total <= 0 ? ("Corrija o desconto: tem de ser menor que o valor.", "#rb-desconto")
+        : DivisaoAberta ? (_usadas.Count == 0 ? "Escolha as formas: toque em cada uma que a pessoa usa." : TextoDaFalta, "[data-dividir]")
         : FaltaConferirPix ? (PixConferido.Motivo, PixConferido.Seletor) : null;
 
     /// <summary>PIX na forma de pagamento e a recepção ainda não marcou que ele apareceu como pago.</summary>
@@ -390,11 +398,8 @@ else
     {
         _modo = modo;
         _r = null;
-        if (modo == "dividir" && _usadas.Count == 0 && _cobranca is not null)
-        {
-            // Começa com as duas formas mais comuns do balcão; a pessoa marca e desmarca.
-            foreach (var f in new[] { FormaNoBalcao.Pix, FormaNoBalcao.Dinheiro }.Where(f => _cobranca.Formas.Any(x => x.Forma == f && x.Disponivel))) _usadas.Add(f);
-        }
+        // LQ7 (v117, teste de leigo): o Dividir começava com PIX e dinheiro ligados, e quem tocava em "Dinheiro" para usar o desligava.
+        // Agora começa com nenhuma forma ligada e a frase pede a escolha (nunca palpite).
 
         await PixSeForPreciso();
     }

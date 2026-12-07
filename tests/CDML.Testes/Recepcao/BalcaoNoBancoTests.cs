@@ -131,7 +131,7 @@ public class BalcaoNoBancoTests
 
         // Duplo clique: a mesma chave devolve o mesmo comprovante; nada se lança duas vezes.
         (await a.Servico<IServicoDoBalcao>().ReceberAsync(pedido)).Valor!.RecebimentoId.Should().Be(comprovante.RecebimentoId);
-        (await a.Servico<IServicoDoBalcao>().ReceberAsync(pedido with { ChaveDeIdempotencia = Guid.NewGuid() })).Mensagem.Should().Be("Este atendimento já foi recebido.");
+        (await a.Servico<IServicoDoBalcao>().ReceberAsync(pedido with { ChaveDeIdempotencia = Guid.NewGuid() })).Mensagem.Should().StartWith("Já recebido por Joana Recepção às ", "LQ5: a segunda sessão ouve quem recebeu e quando");
 
         var banco = a.Banco();
         (await banco.Set<RecebimentoNoBalcao>().CountAsync()).Should().Be(1);
@@ -233,7 +233,7 @@ public class BalcaoNoBancoTests
         var futuro = (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje.AddDays(1), new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null))).Valor!.AgendamentoId;
         (await balcao.CobrancaAsync(futuro))!.Should().Match<CobrancaNoBalcao>(x => x.Impedimento == null && x.Momento == MomentoDoPagamento.AoMarcar);
         (await balcao.ReceberAsync(Pagamento(futuro, new ParteInformada(FormaNoBalcao.Dinheiro, 350m)))).Sucesso.Should().BeTrue("paga ao marcar");
-        (await balcao.CobrancaAsync(futuro))!.Impedimento.Should().Be("Este atendimento já foi recebido.");
+        (await balcao.CobrancaAsync(futuro))!.Impedimento.Should().StartWith("Já recebido por ");
 
         // Cancelado não se recebe.
         var cancelado = (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(16, 0), TipoDeAgendamento.Consulta, null))).Valor!.AgendamentoId;
@@ -381,7 +381,7 @@ public class BalcaoNoBancoTests
         (saida.Impedimento, saida.EmAberto, saida.Momento).Should().Be((null, 60m, MomentoDoPagamento.PendenteNaSaida));
         saida.Itens.Should().Equal(new ItemDaCobranca("Curativo simples", 60m));
         (await balcao.ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Dinheiro, 60m)))).Sucesso.Should().BeTrue();
-        (await balcao.CobrancaAsync(c.Agendamento))!.Impedimento.Should().Be("Este atendimento já foi recebido.");
+        (await balcao.CobrancaAsync(c.Agendamento))!.Impedimento.Should().StartWith("Já recebido por ");
     }
 
     [FatoComBanco]

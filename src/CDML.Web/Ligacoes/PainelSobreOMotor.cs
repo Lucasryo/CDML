@@ -14,7 +14,11 @@ namespace CDML.Web.Ligacoes;
 public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Aplicacao.Analise.IServicoDeMetas? metas = null,
     CDML.Aplicacao.Analise.Resumo.IPendenciasDaGestao? daGestao = null) : IPainelFinanceiro
 {
-    public async Task<PainelDoFinanceiro> LerAsync(int ano, int mes, CancellationToken ct = default)
+    public Task<PainelDoFinanceiro> LerAsync(int ano, int mes, CancellationToken ct = default) => LerAsync(true, ct);
+
+    public Task<PainelDoFinanceiro> LerParaOSinoAsync(int ano, int mes, CancellationToken ct = default) => LerAsync(false, ct);
+
+    private async Task<PainelDoFinanceiro> LerAsync(bool comOsAlertasDoDinheiro, CancellationToken ct)
     {
         var p = await consultas.ObterPainelAsync(ct);
         var realizado = new List<decimal>();
@@ -37,7 +41,7 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Apl
                 p.SaldoNasContas, p.ExtratoConferidoAte, p.AReceberHoje.Valor, p.AReceberHoje.Quantidade),
             p.Passo is { } passo ? new ProximoPasso(passo.Frase, null, passo.RotuloDoBotao, Destino(passo.Tipo).Endereco is { Length: > 0 } e ? e : null)
                 : p.ProximoPasso is null ? null : new ProximoPasso(p.ProximoPasso, null, null, null),
-            [.. p.Pendencias.Select(Pendencia), .. (daGestao is null ? [] : (await daGestao.ListarAsync(ct)).Select(Pendencia)),
+            [.. p.Pendencias.Select(Pendencia), .. (daGestao is null ? [] : (await daGestao.ListarAsync(comOsAlertasDoDinheiro, ct)).Select(Pendencia)),
              .. (metas is null ? [] : (await metas.MetasQueFaltamAsync(ct)).Select(PendenciaDeMeta))],
             new(p.EntradasNoMes, p.EntradasPrevistasNoMes, previstoAteHoje, realizado, previsto, p.EntradasNoMes, p.SaidasNoMes, p.ResultadoDeCaixaNoMes),
             p.AReceberDeConvenios.Select(c => new AReceberPorOrigem(c.Nome, c.Valor, c.TemVencido)).ToList(),
@@ -75,6 +79,9 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Apl
             "configurar-pix" => ("info", "configuracao/a-clinica/recebimentos"),
             "glosas-com-prazo" => ("atencao", "faturamento/glosas"),
             "repasses-a-fechar" => ("atencao", "repasses"),
+            "atendidos-sem-conta" => ("atencao", "receber"),
+            "devolver-a-pacientes" => ("atencao", "receber"),
+            "pagar-vencendo" => ("atencao", "pagar"),
             _ => (string.Empty, string.Empty)
         };
 }

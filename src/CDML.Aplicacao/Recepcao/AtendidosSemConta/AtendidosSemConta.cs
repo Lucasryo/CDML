@@ -56,6 +56,7 @@ public sealed class ServicoDosAtendidosSemConta(IDadosDoFinanceiro dados, IUsuar
         ExigirLeitura(PermissoesDoFinanceiro.Ver);
         var lista = new List<AtendidoSemConta>();
         var atendidos = await SemContaAsync(Pendentes(), ct).ConfigureAwait(false);
+        if (atendidos.Count == 0) return lista;   // v117: o "Precisa de você" lê esta lista a cada moldura; vazia, nada mais vai ao banco
         // Os nomes de uma vez (antes, duas consultas por linha: o paciente e o profissional).
         var pacientesIds = atendidos.Select(a => a.PacienteId).Distinct().ToList();
         var profissionaisIds = atendidos.Select(a => a.ProfissionalId).Distinct().ToList();

@@ -132,6 +132,16 @@ public class RegrasDoBalcaoTests
         conferir.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be(campo);
     }
 
+    /// <summary>v117 (dono, 07/12/2026: "paga tudo no ato"): a recusa diz quanto falta e o que fazer.</summary>
+    [Fact]
+    public void Quando_as_formas_nao_fecham_o_total_a_frase_diz_o_que_fazer()
+    {
+        var falta = () => RegrasDoBalcao.ConferirPagamento(250m, 0m, [new ParteInformada(FormaNoBalcao.Dinheiro, 100m)]);
+        falta.Should().Throw<RegraVioladaException>().Which.Message.Should().StartWith("Falta ").And.Contain("150,00").And.Contain("Some mais uma forma").And.Contain("paga tudo agora");
+        var passa = () => RegrasDoBalcao.ConferirPagamento(250m, 0m, [new ParteInformada(FormaNoBalcao.Dinheiro, 300m)]);
+        passa.Should().Throw<RegraVioladaException>().Which.Message.Should().StartWith("Passou ").And.Contain("Diminua");
+    }
+
     [Fact]
     public void Troco_parcelas_e_autorizacao_so_onde_fazem_sentido()
     {
@@ -195,5 +205,14 @@ public class RegrasDoBalcaoTests
         semObservacao.Should().Throw<RegraVioladaException>().Which.Campo.Should().Be("observacao");
         caixa.Conferir("Troco dado a mais; conversado com a recepção.", new Autor(Guid.NewGuid(), "Renata Gestora"), Agora);
         caixa.Conferido.Should().BeTrue();
+    }
+
+    /// <summary>v117 (LQ5): a segunda sessão ouve quem recebeu e a hora da clínica (UTC 13:42 = 10:42 em São Paulo).</summary>
+    [Fact]
+    public void Ja_recebido_diz_quem_e_a_hora_da_clinica()
+    {
+        JaRecebidoNoBalcao.Frase("Ana Recepção Fictícia", new DateTimeOffset(2026, 12, 7, 13, 42, 0, TimeSpan.Zero))
+            .Should().Be("Já recebido por Ana Recepção Fictícia às 10:42.");
+        JaRecebidoNoBalcao.Frase(" ", new DateTimeOffset(2026, 12, 7, 13, 42, 0, TimeSpan.Zero)).Should().StartWith("Já recebido às 10:42");
     }
 }

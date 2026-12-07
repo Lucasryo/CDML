@@ -17,6 +17,57 @@ public sealed class ReceberDivididoEChegouTests(AmbienteDosRobos ambiente) : Rob
     [FatoDoRoteiro] public Task No_tablet() => PassarAsync(768, 1024, true);
     [FatoDoRoteiro] public Task No_celular() => PassarAsync(390, 844, true);
 
+    /// <summary>
+    /// v117 (Qualidade, Q14): no detalhe da linha, a 1024×768, Receber › Dividir escondia as formas e o que falta atrás do pé preso
+    /// (pix conferido + duas ações). Agora as formas da divisão e o "falta" ficam à vista, fora do pé, e o Receber continua na tela.
+    /// </summary>
+    private static readonly string[] AlvosDoDividir = ["[data-dividir] .balcao-parte:last-of-type", "[data-falta]"];
+
+    [FatoDoRoteiro]
+    public Task No_detalhe_a_1024x768_o_dividir_mostra_as_formas_e_o_que_falta() => RodarAsync("Roteiro · dividir no detalhe (1024×768)", async s =>
+    {
+        var p = s.Pagina;
+        try
+        {
+            s.Passo("prévia: ver como Recepção; menu Recepção › Recepção do dia");
+            await s.IrParaAsync("/previa/ver-como?perfil=recepcao");
+            await Menu.IrAsync(s, "Recepção", "Recepção do dia");
+            await Expect(p.Locator("[data-acao-rapida=chegada]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+
+            s.Passo("o nome de um particular a receber abre o detalhe com o receber da chegada → Dividir");
+            var linha = p.Locator("tbody tr").Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).Filter(new() { Has = p.Locator("[data-acao-rapida=receber]") })
+                .Filter(new() { HasNot = p.Locator("[data-acao=escolher-o-tipo]") }).Filter(new() { HasNotText = Reservados.Marca }).First;
+            await linha.Locator("[data-paciente]").ClickAsync();
+            await Ajuda.ParticularSePerguntarAsync(p);
+            var receber = p.Locator("[data-receber-na-chegada]");
+            await Expect(receber).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await receber.Locator("[data-acao=dividir]").ClickAsync();
+            await Expect(receber.Locator("[data-dividir]")).ToBeVisibleAsync();
+
+            s.Passo("a última forma da divisão e o \"falta\" ficam à vista, fora do pé");
+            foreach (var alvo in AlvosDoDividir)
+            {
+                await receber.Locator(alvo).First.ScrollIntoViewIfNeededAsync();
+                var coberto = await p.EvaluateAsync<bool>("""
+                    (seletor) => {
+                      const raiz = document.querySelector('[data-receber-na-chegada]');
+                      const pe = raiz.querySelector('[data-pe-do-receber]').getBoundingClientRect();
+                      const t = raiz.querySelector(seletor).getBoundingClientRect();
+                      return !(t.bottom <= pe.top || t.top >= pe.bottom || t.right <= pe.left || t.left >= pe.right);
+                    }
+                    """, alvo);
+                coberto.Should().BeFalse($"{alvo} não fica atrás do pé do Receber");
+            }
+            await receber.Locator("[data-acao=receber]").ScrollIntoViewIfNeededAsync();
+            await Expect(receber.Locator("[data-acao=receber]")).ToBeVisibleAsync();
+            await s.ConferirAsync("receber dividido no detalhe (1024x768)");
+        }
+        finally
+        {
+            await s.IrParaAsync("/previa/ver-como?perfil=master");
+        }
+    }, largura: 1024, altura: 768, toque: false);
+
     private Task PassarAsync(int largura, int altura, bool toque) => RodarAsync($"Roteiro · receber dividido e um Chegou cheio ({largura})", async s =>
     {
         var p = s.Pagina;

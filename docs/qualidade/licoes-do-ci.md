@@ -595,5 +595,54 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - O que muda com a largura se decide pela largura do robô (`if (largura >= 1024)`) e se espera com `Expect(...).ToBeVisibleAsync`, nunca com `IsVisibleAsync` logo depois de abrir a tela (passo da skill de robôs).
   - Robô que abre um pop-out para conferir algo o fecha (Esc, conferindo `aria-expanded="false"`) antes de clicar no resto da tela.
   - "Está à vista?" em JS é `el.getClientRects().length`, não `offsetParent` (que some com `fixed`).
+  - Token novo no `tokens.css` (como o `--linhas-evolucao` da v116): rode `python3 tools/gerar-tokens-w3c.py` e ponha o `cdml.tokens.json` no MESMO commit; sem isso o `TokensW3cTests` derruba o CI (caiu na v116, consertado em db24b366).
   - Ao mudar onde um painel aparece, procure nos robôs o atributo do botão que o abre (`ver-paciente`) e o do painel, e rode todos juntos.
 - Como provar: `FullyQualifiedName~PainelDoPaciente|FullyQualifiedName~CopilotoDoConsultorio|FullyQualifiedName~LinhaDoTempo` com `CDML_ROBOS=roteiro`, nas larguras de cada um.
+
+## 94. Mudar o que um perfil nasce podendo: ache os testes pelo AJUDANTE de perfil, não pelo nome da permissão
+- O que aconteceu (v117): a Recepção passou a nascer sem ajustar valor, dar desconto e cobrar fora da tabela. Testes que entravam "como Recepção" pelo catálogo (`ComoRecepcao`, "ver como" da prévia) faziam o ajuste e caíram sem citar a permissão no código deles ("Não usar o pacote" usa a mesma permissão).
+- Regra: ao tirar permissão de um perfil de partida, rode os testes de todo ajudante que monta o perfil pelo catálogo, e confira que outras ações usam a mesma permissão. Na tela, o botão de quem não pode fica travado com o porquê e o caminho, não some.
+- Como provar: `AcertoDaFormaNoBancoTests.O_perfil_Recepcao_nasce_sem_mudar_valor_e_a_instalacao_antiga_nao_perde_nem_ganha_nada` e `AcessoPorPerfilTests.Recepcao_ve_o_botao_de_ajustar_valor_travado_com_o_porque`.
+
+## 95. Dinheiro se testa pela CADEIA e pelo estado do meio, não pelo passo sozinho
+- O que aconteceu (v117, teste intensivo de pagamentos na homologação): cada passo isolado estava certo e tinha teste. Os defeitos saíram quando um passo seguiu outro:
+  - o pedido de devolução da Recepção (situação `EstornoPedido`) tirou do Gerente o "Devolver…" e o "Devolver parte…", porque os botões exigiam `Situacao == Valido` (Q2);
+  - particular pago → convênio com guia → assistência sem ANS deixou "Devolver R$ 250" quando a prévia prometia R$ 70 (Q9);
+  - cancelar um horário já pago não falou do dinheiro (Q5);
+  - "Devolver parte" no crédito aceitou devolver mais do que entrou no crédito, e o recibo saiu com uma conta impossível (Q7).
+- Regra:
+  - Para cada ação de dinheiro, pergunte "e depois?": o que acontece se o próximo passo for trocar de novo, cancelar, pedir a devolução ou acrescentar procedimento. Escreva ao menos um teste ou robô com dois passos seguidos.
+  - Toda situação intermediária (pedido, devolução parcial, conta zerada pela guia) precisa dizer quais ações continuam valendo. Um `if (Situacao == Valido)` em botão é suspeito.
+  - Ao devolver, confira por FORMA, e não só pelo total: o que volta no cartão não passa do que entrou no cartão.
+  - Na prévia, o robô que grava dinheiro usa o paciente reservado dele (lição 65) e confere o recibo, porque é o papel que o paciente leva.
+- Como provar: `FullyQualifiedName~PagamentosDoBalcaoV117` com `CDML_ROBOS=roteiro`. Na main 8572255b, o pedido de devolução e a devolução no crédito caem; o dividido em 3 formas passa.
+
+## 96. Teste de idas ao banco com relógio real: o mês muda o número, e o bisect não acha commit
+
+- **O que houve (07/12/2026):** a bateria da main 8572255b caiu em `IdasAoBancoPorTelaTests` (moldura 223 > 200; Recepção do dia 307 > 250). O bisect até a v115 não tinha culpado: a v115 dava os mesmos 223 no mesmo dia. O teste usa o relógio real, e a semente fictícia tem 30 dias de histórico; em dezembro, o "mês anterior" (novembro) está cheio.
+- **Causa:** o "Precisa de você" do sino pedia `IServicoDeRepasses.ResumirAsync(mês anterior)` a cada abertura da moldura, e ele calcula o repasse de cada profissional (umas 12 consultas por profissional) mesmo sem nenhuma regra de repasse, quando nada pode dar valor a fechar.
+- **Correção:** `PodeTerAFecharAsync` (uma leitura: existe regra? existe ajuste positivo no mês?) antes do cálculo. A moldura foi a 177 comandos.
+- **Regra:** quando um teste de contagem cai sem commit novo, compare a base no MESMO dia antes de bisectar; e meça por texto de comando (`ContadorDoBanco.Textos`): o que se repete N vezes com o mesmo parâmetro de laço é N+1.
+
+## 97. Função que sai, sai pela LEITURA: o dado antigo fica no banco e não pode esconder nada em outra tela
+- O que aconteceu (v117): o dono tirou o "pedido de retorno" do profissional (07/12). As linhas antigas de `RetornoDevido` com origem "pedido" ficam no banco (migração só acrescenta). Tirar só os botões deixaria três sobras: a lista de Retornos e o "A fazer" mostrando pedidos que ninguém mais cria nem trata; a retenção tirando da lista quem tinha um pedido antigo em aberto (o paciente sumia para sempre, sem tela onde resolver); e a ficha "Retorno em N dias" do Copiloto, que os robôs do dia da clínica e do Copiloto liam por `data-ficha=Retorno`.
+- Regra:
+  - Ao tirar uma função, toda LEITURA do dado dela filtra o que fica (aqui `Origem == DireitoDeRetorno`), inclusive as leituras de OUTRAS telas que usam o dado para excluir ou pontuar alguém (retenção, "Quem chamar", alertas). Procure por `Ler<Entidade>` e `Consultar<Entidade>` no `src` inteiro.
+  - Valor de enum que sai não é reaproveitado (comentário no lugar); o banco pode guardar o número antigo.
+  - Teste que fazia o dado pela função que saiu passa a semear direto no banco o que continua existindo (`DireitoDeRetornoNoBanco`), e um teste prova que a linha antiga não aparece nem esconde ninguém.
+  - Robôs: procure pelo atributo (`data-ficha=Retorno`, `agendar-retorno`), pela aba (`Retornos` da Mesa) e pelo texto ("Pedir retorno"), também nos laços de cliques rápidos.
+- Como provar: `FullyQualifiedName~QuemChamarNoBanco` cai sem o filtro da retenção (a Ana do pedido antigo não aparece na lista da regra); robôs `RoteiroDoDiaDaClinica|CopilotoDoConsultorio|CliquesRapidosNaRecepcao` com `CDML_ROBOS=roteiro`; `grep -rn "Pedir retorno" src` só acha o comentário de quando saiu.
+
+## 98. Configuração única lida por regra: guarde no CIRCUITO, e a gravação vence o retrato de todos
+- O que aconteceu (v117): a Recepção do dia passava do teto de 250 comandos SQL (261 depois da moldura da lição 95). O horário da clínica (`PreferenciasDaRecepcao`) era lido 17 vezes e a configuração do balcão 7, uma por regra que os usa, e cada chamada da tela abre um escopo (um banco) novo (`PorOperacao`): guardar no escopo não adianta.
+- Regra:
+  - Configuração de linha única lida por muitas regras vem de `LeiturasDaClinica.PreferenciasAsync` / `BalcaoAsync`, nunca de `Ler<...>()` direto. O retrato é do circuito (`EscopoDeOperacao` passa o do circuito para a operação); fora de circuito, só do escopo.
+  - Quem GRAVA uma delas não faz nada a mais: o `SalvarAsync` da porta de dados vê a entidade mudada e troca a versão do processo, e todo retrato de todo circuito vence. A leitura para ALTERAR continua `Consultar<...>()`, sem retrato.
+  - A validade (30 s) é do relógio da máquina (`Stopwatch`), não do `IRelogio`: o relógio falso dos testes fica parado e o retrato nunca venceria.
+  - O retrato é só leitura: não altere a entidade devolvida.
+- Como provar: `FullyQualifiedName~IdasAoBancoPorTelaTests` (Recepção do dia 240 com a lição 95) e `FullyQualifiedName~LeiturasDaClinicaNoBancoTests`, que cai se a gravação não vencer o retrato.
+
+## 99. Teste que mede um contador do PROCESSO roda sozinho
+- O que aconteceu (CI da v117, 07/12): `LeiturasDaClinicaNoBancoTests` passou num CI e caiu no seguinte ("Expected deNovo.Comandos to be 0, but found 1"). A versão de `LeiturasDaClinica` é estática, do processo: outro teste gravando em paralelo venceu o retrato no meio.
+- Regra: teste que conta algo estático do processo (versão, cache, contador) usa `[Collection(SemParalelo.Nome)]`, que roda depois dos outros, sem paralelo.
+- Como provar: `FullyQualifiedName~LeiturasDaClinica`.

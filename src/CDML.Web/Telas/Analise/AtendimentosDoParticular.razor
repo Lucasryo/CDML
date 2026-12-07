@@ -29,7 +29,7 @@
         <section class="secao" aria-labelledby="ind-atendimentos" data-atendimentos-do-particular>
             <h2 id="ind-atendimentos" class="so-leitor">Atendimentos particulares</h2>
             <FaixaDeIndicadores Colunas="3" Rotulo="Números do particular no período">
-                <Indicador Rotulo="Ticket médio" Indice="0" Apoio="@($"{Formato.Dinheiro(d.Recebido)} em {Formato.Quantos(d.Recebimentos, "recebimento", "recebimentos")}")" data-particular-numero="ticket">
+                <Indicador Rotulo="Ticket médio" Indice="0" Apoio="@($"{Formato.Dinheiro(d.Recebido)} no balcão em {Formato.Quantos(d.Recebimentos, "recebimento", "recebimentos")}")" data-particular-numero="ticket">
                     @if (d.TicketMedio is { } tm) {<Valor Quantia="tm" />} else {<span class="suave" data-sem-dado>Sem dado</span>}
                 </Indicador>
                 <Indicador Rotulo="Atendidos particulares" Indice="1" Apoio="@ApoioDosAtendidos(d)" data-particular-numero="atendidos">

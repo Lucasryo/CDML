@@ -14,11 +14,11 @@ namespace CDML.Testes.Recepcao;
 
 /// <summary>
 /// v111, "Quem chamar de volta primeiro" num PostgreSQL de verdade, sobre a lista da retenção (regra: sem voltar há 90 dias).
-/// Hoje é quinta, 12/11/2026. Ana vinha todo mês (7 atendimentos, o último há 100 dias) e tem um retorno pedido pelo médico, em
-/// aberto e com a data passada (por isso não está na lista da regra: a porta dela é Retornos; nos sugeridos, entra primeiro);
+/// Hoje é quinta, 12/11/2026. Ana vinha todo mês (7 atendimentos, o último há 100 dias) e tem um pedido de retorno ANTIGO do médico,
+/// em aberto (o pedido saiu do sistema em 07/12/2026: fica no banco, sem tela, e não a esconde mais da lista da regra);
 /// Bia veio 1 vez há 95 dias; Caio veio 3 vezes (a última há 200 dias) e faltou 2; Dani veio 1 vez há 150 dias e teve um retorno
-/// DISPENSADO (não conta: quem dispensou disse o motivo). A ordem sai da regra, o porquê diz o que pesou, a mensagem não leva
-/// dado clínico, nada é enviado nem gravado, e a permissão e o recurso são conferidos.
+/// DISPENSADO. A ordem sai da regra, o porquê diz o que pesou, a mensagem não leva dado clínico, nada é enviado nem gravado, e a
+/// permissão e o recurso são conferidos.
 /// </summary>
 public class QuemChamarNoBancoTests
 {
@@ -93,7 +93,7 @@ public class QuemChamarNoBancoTests
             Faltou(caio, 500);
             Faltou(caio, 300);
             Atendido(dani, 150, 15);
-            // O médico pediu o retorno da Ana em 30 dias, há 70 dias (a data passou há 40) e ele segue em aberto.
+            // Pedido antigo (de antes de 07/12/2026) do retorno da Ana em 30 dias, há 70 dias, ainda em aberto no banco.
             var pedidoEm = Hoje.AddDays(-70);
             var quando = new DateTimeOffset(pedidoEm.ToDateTime(new TimeOnly(9, 0)), TimeSpan.FromHours(-3));
             banco.Add(RetornoDevido.Pedir(ana, prof.Valor, null, null, 30, null, null, pedidoEm, joana, quando));
@@ -115,21 +115,22 @@ public class QuemChamarNoBancoTests
     {
         var c = await CenarioAsync();
         await using var a = c.A;
-        (await a.Servico<IServicoDaRetencao>().PainelAsync(c.Regra)).Pacientes.Select(p => p.PacienteId).Should().BeEquivalentTo([c.Bia, c.Caio, c.Dani],
-            "a Ana tem retorno em aberto: a lista da regra não a traz");
+        (await a.Servico<IServicoDaRetencao>().PainelAsync(c.Regra)).Pacientes.Select(p => p.PacienteId).Should().BeEquivalentTo([c.Ana, c.Bia, c.Caio, c.Dani],
+            "o pedido de retorno antigo em aberto (recurso que saiu em 07/12/2026) não esconde mais a Ana da lista da regra");
 
         var sugeridos = (await a.Servico<IQuemChamarDeVolta>().SugeridosAsync(c.Regra)).Itens;
 
-        sugeridos.Select(s => s.PacienteId).Should().Equal([c.Ana, c.Bia, c.Caio, c.Dani], "Ana: retorno em atraso e vinha sempre; Bia parou há pouco; Caio falta muito; Dani, o resto");
+        sugeridos.Select(s => s.PacienteId).Should().Equal([c.Ana, c.Bia, c.Caio, c.Dani], "Ana vinha sempre; Bia parou há pouco; Caio falta muito; Dani, o resto");
         var ana = sugeridos[0];
-        (ana.Pontos, ana.Situacao, ana.NaLista).Should().Be((90, SituacaoDoContato.RetornoPedido, false), "35 do retorno + 25 (7 vezes) + 20 (100 dias) + 0 (sem valor) + 10 (sempre veio)");
-        ana.PorQue.Should().Be($"Vinha todo mês; última vez há 100 dias; retorno pedido para {Hoje.AddDays(-40):dd/MM}");
-        ana.Mensagem.Should().Be("Olá, Ana! Aqui é da Clínica Exemplo. Vimos que o seu retorno ainda não foi marcado. Quer que eu veja um horário para você?");
+        (ana.Pontos, ana.Situacao).Should().Be((55, SituacaoDoContato.VinhaSempre), "25 (7 vezes) + 20 (100 dias) + 0 (sem valor) + 10 (sempre veio): o pedido antigo não soma");
+        ana.PorQue.Should().Be("Vinha todo mês; última vez há 100 dias");
+        ana.Mensagem.Should().NotContain("retorno ainda não foi marcado");
         (sugeridos[1].Pontos, sugeridos[1].PorQue).Should().Be((30, "Veio 1 vez; última vez há 95 dias"));
         (sugeridos[2].Pontos, sugeridos[2].PorQue).Should().Be((27, "Veio 3 vezes; última vez há 200 dias; faltou 2 vezes"));
-        (sugeridos[3].Pontos, sugeridos[3].PorQue, sugeridos[3].Situacao, sugeridos[3].NaLista).Should().Be((22, "Veio 1 vez; última vez há 150 dias", SituacaoDoContato.Geral, true),
+        (sugeridos[3].Pontos, sugeridos[3].PorQue, sugeridos[3].Situacao).Should().Be((22, "Veio 1 vez; última vez há 150 dias", SituacaoDoContato.Geral),
             "o retorno dispensado não conta");
         sugeridos.Should().OnlyContain(s => !s.Mensagem.Contains('{') && !s.PorQue.Contains('{'));
+        sugeridos.Select(s => s.PorQue).Should().NotContain(p => p.Contains("etorno pedido", StringComparison.Ordinal));
 
         // Só leitura: nenhum convite, nenhuma mensagem, nenhuma trilha.
         a.WhatsApp.Convites.Should().BeEmpty();
@@ -138,22 +139,18 @@ public class QuemChamarNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Quem_trabalha_a_retencao_sem_ver_os_retornos_nao_recebe_retorno_pedido()
+    public async Task O_direito_de_retorno_em_aberto_continua_tirando_o_paciente_da_lista_da_regra()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
-        var servico = a.Servico<IQuemChamarDeVolta>();
-        var comRetornos = await servico.SugeridosAsync(c.Regra);
-        comRetornos.Itens.Select(s => s.PacienteId).Should().Equal(c.Ana, c.Bia, c.Caio, c.Dani);
-        comRetornos.Total.Should().Be(4);
+        var banco = a.Banco();
+        var ultimo = await banco.Set<Agendamento>().AsNoTracking().Where(x => x.PacienteId == c.Bia).SingleAsync();
+        banco.Add(RetornoDevido.DoDireito(ultimo, 120, new Autor(null, "Joana"), new DateTimeOffset(ultimo.Data.ToDateTime(new TimeOnly(18, 0)), TimeSpan.FromHours(-3)))!);
+        await banco.SaveChangesAsync();
 
-        // A mesma pessoa sem a permissão dos Retornos: a Ana (retorno pedido em atraso, fora da lista da regra) não vem por este caminho.
-        a.Usuario.Entrar("Joana Recepção Fictícia", [.. DaGerente.Where(p => p != PermissoesDasPendencias.RetornosDevidos)]);
-        var semRetornos = await servico.SugeridosAsync(c.Regra);
-        semRetornos.Itens.Select(s => s.PacienteId).Should().Equal(c.Bia, c.Caio, c.Dani);
-        semRetornos.Total.Should().Be(3);
-        semRetornos.Itens.Should().OnlyContain(s => s.NaLista && s.Situacao != SituacaoDoContato.RetornoPedido);
-        semRetornos.Itens.Select(s => s.PorQue).Should().NotContain(p => p.Contains("etorno pedido", StringComparison.Ordinal));
+        (await a.Servico<IServicoDaRetencao>().PainelAsync(c.Regra)).Pacientes.Select(p => p.PacienteId).Should().BeEquivalentTo([c.Ana, c.Caio, c.Dani],
+            "o direito de retorno do cadastro tem a porta dele (Retornos)");
+        (await a.Servico<IQuemChamarDeVolta>().SugeridosAsync(c.Regra)).Itens.Select(s => s.PacienteId).Should().Equal(c.Ana, c.Caio, c.Dani);
     }
 
     [FatoComBanco]
@@ -166,9 +163,9 @@ public class QuemChamarNoBancoTests
         // A Bia foi contatada por telefone: espera a resposta, não é sugerida de novo (continua na lista da regra).
         (await a.Servico<IServicoDaRetencao>().RegistrarContatoAsync(c.Regra, c.Bia, MeioDoConvite.Telefone, RespostaAoConvite.Nenhuma, "Não atendeu")).Sucesso.Should().BeTrue();
         (await servico.SugeridosAsync(c.Regra)).Itens.Select(s => s.PacienteId).Should().Equal(c.Ana, c.Caio, c.Dani);
-        (await a.Servico<IServicoDaRetencao>().PainelAsync(c.Regra)).Pacientes.Should().HaveCount(3, "a sugestão não tira ninguém da lista");
+        (await a.Servico<IServicoDaRetencao>().PainelAsync(c.Regra)).Pacientes.Should().HaveCount(4, "a sugestão não tira ninguém da lista");
 
-        // A Ana pediu para não receber mais: sai também dos sugeridos (o retorno em atraso não passa por cima do pedido dela).
+        // A Ana pediu para não receber mais: sai também dos sugeridos.
         (await a.Servico<IServicoDaRetencao>().NaoReceberMaisAsync(c.Ana, MotivoDeNaoReceber.PacientePediu, null)).Sucesso.Should().BeTrue();
         (await servico.SugeridosAsync(c.Regra)).Itens.Select(s => s.PacienteId).Should().Equal(c.Caio, c.Dani);
 

@@ -16,7 +16,7 @@ namespace CDML.Robos.Roteiro;
 public sealed class CliquesRapidosNaRecepcaoTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
     private static readonly string[] AbasDaAgenda = ["Semana", "Dia", "Lista de espera", "Dia"];
-    private static readonly string[] AbasDaMesa = ["Linha do tempo", "Retornos", "Profissionais", "Linha do tempo"];
+    private static readonly string[] AbasDaMesa = ["Linha do tempo", "Profissionais", "Linha do tempo"];
     private static readonly string[] TelasDaRecepcao = ["/recepcao/pacientes", "/recepcao/caixa", "/recepcao/agenda", "/recepcao", "/recepcao/mesa", "/recepcao/pendencias", "/recepcao"];
 
     [FatoDoRoteiro]

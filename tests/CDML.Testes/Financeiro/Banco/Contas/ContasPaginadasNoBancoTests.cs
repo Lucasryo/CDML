@@ -19,6 +19,43 @@ public class ContasPaginadasNoBancoTests
 {
     private static readonly DateOnly Hoje = new(2026, 11, 16);
 
+    /// <summary>
+    /// D10 (v117, Chefe): conta vencida ONTEM, pelo relógio da clínica, vai para "Vencidas" e nunca para "A vencer": a de fornecedor
+    /// (Contas a pagar) e a de convênio (Contas a receber). A que vence hoje segue em "A vencer". (A de paciente segue a regra do dono da v115.)
+    /// </summary>
+    [FatoComBanco]
+    public async Task Conta_vencida_ontem_vai_para_Vencidas_e_nunca_para_A_vencer()
+    {
+        // Quarta-feira: ontem é dia útil (o vencimento no fim de semana ou feriado passa ao próximo dia útil).
+        var hoje = new DateOnly(2026, 11, 18);
+        await using var a = await AmbienteComBanco.CriarAsync(hoje);
+        a.Usuario.EntrarComoGestor();
+        await a.PlanoInicialAsync();
+        await a.ContaAsync("Banco fictício · conta movimento");
+        var contas = a.Servico<IServicoDasContasSimples>();
+        async Task<Guid> QuemAsync(string nome, TipoDeContraparte tipo)
+        {
+            var r = await a.Servico<IServicoDeContrapartes>().CriarAsync(new DadosDaContraparte(tipo, nome, null, null, null, null, null, null, null));
+            r.Sucesso.Should().BeTrue(r.Mensagem);
+            return r.Valor;
+        }
+
+        var fornecedor = await QuemAsync("Fornecedor Fictício Ontem", TipoDeContraparte.Fornecedor);
+        var convenio = await QuemAsync("Convênio Fictício Ontem", TipoDeContraparte.Convenio);
+        (await contas.CriarAsync(new ContaNova(NaturezaDoTitulo.Pagar, fornecedor, 120m, hoje.AddDays(-1), await a.CategoriaAsync("5.01"), 1, "Conta fictícia de ontem"))).Sucesso.Should().BeTrue();
+        (await contas.CriarAsync(new ContaNova(NaturezaDoTitulo.Pagar, fornecedor, 70m, hoje, await a.CategoriaAsync("5.01"), 1, "Conta fictícia de hoje"))).Sucesso.Should().BeTrue();
+        (await contas.CriarAsync(new ContaNova(NaturezaDoTitulo.Receber, convenio, 90m, hoje.AddDays(-1), await a.CategoriaAsync("1.01"), 1, "Lote fictício de ontem"))).Sucesso.Should().BeTrue();
+
+        foreach (var (natureza, vencida, aVencer) in new[] { (NaturezaDoTitulo.Pagar, 120m, 70m), (NaturezaDoTitulo.Receber, 90m, 0m) })
+        {
+            var lista = await contas.ListarAsync(new FiltroDasContas(natureza, AbaDasContas.AVencer));
+            lista.Abas.Single(x => x.Aba == AbaDasContas.Vencidas).Soma.Should().Be(vencida, "{0}: a de ontem é vencida", natureza);
+            lista.Abas.Single(x => x.Aba == AbaDasContas.AVencer).Soma.Should().Be(aVencer, "{0}: a de ontem nunca fica em A vencer", natureza);
+            lista.Linhas.Should().NotContain(l => l.Vencimento < hoje, "{0}: nenhuma linha de A vencer venceu antes de hoje", natureza);
+            (await contas.ListarAsync(new FiltroDasContas(natureza, AbaDasContas.Vencidas))).Linhas.Should().ContainSingle().Which.Vencimento.Should().Be(hoje.AddDays(-1));
+        }
+    }
+
     [FatoComBanco]
     public async Task Abas_ordem_paginas_busca_e_periodo_saem_do_banco_com_as_regras_da_lista()
     {
@@ -56,7 +93,7 @@ public class ContasPaginadasNoBancoTests
         await ContaAsync(await QuemAsync("Convênio Exemplo", tipo: TipoDeContraparte.Convenio), 50m, -3);   // convênio vencida
         var paga = await ContaAsync(ana, 80m, 10, descricao: "Exame fictício pago");     // vence em 10 dias, paga hoje
         var parcelaPaga = (await a.Banco().Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.Id == paga)).Parcelas.Single().Id;
-        (await contas.PagarAsync(parcelaPaga, Guid.NewGuid())).Sucesso.Should().BeTrue();
+        (await contas.PagarAsync(parcelaPaga, Guid.NewGuid(), formaId: await a.FormaAsync())).Sucesso.Should().BeTrue();
 
         var todas = await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.AVencer, TamanhoDaPagina: 200));
         todas.Abas.Should().Equal(new TotalDaAba(AbaDasContas.AVencer, 7, 700m), new TotalDaAba(AbaDasContas.Vencidas, 1, 50m), new TotalDaAba(AbaDasContas.Pagas, 1, 80m));

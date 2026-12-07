@@ -67,7 +67,7 @@ public class DevolucaoParcialNoBancoTests
         (await a.Banco().Set<AjusteDeValorDoTitulo>().SingleAsync(x => x.TituloId == conta.Id)).Should()
             .Match<AjusteDeValorDoTitulo>(x => x.Valor == -100m && x.Origem == ServicoDoBalcao.OrigemDaDevolucaoParcial);
         Recepcao(a);
-        (await balcao.CobrancaAsync(c.Agendamento))!.Impedimento.Should().Be("Este atendimento já foi recebido.");
+        (await balcao.CobrancaAsync(c.Agendamento))!.Impedimento.Should().StartWith("Já recebido por ");
         (await ExtraDoAtendimentoNoBancoTests.FinalizarAsync(a, c.Agendamento)).Should().BeNull("a devolução é o novo valor combinado: a finalização não cobra a diferença");
 
         // O comprovante segue válido pelo resto e mostra a devolução.
@@ -96,6 +96,40 @@ public class DevolucaoParcialNoBancoTests
     }
 
     /// <summary>Duas devoluções no PIX até zerar: o comprovante vale R$ 0, a conta fica em R$ 0 quitada e nada passa do recebido.</summary>
+    /// <summary>
+    /// v117 (Q7 e Q2 do teste intensivo de pagamentos): no cartão só volta o que entrou nele (a maquininha não estorna mais do que
+    /// passou); e o pedido de devolução da recepção não tira o "Devolver parte" de quem pode devolver: a devolução de parte o atende.
+    /// </summary>
+    [FatoComBanco]
+    public async Task No_cartao_devolve_so_o_que_entrou_nele_e_a_devolucao_de_parte_atende_o_pedido_da_recepcao()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var joana = Guid.NewGuid();
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao, joana);
+        var recebido = (await a.Servico<IServicoDoBalcao>().ReceberAsync(Pagamento(c.Agendamento, new ParteInformada(FormaNoBalcao.Dinheiro, 250m),
+            new ParteInformada(FormaNoBalcao.CartaoDeCredito, 100m, Parcelas: 2, Autorizacao: "AB1234")))).Valor!;
+        (await a.Servico<IServicoDoBalcao>().PedirEstornoAsync(recebido.RecebimentoId, "Cobrado a mais (fictício)")).Sucesso.Should().BeTrue();
+        (await a.Banco().Set<RecebimentoNoBalcao>().SingleAsync(r => r.Id == recebido.RecebimentoId)).EstornoPedido.Should().BeTrue();
+
+        Financeiro(a);
+        var balcao = a.Servico<IServicoDoBalcao>();
+        var noCredito = await balcao.DevolverParteAsync(new DevolucaoParcial(recebido.RecebimentoId, 150m, FormaNoBalcao.CartaoDeCredito, "Crédito a mais (fictício)", Guid.NewGuid()));
+        noCredito.Campo.Should().Be("valor", "no crédito entraram R$ 100: não voltam R$ 150 nele");
+        noCredito.Mensagem.Should().Contain("R$ 100,00");
+        (await balcao.DevolverParteAsync(new DevolucaoParcial(recebido.RecebimentoId, 60m, FormaNoBalcao.CartaoDeDebito, "Débito (fictício)", Guid.NewGuid())))
+            .Campo.Should().Be("valor", "nada entrou no débito");
+        (await a.Banco().Set<DevolucaoNoBalcao>().CountAsync()).Should().Be(0, "recusado, nada saiu");
+
+        var feita = await balcao.DevolverParteAsync(new DevolucaoParcial(recebido.RecebimentoId, 100m, FormaNoBalcao.CartaoDeCredito, "Pedido da recepção atendido (fictício)", Guid.NewGuid()));
+        feita.Sucesso.Should().BeTrue(feita.Mensagem);
+        feita.Valor.Should().Be(250m);
+        var r = await a.Banco().Set<RecebimentoNoBalcao>().AsNoTracking().SingleAsync(x => x.Id == recebido.RecebimentoId);
+        (r.EstornoPedido, r.Estornado).Should().Be((false, false), "a devolução de parte atendeu o pedido; o comprovante vale pelo resto");
+        (await balcao.DevolverParteAsync(new DevolucaoParcial(recebido.RecebimentoId, 0.01m, FormaNoBalcao.CartaoDeCredito, "x", Guid.NewGuid())))
+            .Campo.Should().Be("valor", "o crédito já voltou inteiro");
+    }
+
     [FatoComBanco]
     public async Task Devolucoes_somadas_nao_passam_do_recebido_e_podem_zerar_o_comprovante()
     {

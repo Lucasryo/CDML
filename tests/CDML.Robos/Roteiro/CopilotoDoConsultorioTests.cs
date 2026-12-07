@@ -115,9 +115,9 @@ public sealed class CopilotoDoConsultorioTests(AmbienteDosRobos ambiente) : Robo
                 var fichaDoExame = p.Locator("main [data-ficha=PedidoDeExame]");
                 await Expect(fichaDoExame).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 await Expect(fichaDoExame.Locator("[data-acao=abrir-ficha]")).ToHaveTextAsync($"Pedir exames: {exame1}, {exame2}");
-                // v116 (dono): o cartão Retorno saiu da evolução; a ficha do retorno some quando ele já foi pedido neste atendimento.
-                var retornoJaPedido = await p.Locator("main [data-ficha=Retorno]").CountAsync() == 0;
-                await Expect(p.Locator("main [data-ficha]")).ToHaveCountAsync(retornoJaPedido ? 1 : 2);
+                // 07/12/2026 (dono): o pedido de retorno saiu do sistema; "Retorno em 30 dias" escrito não vira ficha, só o pedido de exame.
+                await Expect(p.Locator("main [data-ficha]")).ToHaveCountAsync(1);
+                await Expect(p.Locator("main [data-ficha=Retorno]")).ToHaveCountAsync(0);
                 await ConferirAsync("fichas", "main [data-acoes-do-texto]");
 
                 s.Passo("Pedido de exame: a ficha abre com os itens escritos e grava ao confirmar");
@@ -134,20 +134,6 @@ public sealed class CopilotoDoConsultorioTests(AmbienteDosRobos ambiente) : Robo
                 await Expect(p.Locator("main [data-exames] [data-exame]")).ToHaveCountAsync(examesAntes + 2, new() { Timeout = 15_000 });
                 await Expect(p.Locator("main [data-ficha=PedidoDeExame]")).ToHaveCountAsync(0);
                 if (await campo.InputValueAsync() is not { } texto || !texto.Contains(exame1, StringComparison.Ordinal)) falhas.Add("a evolução digitada se perdeu ao confirmar a ficha");
-
-                if (!retornoJaPedido)
-                {
-                    // A prévia é uma só para todos os robôs e o retorno pedido não tem desfazer: confirmar aqui tirava do robô dos kits
-                    // o único atendimento onde conferir o retorno do kit. O "confirmar grava o retorno" fica no teste de tela
-                    // (CopilotoDoConsultorioTelaTests); aqui, a ficha abre com os dias escritos e cancelar não grava nada.
-                    s.Passo("Retorno: a ficha abre com os dias escritos e cancelar não pede nada");
-                    await p.Locator("main [data-ficha=Retorno] [data-acao=abrir-ficha]").ClickAsync();
-                    var retorno = p.Locator("[data-ficha-aberta=Retorno]");
-                    await Expect(retorno.Locator("#ficha-dias")).ToHaveValueAsync("30");
-                    await retorno.Locator("[data-acao=cancelar-ficha]").ClickAsync();
-                    await Expect(p.Locator("[data-ficha-aberta]")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
-                    await Expect(p.Locator("main [data-ficha=Retorno]")).ToHaveCountAsync(1); // cancelar não pede o retorno: a ficha continua
-                }
 
                 await ConferirAsync("depois-das-fichas", "main [data-campo-evolucao]");
             }

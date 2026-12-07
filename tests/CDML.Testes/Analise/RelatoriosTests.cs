@@ -48,7 +48,7 @@ public class RelatoriosTests
     public void Cada_perfil_ve_os_seus_relatorios_a_recepcao_sem_dinheiro_e_o_profissional_so_o_proprio()
     {
         var gerente = AcessoAosRelatorios.De(new Pessoa(PermissoesDoFinanceiro.Ver, PermissoesDoFaturamento.Ver, PermissoesDaRecepcao.Ver));
-        gerente.Disponiveis.Should().Equal(TipoDeRelatorio.Atendimentos, TipoDeRelatorio.Producao, TipoDeRelatorio.Financeiro, TipoDeRelatorio.Particular, TipoDeRelatorio.ReceitaPrevista, TipoDeRelatorio.Rdo, TipoDeRelatorio.Pacientes, TipoDeRelatorio.Convenios);
+        gerente.Disponiveis.Should().Equal(TipoDeRelatorio.Atendimentos, TipoDeRelatorio.Producao, TipoDeRelatorio.Financeiro, TipoDeRelatorio.Particular, TipoDeRelatorio.ReceitaPrevista, TipoDeRelatorio.Rdo, TipoDeRelatorio.DescontosEAjustes, TipoDeRelatorio.Pacientes, TipoDeRelatorio.Convenios);
         (gerente.VeDinheiro, gerente.SoOProprio).Should().Be((true, false));
 
         var recepcao = AcessoAosRelatorios.De(new Pessoa(PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.VerPropriaAgenda));
@@ -61,6 +61,36 @@ public class RelatoriosTests
 
         AcessoAosRelatorios.De(new Pessoa(PermissoesDoFaturamento.Ver)).Disponiveis.Should().Equal(TipoDeRelatorio.Convenios);
         AcessoAosRelatorios.De(new Pessoa()).Disponiveis.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Descontos_e_ajustes_somam_por_pessoa_e_listam_um_a_um_com_o_motivo()
+    {
+        var dia = new DateOnly(2026, 12, 7);
+        CentralDeRelatorios.LinhaDoDesconto[] linhas =
+        [
+            new(dia, CentralDeRelatorios.TipoDesconto, "Joana Recepção", "Paciente Exemplo A", "Consulta", 250m, 230m, -20m, "Retorno antecipado"),
+            new(dia.AddDays(-1), CentralDeRelatorios.TipoForaDaTabela, "Joana Recepção", "Paciente Exemplo B", "Retorno", 120m, 90m, -30m, "Combinado com o gerente"),
+            new(dia.AddDays(-2), "Ajuste: Ajuste de valor", "Renata Gestora", "Paciente Exemplo C", "Consulta", null, null, -40m, null),
+        ];
+
+        var (numeros, tabelas, avisos) = CentralDeRelatorios.MontarDescontos(linhas);
+
+        numeros.Select(n => (n.Rotulo, n.Valor)).Should().Equal(("Descontos dados", 20m), ("Fora da tabela", -30m), ("Ajustes no valor", -40m));
+        var porPessoa = tabelas.Single(t => t.Titulo == "Por pessoa");
+        porPessoa.Linhas.Select(l => l.ToArray()).Should().BeEquivalentTo(new[]
+        {
+            new object?[] { "Joana Recepção", 1, 20m, 1, -30m, 0, 0m },
+            new object?[] { "Renata Gestora", 0, 0m, 0, 0m, 1, -40m },
+        }, o => o.WithStrictOrdering(), "quem lançou mais vem primeiro");
+        porPessoa.Total.Should().Equal("Total", 1, 20m, 1, -30m, 1, -40m);
+        var umAUm = tabelas.Single(t => t.Titulo == "Um a um").Linhas;
+        umAUm.Select(l => l[0]).Should().Equal(dia, dia.AddDays(-1), dia.AddDays(-2));
+        umAUm[2][8].Should().Be("Sem motivo", "ajuste sem motivo diz isso, não fica em branco");
+        avisos.Should().NotBeEmpty();
+
+        var vazio = CentralDeRelatorios.MontarDescontos([]);
+        vazio.Tabelas.Should().OnlyContain(t => t.Linhas.Count == 0 && t.Vazio != null && t.Total == null, "sem dado, a frase do vazio e sem total");
     }
 
     [Fact]

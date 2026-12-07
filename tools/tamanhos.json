@@ -1115,7 +1115,6 @@
 "src/CDML.Web/Telas/Consultorio/PreConsultaNoAtendimento.razor": 126,
 "src/CDML.Web/Telas/Consultorio/ProcedimentosDoAtendimento.razor": 121,
 "src/CDML.Web/Telas/Consultorio/ProfissionalEmVistaSeletor.razor": 48,
-"src/CDML.Web/Telas/Consultorio/RetornoDoAtendimento.razor": 74,
 "src/CDML.Web/Telas/Consultorio/Sala/SalaDeProcedimentos.razor": 177,
 "src/CDML.Web/Telas/Consultorio/Sala/SalaNaTela.cs": 15,
 "src/CDML.Web/Telas/Consultorio/SinaisNoTempoDoPaciente.razor": 162,

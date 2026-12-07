@@ -16,8 +16,7 @@ public static class GradeDaClinica
     public static async Task<PreferenciasDaRecepcao> HorarioAsync(IDadosDoFinanceiro dados, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(dados);
-        return await dados.PrimeiroAsync(dados.Ler<PreferenciasDaRecepcao>().Where(p => p.Id == PreferenciasDaRecepcao.Unica), ct).ConfigureAwait(false)
-            ?? PreferenciasDaRecepcao.Padrao();
+        return await LeiturasDaClinica.PreferenciasAsync(dados, ct).ConfigureAwait(false);
     }
 
     /// <summary>

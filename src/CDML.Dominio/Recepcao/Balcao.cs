@@ -398,8 +398,8 @@ public static class RegrasDoBalcao
         if (soma != total)
         {
             throw new RegraVioladaException(soma < total
-                ? $"As formas somam {Dinheiro.Formatar(soma)}: faltam {Dinheiro.Formatar(total - soma)} para o total de {Dinheiro.Formatar(total)}."
-                : $"As formas somam {Dinheiro.Formatar(soma)}: passam {Dinheiro.Formatar(soma - total)} do total de {Dinheiro.Formatar(total)}.", "formas");
+                ? $"Falta {Dinheiro.Formatar(total - soma)} para fechar {Dinheiro.Formatar(total)}. Some mais uma forma ou aumente uma delas: o paciente paga tudo agora."
+                : $"Passou {Dinheiro.Formatar(soma - total)} de {Dinheiro.Formatar(total)}. Diminua o valor de uma das formas.", "formas");
         }
 
         return conferidas;

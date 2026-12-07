@@ -34,7 +34,7 @@ public sealed record AcessoAosRelatorios(IReadOnlyList<TipoDeRelatorio> Disponiv
 
         if (financeiro)
         {
-            lista.AddRange([TipoDeRelatorio.Financeiro, TipoDeRelatorio.Particular, TipoDeRelatorio.ReceitaPrevista, TipoDeRelatorio.Rdo]);
+            lista.AddRange([TipoDeRelatorio.Financeiro, TipoDeRelatorio.Particular, TipoDeRelatorio.ReceitaPrevista, TipoDeRelatorio.Rdo, TipoDeRelatorio.DescontosEAjustes]);
         }
 
         if (financeiro || recepcao)
@@ -59,12 +59,13 @@ public sealed record AcessoAosRelatorios(IReadOnlyList<TipoDeRelatorio> Disponiv
         TipoDeRelatorio.Pacientes => "Pacientes",
         TipoDeRelatorio.ReceitaPrevista => "Receita prevista da agenda",
         TipoDeRelatorio.Rdo => CentralDeRelatorios.TituloDoRdo,
+        TipoDeRelatorio.DescontosEAjustes => "Descontos e ajustes",
         _ => "Convênios",
     };
 
     public static string FraseSemAcesso(TipoDeRelatorio tipo) => tipo switch
     {
-        TipoDeRelatorio.Financeiro or TipoDeRelatorio.Particular or TipoDeRelatorio.ReceitaPrevista or TipoDeRelatorio.Rdo => $"O relatório {Titulo(tipo)} pede acesso ao financeiro.",
+        TipoDeRelatorio.Financeiro or TipoDeRelatorio.Particular or TipoDeRelatorio.ReceitaPrevista or TipoDeRelatorio.Rdo or TipoDeRelatorio.DescontosEAjustes => $"O relatório {Titulo(tipo)} pede acesso ao financeiro.",
         TipoDeRelatorio.Convenios => "O relatório Convênios pede acesso ao faturamento.",
         _ => $"O relatório {Titulo(tipo)} pede acesso à recepção, ao financeiro ou à própria agenda.",
     };

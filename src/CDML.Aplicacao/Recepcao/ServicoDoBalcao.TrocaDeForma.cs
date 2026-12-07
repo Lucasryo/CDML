@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Financeiro;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
@@ -67,7 +68,7 @@ public sealed partial class ServicoDoBalcao
             }
             else
             {
-                var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+                var config = await LeiturasDaClinica.BalcaoAsync(Dados, ct).ConfigureAwait(false);
                 contaId = t.Para == FormaNoBalcao.Pix
                     ? config?.ContaDoPixId ?? throw new RegraVioladaException("A conta do PIX não está definida: o financeiro define em Configuração › Primeira configuração › Pagamento e caixa.", "forma")
                     : config?.ContaDosCartoesId ?? throw new RegraVioladaException("A conta dos cartões não está definida: o financeiro define em Configuração › Primeira configuração › Pagamento e caixa.", "forma");

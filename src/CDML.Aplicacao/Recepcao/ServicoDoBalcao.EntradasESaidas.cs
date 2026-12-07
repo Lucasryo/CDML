@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Financeiro;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Financeiro;
@@ -104,7 +105,7 @@ public sealed partial class ServicoDoBalcao : IServicoDasEntradasESaidas
 
             var emDinheiro = saida.Forma == FormaNoBalcao.Dinheiro;
             await GarantirPadroesAsync(gaveta: emDinheiro, ct).ConfigureAwait(false);
-            var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+            var config = await LeiturasDaClinica.BalcaoAsync(Dados, ct).ConfigureAwait(false);
             Guid contaId;
             if (emDinheiro)
             {

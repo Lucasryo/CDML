@@ -33,6 +33,15 @@ internal static class Reservados
     /// <summary>VaiPorDaV114Tests: troca a forma na chegada (sem registrar a chegada) e devolve ao particular. Um por largura.</summary>
     public static string DoVaiPor(int largura) => RecepcaoDaPrevia.ReservadosDosRobos[largura switch { >= 1680 => 7, >= 1366 => 4, >= 1024 => 5, _ => 6 }];
 
+    /// <summary>PagamentosDoBalcaoV117Tests (v117, teste intensivo de pagamentos): um paciente por caso, todos no computador.</summary>
+    public static string DoDivididoEmTres => RecepcaoDaPrevia.ReservadosDosRobos[10];
+
+    /// <summary>PagamentosDoBalcaoV117Tests: a Recepção pede a devolução e o Gerente devolve parte (defeito Q2).</summary>
+    public static string DoPedidoDeDevolucao => RecepcaoDaPrevia.ReservadosDosRobos[11];
+
+    /// <summary>PagamentosDoBalcaoV117Tests: devolver no crédito mais do que entrou no crédito é recusado (defeito Q7).</summary>
+    public static string DaDevolucaoNoCredito => RecepcaoDaPrevia.ReservadosDosRobos[12];
+
     /// <summary>
     /// A linha do reservado na Recepção do dia, pelo nome. O horário dele já passou a qualquer hora: sem o "Faltou" na linha, é
     /// defeito (ou outro robô gravou no paciente que não é dele), e o robô reprova aqui em vez de sair mais cedo.

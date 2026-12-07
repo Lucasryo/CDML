@@ -8,7 +8,7 @@ namespace CDML.Aplicacao.Consultorio;
 /// <summary>Uma medida da última consulta comparada com a mais nova: a seta (<paramref name="Sentido"/> -1, 0 ou 1) e a diferença.</summary>
 public sealed record MedidaComparada(string Nome, string Antes, string Agora, string Diferenca, int Sentido, DateTimeOffset AgoraEm);
 
-/// <summary>Um retorno pedido que ainda não tem horário marcado.</summary>
+/// <summary>Um direito de retorno (prazo do cadastro) que ainda não tem horário marcado.</summary>
 public sealed record RetornoEmAberto(string ComQuem, DateOnly PedidoEm, DateOnly Prazo, bool Vencido);
 
 /// <summary>

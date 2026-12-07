@@ -78,4 +78,38 @@ public class RecebimentosTelaTests : ContextoDasTelas
     [InlineData(null, null)]
     public void Integracoes_leva_as_abas_que_sairam_para_A_clinica(string? aba, string? destino) =>
         CDML.Web.Telas.Configuracao.Integracoes.Destino(aba).Should().Be(destino);
+
+    [Fact]
+    public void A_alcada_vazia_diz_que_esta_desligada_e_salvar_um_valor_muda_a_frase()
+    {
+        // TOP 5 item 1 (v117, D11): vazio = sem aprovação, em frase; com valor, a frase diz o limite.
+        var t = Abrir();
+        Esperar(t, () => t.FindAll("[data-alcada]").Count == 1);
+        t.Find("[data-alcada-frase]").TextContent.Should().StartWith("Desligada");
+        t.Find("#rc-alcada-valor").Change("25000");
+        NaFila(t, () => t.Find("[data-acao=salvar-alcada]").Click());
+        Esperar(t, () => t.Find("[data-alcada-frase]").TextContent.StartsWith("Contas a pagar acima de", StringComparison.Ordinal));
+        t.Find("[data-alcada-frase]").TextContent.Should().Contain("25.000,00").And.Contain("pedem aprovação");
+    }
+
+    [Fact]
+    public void A_alcada_negativa_e_recusada_com_a_frase_e_o_zero_desliga_com_o_campo_em_branco()
+    {
+        // Notas da Qualidade sobre 9913235a: negativo não desliga em silêncio; 0 vale como desligado e o campo volta em branco.
+        var t = Abrir();
+        Esperar(t, () => t.FindAll("[data-alcada]").Count == 1);
+        t.Find("#rc-alcada-valor").Change("25000");
+        NaFila(t, () => t.Find("[data-acao=salvar-alcada]").Click());
+        Esperar(t, () => t.Find("[data-alcada-frase]").TextContent.StartsWith("Contas a pagar acima de", StringComparison.Ordinal));
+
+        t.Find("#rc-alcada-valor").Change("-5");
+        NaFila(t, () => t.Find("[data-acao=salvar-alcada]").Click());
+        Esperar(t, () => t.Find("[data-alcada]").TextContent.Contains("Use um valor acima de zero, ou deixe em branco para desligar.", StringComparison.Ordinal));
+        t.Find("[data-alcada-frase]").TextContent.Should().Contain("25.000,00", "o negativo não muda nada");
+
+        t.Find("#rc-alcada-valor").Change("0");
+        NaFila(t, () => t.Find("[data-acao=salvar-alcada]").Click());
+        Esperar(t, () => t.Find("[data-alcada-frase]").TextContent.StartsWith("Desligada", StringComparison.Ordinal));
+        t.Find("#rc-alcada-valor").GetAttribute("value").Should().BeNullOrEmpty("o 0 vale como desligado: o campo volta em branco");
+    }
 }

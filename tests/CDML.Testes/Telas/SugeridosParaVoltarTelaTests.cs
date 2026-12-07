@@ -64,7 +64,7 @@ public class SugeridosParaVoltarTelaTests : ContextoDasTelas
     {
         var t = AbrirOsSugeridos();
         var regra = (await Services.GetRequiredService<IRetencaoNaTela>().PainelAsync(null)).RegraId!.Value;
-        var naLista = (await Services.GetRequiredService<IQuemChamarDeVolta>().SugeridosAsync(regra)).Itens.First(s => s.NaLista);
+        var naLista = (await Services.GetRequiredService<IQuemChamarDeVolta>().SugeridosAsync(regra)).Itens[0];
         var linha = $"tr[data-sugerido='{naLista.PacienteId}']";
 
         NaFila(t, () => t.Find($"{linha} [data-acao=copiar-mensagem]").Click());

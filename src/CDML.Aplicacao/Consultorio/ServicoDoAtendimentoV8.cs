@@ -116,46 +116,6 @@ public sealed class ServicoDoAtendimentoV8(IDadosDoFinanceiro dados, IUsuarioAtu
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
-    public Task<Resultado<Guid>> PedirRetornoAsync(Guid atendimentoId, RetornoInformado retorno, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
-        {
-            ArgumentNullException.ThrowIfNull(retorno);
-            var at = await MeuAtendimentoAsync(atendimentoId, ct).ConfigureAwait(false);
-            if (retorno.EmDias is not { } dias)
-            {
-                throw new RegraVioladaException($"Diga em quantos dias o paciente deve voltar (de 1 a {RetornoDevido.DiasMaximos}).", "dias");
-            }
-
-            if (await PedidoDoAtendimentoAsync(at, ct).ConfigureAwait(false) is not null)
-            {
-                throw new RegraVioladaException("O retorno deste atendimento já foi pedido: a recepção agenda. Para mudar, fale com a recepção.", "dias");
-            }
-
-            var r = RetornoDevido.Pedir(at.PacienteId, at.ProfissionalId, null, null, dias, retorno.Orientacao, at.AgendamentoId, Hoje, Autor, Agora);
-            Dados.Adicionar(r);
-            Auditar("consultorio.retorno", nameof(RetornoDevido), r.Id, $"Retorno pedido em {dias} dias (a partir de {r.APartirDe:dd/MM/yyyy}, prazo {r.Prazo:dd/MM/yyyy})");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return r.Id;
-        }, ct);
-
-    public async Task<RetornoPedido?> RetornoAsync(Guid atendimentoId, CancellationToken ct = default)
-    {
-        ExigirLeitura(PermissoesDoConsultorio.Atender);
-        if (await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false) is not { } eu)
-        {
-            return null;
-        }
-
-        var at = await Dados.PrimeiroAsync(Dados.Ler<AtendimentoClinico>().Where(a => a.Id == atendimentoId && a.ProfissionalId == eu.Id), ct).ConfigureAwait(false);
-        var r = at is null ? null : await PedidoDoAtendimentoAsync(at, ct).ConfigureAwait(false);
-        return r is null ? null : new RetornoPedido(r.Id, r.Prazo.DayNumber - RetornoDevido.FolgaDoPedido - r.DataDeOrigem.DayNumber, r.APartirDe, r.Prazo, r.Orientacao);
-    }
-
-    /// <summary>O retorno pedido pelo próprio profissional a partir deste atendimento (no máximo um, ainda aberto).</summary>
-    private Task<RetornoDevido?> PedidoDoAtendimentoAsync(AtendimentoClinico at, CancellationToken ct) =>
-        Dados.PrimeiroAsync(Dados.Ler<RetornoDevido>().Where(r => r.AgendamentoDeOrigemId == at.AgendamentoId && r.Origem == OrigemDoRetorno.PedidoDoProfissional
-            && r.PedidoPorProfissionalId == at.ProfissionalId && r.Situacao == SituacaoDoRetorno.Aberto), ct);
-
     public Task<Resultado<Guid>> RegistrarGlicemiaAsync(Guid atendimentoId, int? valor, bool jejum, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
         {

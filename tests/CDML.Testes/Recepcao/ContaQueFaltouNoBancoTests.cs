@@ -8,6 +8,7 @@ using CDML.Dominio.Cadastros;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
 using CDML.Testes.Financeiro.Apoio;
+using CDML.Web.Telas.Recepcao;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 
@@ -140,6 +141,84 @@ public class ContaQueFaltouNoBancoTests
         (await ContasAsync(a, deAmanha)).Should().BeEmpty("abrir outro dia não lança nada");
         await consultas.FilaAsync(Hoje);
         (await a.Banco().Set<Titulo>().CountAsync(t => t.ChaveDeOrigem == ServicoDoBalcao.ChaveDoAtendimento(deHoje))).Should().Be(1, "reler não duplica");
+    }
+
+    [FatoComBanco]
+    public async Task Pago_pelo_financeiro_a_linha_do_dia_diz_pago_e_nao_oferece_receber()
+    {
+        // Q6 (Qualidade, v116): o particular quitado no financeiro (baixa da conta, sem recebimento do balcão) seguia "A receber".
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        await PrecoAsync(c, c.Consulta, 250m);
+        var ag = await MarcarAsync(c, Hoje, 11, c.Consulta);
+        var consultas = a.Servico<IConsultasDaRecepcao>();
+        (await consultas.FilaAsync(Hoje)).Itens.Single(x => x.AgendamentoId == ag).Should().Match<AgendamentoNaTela>(x => !x.Pago && x.ValorAReceber == 250m);
+
+        var parcela = (await ContasAsync(a, ag)).Should().ContainSingle().Subject.Parcelas.Single();
+        var conta = await a.Banco().Set<ContaFinanceira>().Where(x => x.Nome == "Banco · conta movimento").Select(x => x.Id).SingleAsync();
+        a.Usuario.Entrar("Camila Financeiro Fictícia", UsuarioFalso.TodasAsPermissoes);
+        (await a.Servico<IServicoDeMovimentos>().RegistrarBaixaAsync(new BaixaInformada(parcela.Id, conta, Hoje, 250m))).Sucesso.Should().BeTrue();
+        a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
+
+        var linha = (await consultas.FilaAsync(Hoje)).Itens.Single(x => x.AgendamentoId == ag);
+        (linha.Pago, linha.ValorAReceber, linha.RecebimentoId).Should().Be((true, (decimal?)null, (Guid?)null), "quitada no financeiro: Pago, sem Receber nem Desfazer do balcão");
+        RotulosDaRecepcao.Pagamento(linha)!.Value.Texto.Should().Be("Pago");
+        RotulosDaRecepcao.ACobrar(linha).Should().BeFalse();
+    }
+
+    [FatoComBanco]
+    public async Task Cancelar_o_horario_ja_pago_deixa_todo_o_recebido_para_devolver_e_o_estorno_baixa()
+    {
+        // Q5 (Qualidade, v116): o horário pago cancelado ficava "— Cancelado", sem nada a devolver, e o recebido seguia como entrada.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        await PrecoAsync(c, c.Consulta, 120m);
+        var pago = await MarcarAsync(c, Hoje, 9, c.Consulta);
+        var outro = await MarcarAsync(c, Hoje, 10, c.Consulta);
+        var balcao = a.Servico<IServicoDoBalcao>();
+        var recebido = await balcao.ReceberAsync(new PagamentoNoBalcao(pago, null, 0m, null, [new ParteInformada(FormaNoBalcao.Dinheiro, 120m)], false, Guid.NewGuid()));
+        recebido.Sucesso.Should().BeTrue(recebido.Mensagem);
+        var consultas = a.Servico<IConsultasDaRecepcao>();
+        var antes = (await consultas.FilaAsync(Hoje)).Itens.Single(x => x.AgendamentoId == pago);
+        antes.ValorRecebido.Should().Be(120m);
+        RotulosDaRecepcao.AvisoDoCancelarPago(antes, podeEstornar: false).Should().StartWith("Já recebido R$").And.Contain("120,00 (dinheiro): devolva ao paciente (ou peça a devolução).");
+        RotulosDaRecepcao.AvisoDoCancelarPago((await consultas.FilaAsync(Hoje)).Itens.Single(x => x.AgendamentoId == outro), false).Should().BeNull("nada recebido, nada a avisar");
+
+        (await a.Servico<IServicoDaAgenda>().CancelarAsync(pago, "Paciente desmarcou")).Sucesso.Should().BeTrue();
+        var conta = (await ContasAsync(a, pago)).Should().ContainSingle().Subject;
+        (conta.CanceladoEm, conta.ADevolver).Should().Be(((DateTimeOffset?)null, (decimal?)120m), "a conta paga fica, com todo o recebido a devolver");
+        var linha = (await consultas.FilaAsync(Hoje)).Itens.Single(x => x.AgendamentoId == pago);
+        linha.ADevolver.Should().Be(120m);
+        RotulosDaRecepcao.Pagamento(linha)!.Value.Texto.Should().StartWith("Devolver R$").And.EndWith("120,00");
+        (await a.Servico<IDevolucoesPendentes>().ListarAsync()).Should().ContainSingle(d => d.TituloId == conta.Id && d.Valor == 120m, "Entradas e saídas avisa");
+        (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao == "titulo.a-devolver" && r.EntidadeId == conta.Id)).Should().Be(1);
+
+        // O financeiro devolve pelo recibo: a pendência baixa (nada fica em dobro).
+        a.Usuario.Entrar("Camila Financeiro Fictícia", UsuarioFalso.TodasAsPermissoes);
+        var estorno = await balcao.EstornarAsync(recebido.Valor!.RecebimentoId, "Horário cancelado: devolvido em dinheiro");
+        estorno.Sucesso.Should().BeTrue(estorno.Mensagem);
+        (await a.Servico<IDevolucoesPendentes>().ListarAsync()).Should().NotContain(d => d.TituloId == conta.Id, "devolvido pelo recibo");
+    }
+
+    /// <summary>v117 (Qualidade, revisão de fa2be387): desfeito o cancelamento do horário pago, o paciente vai ser atendido: nada a devolver.</summary>
+    [FatoComBanco]
+    public async Task Desfazer_o_cancelamento_do_horario_pago_tira_a_pendencia_de_devolver()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        await PrecoAsync(c, c.Consulta, 120m);
+        var pago = await MarcarAsync(c, Hoje.AddDays(1), 9, c.Consulta);   // amanhã: o desfazer exige horário que ainda não passou
+        (await a.Servico<IServicoDoBalcao>().ReceberAsync(new PagamentoNoBalcao(pago, null, 0m, null, [new ParteInformada(FormaNoBalcao.Dinheiro, 120m)], false, Guid.NewGuid())))
+            .Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDaAgenda>().CancelarAsync(pago, "Paciente desmarcou")).Sucesso.Should().BeTrue();
+        (await ContasAsync(a, pago)).Single().ADevolver.Should().Be(120m);
+
+        a.Usuario.Entrar("Gerente Exemplo", [.. UsuarioFalso.TodasAsPermissoes, .. CorrecoesDoGerenteNaLinha.Permissoes], Guid.NewGuid());
+        var r = await a.Servico<IServicoDoAtendimento>().CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.DesfazerCancelamento, pago, "Cancelado por engano (fictício)"));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        var conta = (await ContasAsync(a, pago)).Single();
+        (conta.ADevolver ?? 0m).Should().Be(0m);
+        (await a.Servico<IDevolucoesPendentes>().ListarAsync()).Should().NotContain(d => d.TituloId == conta.Id, "o paciente volta a ter horário: nada a devolver");
     }
 
     [FatoComBanco]

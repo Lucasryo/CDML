@@ -1,6 +1,8 @@
+using CDML.Aplicacao.Acesso;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Particular;
 using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Acesso;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
 using CDML.Testes.Financeiro.Apoio;
@@ -22,7 +24,7 @@ public class SemPacoteNoBancoTests
         noCatalogo.Sucesso.Should().BeTrue(noCatalogo.Mensagem);
         var venda = await pacotes.VenderAsync(new VendaDePacote(c.Paciente, noCatalogo.Valor, Recebimento: new RecebimentoNaVenda(FormaNoBalcao.Dinheiro)));
         venda.Sucesso.Should().BeTrue(venda.Mensagem);
-        ComoRecepcao(c.A);
+        ComoGerente(c.A);
         var id = await MarcarAsync(c, null);
         await ChegarAsync(c, id);
         (await c.A.Servico<IServicoDoAtendimento>().MarcarAtendidoAsync(id)).Sucesso.Should().BeTrue();
@@ -44,7 +46,7 @@ public class SemPacoteNoBancoTests
         r.Sucesso.Should().BeTrue(r.Mensagem);
         (await SessoesVivasAsync(c, id)).Should().Be(0);
         (await ContaUnicaAsync(a, id)).Should().Be((280m, 0m));
-        ComoRecepcao(a);
+        ComoGerente(a);
         var ajuste = await a.Servico<IServicoDaTrocaDeAtendimento>().AjustarValorAsync(id, 250m, MotivoDoAjusteDeValor.Desconto, "Combinado (fictício)");
         ajuste.Sucesso.Should().BeTrue(ajuste.Mensagem);
 
@@ -87,7 +89,7 @@ public class SemPacoteNoBancoTests
         var repassado = await a.Banco().Set<ItemDaProducaoNoFechamento>().AsNoTracking().Where(i => i.AgendamentoId == id).SumAsync(i => i.Valor);
         repassado.Should().Be(40m);
         // Novembro segue aberto no financeiro: só o repasse fechou.
-        ComoRecepcao(a);
+        ComoGerente(a);
         var r = await a.Servico<IUsoDoPacoteNoAtendimento>().NaoUsarAsync(id, "Cobrar à parte (fictício)");
 
         r.Sucesso.Should().BeTrue(r.Mensagem);
@@ -108,5 +110,33 @@ public class SemPacoteNoBancoTests
         volta.Sucesso.Should().BeFalse();
         volta.Mensagem.Should().Contain("devolva o recebimento");
         (await SessoesVivasAsync(c, id)).Should().Be(0);
+    }
+
+    /// <summary>
+    /// v117 (Chefe, LQ2): a recepção perdeu o Ajustar valor e, com ele, o único jeito de não usar o pacote. Agora a ação é da linha,
+    /// com a permissão de AGENDAR: sem o Ajustar valor ela funciona; sem o Agendar, recusa. A linha passa a dizer "sem o pacote".
+    /// </summary>
+    [FatoComBanco]
+    public async Task Nao_usar_o_pacote_pede_a_permissao_de_agendar_e_nao_a_de_ajustar_valor()
+    {
+        var (c, id) = await AtendidoNoPacoteAsync();
+        await using var a = c.A;
+        var recepcao = PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Recepcao, a.Servico<CatalogoDePermissoes>())
+            .Where(p => p != PermissoesDaRecepcao.AjustarValorDoAtendimento).ToList();
+        recepcao.Should().Contain(PermissoesDaRecepcao.Agendar);
+        a.Usuario.Entrar("Joana Recepção", [.. recepcao.Where(p => p != PermissoesDaRecepcao.Agendar)], Guid.NewGuid());
+        var uso = a.Servico<IUsoDoPacoteNoAtendimento>();
+        (await uso.EstadoAsync(id)).Cobre.Should().BeNull("sem agendar, a linha não oferece a ação");
+        (await uso.NaoUsarAsync(id, "Cobrar à parte (fictício)")).Sucesso.Should().BeFalse();
+
+        a.Usuario.Entrar("Joana Recepção", [.. recepcao], Guid.NewGuid());
+        (await uso.EstadoAsync(id)).Cobre.Should().Be("Consultas · 5");
+        var r = await uso.NaoUsarAsync(id, "Cobrar à parte (fictício)");
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (await SessoesVivasAsync(c, id)).Should().Be(0);
+        var linha = (await a.Servico<IConsultasDaRecepcao>().AgendamentoAsync(id))!;
+        (linha.SemPacote, linha.Pacote).Should().Be((true, (string?)null), "a linha oferece \"Usar o pacote de novo\"");
+        (await uso.UsarDeNovoAsync(id)).Sucesso.Should().BeTrue();
+        (await SessoesVivasAsync(c, id)).Should().Be(1);
     }
 }
