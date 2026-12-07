@@ -599,12 +599,12 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - Ao mudar onde um painel aparece, procure nos robôs o atributo do botão que o abre (`ver-paciente`) e o do painel, e rode todos juntos.
 - Como provar: `FullyQualifiedName~PainelDoPaciente|FullyQualifiedName~CopilotoDoConsultorio|FullyQualifiedName~LinhaDoTempo` com `CDML_ROBOS=roteiro`, nas larguras de cada um.
 
-## 95. Mudar o que um perfil nasce podendo: ache os testes pelo AJUDANTE de perfil, não pelo nome da permissão
+## 94. Mudar o que um perfil nasce podendo: ache os testes pelo AJUDANTE de perfil, não pelo nome da permissão
 - O que aconteceu (v117): a Recepção passou a nascer sem ajustar valor, dar desconto e cobrar fora da tabela. Testes que entravam "como Recepção" pelo catálogo (`ComoRecepcao`, "ver como" da prévia) faziam o ajuste e caíram sem citar a permissão no código deles ("Não usar o pacote" usa a mesma permissão).
 - Regra: ao tirar permissão de um perfil de partida, rode os testes de todo ajudante que monta o perfil pelo catálogo, e confira que outras ações usam a mesma permissão. Na tela, o botão de quem não pode fica travado com o porquê e o caminho, não some.
 - Como provar: `AcertoDaFormaNoBancoTests.O_perfil_Recepcao_nasce_sem_mudar_valor_e_a_instalacao_antiga_nao_perde_nem_ganha_nada` e `AcessoPorPerfilTests.Recepcao_ve_o_botao_de_ajustar_valor_travado_com_o_porque`.
 
-## 94. Dinheiro se testa pela CADEIA e pelo estado do meio, não pelo passo sozinho
+## 95. Dinheiro se testa pela CADEIA e pelo estado do meio, não pelo passo sozinho
 - O que aconteceu (v117, teste intensivo de pagamentos na homologação): cada passo isolado estava certo e tinha teste. Os defeitos saíram quando um passo seguiu outro:
   - o pedido de devolução da Recepção (situação `EstornoPedido`) tirou do Gerente o "Devolver…" e o "Devolver parte…", porque os botões exigiam `Situacao == Valido` (Q2);
   - particular pago → convênio com guia → assistência sem ANS deixou "Devolver R$ 250" quando a prévia prometia R$ 70 (Q9);
@@ -617,14 +617,14 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - Na prévia, o robô que grava dinheiro usa o paciente reservado dele (lição 65) e confere o recibo, porque é o papel que o paciente leva.
 - Como provar: `FullyQualifiedName~PagamentosDoBalcaoV117` com `CDML_ROBOS=roteiro`. Na main 8572255b, o pedido de devolução e a devolução no crédito caem; o dividido em 3 formas passa.
 
-## 95. Teste de idas ao banco com relógio real: o mês muda o número, e o bisect não acha commit
+## 96. Teste de idas ao banco com relógio real: o mês muda o número, e o bisect não acha commit
 
 - **O que houve (07/12/2026):** a bateria da main 8572255b caiu em `IdasAoBancoPorTelaTests` (moldura 223 > 200; Recepção do dia 307 > 250). O bisect até a v115 não tinha culpado: a v115 dava os mesmos 223 no mesmo dia. O teste usa o relógio real, e a semente fictícia tem 30 dias de histórico; em dezembro, o "mês anterior" (novembro) está cheio.
 - **Causa:** o "Precisa de você" do sino pedia `IServicoDeRepasses.ResumirAsync(mês anterior)` a cada abertura da moldura, e ele calcula o repasse de cada profissional (umas 12 consultas por profissional) mesmo sem nenhuma regra de repasse, quando nada pode dar valor a fechar.
 - **Correção:** `PodeTerAFecharAsync` (uma leitura: existe regra? existe ajuste positivo no mês?) antes do cálculo. A moldura foi a 177 comandos.
 - **Regra:** quando um teste de contagem cai sem commit novo, compare a base no MESMO dia antes de bisectar; e meça por texto de comando (`ContadorDoBanco.Textos`): o que se repete N vezes com o mesmo parâmetro de laço é N+1.
 
-## 96. Função que sai, sai pela LEITURA: o dado antigo fica no banco e não pode esconder nada em outra tela
+## 97. Função que sai, sai pela LEITURA: o dado antigo fica no banco e não pode esconder nada em outra tela
 - O que aconteceu (v117): o dono tirou o "pedido de retorno" do profissional (07/12). As linhas antigas de `RetornoDevido` com origem "pedido" ficam no banco (migração só acrescenta). Tirar só os botões deixaria três sobras: a lista de Retornos e o "A fazer" mostrando pedidos que ninguém mais cria nem trata; a retenção tirando da lista quem tinha um pedido antigo em aberto (o paciente sumia para sempre, sem tela onde resolver); e a ficha "Retorno em N dias" do Copiloto, que os robôs do dia da clínica e do Copiloto liam por `data-ficha=Retorno`.
 - Regra:
   - Ao tirar uma função, toda LEITURA do dado dela filtra o que fica (aqui `Origem == DireitoDeRetorno`), inclusive as leituras de OUTRAS telas que usam o dado para excluir ou pontuar alguém (retenção, "Quem chamar", alertas). Procure por `Ler<Entidade>` e `Consultar<Entidade>` no `src` inteiro.
