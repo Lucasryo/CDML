@@ -44,7 +44,7 @@ public sealed partial class CentralDeRelatorios(
 
     public async Task<OpcoesDosRelatorios> OpcoesAsync(CancellationToken ct = default)
     {
-        var acesso = AcessoAosRelatorios.De(Usuario);
+        var acesso = await AcessoComRecursosAsync(ct).ConfigureAwait(false);
         if (acesso.Disponiveis.Count == 0)
         {
             throw new UnauthorizedAccessException("Os relatórios pedem acesso à recepção, ao financeiro, ao faturamento ou à própria agenda.");
@@ -64,7 +64,7 @@ public sealed partial class CentralDeRelatorios(
     public async Task<RelatorioPronto> GerarAsync(PedidoDeRelatorio pedido, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pedido);
-        var acesso = AcessoAosRelatorios.De(Usuario);
+        var acesso = await AcessoComRecursosAsync(ct).ConfigureAwait(false);
         if (!acesso.Disponiveis.Contains(pedido.Tipo))
         {
             throw new UnauthorizedAccessException(AcessoAosRelatorios.FraseSemAcesso(pedido.Tipo));
@@ -94,11 +94,25 @@ public sealed partial class CentralDeRelatorios(
             TipoDeRelatorio.Pacientes => await PacientesAsync(pedido, ct).ConfigureAwait(false),
             TipoDeRelatorio.ReceitaPrevista => await ReceitaPrevistaAsync(pedido, ct).ConfigureAwait(false),
             TipoDeRelatorio.Rdo => await RdoAsync(pedido, ct).ConfigureAwait(false),
+            TipoDeRelatorio.DescontosEAjustes => await DescontosEAjustesAsync(pedido, ct).ConfigureAwait(false),
             _ => await ConveniosAsync(pedido, ct).ConfigureAwait(false),
         };
         var filtros = await ResumoDosFiltrosAsync(pedido, ct).ConfigureAwait(false);
         return new RelatorioPronto(pedido.Tipo, AcessoAosRelatorios.Titulo(pedido.Tipo), inicio, fim, filtros, montado.Numeros, montado.Tabelas, montado.Avisos,
             montado.Grafico, Agora, string.IsNullOrWhiteSpace(Usuario.Nome) ? "Sem nome" : Usuario.Nome) { Ponte = montado.Ponte };
+    }
+
+    /// <summary>v117: o relatório de um recurso desligado em Configuração › Recursos sai da lista (e do pedido direto).</summary>
+    private async Task<AcessoAosRelatorios> AcessoComRecursosAsync(CancellationToken ct)
+    {
+        var acesso = AcessoAosRelatorios.De(Usuario);
+        if (acesso.Disponiveis.Contains(TipoDeRelatorio.DescontosEAjustes)
+            && !await CDML.Aplicacao.Recursos.RecursoNoMotor.LigadoAsync(recursos, CDML.Dominio.Recursos.RecursosDaQualidade.DescontosEAjustes, ct).ConfigureAwait(false))
+        {
+            acesso = acesso with { Disponiveis = acesso.Disponiveis.Where(t => t != TipoDeRelatorio.DescontosEAjustes).ToList() };
+        }
+
+        return acesso;
     }
 
     private sealed record Montado(IReadOnlyList<NumeroDoRelatorio> Numeros, IReadOnlyList<TabelaDoRelatorio> Tabelas, IReadOnlyList<string> Avisos, GraficoDoRelatorio? Grafico = null,
@@ -562,7 +576,7 @@ public sealed partial class CentralDeRelatorios(
     {
         var resumo = new List<string> { $"{p.Inicio:dd/MM/yyyy} a {p.Fim:dd/MM/yyyy}" };
         var usaAgenda = p.Tipo is TipoDeRelatorio.Atendimentos or TipoDeRelatorio.Producao or TipoDeRelatorio.Pacientes or TipoDeRelatorio.ReceitaPrevista or TipoDeRelatorio.Rdo;
-        if (p.ProfissionalId is { } prof && p.Tipo != TipoDeRelatorio.Financeiro)
+        if (p.ProfissionalId is { } prof && p.Tipo is not (TipoDeRelatorio.Financeiro or TipoDeRelatorio.DescontosEAjustes))
         {
             resumo.Add((await NomesDosProfissionaisAsync([prof], ct).ConfigureAwait(false)).GetValueOrDefault(prof, "Profissional"));
         }

@@ -74,7 +74,7 @@
                     <CampoData Rotulo="De" Id="rel-de" Valor="_pedido.Inicio" ValorChanged="d => MudarAsync(_pedido with { Inicio = d ?? _pedido.Inicio })" />
                     <CampoData Rotulo="Até" Id="rel-ate" Valor="_pedido.Fim" ValorChanged="d => MudarAsync(_pedido with { Fim = d ?? _pedido.Fim })" Erro="@_erroDoPeriodo" />
                 }
-                @if (_pedido.Tipo != TipoDeRelatorio.Financeiro)
+                @if (_pedido.Tipo is not (TipoDeRelatorio.Financeiro or TipoDeRelatorio.DescontosEAjustes))
                 {
                     <CampoSelecao Rotulo="Profissional" Id="rel-prof" Opcoes="@o.Profissionais.Select(x => new Opcao(x.Id.ToString(), x.Nome)).ToList()" Escolha="@(o.SoOProprio is null ? "Todos" : "Só o meu")"
                                   Valor="@_pedido.ProfissionalId?.ToString()" ValorChanged="v => MudarAsync(_pedido with { ProfissionalId = Guid.TryParse(v, out var g) ? g : null })"

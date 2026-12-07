@@ -16,7 +16,10 @@ public enum TipoDeRelatorio
     ReceitaPrevista = 7,
 
     /// <summary>O RDO, relatório diário de operações (dono, 26/11/2026): dia ou mês, ocupação, produção, faturado × recebido, formas e saídas.</summary>
-    Rdo = 8
+    Rdo = 8,
+
+    /// <summary>v117 (TOP 5, item 2): descontos, valor fora da tabela e ajustes de valor do período: quem, quanto, para quem e por quê. Só leitura.</summary>
+    DescontosEAjustes = 9
 }
 
 /// <summary>Particular ou convênio: o filtro de pagamento dos relatórios de atendimento e produção.</summary>

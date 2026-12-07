@@ -10,6 +10,9 @@ public sealed class RecursosDaQualidade : IRecursosDaArea
     public const string CaixaDeErros = "caixa-de-erros";
     public const string RecusasDoSistema = "recusas-do-sistema";
 
+    /// <summary>v117 (TOP 5, item 2): o relatório "Descontos e ajustes" na central de relatórios.</summary>
+    public const string DescontosEAjustes = "descontos-e-ajustes";
+
     /// <summary>v114 (Bloco 3i): a rota das recusas visíveis, dentro da porta Auditoria.</summary>
     public const string RotaDasRecusas = "gestao/recusas";
 
@@ -30,5 +33,8 @@ public sealed class RecursosDaQualidade : IRecursosDaArea
         new(RecusasDoSistema, "Recusas do sistema",
             "Cada recusa que o sistema deu (regra, permissão negada, mês fechado), contada por dia: a frase que a pessoa viu, o campo, a tela, a operação e o perfil. A frase fica sem nome nem número, e nunca se guarda quem foi.",
             "Gestão", "Gestão › Auditoria › Recusas do sistema", NovoDesde: "v114", Rotas: [RotaDasRecusas]),
+        new(DescontosEAjustes, "Descontos e ajustes",
+            "Em Relatórios, os descontos, os valores cobrados fora da tabela e os ajustes de valor do período: quem lançou, quanto, para quem e o motivo. Só leitura, com A4 e CSV.",
+            "Análise", "Gestão › Números e relatórios › Relatórios › Descontos e ajustes", NovoDesde: "v117", DependeDe: CatalogoDeRecursos.Relatorios),
     ];
 }
