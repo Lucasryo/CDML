@@ -298,11 +298,11 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
    cabeçalho. O conteúdo e os avisos ganham folga para nada ficar atrás dele. Folha e gaveta abertas o cobrem (véu).
    v117 (QA de Design, D6): a principal TRAVADA não flutua; fica no cabeçalho com o porquê. Travada no polegar cobria a lista à toa. */
 @media (max-width: 767px) {
-  .pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar, :disabled, [data-leva-a], [aria-disabled=true]) { position: fixed; right: calc(var(--esp-16) + var(--seguro-direita));
+  .pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar, :disabled, [data-leva-a]) { position: fixed; right: calc(var(--esp-16) + var(--seguro-direita));
     bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--esp-16)); z-index: var(--z-menu); flex: none; max-width: calc(100% - var(--esp-32));
     min-height: var(--controle-48); padding: 0 var(--esp-24); box-shadow: var(--sombra-acao); }
-  .app__conteudo:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar, :disabled, [data-leva-a], [aria-disabled=true])) { padding-bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
-  body:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar, :disabled, [data-leva-a], [aria-disabled=true])) .pilha-de-avisos { bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
+  .app__conteudo:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar, :disabled, [data-leva-a])) { padding-bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
+  body:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar, :disabled, [data-leva-a])) .pilha-de-avisos { bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
   /* Só a principal no cabeçalho: o espaço que ela deixa não fica vazio. */
   .pagina__cab [data-acoes-da-pagina]:not(:has(> :not(.botao--principal))) { display: contents; }
 }

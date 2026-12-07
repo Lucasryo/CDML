@@ -38,6 +38,7 @@ public class ReceberDivididoEChegouTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-dividir]").Count == 1);
         t.FindAll("[data-usar][aria-pressed=true]").Should().BeEmpty("LQ7: o Dividir começa sem forma ligada (era PIX e dinheiro, um palpite)");
         t.Find("[data-falta]").TextContent.Should().Be("Escolha as formas: toque em cada uma que a pessoa usa.");
+        t.Find("[data-acao=receber]").GetAttribute("data-leva-a").Should().Be("[data-dividir]", "nota 1 da Qualidade: sem forma no Dividir, o Receber trava e diz o porquê");
         foreach (var ligada in t.FindAll("[data-usar][aria-pressed=true]").Select(b => b.GetAttribute("data-usar")).ToList())
             NaFila(t, () => t.Find($"[data-usar={ligada}]").Click());
         t.FindAll("[data-usar][aria-pressed=true]").Should().BeEmpty();

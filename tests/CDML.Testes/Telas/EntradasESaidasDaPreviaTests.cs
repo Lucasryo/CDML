@@ -79,4 +79,14 @@ public class EntradasESaidasDaPreviaTests : ContextoDasTelas
         t.Find("[data-acao=ver-rdo-do-dia]").GetAttribute("href").Should().Contain("tipo=Rdo");
         t.FindAll("[data-numero=entrou] .indicador__rotulo").Single().TextContent.Should().Be("Entrou no balcão");
     }
+
+    [Fact]
+    public void A_recepcao_nao_le_o_recebido_fora_do_balcao()
+    {
+        // Prova negativa (Qualidade, nota 5): sem Financeiro.Ver, a linha não aparece (a leitura pede o acesso do RDO).
+        Services.GetRequiredService<CDML.Web.Previa.VerComoNaPrevia>().Escolher(CDML.Web.Previa.UsuarioDaPrevia.IdFixo, "recepcao").Should().BeTrue();
+        var t = RenderComponent<CDML.Web.Telas.Recepcao.EntradasESaidas>();
+        Esperar(t, () => t.FindAll("[data-numero=entrou]").Count == 1);
+        t.FindAll("[data-recebido-fora-do-balcao]").Should().BeEmpty();
+    }
 }

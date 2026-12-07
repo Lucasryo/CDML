@@ -332,12 +332,16 @@ else
     };
 
     private bool PodeReceber => _cobranca is { Impedimento: null, Comprovante: null } && _valor is > 0 && Total > 0 && ErroDoValor is null && ErroDoDesconto is null && !_gravando
-        && !FaltaConferirPix;
+        && !FaltaConferirPix && !DivisaoAberta;
+
+    /// <summary>Qualidade, nota 1 da v117 (LQ7): no Dividir, sem forma escolhida ou com as formas fora do total, o Receber fica travado e diz o porquê.</summary>
+    private bool DivisaoAberta => _modo == "dividir" && (_usadas.Count == 0 || Falta != 0);
 
     /// <summary>v114: o que falta para o Receber valer e onde está (o botão travado leva até lá). Gravando, nada falta.</summary>
     private (string Motivo, string Onde)? OQueFalta => PodeReceber || _gravando || _cobranca is not { Impedimento: null, Comprovante: null } ? null
         : _valor is not > 0 || ErroDoValor is not null ? ("Informe o valor a receber.", "#rb-valor")
         : ErroDoDesconto is not null || Total <= 0 ? ("Corrija o desconto: tem de ser menor que o valor.", "#rb-desconto")
+        : DivisaoAberta ? (_usadas.Count == 0 ? "Escolha as formas: toque em cada uma que a pessoa usa." : TextoDaFalta, "[data-dividir]")
         : FaltaConferirPix ? (PixConferido.Motivo, PixConferido.Seletor) : null;
 
     /// <summary>PIX na forma de pagamento e a recepção ainda não marcou que ele apareceu como pago.</summary>
