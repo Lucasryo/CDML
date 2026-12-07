@@ -162,7 +162,18 @@ internal sealed class UsuarioDaCarga(int numero, PerfilDaCarga perfil, string se
 
         await linha.ClickAsync();
         var abrir = _p.Locator(".sobreposto [data-acao=abrir-ficha]").First;
-        await abrir.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        try
+        {
+            await abrir.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 10_000 });
+        }
+        catch (TimeoutException)
+        {
+            // v117 (CI de 07/12, 2 vezes no mesmo usuário): o clique caiu enquanto a lista da busca ainda se redesenhava e o
+            // detalhe não abriu. Quem usa clica de novo; o robô também, e o segundo clique conta no tempo.
+            await linha.ClickAsync();   // a mesma linha: se ela nunca abre, a carga continua reprovando
+            await abrir.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+            medicoes.Pulou("Ficha: o primeiro clique na linha da busca não abriu o detalhe");
+        }
         relogio.Restart();
         await abrir.ClickAsync();
         await EsperarProntaAsync("/pacientes/", prefixo: true, "[data-ficha-cab]", null);
