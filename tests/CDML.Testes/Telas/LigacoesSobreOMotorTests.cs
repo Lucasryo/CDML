@@ -333,6 +333,11 @@ public sealed class LigacoesSobreOMotorTests
         var (_, conta) = await a.TituloAsync(new NovoTitulo(CDML.Dominio.Financeiro.NaturezaDoTitulo.Pagar, fornecedor, "Equipamento fictício", null, categoria,
             new DateOnly(2026, 11, 1), [new ParcelaInformada(25000m, new DateOnly(2026, 11, 20))]));
 
+        var negativa = await tela.SalvarAlcadaAsync(-5m);
+        negativa.Ok.Should().BeFalse("negativo não desliga em silêncio");
+        negativa.Erros["Limite"].Should().Be("Use um valor acima de zero, ou deixe em branco para desligar.");
+        (await tela.LerAsync()).LimiteDeAprovacao.Should().BeNull();
+
         var salva = await tela.SalvarAlcadaAsync(10000m);
         salva.Ok.Should().BeTrue(salva.Mensagem);
         salva.Mensagem.Should().Contain("acima de R$").And.Contain("10.000,00");

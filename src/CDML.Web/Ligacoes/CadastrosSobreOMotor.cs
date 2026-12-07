@@ -190,6 +190,8 @@ public sealed class IntegracoesSobreOMotor(IServicoDeConfiguracaoDoFinanceiro co
 
     public async Task<ResultadoDaAcao> SalvarAlcadaAsync(decimal? limite, CancellationToken ct = default)
     {
+        // Nota 1 da Qualidade (v117): negativo não desliga em silêncio; zero e vazio desligam.
+        if (limite < 0) return ResultadoDaAcao.Recusado("Nada foi salvo.", new Dictionary<string, string> { ["Limite"] = "Use um valor acima de zero, ou deixe em branco para desligar." });
         var c = await configuracao.ObterAsync(ct);
         var valor = limite is > 0 ? limite : null;
         var r = await configuracao.SalvarAsync(Com(c, limite: (valor, true)), ct);

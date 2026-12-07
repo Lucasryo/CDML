@@ -251,7 +251,9 @@
         _rAlcada = await Integracoes.SalvarAlcadaAsync(_novoLimite);
         if (!_rAlcada.Ok) return;
         Notificacoes.Sucesso(_rAlcada.Mensagem);
-        (_limite, _rAlcada) = (_novoLimite is > 0 ? _novoLimite : null, null);
+        // Nota 2: o 0 vale como desligado, e o campo volta em branco.
+        _limite = _novoLimite is > 0 ? _novoLimite : null;
+        (_novoLimite, _rAlcada) = (_limite, null);
     }
 
     private async Task SalvarAvisoAsync()

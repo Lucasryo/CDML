@@ -274,6 +274,7 @@ public sealed class IntegracoesDaPrevia(BancoDaPrevia b) : IIntegracoesDaClinica
     public async Task<ResultadoDaAcao> SalvarAlcadaAsync(decimal? limite, CancellationToken ct = default)
     {
         await Espera.Curta(ct);
+        if (limite < 0) return ResultadoDaAcao.Recusado("Nada foi salvo.", new Dictionary<string, string> { ["Limite"] = "Use um valor acima de zero, ou deixe em branco para desligar." });
         var valor = limite is > 0 ? limite : null;
         lock (b.Trava) b.LimiteDeAprovacao = valor;
         return ResultadoDaAcao.Feito(valor is { } v ? $"Alçada salva: contas a pagar acima de {Design.Formato.Dinheiro(v)} pedem aprovação." : "Alçada desligada: nenhuma conta a pagar pede aprovação.");
