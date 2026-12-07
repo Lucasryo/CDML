@@ -100,8 +100,7 @@
   --larg-48: 48px; --larg-64: 64px; --larg-96: 96px; --larg-128: 128px; --larg-160: 160px;
   /* A caixa da evolução mostra no mínimo o p90 das evoluções salvas, em linhas (dono, v116). Medido na produção em 06/12/2026,
      só números: feitas no sistema p90 de 59 linhas (máximo 92); importadas p90 de 58 (máximo 116). */
-  --linhas-evolucao: 64; /* 59 linhas do p90 + as quebras da linha longa (p90 de 553 caracteres) em ~100 por linha */
-  --larg-texto-longo: calc(100ch + var(--esp-32) + var(--traco-2)); /* campo de texto longo: ~100 caracteres por linha (leitura) */
+  --linhas-evolucao: 64; /* 59 linhas do p90 + folga para as quebras da linha longa (p90 de 553 caracteres) */
   --larg-200: 200px; --larg-240: 240px; --larg-280: 280px; --larg-320: 320px; --larg-400: 400px;
   --larg-480: 480px; --larg-560: 560px; --larg-640: 640px; --larg-720: 720px; --larg-960: 960px;
   --alt-64: 64px; --alt-120: 120px; --alt-160: 160px; --alt-200: 200px; --alt-240: 240px; --alt-320: 320px; --alt-480: 480px; --alt-640: 640px;

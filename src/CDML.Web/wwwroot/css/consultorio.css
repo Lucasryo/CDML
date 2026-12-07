@@ -59,13 +59,16 @@
 .atendimento-pe__falta:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
 /* A caixa da evolução (dono, v116, medida das evoluções salvas): cresce com o texto, sem rolagem dentro. A altura mínima mostra o
    p90 das últimas evoluções em linhas (--linhas-evolucao, nos tokens) e nunca é menor que a altura livre até o pé
-   (--alt-livre, do cdml.js). Passou disso, a página rola e o pé do Finalizar fica preso embaixo. A linha do texto para em ~100
-   caracteres (leitura, QA de Design). */
+   (--alt-livre, do cdml.js). Passou disso, a página rola e o pé do Finalizar fica preso embaixo. A caixa tem a largura toda (dono). */
 .atendimento-evolucao__topo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-8) var(--esp-16); }
-.atendimento-evolucao__topo > .campo { flex: 1 1 var(--larg-320); display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--esp-16); }
-.atendimento-evolucao__topo > .campo > :not(.rotulo, .entrada) { grid-column: 1 / -1; }
+.atendimento-evolucao__topo > .campo { flex: 1 1 var(--larg-320); }
+/* De 768 para cima a queixa leva o rótulo ao lado; abaixo, rótulo em cima e campo na largura toda (QA de Design). */
+@media not all and (max-width: 767px) {
+  .atendimento-evolucao__topo > .campo { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--esp-16); }
+  .atendimento-evolucao__topo > .campo > :not(.rotulo, .entrada) { grid-column: 1 / -1; }
+}
 .atendimento-evolucao__topo > :not(.campo) { flex: 0 1 auto; min-width: 0; }
-.atendimento-evolucao__campo > .atendimento-texto { field-sizing: content; overflow-y: hidden; resize: none; max-inline-size: var(--larg-texto-longo);
+.atendimento-evolucao__campo > .atendimento-texto { field-sizing: content; overflow-y: hidden; resize: none;
   min-height: max(calc(var(--linhas-evolucao) * var(--linha-14) + var(--esp-16) + var(--traco-2)), var(--alt-livre, var(--alt-zero))); }
 /* A evolução sem moldura de cartão: a caixa do texto já tem o fio; das abas às ferramentas fica só o vão da página (16). */
 .atendimento-evolucao.cartao { padding: 0; border: 0; background: none; }
@@ -81,6 +84,11 @@ html:has(.atendimento-pe) { scroll-padding-bottom: calc(var(--controle-40) + var
   .atendimento-grade--com-paciente > .atendimento-lado { position: fixed; z-index: var(--z-popout); top: calc(var(--alt-barra-presa) + var(--alt-120));
     right: var(--respiro-pagina); width: var(--larg-popout); max-height: calc(var(--alt-tela) - var(--alt-barra-presa) - var(--alt-120) - var(--alt-120)); /* termina acima do pé (Finalizar à vista) */ overflow-y: auto; overscroll-behavior: contain;
     padding: var(--esp-16); background: var(--cor-fundo); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-popout); box-shadow: var(--sombra-flutua); }
+  /* Sem cartão dentro de cartão: no pop-out os blocos perdem fio, fundo e raio e se separam por um fio, com vão de 24. */
+  .atendimento-grade--com-paciente > .atendimento-lado { gap: var(--esp-24); }
+  .atendimento-grade--com-paciente > .atendimento-lado .cartao { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .atendimento-grade--com-paciente > .atendimento-lado .cartao + .cartao,
+  .atendimento-grade--com-paciente > .atendimento-lado > :not(.atendimento-lado__cab) + * { padding-top: var(--esp-24); border-top: var(--traco-1) solid var(--cor-borda); }
   .atendimento-grade--com-paciente > .atendimento-lado > .atendimento-lado__cab { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-8); }
 }
 .atendimento-lado__evolucao, .atendimento-evolucao-lida, .ficha-tempo__texto { white-space: pre-line; }

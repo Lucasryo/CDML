@@ -40,12 +40,12 @@ Sobre o mockup do Design (`mockup-atendimento-em-partes.pdf`), aprovado pelo don
   A caixa nasce com o p90 em linhas (`--linhas-evolucao: 64` em `tokens.css`: as 59 linhas mais as quebras da linha longa,
   p90 de 553 caracteres) e nunca menor que a altura livre até o pé (`--alt-livre`, de `cdml-evolucao.js`). Ela não rola por
   dentro: cresce com o texto (`field-sizing: content`; plano B no JS onde o navegador não tem) e quem rola é a página. A faixa
-  do paciente e o pé ficam presos; `scroll-padding-bottom` mantém o cursor acima do pé ao digitar no fim. A linha tem no
-  máximo ~100 caracteres (`--larg-texto-longo`), pela leitura. Os outros campos de texto (receita, orientações, atestado,
+  do paciente e o pé ficam presos; `scroll-padding-bottom` mantém o cursor acima do pé ao digitar no fim. A caixa tem a largura toda da
+  coluna. Os outros campos de texto (receita, orientações, atestado,
   laudo, encaminhamento, termo, adendo) abrem com 6 a 8 linhas.
   Para dar a largura à evolução, de 1024 para cima a coluna do paciente ("Antes de entrar", alergias, sinais) fica no botão
   "Paciente" da faixa e abre num pop-out à direita, que termina acima do pé; Esc ou o × fecham e devolvem o foco ao botão.
-  A queixa (rótulo ao lado) e o "Do que você escreveu" dividem uma linha; as ferramentas são uma linha de 32 (48 no toque),
+  A queixa (rótulo ao lado, de 768 para cima) e o "Do que você escreveu" dividem uma linha; no pop-out os blocos não têm moldura própria (fio entre eles); as ferramentas são uma linha de 32 (48 no toque),
   a 16 das abas. Provas: `Shared/CDML/v116/evolucao/final2/` (1366, 1024 e 390, texto fictício do tamanho do p90 e do máximo).
 - **Abaixo de 1024** (QA de Design, muda a decisão de 20/11 sobre o painel): a parte escolhida vem logo abaixo das abas e o
   painel do paciente depois dela; o pé do Finalizar fica preso acima da barra de baixo, em toda aba, com folga na página e a

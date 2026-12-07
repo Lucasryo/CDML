@@ -18,7 +18,7 @@
   window.addEventListener('resize', depois);
   document.addEventListener('input', function (e) { if (!temFieldSizing && e.target.matches && e.target.matches('textarea[data-cresce]')) depois(); });
   new MutationObserver(function () { depois(); }).observe(document.documentElement, { childList: true, subtree: true });
-  function voltarAoBotao() { var b = document.querySelector('[data-acao=ver-paciente]'); if (b) b.focus(); }
+  function voltarAoBotao() { var b = document.querySelector('[data-acao=ver-paciente]'); if (b) b.focus({ preventScroll: true }); }
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     // Fecha com o foco no pop-out ou no próprio "Paciente" (que o abriu), só quando ele é pop-out (de 1024 para cima).
@@ -37,7 +37,7 @@
     (function mover() {
       var p = document.getElementById('at-paciente');
       if (!abrindo) { voltarAoBotao(); return; }
-      if (p && p.getClientRects().length && p.closest('.atendimento-grade--com-paciente')) { p.focus(); return; }
+      if (p && p.getClientRects().length && p.closest('.atendimento-grade--com-paciente')) { p.focus({ preventScroll: true }); return; }
       if (++tentativas < 10) setTimeout(mover, 120);
     })();
   });
