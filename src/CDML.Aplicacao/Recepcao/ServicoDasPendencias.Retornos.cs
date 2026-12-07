@@ -8,7 +8,7 @@ using CDML.Dominio.Recepcao;
 
 namespace CDML.Aplicacao.Recepcao;
 
-/// <summary>Os retornos devidos: a lista de quem deve voltar, o pedido do profissional, o contato, a dispensa e os prazos do cadastro.</summary>
+/// <summary>Os retornos devidos pelo prazo do cadastro: a lista de quem deve voltar, o contato, a dispensa e os prazos.</summary>
 public sealed partial class ServicoDasPendencias
 {
     public async Task<IReadOnlyList<RetornoNaTela>> RetornosAsync(bool soOsMeus, CancellationToken ct = default)
@@ -27,7 +27,9 @@ public sealed partial class ServicoDasPendencias
     /// <summary>Os retornos abertos com o estado de hoje: "marcado" é lido da agenda (o horário depois da origem que cumpre o retorno).</summary>
     private async Task<List<RetornoNaTela>> RetornosLidosAsync(Guid? paciente, CancellationToken ct, Guid? pedidoPor = null)
     {
-        var q = Dados.Ler<RetornoDevido>().Where(r => r.Situacao == SituacaoDoRetorno.Aberto);
+        // 07/12/2026 (dono: "retire isso de pedido de retorno do sistema"): só o direito de retorno do cadastro. Os pedidos antigos
+        // (do profissional e encaminhamentos) ficam no banco, sem tela.
+        var q = Dados.Ler<RetornoDevido>().Where(r => r.Situacao == SituacaoDoRetorno.Aberto && r.Origem == OrigemDoRetorno.DireitoDeRetorno);
         if (paciente is { } p) q = q.Where(r => r.PacienteId == p);
         if (pedidoPor is { } pp) q = q.Where(r => r.PedidoPorProfissionalId == pp);
         var retornos = await Dados.ListarAsync(q, ct).ConfigureAwait(false);
@@ -56,49 +58,6 @@ public sealed partial class ServicoDasPendencias
             .ThenBy(r => r.Paciente, StringComparer.Create(PtBr, true))
             .ToList();
     }
-
-    public Task<Resultado<Guid>> PedirRetornoAsync(PedidoDeRetorno pedido, CancellationToken ct = default) =>
-        ExecutarAsync(Usuario.Pode(PermissoesDasPendencias.RetornosDevidos) ? PermissoesDasPendencias.RetornosDevidos : PermissoesDaRecepcao.VerPropriaAgenda, async () =>
-        {
-            ArgumentNullException.ThrowIfNull(pedido);
-            var meu = await MeuProfissionalAsync(ct).ConfigureAwait(false);
-            Guid pedidoPor;
-            if (pedido.PedidoPorProfissionalId is { } emNomeDe && Usuario.Pode(PermissoesDasPendencias.RetornosDevidos))
-            {
-                pedidoPor = emNomeDe;
-            }
-            else if (meu is { } m)
-            {
-                pedidoPor = m;
-
-                // O profissional pede retorno só de quem ele atende (LGPD: nada de paciente dos outros).
-                if (!await Dados.ExisteAsync(Dados.Ler<Agendamento>().Where(a => a.PacienteId == pedido.PacienteId && a.ProfissionalId == m), ct).ConfigureAwait(false))
-                {
-                    throw new SemPermissaoException("Você só pede retorno de pacientes que você atende.");
-                }
-            }
-            else
-            {
-                throw new RegraVioladaException("Escolha o profissional que pediu o retorno.", "profissional");
-            }
-
-            var paciente = await ObterAsync(Dados.Ler<Contraparte>().Where(c => c.Id == pedido.PacienteId && c.Tipo == TipoDeContraparte.Paciente),
-                "Escolha o paciente.", "paciente", ct).ConfigureAwait(false);
-            await ObterAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == pedidoPor), "Profissional não encontrado.", "profissional", ct).ConfigureAwait(false);
-            if (pedido.ComProfissionalId is { } com)
-            {
-                await ObterAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == com && p.Ativo), "Escolha um profissional ativo.", "comProfissional", ct).ConfigureAwait(false);
-            }
-
-            // v95 (dono, 29/11: "Retirar todo vínculo de especialidade"): o retorno é com ele ou com outro profissional, nunca uma especialidade.
-            var r = RetornoDevido.Pedir(pedido.PacienteId, pedidoPor, pedido.ComProfissionalId, null, pedido.EmDias, pedido.Orientacao,
-                pedido.AgendamentoDeOrigemId, Hoje, Autor, Agora);
-            Dados.Adicionar(r);
-            Auditar("recepcao.retorno-pedido", nameof(RetornoDevido), r.Id,
-                $"{RegrasDoRetorno.Rotulo(r.Origem)} de {paciente.Nome} em {pedido.EmDias} dias (até {r.Prazo:dd/MM/yyyy})");
-            await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return r.Id;
-        }, ct);
 
     public Task<Resultado> RegistrarContatoDoRetornoAsync(Guid retornoId, MeioDeContato meio, string? resumo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDasPendencias.RetornosDevidos, async () =>
@@ -168,23 +127,6 @@ public sealed partial class ServicoDasPendencias
             Auditar("agenda.prazo-de-retorno", nameof(PrazoDeRetorno), p.Id, "Prazo de retorno desativado");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
-
-    public async Task<IReadOnlyList<PacienteDoProfissional>> MeusPacientesAsync(CancellationToken ct = default)
-    {
-        ExigirLeitura(PermissoesDaRecepcao.VerPropriaAgenda);
-        if (await MeuProfissionalAsync(ct).ConfigureAwait(false) is not { } meu) return [];
-        var de = Hoje.AddDays(-30);
-        var ate = Hoje.AddDays(7);
-        var ags = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == meu && a.Data >= de && a.Data <= ate && a.Situacao != SituacaoDoAgendamento.Cancelado), ct)
-            .ConfigureAwait(false);
-        var pessoas = await PessoasAsync(ags.Select(a => a.PacienteId), ct).ConfigureAwait(false);
-        var hoje = Hoje;
-        return ags.GroupBy(a => a.PacienteId)
-            .Select(g => g.OrderBy(a => Math.Abs(a.Data.DayNumber - hoje.DayNumber)).First())
-            .Select(a => new PacienteDoProfissional(a.PacienteId, pessoas.GetValueOrDefault(a.PacienteId).Nome ?? "Paciente", a.Id, a.Data))
-            .OrderBy(p => p.Nome, StringComparer.Create(PtBr, true))
-            .ToList();
-    }
 }
 
 /// <summary>

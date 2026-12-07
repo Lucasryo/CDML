@@ -25,7 +25,7 @@ vem buscar e em que pé está?". Nenhuma tela de hoje responde a elas.
 **Quem RECEBE** (profissional, faturamento, financeiro, gerência) pergunta outra coisa: "o que pedem a mim?". Por isso a porta é
 outra — **Início › Recados** (`/recados`) —, com as mesmas listas (os mesmos componentes) filtradas pelo motor. A recepção não
 tem esse item (ela tem a tela dela); o profissional não vê a Recepção (decisão anterior: ele fica no Consultório). Na **Minha
-agenda**, uma faixa curta mostra quantos recados e documentos esperam por ele e o botão **Pedir retorno**; na **ficha do
+agenda**, uma faixa curta mostra quantos recados e documentos esperam por ele (o botão **Pedir retorno** saiu em 07/12/2026); na **ficha do
 paciente**, um bloco "Pendências" (só aparece quando há alguma) diz o que está pendente com aquela pessoa.
 
 ## 2. Recados
@@ -58,6 +58,13 @@ assunto de saúde"). Na ficha, o retorno do recado de saúde vira "Retorno de re
 
 ## 3. Retornos devidos
 
+> **07/12/2026 — o dono tirou o pedido de retorno do sistema** ("retire isso de pedido de retorno do sistema também"). Saíram o
+> pedido do profissional (Minha agenda › Pedir retorno, a ficha "Retorno em N dias" do Copiloto, o cartão do atendimento), o
+> encaminhamento, a aba "Retornos que pedi", a aba de retornos da Mesa do dia e o ponto de "retorno pedido" da retenção.
+> **Ficam** o tipo de consulta Retorno, o **direito de retorno** pelo prazo do cadastro (convênio e particular), a lista de
+> Retornos da recepção (só o direito), o "A fazer" e a retenção. As linhas antigas de pedido ficam no banco, sem tela, e não
+> escondem mais ninguém da retenção (lição 96 do CI). As origens 2 e 3 abaixo ficam como histórico.
+
 **Três origens** (`OrigemDoRetorno`):
 
 1. **Direito a retorno.** A consulta atendida dá direito a retorno em N dias. **O prazo vem do cadastro** (`PrazoDeRetorno`:
@@ -65,10 +72,10 @@ assunto de saúde"). Na ficha, o retorno do recado de saúde vira "Retorno de re
    pendências › Configurar › Prazos de retorno (`Recepcao.ConfigurarAgenda`). Nenhum número no código. O retorno nasce no
    **mesmo salvamento** do "Marcar atendido" (`RetornoDoAtendimento.GerarSemSalvarAsync`, chamado pelo `ServicoDoAtendimento`):
    nada pela metade. Agendamento sem tipo de atendimento não gera.
-2. **Pedido do profissional** ("quero ver em 30 dias"), pela Minha agenda › Pedir retorno. Só de pacientes que ele atende (LGPD:
+2. *(Saiu em 07/12/2026.)* **Pedido do profissional** ("quero ver em 30 dias"), pela Minha agenda › Pedir retorno. Só de pacientes que ele atende (LGPD:
    nada de paciente dos outros); o formulário lista os atendidos nos últimos 30 dias e os marcados nos próximos 7. Janela: de 7 dias antes da data alvo até 7
    depois (`RetornoDevido.FolgaDoPedido`).
-3. **Encaminhamento** (a segunda função extra, seção 7): o mesmo pedido, para **outro profissional** ou para **uma
+3. *(Saiu em 07/12/2026.)* **Encaminhamento** (a segunda função extra, seção 7): o mesmo pedido, para **outro profissional** ou para **uma
    especialidade** (qualquer profissional dela serve).
 
 **"Marcado" não se grava:** o motor lê a agenda (`RegrasDoRetorno.Cumpre`): um horário do mesmo paciente, com o profissional
@@ -78,8 +85,7 @@ marcar" sozinho e **volta** se o horário for cancelado. Estado (`RegrasDoRetorn
 
 **Ações:** **Agendar o retorno** abre a Agenda no formulário já preenchido (paciente, profissional, o dia a partir de quando e o
 tipo "retorno"; a Agenda ganhou os parâmetros `profissional` e `retorno`); **Registrar contato** (por onde e no que deu; conta as
-tentativas e vai para a ficha); **Dispensar…** com motivo (fica na trilha). O profissional vê, em Recados › Retornos que pedi, se o
-paciente já marcou.
+tentativas e vai para a ficha); **Dispensar…** com motivo (fica na trilha).
 
 ## 4. Documentos para entregar
 

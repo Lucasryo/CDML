@@ -109,14 +109,14 @@ public class AFazerNoBancoTests
         var c = await T.CenarioAsync();
         await using var a = c.A;
         a.Usuario.Entrar("Joana Recepção", [.. T.DaRecepcao, Pen.RetornosDevidos], Guid.NewGuid());
-        var pedido = await a.Servico<IServicoDasPendencias>().PedirRetornoAsync(new PedidoDeRetorno(c.Paciente, c.Profissional, null, 2, null, null, c.Profissional));
-        pedido.Sucesso.Should().BeTrue(pedido.Mensagem);
+        // O direito de retorno do cadastro (o pedido do profissional saiu em 07/12/2026): consulta de ontem, retorno em 10 dias (até 21/11).
+        var retorno = await DireitoDeRetornoNoBanco.SemearAsync(a, c.Paciente, c.Profissional, T.Hoje.AddDays(-1), 10);
 
         (await LerAsync(a)).Itens.Should().NotContain(i => i.Tipo == TipoDeSugestao.Retorno, "no prazo (até 21/11), ainda não pede ação");
 
         a.Relogio.Hoje = new DateOnly(2026, 11, 16); // segunda: o prazo vence em 5 dias
         var s = (await LerAsync(a)).Itens.Should().ContainSingle(i => i.Tipo == TipoDeSugestao.Retorno).Subject;
-        (s.Chave, s.Acao, s.Data, s.Retorno!.Estado).Should().Be((RegrasDoAFazer.ChaveDoRetorno(pedido.Valor), "Agendar retorno", new DateOnly(2026, 11, 21), EstadoDoRetorno.Vencendo));
+        (s.Chave, s.Acao, s.Data, s.Retorno!.Estado).Should().Be((RegrasDoAFazer.ChaveDoRetorno(retorno), "Agendar retorno", new DateOnly(2026, 11, 21), EstadoDoRetorno.Vencendo));
         s.PorQue.Should().EndWith("o prazo vence em 21/11 e não há horário marcado.");
 
         a.Usuario.Entrar("Só Pendências", [Rec.Ver, Pen.RetornosDevidos], Guid.NewGuid());

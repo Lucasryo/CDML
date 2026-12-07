@@ -49,12 +49,6 @@ public sealed class PendenciasSobreOMotor(IServicoDasPendencias servico) : IPend
 
     public Task<IReadOnlyList<RetornoNaTela>> RetornosAsync(bool soOsMeus, CancellationToken ct = default) => servico.RetornosAsync(soOsMeus, ct);
 
-    public async Task<ResultadoDaAcao> PedirRetornoAsync(PedidoDeRetorno pedido, CancellationToken ct = default)
-    {
-        var r = await servico.PedirRetornoAsync(pedido, ct);
-        return Traduzir(r, "Pedido registrado: a recepção vai marcar.", r.Sucesso ? r.Valor : null);
-    }
-
     public async Task<ResultadoDaAcao> RegistrarContatoDoRetornoAsync(Guid retornoId, MeioDeContato meio, string? resumo, CancellationToken ct = default) =>
         Traduzir(await servico.RegistrarContatoDoRetornoAsync(retornoId, meio, resumo, ct), "Contato registrado.", retornoId);
 
@@ -97,6 +91,4 @@ public sealed class PendenciasSobreOMotor(IServicoDasPendencias servico) : IPend
     public Task<PendenciasDoPaciente> DoPacienteAsync(Guid pacienteId, CancellationToken ct = default) => servico.DoPacienteAsync(pacienteId, ct);
 
     public Task<IReadOnlyList<ProfissionalDestinatario>> ProfissionaisAsync(CancellationToken ct = default) => servico.ProfissionaisAsync(ct);
-
-    public Task<IReadOnlyList<PacienteDoProfissional>> MeusPacientesAsync(CancellationToken ct = default) => servico.MeusPacientesAsync(ct);
 }

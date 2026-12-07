@@ -77,24 +77,6 @@ public class ConsultorioV8TelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public async Task Retorno_em_30_dias_fica_pedido_para_a_recepcao()
-    {
-        var id = await AtendimentoParticularAsync();
-        var at = await NaTelaAsync(id);
-        var t = Abrir<RetornoDoAtendimento>(x => x.FindAll("[data-pedir-retorno]").Count > 0, p => p.Add(a => a.Atendimento, at));
-
-        t.Find("[data-acao=pedir-retorno]").Click();
-        Esperar(t, () => t.FindAll("#at-retorno-dias-erro").Count == 1);
-        t.Find("[data-dias='30']").Click();
-        t.Find("#at-retorno-orientacao").Input("Trazer o hemograma");
-        t.Find("[data-acao=pedir-retorno]").Click();
-
-        Esperar(t, () => t.FindAll("[data-retorno-pedido]").Count == 1);
-        t.Find("[data-retorno-pedido]").TextContent.Should().Contain("Em 30 dias").And.Contain("a recepção agenda");
-        t.FindAll("[data-pedir-retorno]").Should().BeEmpty("um retorno por atendimento");
-    }
-
-    [Fact]
     public async Task Sinais_no_tempo_desenham_o_grafico_e_a_glicemia_fora_da_faixa_e_recusada_no_campo()
     {
         var id = await AtendimentoParticularAsync();

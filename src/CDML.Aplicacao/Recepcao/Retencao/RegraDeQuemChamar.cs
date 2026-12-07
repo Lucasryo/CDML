@@ -7,29 +7,25 @@ namespace CDML.Aplicacao.Recepcao.Retencao;
 /// <param name="Visitas">Quantas vezes foi atendido.</param>
 /// <param name="Faltas">Quantas vezes faltou.</param>
 /// <param name="ValorHistorico">O que já pagou no balcão (sem os estornados).</param>
-/// <param name="RetornoPedidoPara">A data do retorno que o profissional pediu, depois do último atendimento e já passada; nula se não há.</param>
 /// <param name="IntervaloMedioEmDias">A média de dias entre um atendimento e o seguinte; nula com menos de 3 atendimentos.</param>
-public sealed record HistoricoParaVoltar(int DiasSem, int Visitas, int Faltas, decimal ValorHistorico, DateOnly? RetornoPedidoPara, int? IntervaloMedioEmDias);
+public sealed record HistoricoParaVoltar(int DiasSem, int Visitas, int Faltas, decimal ValorHistorico, int? IntervaloMedioEmDias);
 
 /// <summary>A situação escolhe o texto pronto da mensagem (fixo, sem dado clínico).</summary>
+// O retorno pedido (valor 1) saiu em 07/12/2026, com o pedido de retorno (dono); o número não se reusa.
 public enum SituacaoDoContato
 {
-    RetornoPedido = 1,
     VinhaSempre = 2,
     Geral = 3,
 }
 
 /// <summary>Um paciente sugerido: a pontuação (só para ordenar a oferta de contato), o porquê em uma linha e a mensagem para copiar.</summary>
-/// <param name="NaLista">Está na lista da regra (abre o detalhe dela); falso é quem tem retorno em aberto, cuja porta é Recados e pendências › Retornos.</param>
-public sealed record SugeridoParaVoltar(Guid PacienteId, string Paciente, string? Telefone, int DiasSem, int Pontos, string PorQue, SituacaoDoContato Situacao, string Mensagem,
-    bool NaLista = true);
+public sealed record SugeridoParaVoltar(Guid PacienteId, string Paciente, string? Telefone, int DiasSem, int Pontos, string PorQue, SituacaoDoContato Situacao, string Mensagem);
 
 /// <summary>
 /// v111, "Quem chamar de volta primeiro": a ordem sugerida da lista de Pacientes para voltar, por regra fixa e explicável
-/// (nenhum modelo). A pontuação soma cinco partes e serve SÓ para ordenar a oferta de contato: ninguém sai da lista, ninguém é
+/// (nenhum modelo). A pontuação soma quatro partes e serve SÓ para ordenar a oferta de contato: ninguém sai da lista, ninguém é
 /// bloqueado nem rebaixado por ela (LGPD, art. 20), e nada clínico entra na conta nem na mensagem.
 /// <list type="bullet">
-/// <item>Retorno pedido pelo profissional, com a data já passada e ainda em aberto: 35.</item>
 /// <item>Quantas vezes veio: 6 ou mais, 25; 3 a 5, 15; 2, 8.</item>
 /// <item>Há quanto tempo não vem (quem parou há pouco volta mais fácil): até 120 dias, 20; até 240, 12; até 365, 6.</item>
 /// <item>Valor histórico contra a mediana da lista: o dobro ou mais, 10; a mediana ou mais, 5.</item>
@@ -38,15 +34,12 @@ public sealed record SugeridoParaVoltar(Guid PacienteId, string Paciente, string
 /// </summary>
 public static class RegraDeQuemChamar
 {
-    public const int PontosDoRetorno = 35;
-
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     public static int Pontos(HistoricoParaVoltar h, decimal medianaDoValor)
     {
         ArgumentNullException.ThrowIfNull(h);
-        var pontos = h.RetornoPedidoPara is null ? 0 : PontosDoRetorno;
-        pontos += h.Visitas switch { >= 6 => 25, >= 3 => 15, 2 => 8, _ => 0 };
+        var pontos = h.Visitas switch { >= 6 => 25, >= 3 => 15, 2 => 8, _ => 0 };
         pontos += h.DiasSem switch { <= 120 => 20, <= 240 => 12, <= 365 => 6, _ => 0 };
         if (medianaDoValor > 0m) pontos += h.ValorHistorico >= medianaDoValor * 2 ? 10 : h.ValorHistorico >= medianaDoValor ? 5 : 0;
         pontos += Presenca(h) switch { >= 90 => 10, >= 70 => 5, _ => 0 };
@@ -61,7 +54,7 @@ public static class RegraDeQuemChamar
         return marcados <= 0 ? 0 : h.Visitas * 100 / marcados;
     }
 
-    /// <summary>O porquê em uma linha: "Vinha todo mês; última vez há 74 dias; retorno pedido para 10/11".</summary>
+    /// <summary>O porquê em uma linha: "Vinha todo mês; última vez há 74 dias; faltou 2 vezes".</summary>
     public static string PorQue(HistoricoParaVoltar h)
     {
         ArgumentNullException.ThrowIfNull(h);
@@ -75,7 +68,6 @@ public static class RegraDeQuemChamar
             },
             $"última vez há {h.DiasSem} dias",
         };
-        if (h.RetornoPedidoPara is { } retorno) partes.Add($"retorno pedido para {retorno.ToString("dd/MM", PtBr)}");
         if (h.Faltas > 0 && Presenca(h) < 70) partes.Add(h.Faltas == 1 ? "faltou 1 vez" : $"faltou {h.Faltas} vezes");
         return string.Join("; ", partes);
     }
@@ -83,8 +75,7 @@ public static class RegraDeQuemChamar
     public static SituacaoDoContato Situacao(HistoricoParaVoltar h)
     {
         ArgumentNullException.ThrowIfNull(h);
-        return h.RetornoPedidoPara is not null ? SituacaoDoContato.RetornoPedido
-            : h.IntervaloMedioEmDias is <= 135 ? SituacaoDoContato.VinhaSempre
+        return h.IntervaloMedioEmDias is <= 135 ? SituacaoDoContato.VinhaSempre
             : SituacaoDoContato.Geral;
     }
 
@@ -114,7 +105,6 @@ public static class RegraDeQuemChamar
         var daClinica = string.IsNullOrWhiteSpace(clinica) ? "Aqui é da clínica." : $"Aqui é {DeQuem(clinica.Trim())}.";
         return situacao switch
         {
-            SituacaoDoContato.RetornoPedido => $"{ola} {daClinica} Vimos que o seu retorno ainda não foi marcado. Quer que eu veja um horário para você?",
             SituacaoDoContato.VinhaSempre => $"{ola} {daClinica} Faz um tempo que você não vem. Quer que eu veja um horário para você?",
             _ => $"{ola} {daClinica} Estamos com a agenda aberta e lembramos de você. Quer marcar um horário?",
         };

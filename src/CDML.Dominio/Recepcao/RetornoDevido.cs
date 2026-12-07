@@ -38,6 +38,8 @@ public enum EstadoDoRetorno
 /// a outro profissional ou especialidade da clínica. A recepção agenda (o formulário vem preenchido), registra a tentativa de
 /// contato ou dispensa com motivo. "Marcado" é lido da agenda: o retorno com horário marcado sai da lista sozinho e volta se o
 /// horário for cancelado. A orientação é administrativa (trazer exames, jejum), nunca diagnóstico. Nada se apaga.
+/// 07/12/2026 (dono): o pedido do profissional e o encaminhamento saíram das telas; só o direito de retorno nasce e é lido. Os
+/// pedidos antigos ficam no banco, sem tela.
 /// </summary>
 public sealed class RetornoDevido
 {

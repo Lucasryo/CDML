@@ -5,9 +5,9 @@ using System.Text.RegularExpressions;
 namespace CDML.Aplicacao.Consultorio.Copiloto;
 
 /// <summary>O ato administrativo que o médico escreveu na evolução. Receita não entra: fica manual.</summary>
+// O retorno (valor 1) saiu em 07/12/2026: o dono tirou o pedido de retorno do sistema; o número não se reusa.
 public enum TipoDeIntencao
 {
-    Retorno = 1,
     PedidoDeExame = 2,
     Encaminhamento = 3,
     Atestado = 4,
@@ -27,8 +27,7 @@ public sealed record IntencaoNoTexto(TipoDeIntencao Tipo, string Trecho, int? Di
     {
         TipoDeIntencao.PedidoDeExame => $"exame:{string.Join('|', Exames.Select(InterpretadorDaEvolucao.Normalizar))}",
         TipoDeIntencao.Encaminhamento => $"encaminhamento:{InterpretadorDaEvolucao.Normalizar(ParaQuem)}",
-        TipoDeIntencao.Atestado => $"atestado:{Dias}",
-        _ => $"retorno:{Dias}",
+        _ => $"atestado:{Dias}",
     };
 
     /// <summary>"3 meses" ao lado dos dias, quando o médico não escreveu em dias.</summary>
@@ -42,14 +41,13 @@ public sealed record IntencaoNoTexto(TipoDeIntencao Tipo, string Trecho, int? Di
             : Exames.Count <= 3 ? $"Pedir exames: {string.Join(", ", Exames)}"
             : $"Pedir exames: {string.Join(", ", Exames.Take(3))} e mais {Exames.Count - 3}",
         TipoDeIntencao.Encaminhamento => $"Encaminhar: {ParaQuem}",
-        TipoDeIntencao.Atestado => $"Atestado de {InterpretadorDaEvolucao.EmDias(Dias ?? 0)}{ComoEscrito}",
-        _ => $"Retorno em {InterpretadorDaEvolucao.EmDias(Dias ?? 0)}{ComoEscrito}",
+        _ => $"Atestado de {InterpretadorDaEvolucao.EmDias(Dias ?? 0)}{ComoEscrito}",
     };
 }
 
 /// <summary>
-/// v111, "Ações do que você escreveu": lê na evolução as intenções administrativas (retorno, pedido de exame, encaminhamento e
-/// atestado) e devolve o que entendeu, com o trecho. Sem serviço externo e sem modelo: regras fixas, a mesma entrada dá sempre a
+/// v111, "Ações do que você escreveu": lê na evolução as intenções administrativas (pedido de exame, encaminhamento e atestado;
+/// o retorno saiu em 07/12/2026, pedido do dono) e devolve o que entendeu, com o trecho. Sem serviço externo e sem modelo: regras fixas, a mesma entrada dá sempre a
 /// mesma saída. Não olha acento nem caixa, lê número por extenso e não gera nada de frase negada ("sem necessidade de retorno"),
 /// de relato ("trouxe atestado de 3 dias") nem de prazo incerto ("30 a 60 dias"). "Prescrevo…" nunca vira ficha. O sistema não
 /// completa o que falta: sem prazo, sem item ou sem destino escrito, não há ficha.
@@ -76,11 +74,6 @@ public static partial class InterpretadorDaEvolucao
 
     [GeneratedRegex(@"[^.;!?\n\r]+")]
     private static partial Regex Frases();
-
-    // Direto ("retorno em 30 dias", "retorno: 15 dias") ou com até três palavras no meio e a preposição ("retorno com exames em 30 dias").
-    // Condição no meio ("retornar se febre por 3 dias") não é prazo de retorno.
-    [GeneratedRegex(@"(?:(?<=^\s*)retorna|\b(?:retorno|retornar|retorne|reavaliacao|reavaliar|reavalio|revisao)|\b(?:voltar|volte)(?!\s+(?:a|ao|as|aos|para|pro|pra)\b))\b(?:\s*:?\s*(?:(?:em|daqui a|dentro de|para daqui a|para)\s+)?|(?:\s+(?!(?:se|caso|quando|nao|sem|apos|ha|por|de)\b)[a-z]+){1,3}?\s+(?:em|daqui a|dentro de)\s+)" + Prazo)]
-    private static partial Regex Retorno();
 
     [GeneratedRegex(@"\b(?:atestado|afastamento|afasto|afastar|licenca)\b(?:\s+(?:medico|medica|do trabalho|das atividades|da escola))?\s*:?\s*(?:(?:de|por|para)\s+)?" + Prazo)]
     private static partial Regex Atestado();
@@ -158,11 +151,6 @@ public static partial class InterpretadorDaEvolucao
     private static IEnumerable<IntencaoNoTexto> DaFrase(string original, string frase)
     {
         var trecho = original.Trim();
-        if (Retorno().Match(frase) is { Success: true } r && Vale(frase, r) && Dias(r, frase) is { } volta and <= 365)
-        {
-            yield return new IntencaoNoTexto(TipoDeIntencao.Retorno, trecho, volta, PrazoEscrito: Escrito(original, r));
-        }
-
         var direto = Atestado().Match(frase);
         var atestado = direto.Success ? direto : AtestadoInvertido().Match(frase);
         if (atestado.Success && Vale(frase, atestado) && Dias(atestado, frase, invertido: !direto.Success) is { } afastado and <= 365)

@@ -138,7 +138,8 @@ public static class RegrasDoAntesDeEntrar
 
     private static LinhaDoAntesDeEntrar DoRetorno(RetornoNaTela r)
     {
-        var pedido = $"Pedido em {Data(r.DataDeOrigem)}{(r.PedidoPor is { Length: > 0 } por ? $" por {por}" : null)} · até {Data(r.Prazo)}";
+        // Só o direito de retorno do cadastro (o pedido do profissional saiu em 07/12/2026, dono).
+        var pedido = $"Da consulta de {Data(r.DataDeOrigem)} · até {Data(r.Prazo)}";
         return r.Estado switch
         {
             EstadoDoRetorno.Marcado when r.MarcadoPara is { } dia && dia > r.Prazo =>

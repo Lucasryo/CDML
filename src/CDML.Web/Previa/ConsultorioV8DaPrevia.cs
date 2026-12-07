@@ -10,7 +10,7 @@ namespace CDML.Web.Previa;
 
 /// <summary>
 /// O consultório v8 na prévia. A agenda do médico e a lista de procedimentos rodam os serviços de verdade sobre os dados da
-/// recepção da prévia (a ausência avisada aparece na Mesa; o retorno pedido aparece nos retornos da recepção). O prontuário da
+/// recepção da prévia (a ausência avisada aparece na Mesa). O prontuário da
 /// prévia fica em memória (ConsultorioDaPrevia): os procedimentos, a glicemia e os sinais antigos também ficam aqui, inventados
 /// e fixos por paciente. Nada é real.
 /// </summary>
@@ -23,7 +23,6 @@ public sealed class ConsultorioV8DaPrevia(ConsultorioDaPrevia consultorio, Recep
 
     internal readonly ConcurrentDictionary<Guid, Marcado> Procedimentos = new();
     internal readonly ConcurrentDictionary<Guid, (Guid PacienteId, int Valor, bool Jejum, DateTimeOffset Em)> Glicemias = new();
-    internal readonly ConcurrentDictionary<Guid, RetornoPedido> Retornos = new();
 
     public IConsultorioV8NaTela Servico(IServiceProvider sp)
     {
@@ -77,32 +76,6 @@ public sealed class ConsultorioV8DaPrevia(ConsultorioDaPrevia consultorio, Recep
                 return Erro("Procedimento", "O atendimento já foi finalizado: o balcão cobra o que estava marcado.");
             return v8.Procedimentos.TryRemove(procedimentoId, out _) ? ResultadoDaAcao.Feito("Procedimento tirado da conta.") : ResultadoDaAcao.Recusado("Este procedimento já foi tirado.");
         }
-
-        public async Task<ResultadoDaAcao> PedirRetornoAsync(Guid atendimentoId, RetornoInformado retorno, CancellationToken ct = default)
-        {
-            await Task.Yield();
-            if (!c.Atendimentos.TryGetValue(atendimentoId, out var r)) return ResultadoDaAcao.Recusado("Atendimento não encontrado: recarregue a tela.");
-            if (retorno.EmDias is not { } dias || dias is < 1 or > RetornoDevido.DiasMaximos) return Erro("Dias", $"Diga em quantos dias o paciente deve voltar (de 1 a {RetornoDevido.DiasMaximos}).");
-            if (v8.Retornos.ContainsKey(atendimentoId)) return Erro("Dias", "O retorno deste atendimento já foi pedido: a recepção agenda. Para mudar, fale com a recepção.");
-            var prof = dados.Ler<AgendaDoProfissional>().FirstOrDefault(a => a.UsuarioId == usuario.Id)?.Id;
-            if (prof is not { } p) return ResultadoDaAcao.Recusado("O seu usuário não está ligado a um profissional da clínica.");
-            try
-            {
-                // O mesmo retorno devido da recepção (a lista de retornos da prévia passa a mostrá-lo).
-                var devido = RetornoDevido.Pedir(r.PacienteId, p, null, null, dias, retorno.Orientacao, r.AgendamentoId, relogio.Hoje, Autor, relogio.Agora);
-                dados.Adicionar(devido);
-                await dados.SalvarAsync(ct);
-                v8.Retornos[atendimentoId] = new RetornoPedido(devido.Id, dias, devido.APartirDe, devido.Prazo, devido.Orientacao);
-                return ResultadoDaAcao.Feito("Retorno pedido: a recepção agenda.", devido.Id);
-            }
-            catch (RegraVioladaException e)
-            {
-                return Erro(e.Campo is { Length: > 0 } k ? char.ToUpperInvariant(k[0]) + k[1..] : "Dias", e.Message);
-            }
-        }
-
-        public Task<RetornoPedido?> RetornoAsync(Guid atendimentoId, CancellationToken ct = default) =>
-            Task.FromResult(v8.Retornos.TryGetValue(atendimentoId, out var r) ? r : null);
 
         public async Task<ResultadoDaAcao> RegistrarGlicemiaAsync(Guid atendimentoId, int? valor, bool jejum, CancellationToken ct = default)
         {
@@ -181,7 +154,6 @@ public sealed class ConsultorioV8DaPrevia(ConsultorioDaPrevia consultorio, Recep
                     Atestados = s.Atestados + deHoje.Sum(a => a.Atestados.Count),
                     PedidosDeExame = s.PedidosDeExame + deHoje.Sum(a => a.Exames.Count),
                     Procedimentos = s.Procedimentos + v8.Procedimentos.Values.Count(p => ids.Contains(p.AtendimentoId)),
-                    RetornosPedidos = Math.Max(s.RetornosPedidos, v8.Retornos.Keys.Count(ids.Contains)),
                 },
             };
         }

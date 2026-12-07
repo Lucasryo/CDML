@@ -28,8 +28,8 @@
    já terminou ocupa uma linha só; a marca "Próximo" (v114; antes "Agora") separa quem ainda vai chegar. Atraso, prioridade e "a receber" em selo
    discreto. Busca por paciente e profissional, nada mais. Clicar na linha abre o detalhe (pop-out grande) com o resto das
    ações (chamar, iniciar, atendido, declaração, remarcar, cancelar, prioridade, saída, ficha): nenhuma função saiu.
-   A MESA DO DIA (/recepcao/mesa, no "Mais" da Recepção): os profissionais do dia, a linha do tempo, os retornos a marcar e os
-   avisos da mesa, que antes eram abas e faixas aqui (docs/decisoes/recepcao-simples.md). Um componente, duas rotas: as duas
+   A MESA DO DIA (/recepcao/mesa, no "Mais" da Recepção): os profissionais do dia, a linha do tempo e os avisos da mesa
+   (os "retornos a marcar" saíram em 07/12, com o pedido de retorno), que antes eram abas e faixas aqui (docs/decisoes/recepcao-simples.md). Um componente, duas rotas: as duas
    vistas dividem a leitura do dia e o pop-out do imprevisto. Nenhum valor aparece aqui além do "a receber" (decisão do dono).
    A tela só desenha: situação, prioridade, ordem, espera e atraso vêm do motor. *@
 
@@ -587,7 +587,7 @@ else
     private readonly CancellationTokenSource _fim = new();
     private CDML.Web.Ligacoes.OuvinteDaAgenda? _ouvinte;
     private DateOnly _dia;
-    /// <summary>A vista da Mesa do dia (/recepcao/mesa): "profissionais", "linha" ou "retornos".</summary>
+    /// <summary>A vista da Mesa do dia (/recepcao/mesa): "profissionais" ou "linha".</summary>
     private string _vistaDaMesa = "profissionais";
 
     /// <summary>v89: o guia "Paciente novo + agendar" aberto pela ação principal.</summary>
@@ -614,7 +614,7 @@ else
         if (agendar) _agendar = true; else _encaixe = true;
     }
 
-    /// <summary>A rota /recepcao/mesa: a Mesa do dia (os profissionais, a linha do tempo, os retornos e os avisos da mesa).</summary>
+    /// <summary>A rota /recepcao/mesa: a Mesa do dia (os profissionais, a linha do tempo e os avisos da mesa).</summary>
     private bool EhMesa => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/').Equals("recepcao/mesa", StringComparison.OrdinalIgnoreCase);
     private Guid? _escolhido;
     private DadosDaChegada? _chegada;
@@ -1188,9 +1188,6 @@ else
         <Abas Itens="AbasDaMesa" Ativa="@_vistaDaMesa" AtivaChanged="v => _vistaDaMesa = v" Rotulo="A mesa do dia" />
         @switch (_vistaDaMesa)
         {
-            case "retornos":
-                <div class="area-fixa" data-area="retornos"><RetornosAMarcar /></div>
-                break;
             case "linha":
                 <div class="area-fixa" data-area="linha">
                     @if (_mesa.Dado is { } mesaDaLinha) {<LinhaDoTempoDoDia Linha="mesaDaLinha.Linha" Data="_dia" OnEscolher="EscolherNaLinha" />}
@@ -1208,7 +1205,6 @@ else
     [
         new("profissionais", "Profissionais", _mesa.Dado?.Profissionais.Count),
         new("linha", "Linha do tempo"),
-        new("retornos", "Retornos"),
     ];
 
     /// <summary>Ao abrir o dia, a lista rola até a marca "Próximo" (uma vez ao abrir ou trocar de dia, não a cada releitura de 60 s).</summary>

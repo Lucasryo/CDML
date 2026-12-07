@@ -76,18 +76,6 @@
   .painel__destaque--nova { animation: none; }
 }
 
-/* Recepção do dia · os retornos que o médico pediu e ainda não foram marcados (bloco acima das abas). */
-.retornos-a-marcar__lista { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.retornos-a-marcar__item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--esp-8) var(--esp-16);
-  padding: var(--esp-8) 0; border-top: var(--traco-1) solid var(--cor-borda); }
-.retornos-a-marcar__quem { display: flex; flex-direction: column; gap: var(--esp-4); min-width: 0; }
-.retornos-a-marcar__orientacao { color: var(--cor-texto); }
-/* O selo fica do tamanho do texto: em 1024 a linha quebra em duas colunas e o item de grade esticaria (QA v10). */
-.retornos-a-marcar__item > .selo { justify-self: start; align-self: center; width: auto; }
-@media (max-width: 1151px) {
-  .retornos-a-marcar__item { grid-template-columns: minmax(0, 1fr) auto; }
-}
-
 /* ── Recepção do dia por tamanho de aparelho (dono, 19/11/2026: "modelar o design pra ficar responsivo", não só encaixotar) ──
    Tablet (até 1023): a coluna Etapa sai; a Situação já diz em que ponto o paciente está, e o nome ganha a largura.
    Celular (até 767): o cartão do paciente é desenhado para o polegar:

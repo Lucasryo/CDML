@@ -13,15 +13,15 @@
 @inject PrazoDasLeiturasDeApoio Prazo
 @inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* "Recados" de quem RECEBE (v6): o profissional, o faturamento, o financeiro e a gerência veem só o que é para eles — os recados
-   (responder ou "já resolvi") e, para o profissional, os documentos pedidos a ele (marcar pronto) e os retornos que ele pediu
-   (para saber se o paciente já marcou). A pergunta é outra que a da recepção ("o que pedem a mim?"), por isso a porta é outra; as
+   (responder ou "já resolvi") e, para o profissional, os documentos pedidos a ele (marcar pronto). Os "retornos que pedi" saíram
+   em 07/12/2026, com o pedido de retorno (dono). A pergunta é outra que a da recepção ("o que pedem a mim?"), por isso a porta é outra; as
    listas são as mesmas componentes. Nada dos outros; o recado de saúde, só o do próprio profissional. *@
 
 @* Com o chat da equipe ligado (dono, 21/11/2026), a conversa da equipe vai para o chat (ícone ao lado do sino) e esta tela fica
-   com o que pedem à pessoa: de quem ligou, documentos e retornos ("Pedidos para você"). Os recados antigos ficam no chat, só
+   com o que pedem à pessoa: de quem ligou e documentos ("Pedidos para você"). Os recados antigos ficam no chat, só
    para ler. Desligado o chat, a tela é a de sempre. *@
 <PageTitle>@(_chat ? "Pedidos para você" : "Recados") · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="@(_chat ? "Pedidos para você" : "Recados")" Serve="@(_chat ? "O que pedem a você: os recados de quem ligou para você ou para a sua área e, se você atende, os documentos e retornos pedidos. A conversa da equipe fica no chat, no ícone ao lado do sino." : "Recados da equipe para você ou para todos, os de quem ligou para você ou para a sua área e, se você atende, os documentos e retornos pedidos.")">
+<CabecalhoDaPagina Titulo="@(_chat ? "Pedidos para você" : "Recados")" Serve="@(_chat ? "O que pedem a você: os recados de quem ligou para você ou para a sua área e, se você atende, os documentos pedidos. A conversa da equipe fica no chat, no ícone ao lado do sino." : "Recados da equipe para você ou para todos, os de quem ligou para você ou para a sua área e, se você atende, os documentos pedidos.")">
     <Acoes>@if (PodeMandar) {<Botao Tipo="principal" Icone="mais" OnClick="NovoInterno" data-acao="novo-recado-interno">Novo recado</Botao>}</Acoes>
 </CabecalhoDaPagina>
 @if (Usuario.Pode(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.Ver)) {<ChamadaDosPedidosDoPortal />}
@@ -29,7 +29,6 @@
 @{
     var recados = _recados.Dado ?? [];
     var documentos = _documentos.Dado ?? [];
-    var retornos = _retornos.Dado ?? [];
     var paraResponder = recados.Count(r => r.ParaMim && r.Situacao == SituacaoDoRecado.Aberto);
     var pedidos = documentos.Count(d => d.Situacao == SituacaoDoDocumento.PedidoAoProfissional);
 }
@@ -45,21 +44,17 @@
     @if (Atende)
     {
         <Indicador Rotulo="Documentos pedidos" Indice="2" Apoio="para você fazer" data-numero="documentos"><span data-conta>@pedidos</span></Indicador>
-        <Indicador Rotulo="Retornos pedidos" Indice="3" Apoio="@Formato.Quantos(retornos.Count(r => r.Estado == EstadoDoRetorno.Marcado), "já marcado", "já marcados")" data-numero="retornos"><span data-conta>@retornos.Count</span></Indicador>
     }
 </FaixaDeIndicadores>
 }
 
 
-<Abas Itens="@AbasDaTela(paraResponder, pedidos, retornos.Count)" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="O que ver" />
+<Abas Itens="@AbasDaTela(paraResponder, pedidos)" Ativa="@_aba" AtivaChanged="a => _aba = a" Rotulo="O que ver" />
 
 @switch (_aba)
 {
     case "documentos" when Atende:
         <ListaLida Estado="_documentos.Estado" TemDado="_documentos.Dado is not null" FalhouEm="_documentos.FalhouEm" OQue="os documentos" OnTentarDeNovo="CarregarDocumentosAsync"><ListaDeDocumentos SoOsMeus="true" Documentos="_documentos.Dado!" OnMudou="CarregarDocumentosAsync" /></ListaLida>
-        break;
-    case "retornos" when Atende:
-        <ListaLida Estado="_retornos.Estado" TemDado="_retornos.Dado is not null" FalhouEm="_retornos.FalhouEm" OQue="os retornos" OnTentarDeNovo="CarregarRetornosAsync"><ListaDeRetornos SoOsMeus="true" Retornos="_retornos.Dado!" OnMudou="CarregarRetornosAsync" /></ListaLida>
         break;
     case "chat":
         <EstadoVazio Titulo="A conversa da equipe agora é no chat" Texto="Abra o ícone do chat, ao lado do sino: conversa com uma pessoa ou em grupo. Os recados de antes ficam lá, só para ler." />
@@ -154,7 +149,6 @@
 
     private readonly Leitura<IReadOnlyList<RecadoNaTela>> _recados = new();
     private readonly Leitura<IReadOnlyList<DocumentoNaTela>> _documentos = new();
-    private readonly Leitura<IReadOnlyList<RetornoNaTela>> _retornos = new();
     private readonly Leitura<IReadOnlyList<RecadoInternoNaTela>> _internos = new();
     private readonly Leitura<IReadOnlyList<RecadoInternoNaTela>> _enviados = new();
     private IReadOnlyList<PessoaDaEquipe> _pessoas = [];
@@ -182,14 +176,13 @@
     /// <summary>O chat da equipe ligado: os recados da equipe saem desta tela (vão para o chat).</summary>
     private bool _chat;
 
-    private IReadOnlyList<Aba> AbasDaTela(int paraResponder, int pedidos, int retornos)
+    private IReadOnlyList<Aba> AbasDaTela(int paraResponder, int pedidos)
     {
         var abas = _chat ? new List<Aba>() : new List<Aba> { new("internos", "Da equipe", _internos.Dado?.Count(r => !r.Lido)) };
         if (RecebeDeLigacao) abas.Add(new("recados", "De quem ligou", _recados.Dado is null ? null : paraResponder));
         if (Atende)
         {
             abas.Add(new("documentos", "Documentos pedidos", _documentos.Dado is null ? null : pedidos));
-            abas.Add(new("retornos", "Retornos que pedi", _retornos.Dado is null ? null : retornos));
         }
 
         if (PodeMandar) abas.Add(new("enviados", "Que mandei", _enviados.Dado?.Count));
@@ -238,7 +231,7 @@
         ? _enviados.CarregarAsync(ct => Internos.EnviadosAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Recados: os enviados não lidos"))
         : Task.CompletedTask;
 
-    /// <summary>Quem atende (o profissional ligado a uma agenda) vê também os documentos pedidos e os retornos que pediu.</summary>
+    /// <summary>Quem atende (o profissional ligado a uma agenda) vê também os documentos pedidos.</summary>
     private bool Atende => Usuario.Pode(R.VerPropriaAgenda);
 
     protected override async Task OnInitializedAsync()
@@ -249,7 +242,7 @@
             Prazo.Valor, ex => Log.LogWarning(ex, "Recados: leitura dos recursos falhou"));
 
         _aba = RecebeDeLigacao ? "recados" : _chat ? (Atende ? "documentos" : "chat") : "internos";
-        if (AbaNaUrl is "documentos" or "retornos" && Atende) _aba = AbaNaUrl;
+        if (AbaNaUrl is "documentos" && Atende) _aba = AbaNaUrl;
         if (AbaNaUrl is "internos" && !_chat) _aba = "internos";
         if (AbaNaUrl is "enviados" && PodeMandar) _aba = "enviados";
         await CarregarInternosAsync();
@@ -257,7 +250,6 @@
         // v98: uma depois da outra (nada de Task.WhenAll de escopos); cada lista aparece assim que chega.
         await MostrarAoChegarAsync(CarregarRecadosAsync());
         await MostrarAoChegarAsync(CarregarDocumentosAsync());
-        await MostrarAoChegarAsync(CarregarRetornosAsync());
         await MostrarAoChegarAsync(CarregarEnviadosAsync());
     }
 
@@ -266,10 +258,6 @@
 
     private Task CarregarDocumentosAsync() => Atende
         ? _documentos.CarregarAsync(ct => Servico.DocumentosAsync(true, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Documentos: os pedidos a mim não lidos"))
-        : Task.CompletedTask;
-
-    private Task CarregarRetornosAsync() => Atende
-        ? _retornos.CarregarAsync(ct => Servico.RetornosAsync(true, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Retornos: os que pedi não lidos"))
         : Task.CompletedTask;
 
     /// <summary>v98: cada parte aparece assim que chega; a tela não espera a leitura mais lenta para mostrar as outras.</summary>

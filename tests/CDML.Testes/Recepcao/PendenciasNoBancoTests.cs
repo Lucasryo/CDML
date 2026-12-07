@@ -206,22 +206,16 @@ public class PendenciasNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Profissional_pede_retorno_so_de_quem_ele_atende_e_a_especialidade_nao_conta_mais()
+    public async Task O_direito_de_retorno_aparece_para_o_profissional_e_so_o_horario_com_ele_cumpre()
     {
         var c = await CenarioAsync();
         await using var a = c.A;
-        (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Profissional, Hoje, new TimeOnly(11, 0), TipoDeAgendamento.Consulta, null)))
-            .Sucesso.Should().BeTrue();
+        // O pedido de retorno do profissional saiu em 07/12/2026 (dono): o retorno nasce do prazo do cadastro, na consulta atendida.
+        await DireitoDeRetornoNoBanco.SemearAsync(a, c.Paciente, c.Profissional, Hoje.AddDays(-1), 30);
 
         a.Usuario.Entrar("Dra. Exemplo Pendências", DoProfissional, c.UsuarioDaDra);
-        (await a.Servico<IServicoDasPendencias>().MeusPacientesAsync()).Select(p => p.Nome).Should().Equal("Paciente Exemplo Retorno");
-        (await a.Servico<IServicoDasPendencias>().PedirRetornoAsync(new PedidoDeRetorno(c.OutroPaciente, null, null, 30, null))).Mensagem
-            .Should().Be("Você só pede retorno de pacientes que você atende.");
-        var pedido = await a.Servico<IServicoDasPendencias>().PedirRetornoAsync(new PedidoDeRetorno(c.Paciente, null, "Fonoaudiologia", 10, "Dez sessões."));
-        pedido.Sucesso.Should().BeTrue(pedido.Mensagem);
-        // v95 (dono, adendo 3: "Retirar todo vínculo de especialidade"): a especialidade que chegue (tela antiga) não vale; o retorno é com ela.
         var meus = (await a.Servico<IServicoDasPendencias>().RetornosAsync(true)).Single();
-        (meus.Origem, meus.ComQuem, meus.Estado).Should().Be((OrigemDoRetorno.PedidoDoProfissional, "Dra. Exemplo Pendências", EstadoDoRetorno.NoPrazo));
+        (meus.Origem, meus.ComQuem, meus.Estado).Should().Be((OrigemDoRetorno.DireitoDeRetorno, "Dra. Exemplo Pendências", EstadoDoRetorno.NoPrazo));
 
         a.Usuario.Entrar("Joana Recepção", DaRecepcao);
         (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(c.Paciente, c.Outro, new DateOnly(2026, 11, 19), new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null)))
