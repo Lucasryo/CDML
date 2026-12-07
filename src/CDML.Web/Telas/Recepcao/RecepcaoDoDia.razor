@@ -34,7 +34,7 @@
    A tela só desenha: situação, prioridade, ordem, espera e atraso vêm do motor. *@
 
 <PageTitle>@(EhMesa ? "Mesa do dia" : "Recepção") · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="@(EhMesa ? "Mesa do dia" : "Recepção")" Serve="@(EhMesa ? "Como está cada profissional hoje (chegou, atrasou, avisou, em pausa), o imprevisto com os pacientes afetados, a linha do tempo com os horários livres e os retornos a marcar." : "Todos os pacientes do dia, pelo horário: receber, registrar a chegada e a falta. Clique no paciente para o resto (chamar, declaração, remarcar, cancelar).")">
+<CabecalhoDaPagina Titulo="@(EhMesa ? "Mesa do dia" : "Recepção")" Serve="@(EhMesa ? "Como está cada profissional hoje (chegou, atrasou, avisou, em pausa), o imprevisto com os pacientes afetados, a linha do tempo com os horários livres." : "Todos os pacientes do dia, pelo horário: receber, registrar a chegada e a falta. Clique no paciente para o resto (chamar, declaração, remarcar, cancelar).")">
     <Navegacao>
         <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => IrParaDiaAsync(_dia.AddDays(-1))" RotuloAcessivel="Dia anterior" data-acao="dia-anterior" />
         @* D045 (dossiê, 20/11): só o dia. A hora parada ("agora são · 22:06" que não andava) mentia, e o texto do leitor de tela
@@ -194,11 +194,11 @@ else
                         </section>
                     }
                 }
-                @if (ReciboDoDetalhe(a) is { } reciboDoDetalhe) {<p class="linha linha--quebra g-8" data-recibo-da-chegada><span class="t-14">Recebido e na sala de espera.</span><Botao Tipo="secundario" Compacto="true" Icone="arquivo" Href="@($"recepcao/comprovante/{reciboDoDetalhe}")" data-acao="imprimir-recibo">Imprimir recibo</Botao></p>}
                 else if (a.AvisoDeCarteirinha is { } aviso && a.Aberto)
                 {
                     <Aviso Tipo="atencao">@aviso</Aviso>
                 }
+                @if (ReciboDoDetalhe(a) is { } reciboDoDetalhe) {<p class="linha linha--quebra g-8" data-recibo-da-chegada><span class="t-14">Recebido e na sala de espera.</span><Botao Tipo="secundario" Compacto="true" Icone="arquivo" Href="@($"recepcao/comprovante/{reciboDoDetalhe}")" data-acao="imprimir-recibo">Imprimir recibo</Botao></p>}
                 @if (ReceberExtra(a))
                 {
                     @* Saída (rodada v13, desenho §3): o extra do médico já listado; recebe e dá saída num ato. Sem pagar, o extra

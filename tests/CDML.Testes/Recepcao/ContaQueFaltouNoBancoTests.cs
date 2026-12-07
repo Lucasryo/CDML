@@ -200,6 +200,27 @@ public class ContaQueFaltouNoBancoTests
         (await a.Servico<IDevolucoesPendentes>().ListarAsync()).Should().NotContain(d => d.TituloId == conta.Id, "devolvido pelo recibo");
     }
 
+    /// <summary>v117 (Qualidade, revisão de fa2be387): desfeito o cancelamento do horário pago, o paciente vai ser atendido: nada a devolver.</summary>
+    [FatoComBanco]
+    public async Task Desfazer_o_cancelamento_do_horario_pago_tira_a_pendencia_de_devolver()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        await PrecoAsync(c, c.Consulta, 120m);
+        var pago = await MarcarAsync(c, Hoje.AddDays(1), 9, c.Consulta);   // amanhã: o desfazer exige horário que ainda não passou
+        (await a.Servico<IServicoDoBalcao>().ReceberAsync(new PagamentoNoBalcao(pago, null, 0m, null, [new ParteInformada(FormaNoBalcao.Dinheiro, 120m)], false, Guid.NewGuid())))
+            .Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDaAgenda>().CancelarAsync(pago, "Paciente desmarcou")).Sucesso.Should().BeTrue();
+        (await ContasAsync(a, pago)).Single().ADevolver.Should().Be(120m);
+
+        a.Usuario.Entrar("Gerente Exemplo", [.. UsuarioFalso.TodasAsPermissoes, .. CorrecoesDoGerenteNaLinha.Permissoes], Guid.NewGuid());
+        var r = await a.Servico<IServicoDoAtendimento>().CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.DesfazerCancelamento, pago, "Cancelado por engano (fictício)"));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        var conta = (await ContasAsync(a, pago)).Single();
+        (conta.ADevolver ?? 0m).Should().Be(0m);
+        (await a.Servico<IDevolucoesPendentes>().ListarAsync()).Should().NotContain(d => d.TituloId == conta.Id, "o paciente volta a ter horário: nada a devolver");
+    }
+
     [FatoComBanco]
     public async Task Passada_diaria_lanca_hoje_e_futuros_nunca_o_passado_nem_a_conta_cancelada_a_mao()
     {

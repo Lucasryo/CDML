@@ -71,7 +71,7 @@ public sealed class ServicoDasDevolucoesPendentes(IDadosDoFinanceiro dados, IUsu
     public static async Task<(int Pacientes, decimal Total)> ResumoAsync(IDadosDoFinanceiro dados, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(dados);
-        var contas = await dados.ListarAsync(dados.Ler<Titulo>().Where(t => t.ADevolver != null && t.CanceladoEm == null), ct).ConfigureAwait(false);
+        var contas = await dados.ListarAsync(dados.Ler<Titulo>().Where(t => t.ADevolver > 0m && t.CanceladoEm == null), ct).ConfigureAwait(false);
         var vivas = contas.Select(t => (t.ContraparteId, Valor: Math.Min(t.ADevolver ?? 0m, t.Parcelas.Sum(p => p.ValorBaixado)))).Where(x => x.Valor > 0).ToList();
         return (vivas.Select(x => x.ContraparteId).Distinct().Count(), vivas.Sum(x => x.Valor));
     }
