@@ -94,6 +94,9 @@
     /// <summary>O horário a trocar; nulo: fechado.</summary>
     [Parameter] public Guid? AgendamentoId { get; set; }
 
+    /// <summary>v117: o porquê do "Ajustar valor" travado para quem não tem a permissão, com o caminho.</summary>
+    public const string SoOGerenteMudaOValor = "Só o gerente muda o valor: peça ao gerente.";
+
     /// <summary>Verdadeiro: "Ajustar valor" (só o valor, com motivo); falso: "Trocar atendimento".</summary>
     [Parameter] public bool SoValor { get; set; }
 

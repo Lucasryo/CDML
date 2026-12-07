@@ -597,3 +597,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - "Está à vista?" em JS é `el.getClientRects().length`, não `offsetParent` (que some com `fixed`).
   - Ao mudar onde um painel aparece, procure nos robôs o atributo do botão que o abre (`ver-paciente`) e o do painel, e rode todos juntos.
 - Como provar: `FullyQualifiedName~PainelDoPaciente|FullyQualifiedName~CopilotoDoConsultorio|FullyQualifiedName~LinhaDoTempo` com `CDML_ROBOS=roteiro`, nas larguras de cada um.
+
+## 95. Mudar o que um perfil nasce podendo: ache os testes pelo AJUDANTE de perfil, não pelo nome da permissão
+- O que aconteceu (v117): a Recepção passou a nascer sem ajustar valor, dar desconto e cobrar fora da tabela. Testes que entravam "como Recepção" pelo catálogo (`ComoRecepcao`, "ver como" da prévia) faziam o ajuste e caíram sem citar a permissão no código deles ("Não usar o pacote" usa a mesma permissão).
+- Regra: ao tirar permissão de um perfil de partida, rode os testes de todo ajudante que monta o perfil pelo catálogo, e confira que outras ações usam a mesma permissão. Na tela, o botão de quem não pode fica travado com o porquê e o caminho, não some.
+- Como provar: `AcertoDaFormaNoBancoTests.O_perfil_Recepcao_nasce_sem_mudar_valor_e_a_instalacao_antiga_nao_perde_nem_ganha_nada` e `AcessoPorPerfilTests.Recepcao_ve_o_botao_de_ajustar_valor_travado_com_o_porque`.

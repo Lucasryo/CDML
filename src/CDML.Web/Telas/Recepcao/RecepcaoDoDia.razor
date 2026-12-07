@@ -135,7 +135,7 @@ else
             <RodapeDoDetalhe Context="a">
                 @foreach (var acao in Acoes(a).Reverse().Where(x => !(x.Chave == "chegada" && ReceberNaChegada(a)) && !(x.Chave == "saida" && ReceberExtra(a))))
                 {
-                    <Botao Tipo="@acao.Tipo" OnClick="acao.Fazer" Href="@acao.Href" RotuloAoGravar="@acao.Gravando" Gravando="GiroDaAcao(a, acao.Chave)" Feito="@(acao.Tipo == "principal" ? _feito : null)" data-acao="@acao.Chave">@acao.Rotulo</Botao>
+                    <Botao Tipo="@acao.Tipo" OnClick="acao.Fazer" Href="@acao.Href" RotuloAoGravar="@acao.Gravando" Gravando="GiroDaAcao(a, acao.Chave)" Feito="@(acao.Tipo == "principal" ? _feito : null)" Desabilitado="@(acao.Motivo is not null)" Dica="@acao.Motivo" data-acao="@acao.Chave">@acao.Rotulo</Botao>
                 }
             </RodapeDoDetalhe>
             <Detalhe Context="a">
@@ -634,7 +634,7 @@ else
     private bool _imprevistoAberto;
     private Guid? _imprevistoProfissional, _imprevistoId;
 
-    private sealed record AcaoDoPainel(string Chave, string Rotulo, string Tipo, EventCallback Fazer, string? Href = null, string? Gravando = null);
+    private sealed record AcaoDoPainel(string Chave, string Rotulo, string Tipo, EventCallback Fazer, string? Href = null, string? Gravando = null, string? Motivo = null);
 
     protected override async Task OnInitializedAsync()
     {

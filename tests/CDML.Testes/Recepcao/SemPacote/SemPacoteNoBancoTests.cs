@@ -22,7 +22,7 @@ public class SemPacoteNoBancoTests
         noCatalogo.Sucesso.Should().BeTrue(noCatalogo.Mensagem);
         var venda = await pacotes.VenderAsync(new VendaDePacote(c.Paciente, noCatalogo.Valor, Recebimento: new RecebimentoNaVenda(FormaNoBalcao.Dinheiro)));
         venda.Sucesso.Should().BeTrue(venda.Mensagem);
-        ComoRecepcao(c.A);
+        ComoGerente(c.A);
         var id = await MarcarAsync(c, null);
         await ChegarAsync(c, id);
         (await c.A.Servico<IServicoDoAtendimento>().MarcarAtendidoAsync(id)).Sucesso.Should().BeTrue();
@@ -44,7 +44,7 @@ public class SemPacoteNoBancoTests
         r.Sucesso.Should().BeTrue(r.Mensagem);
         (await SessoesVivasAsync(c, id)).Should().Be(0);
         (await ContaUnicaAsync(a, id)).Should().Be((280m, 0m));
-        ComoRecepcao(a);
+        ComoGerente(a);
         var ajuste = await a.Servico<IServicoDaTrocaDeAtendimento>().AjustarValorAsync(id, 250m, MotivoDoAjusteDeValor.Desconto, "Combinado (fictício)");
         ajuste.Sucesso.Should().BeTrue(ajuste.Mensagem);
 
@@ -87,7 +87,7 @@ public class SemPacoteNoBancoTests
         var repassado = await a.Banco().Set<ItemDaProducaoNoFechamento>().AsNoTracking().Where(i => i.AgendamentoId == id).SumAsync(i => i.Valor);
         repassado.Should().Be(40m);
         // Novembro segue aberto no financeiro: só o repasse fechou.
-        ComoRecepcao(a);
+        ComoGerente(a);
         var r = await a.Servico<IUsoDoPacoteNoAtendimento>().NaoUsarAsync(id, "Cobrar à parte (fictício)");
 
         r.Sucesso.Should().BeTrue(r.Mensagem);

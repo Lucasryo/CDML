@@ -45,6 +45,23 @@ public class ContasSimplesTelaTests : ContextoDasTelas
         new(Guid.NewGuid(), Guid.NewGuid(), CDML.Dominio.Financeiro.NaturezaDoTitulo.Receber, "Quem Exemplo", "Conta fictícia", null, "Consultas", 1, 1,
             new DateOnly(2026, 11, 16).AddDays(diasParaVencer), diasParaVencer, 100m, 100m, null, null, false, null, null, null, null, false, dePaciente);
 
+    /// <summary>v117: em Receber a primeira aba tem a conta de paciente de dias passados (que não vence): chama "Em aberto"; em Pagar segue "A vencer".</summary>
+    [Fact]
+    public void A_primeira_aba_de_Receber_chama_Em_aberto_e_a_de_Pagar_A_vencer()
+    {
+        Abrir<ContasAReceber>("receber").Find("#aba-AVencer").TextContent.Should().Contain("Em aberto");
+        Abrir<ContasAPagar>("pagar").Find("#aba-AVencer").TextContent.Should().Contain("A vencer");
+    }
+
+    /// <summary>v117: com devolução no dia, o "Entrou" diz que já está sem o devolvido (por isso pode até ficar negativo).</summary>
+    [Fact]
+    public void Com_devolucao_no_dia_o_Entrou_diz_que_ja_esta_sem_o_devolvido()
+    {
+        var dia = new CDML.Aplicacao.Recepcao.DiaDasEntradasESaidas(new DateOnly(2026, 12, 7), -370m, 0m, -370m, [], [], [], false, null, 370m);
+        CDML.Web.Telas.Recepcao.EntradasESaidas.ApoioDoEntrou(dia).Should().StartWith("já tirando ").And.Contain("370,00").And.Contain("devolvidos hoje");
+        CDML.Web.Telas.Recepcao.EntradasESaidas.ApoioDoEntrou(dia with { Estornado = 0m }).Should().BeNull();
+    }
+
     [Fact]
     public void Conta_de_paciente_em_aberto_diz_em_aberto_desde_e_nunca_atrasada_e_a_de_convenio_segue_atrasada()
     {
