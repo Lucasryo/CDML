@@ -24,6 +24,7 @@ public static class RegistroDaPersistenciaDoFinanceiro
             pasta = Path.Combine(AppContext.BaseDirectory, "arquivos");
         }
 
+        servicos.AddScoped<LeiturasDaClinica>();
         servicos.AddScoped<IDadosDoFinanceiro, DadosDoFinanceiroEf>();
         // v113: a busca de pacientes que perdoa erro de digitação (pg_trgm + unaccent; sem as extensões, a busca de sempre).
         servicos.AddSingleton<CDML.Infraestrutura.Persistencia.Recepcao.ExtensoesDaBuscaParecida>();

@@ -302,8 +302,7 @@ public sealed partial class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioA
     }
 
     private async Task<int> LimiarDoAvisoAsync(CancellationToken ct) =>
-        await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico).Select(c => c.AvisoDoPacoteComSessoes), ct)
-            .ConfigureAwait(false) ?? PacoteDoPaciente.AvisoPadraoComSessoes;
+        (await LeiturasDaClinica.BalcaoAsync(Dados, ct).ConfigureAwait(false))?.AvisoDoPacoteComSessoes ?? PacoteDoPaciente.AvisoPadraoComSessoes;
 
     /// <summary>Devolver uma sessão ao pacote é só do Financeiro (decisão do dono, 19/11): a recepção não devolve.</summary>
     public Task<Resultado> DevolverSessaoAsync(Guid consumoId, string motivo, CancellationToken ct = default) =>
@@ -414,7 +413,7 @@ public sealed partial class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioA
 
         var paciente = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == pacienteId && c.Tipo == TipoDeContraparte.Paciente), ct).ConfigureAwait(false)
             ?? throw new NaoEncontradoException("Paciente não encontrado.", "paciente");
-        var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+        var config = await LeiturasDaClinica.BalcaoAsync(Dados, ct).ConfigureAwait(false);
         var categoria = config?.CategoriaDaReceitaId
             ?? throw new RegraVioladaException("A categoria da receita do particular está desativada: escolha outra em Configuração › Primeira configuração › Pagamento e caixa.", "pacote");
         await ConferirPeriodoAsync(Hoje, "data", ct).ConfigureAwait(false);

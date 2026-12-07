@@ -67,8 +67,8 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
     /// <summary>As preferências da fila (limite de espera e tolerância de atraso); o padrão, enquanto a clínica não configurou.</summary>
     protected async Task<PreferenciasDaRecepcao> PreferenciasAsync(CancellationToken ct, bool paraAlterar = false)
     {
-        var q = paraAlterar ? Dados.Consultar<PreferenciasDaRecepcao>() : Dados.Ler<PreferenciasDaRecepcao>();
-        return await Dados.PrimeiroAsync(q.Where(p => p.Id == PreferenciasDaRecepcao.Unica), ct).ConfigureAwait(false) ?? PreferenciasDaRecepcao.Padrao();
+        if (!paraAlterar) return await LeiturasDaClinica.PreferenciasAsync(Dados, ct).ConfigureAwait(false);
+        return await Dados.PrimeiroAsync(Dados.Consultar<PreferenciasDaRecepcao>().Where(p => p.Id == PreferenciasDaRecepcao.Unica), ct).ConfigureAwait(false) ?? PreferenciasDaRecepcao.Padrao();
     }
 
     /// <summary>
