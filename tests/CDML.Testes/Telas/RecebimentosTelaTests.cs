@@ -24,7 +24,7 @@ public class RecebimentosTelaTests : ContextoDasTelas
         t.FindAll("[data-forma]").Select(l => l.GetAttribute("data-forma")).Should().Equal("dinheiro", "pix", "cartoes", "categoria");
         foreach (var linha in t.FindAll("[data-forma]"))
         {
-            linha.QuerySelector(".selo")!.TextContent.Trim().Should().BeOneOf(["Pronto", "Falta a conta", "Falta a categoria"], "o estado nunca é só a cor");
+            linha.QuerySelector(".selo")!.TextContent.Trim().Should().BeOneOf(["Pronto", "Falta a conta", "Falta a chave PIX", "Falta a categoria"], "o estado nunca é só a cor");
         }
 
         t.FindAll("[data-contas] [data-conta]").Should().NotBeEmpty("as contas do banco e do caixa vieram de Cadastros para cá");

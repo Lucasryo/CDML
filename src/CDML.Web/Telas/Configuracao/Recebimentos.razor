@@ -35,13 +35,13 @@
                     <thead><tr><th scope="col" class="col-folga col-folga--rotulo">Forma de pagamento</th><th scope="col">Vai para</th><th scope="col">Situação</th><th scope="col" class="col-acao"><span class="so-leitor">Ação</span></th></tr></thead>
                     <tbody>
                         <tr data-forma="dinheiro"><td class="col-folga col-folga--rotulo">Dinheiro</td><td class="quebra quebra--livre">@(b.Gavetas.Count == 0 ? "—" : string.Join(", ", b.Gavetas.Select(g => g.Rotulo)))
-                            <span class="celula__sub">a gaveta do caixa aberto no dia</span></td>
+                            <span class="celula__sub">a gaveta da recepção</span></td>
                             <td><Selo Texto="@(b.Gavetas.Count == 0 ? "Falta a conta" : "Pronto")" Tipo="@(b.Gavetas.Count == 0 ? "atencao" : "sucesso")" /></td>
                             <td class="col-acao">@if (PodeContas) {<Botao Tipo="texto" Compacto="true" OnClick="NovaGaveta" data-acao="nova-gaveta">@(b.Gavetas.Count == 0 ? "Cadastrar a gaveta" : "Outra gaveta")</Botao>}</td></tr>
                         <tr data-forma="pix"><td class="col-folga col-folga--rotulo">PIX</td><td class="quebra quebra--livre">@Nome(b.Contas, b.ContaDoPixId)
                             <span class="celula__sub">@(_pix?.Chave is { } ch ? $"chave: {ch}" : "sem chave PIX cadastrada")</span></td>
-                            <td><Selo Texto="@(b.ContaDoPixId is null || _pix?.Chave is null ? "Falta a conta" : "Pronto")" Tipo="@(b.ContaDoPixId is null || _pix?.Chave is null ? "atencao" : "sucesso")" /></td>
-                            <td class="col-acao"><Botao Tipo="texto" Compacto="true" OnClick="() => Trocar(Forma.Pix)" data-acao="trocar-pix">@(b.ContaDoPixId is null ? "Escolher a conta" : "Trocar")</Botao></td></tr>
+                            <td><Selo Texto="@(b.ContaDoPixId is null ? "Falta a conta" : _pix?.Chave is null ? "Falta a chave PIX" : "Pronto")" Tipo="@(b.ContaDoPixId is null || _pix?.Chave is null ? "atencao" : "sucesso")" /></td>
+                            <td class="col-acao"><Botao Tipo="texto" Compacto="true" OnClick="() => Trocar(Forma.Pix)" data-acao="trocar-pix">@(b.ContaDoPixId is null ? "Escolher a conta" : _pix?.Chave is null && Usuario.Pode(P.Configurar) ? "Cadastrar a chave" : "Trocar")</Botao></td></tr>
                         <tr data-forma="cartoes"><td class="col-folga col-folga--rotulo">Cartão de débito e crédito</td><td class="quebra quebra--livre">@Nome(b.Contas, b.ContaDosCartoesId)
                             @if (b.ContaDosCartoesId is null) {<span class="celula__sub">a recepção não recebe por aqui</span>}</td>
                             <td><Selo Texto="@(b.ContaDosCartoesId is null ? "Falta a conta" : "Pronto")" Tipo="@(b.ContaDosCartoesId is null ? "atencao" : "sucesso")" /></td>

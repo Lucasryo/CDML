@@ -34,6 +34,10 @@
                     {
                         <Aviso Tipo="atencao" data-ainda-devido>@($"O usado passa do pago: {Formato.Dinheiro(c.AindaDevido)} continuam a receber na conta do pacote.")</Aviso>
                     }
+                    else if (Pacote is { SaldoAPagar: > 0 } p)
+                    {
+                        <p class="t-14" data-deixa-de-cobrar>@($"Os {Formato.Dinheiro(p.SaldoAPagar)} em aberto deixam de ser cobrados.")</p>
+                    }
                     @if (c.MotivoDoPedido is { } pedido) {<p class="t-12 suave" data-pedido>@($"Pedido por {c.PedidoPor}: {pedido}")</p>}
                     <CampoTexto Rotulo="Motivo do cancelamento" Id="cp-motivo" @bind-Valor="_motivo" Erro="@_r?.Erro("motivo")" Exemplo="Paciente mudou de cidade" Maximo="300" />
                     @if (c.ADevolver > 0)

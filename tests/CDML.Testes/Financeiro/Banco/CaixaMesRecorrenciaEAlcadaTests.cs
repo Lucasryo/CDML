@@ -141,9 +141,9 @@ public class CaixaMesRecorrenciaEAlcadaTests
         a.Relogio.Hoje = new DateOnly(2026, 11, 2);
         var conferencia = await a.Servico<IServicoDeFechamentoDeMes>().ConferirAsync(2026, 10);
         conferencia.PodeFechar.Should().BeFalse();
-        conferencia.Impedimentos.Should().Contain(i => i.Contains("caixa de Renata Gestora", StringComparison.Ordinal));
+        conferencia.Impedimentos.Should().Contain(i => i.Contains("fecha sozinho", StringComparison.Ordinal));
         // D061 (dossiê, 20/11): a frase diz desde quando, não "desde o mês".
-        conferencia.Impedimentos.Should().Contain("O caixa de Renata Gestora está aberto desde 30/10: feche-o antes.");
+        conferencia.Impedimentos.Should().Contain("O dia 30/10 ainda não terminou: ele fecha sozinho às 00h05.");
     }
 
     [FatoComBanco]

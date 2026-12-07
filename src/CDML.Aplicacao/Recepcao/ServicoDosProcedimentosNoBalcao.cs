@@ -41,10 +41,14 @@ public sealed class ServicoDosProcedimentosNoBalcao(IDadosDoFinanceiro dados, IU
             ? ConvenioSemTiss.Etiqueta(await Dados.PrimeiroAsync(
                 from cv in Dados.Ler<ConvenioDeFaturamento>().Where(c => c.Id == t) join c in Dados.Ler<Contraparte>() on cv.ContraparteId equals c.Id select c.Nome, ct).ConfigureAwait(false) ?? "cartão")
             : "Particular";
+        // v118 (Q10): o que a clínica deve ao paciente em outras contas (a do próprio extra já abate sozinha ao acrescentar).
+        var extraId = extra?.Id;
+        var deve = await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => t.ContraparteId == a.PacienteId && t.Natureza == NaturezaDoTitulo.Receber
+            && t.CanceladoEm == null && t.ADevolver > 0 && t.Id != extraId).Select(t => t.ADevolver), ct).ConfigureAwait(false);
         return new AcrescimoNaTela(a.Id, paciente, profissional, a.ConvenioId is not null, tabela, await BloqueioAsync(a, ct).ConfigureAwait(false), PodeMudarValor(), opcoes,
             feitos.Select(p => new ProcedimentoJaAcrescentado(p.Id, p.Descricao, p.Quantidade, p.Valor, p.MarcadoPorNome, p.MarcadoEm, p.AcrescentadoNaRecepcao, p.MotivoDoValor,
                 p.AcrescentadoNaRecepcao && podeTirar)).ToList(),
-            extra?.Parcelas.Sum(p => p.Saldo));
+            extra?.Parcelas.Sum(p => p.Saldo), deve.Sum(v => v ?? 0m));
     }
 
     public Task<Resultado<decimal>> AcrescentarAsync(AcrescimoInformado pedido, CancellationToken ct = default) =>

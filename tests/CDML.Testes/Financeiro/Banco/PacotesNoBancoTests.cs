@@ -363,6 +363,26 @@ public class PacotesNoBancoTests
         (titulo.Parcelas.Sum(x => x.Valor), titulo.Parcelas.Sum(x => x.Saldo), titulo.Cancelado).Should().Be((400m, 150m, false), "o usado além do pago continua a receber");
         (await banco.Set<Movimento>().CountAsync(m => m.TituloId == p.TituloId && m.Tipo == TipoDeMovimento.Estorno)).Should().Be(0, "nada a devolver, nada estornado");
     }
+
+    /// <summary>v118 (Q11): sem sessão usada, o cancelado devolve a 1ª parcela e não "falta pagar" nada.</summary>
+    [FatoComBanco]
+    public async Task Pacote_parcelado_cancelado_sem_uso_nao_fica_com_valor_a_pagar()
+    {
+        var (a, _, paciente) = await MontarAsync();
+        await using var _a = a;
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var incluido = await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Retornos fictícios · 5 sessões", TipoDeAgendamento.Consulta, null, 5, 480m, 180));
+        incluido.Sucesso.Should().BeTrue(incluido.Mensagem);
+        var catalogo = incluido.Valor;
+        var venda = await pacotes.VenderAsync(new VendaDePacote(paciente, catalogo, 3, Recebimento: new RecebimentoNaVenda(FormaNoBalcao.Dinheiro)));
+        venda.Sucesso.Should().BeTrue(venda.Mensagem);
+        (await pacotes.DoPacienteAsync(paciente)).Single().SaldoAPagar.Should().Be(320m);
+
+        var feito = await pacotes.CancelarComDevolucaoAsync(new CancelamentoDoPacote(venda.Valor, "Paciente desistiu do tratamento", 160m));
+        feito.Sucesso.Should().BeTrue(feito.Mensagem);
+        (await pacotes.DoPacienteAsync(paciente)).Single().SaldoAPagar.Should().Be(0m);
+    }
+
     [FatoComBanco]
     public async Task Fluxo_do_pacote_sugere_o_ritmo_de_hoje_troca_feriado_e_conflito_e_marca_as_sessoes_ate_o_saldo_numa_serie()
     {

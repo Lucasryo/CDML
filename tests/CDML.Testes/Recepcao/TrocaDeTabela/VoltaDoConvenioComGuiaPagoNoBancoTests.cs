@@ -39,6 +39,23 @@ public class VoltaDoConvenioComGuiaPagoNoBancoTests
         (await ADevolverAsync(a, id)).Should().Be(0m);
     }
 
+    /// <summary>Q10: o pop-out do extra diz quanto a clínica deve ao paciente.</summary>
+    [FatoComBanco]
+    public async Task O_acrescentar_procedimento_avisa_o_que_a_clinica_deve_ao_paciente()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var id = await MarcarAsync(c, null);
+        await ChegarAsync(c, id);
+        await ReceberAsync(c, id, new ParteInformada(FormaNoBalcao.Dinheiro, 280m));
+        var balcao = a.Servico<IServicoDosProcedimentosNoBalcao>();
+        (await balcao.PrepararAsync(id))!.ADevolverAoPaciente.Should().Be(0m);
+
+        var troca = await a.Servico<IServicoDoAtendimento>().TrocarFormaAsync(id, c.Assistencia, Motivo);
+        troca.Sucesso.Should().BeTrue(troca.Mensagem);
+        (await balcao.PrepararAsync(id))!.ADevolverAoPaciente.Should().Be(107m);
+    }
+
     private static async Task<decimal> ADevolverAsync(AmbienteComBanco a, Guid id)
     {
         var chave = ServicoDoBalcao.ChaveDoAtendimento(id);

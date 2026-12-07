@@ -200,7 +200,7 @@ public sealed class ServicoDeCadastrosFinanceiros(IDadosDoFinanceiro dados, IUsu
             {
                 if (await Dados.ExisteAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.ContaFinanceiraId == id && s.FechadaEm == null), ct).ConfigureAwait(false))
                 {
-                    throw new RegraVioladaException("Este caixa está aberto: feche-o antes de desativar a conta.", "conta");
+                    throw new RegraVioladaException("O dia ainda não terminou neste caixa: desative a conta amanhã, depois que o dia fechar sozinho (00h05).", "conta");
                 }
 
                 conta.Desativar();

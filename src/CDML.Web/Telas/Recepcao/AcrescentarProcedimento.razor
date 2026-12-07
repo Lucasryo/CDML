@@ -24,6 +24,10 @@
         {
             @if (_tela.Bloqueio is { } bloqueio) {<Aviso Tipo="atencao" data-acrescimo-bloqueado>@bloqueio</Aviso>}
             @if (_tela.Convenio) {<Aviso Tipo="info" Compacto="true" data-acrescimo-convenio>Atendimento de convênio: o procedimento a mais é particular, pago pelo paciente.</Aviso>}
+            @if (_tela.ADevolverAoPaciente > 0)
+            {
+                <Aviso Tipo="atencao" data-acrescimo-a-devolver>A clínica deve @Formato.Dinheiro(_tela.ADevolverAoPaciente) a este paciente. O extra não desconta esse valor sozinho: combine o acerto antes de receber.</Aviso>
+            }
             @if (_r is { Ok: false } r && SemCampo(r)) {<Aviso Tipo="erro" data-recusa>@r.FraseSemCampo</Aviso>}
             @if (_tela.Bloqueio is null && _tela.Opcoes.Count > 0)
             {
