@@ -167,7 +167,21 @@
 
     /// <summary>Uma função do setor, em pílula, com o contador do que pede ação.</summary>
     private RenderFragment Funcao(ItemDoMenu item) => @<a class="funcao" href="@item.Href" aria-current="@(EhAtual(item) ? "page" : null)" data-funcao="@item.Rotulo" aria-keyshortcuts="@item.TeclasDoAtalho"><span>@item.Rotulo</span>@if (item.ChaveDaContagem is { } chave && _contagens.TryGetValue(chave, out var n) && n > 0)
-        {<span class="funcao__num nav__conta" data-conta="@chave"><span data-conta-n>@n</span><span class="so-leitor"> pedem ação</span></span>}</a>;
+        {<span class="funcao__num nav__conta" data-conta="@chave" title="@($"{n} {SentidoDaContagem(chave, n)}")"><span data-conta-n>@n</span><span class="so-leitor">@(" " + SentidoDaContagem(chave, n))</span></span>}</a>;
+
+    /// <summary>
+    /// v117 (QA de Design, teste de leigo: "o 4 do menu conta o quê?"): a frase do número, na dica e no leitor de tela. As chaves são as
+    /// de PainelSobreOMotor (receber e pagar = vencidas); chave sem frase própria diz "pedem ação", como antes.
+    /// </summary>
+    internal static string SentidoDaContagem(string chave, int n) => chave switch
+    {
+        "receber" or "pagar" => n == 1 ? "conta vencida" : "contas vencidas",
+        "glosas" => n == 1 ? "glosa pede ação" : "glosas pedem ação",
+        "autorizacoes" => n == 1 ? "autorização pede ação" : "autorizações pedem ação",
+        "pedidos-do-portal" => n == 1 ? "pedido do portal espera a recepção" : "pedidos do portal esperam a recepção",
+        "conciliar" => n == 1 ? "linha do extrato sem par" : "linhas do extrato sem par",
+        _ => "pedem ação",
+    };
 
     /// <summary>"Ver como" da prévia (só com Telas__Previa=true), no menu da conta.</summary>
     private RenderFragment VerComo => @<text>@if (Servicos.GetService(typeof(CDML.Web.Previa.VerComoNaPrevia)) is CDML.Web.Previa.VerComoNaPrevia verComo)

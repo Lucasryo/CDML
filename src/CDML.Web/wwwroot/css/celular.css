@@ -295,13 +295,14 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
 /* ── Celular: a ação principal da tela fica ao alcance do polegar (responsivo.md, "Cabeçalho da página") ──────────────────
    Abaixo de 768, o botão cheio do cabeçalho (Agendar, Novo paciente, Nova guia, Lançar conta) sai do alto da tela e flutua
    embaixo, à direita, logo acima da barra do aplicativo, com a sombra de ação (ele flutua). As outras ações ficam no
-   cabeçalho. O conteúdo e os avisos ganham folga para nada ficar atrás dele. Folha e gaveta abertas o cobrem (véu). */
+   cabeçalho. O conteúdo e os avisos ganham folga para nada ficar atrás dele. Folha e gaveta abertas o cobrem (véu).
+   v117 (QA de Design, D6): a principal TRAVADA não flutua; fica no cabeçalho com o porquê. Travada no polegar cobria a lista à toa. */
 @media (max-width: 767px) {
-  .pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar) { position: fixed; right: calc(var(--esp-16) + var(--seguro-direita));
+  .pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar, :disabled) { position: fixed; right: calc(var(--esp-16) + var(--seguro-direita));
     bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--esp-16)); z-index: var(--z-menu); flex: none; max-width: calc(100% - var(--esp-32));
     min-height: var(--controle-48); padding: 0 var(--esp-24); box-shadow: var(--sombra-acao); }
-  .app__conteudo:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar)) { padding-bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
-  body:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar)) .pilha-de-avisos { bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
+  .app__conteudo:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar, :disabled)) { padding-bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
+  body:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar, :disabled)) .pilha-de-avisos { bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
   /* Só a principal no cabeçalho: o espaço que ela deixa não fica vazio. */
   .pagina__cab [data-acoes-da-pagina]:not(:has(> :not(.botao--principal))) { display: contents; }
 }

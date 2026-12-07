@@ -98,7 +98,9 @@
                         <Celula Sub="@PrazoDe(c)"><span class="num">@Formato.Data(c.Vencimento)</span></Celula>
                     }
                 </td>
-                <td class="num"><Valor Quantia="@(ValorDaLinha(c) * (Pagar ? -1 : 1))" />@if (c.Saldo != c.Valor && c.PagaEm is null) {<span class="celula__sub">de @Formato.Dinheiro(c.Valor)</span>}@if (c.Devolvido > 0) {<span class="celula__sub" data-devolvido>@Formato.Dinheiro(c.Devolvido) devolvido</span>}</td>
+                @* v117 (QA de Design, teste de leigo): na lista de contas a pagar toda linha é saída; o "−" e o vermelho em todas viravam alarme
+                   em tudo. O valor fica neutro; o que pede atenção é o prazo ("vence hoje", aba Vencidas). *@
+                <td class="num"><Valor Quantia="@ValorDaLinha(c)" />@if (c.Saldo != c.Valor && c.PagaEm is null) {<span class="celula__sub">de @Formato.Dinheiro(c.Valor)</span>}@if (c.Devolvido > 0) {<span class="celula__sub" data-devolvido>@Formato.Dinheiro(c.Devolvido) devolvido</span>}</td>
                 <td class="col-acao">
                     <span class="linha g-8 fim" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
                         @if (AcoesDaLinha is not null) {@AcoesDaLinha(c)}

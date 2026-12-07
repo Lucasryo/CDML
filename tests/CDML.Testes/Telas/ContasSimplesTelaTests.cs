@@ -134,6 +134,16 @@ public class ContasSimplesTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Na_lista_de_contas_a_pagar_o_valor_fica_neutro_sem_sinal_nem_vermelho()
+    {
+        // v117 (QA de Design, teste de leigo): toda linha de contas a pagar é saída; "−" e vermelho em todas eram alarme em tudo.
+        var t = Abrir<ContasAPagar>("pagar");
+        Esperar(t, () => t.FindAll("tr[data-linha]").Count > 0);
+        var valores = t.FindAll("tr[data-linha] [data-valor]");
+        valores.Should().NotBeEmpty().And.OnlyContain(v => !v.ClassList.Contains("valor--saida") && !v.TextContent.Contains('−'));
+    }
+
+    [Fact]
     public void O_prazo_vem_escrito_na_linha_e_nao_so_na_cor()
     {
         var t = Abrir<ContasAPagar>("pagar?aba=Vencidas");

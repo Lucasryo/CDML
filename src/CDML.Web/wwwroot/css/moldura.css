@@ -24,6 +24,13 @@
   flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .trilho__setores::-webkit-scrollbar { display: none; }
 .trilho__pe { flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--esp-8); width: 100%; }
+/* v117 (QA de Design, teste de leigo do Gerente em 1366x768): com os 7 setores e o "4 de 7" da configuração, a lista rolava escondida
+   e "Configuração" saía cortado, sem sinal de que havia mais. Em janela baixa, com 7 setores, o setor fica com 48 (ícone 24 + rótulo 12
+   cabem); com 6 ou menos, segue com 64. */
+@media (max-height: 800px) {
+  .trilho .trilho__setores:has(> li:nth-child(7)) .setor { min-height: var(--controle-48); }
+  .trilho:has(.trilho__setores > li:nth-child(7)) .trilho__marca { margin-bottom: var(--esp-8); }
+}
 
 /* Um setor (no trilho, na barra flutuante e na gaveta). */
 .setor { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--esp-4);
@@ -102,6 +109,15 @@
 .barra-setor .central { margin-left: 0; }
 /* A dica do sino e do chat cai para baixo e encosta à direita: em cima sairia da janela, centrada passaria da borda. */
 .barra-setor__acoes .dica-balao { top: calc(100% + var(--esp-8)); bottom: auto; left: auto; right: 0; transform: none; }
+
+/* v117 (QA de Design, leigo: "Fluxo de caixa e Repasses ficam escondidos em Mais"). De 1024 a 1279 a barra do setor dá a
+   largura às funções: a busca fica só com a lupa (o Ctrl K e o nome seguem no title e no aria-label) e as pílulas, com 8 de
+   cada lado. No Financeiro cabem 4 funções antes do "Mais" (eram 2). */
+@media not all and (max-width: 1023px) { @media (max-width: 1279px) {
+  .barra-setor .comando-gatilho { width: var(--controle-32); padding: 0; justify-content: center; }
+  .barra-setor .comando-gatilho :is(span, kbd) { display: none; }
+  .funcoes__lista > li > .funcao, .funcao--mais { padding: 0 var(--esp-8); }
+} }
 
 /* Só no celular e no tablet. */
 .barra-app, .gaveta-setores { display: none; }

@@ -137,7 +137,10 @@ public class MolduraTests : ContextoDasTelas
         Esperar(m, () => m.FindAll(".funcao__num").Count > 0);
 
         var pagar = m.Find(".funcoes__lista .funcao[data-funcao='Contas a pagar']");
-        pagar.QuerySelector(".funcao__num")!.TextContent.Should().MatchRegex(@"^\d+ pedem ação$");
+        var num = pagar.QuerySelector(".funcao__num")!;
+        // v117 (teste de leigo): o número diz o que conta, na dica e no leitor de tela ("4 contas vencidas"), não "pedem ação".
+        num.TextContent.Should().MatchRegex(@"^\d+ contas? vencidas?$");
+        num.GetAttribute("title").Should().MatchRegex(@"^\d+ contas? vencidas?$");
     }
 
     [Fact]
