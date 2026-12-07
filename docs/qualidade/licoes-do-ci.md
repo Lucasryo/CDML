@@ -646,3 +646,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (CI da v117, 07/12): `LeiturasDaClinicaNoBancoTests` passou num CI e caiu no seguinte ("Expected deNovo.Comandos to be 0, but found 1"). A versão de `LeiturasDaClinica` é estática, do processo: outro teste gravando em paralelo venceu o retrato no meio.
 - Regra: teste que conta algo estático do processo (versão, cache, contador) usa `[Collection(SemParalelo.Nome)]`, que roda depois dos outros, sem paralelo.
 - Como provar: `FullyQualifiedName~LeiturasDaClinica`.
+
+## 100. Troca de forma: quem VOLTA de um estado intermediário passa pelo mesmo acerto de quem troca direto
+- O que aconteceu (Q9, 07/12): particular pago, convênio com guia, assistência sem ANS: a linha mandava devolver tudo. A volta usava o caminho "com guia", que não mexe em conta já paga, e o "a devolver" da ida ficava.
+- Regra: se há dinheiro recebido e o destino é particular ou tabela, a conta é recalculada pelo preço novo, na prévia e no ato. Teste a cadeia de três passos, não só cada par.
+- Como provar: `FullyQualifiedName~VoltaDoConvenio`.
