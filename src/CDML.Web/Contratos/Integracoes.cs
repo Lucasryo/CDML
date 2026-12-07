@@ -20,13 +20,16 @@ public sealed record FeriadoNaTela(Guid? Id, DateOnly Data, string Nome, TipoDeF
 public sealed record DadosDaClinica(string? RazaoSocial, string? NomeDeExibicao, string? Cnpj, string? Endereco, string? Telefone, string? Cnes = null,
     string? Cidade = null, string? Uf = null);
 
-public sealed record ConfiguracoesDeIntegracao(ChavePixDaClinica Pix, IReadOnlyList<FeriadoNaTela> Feriados, DadosDaClinica Clinica);
+/// <param name="LimiteDeAprovacao">TOP 5 item 1 (v117): contas a pagar acima deste valor pedem aprovação antes de pagar; nulo = sem aprovação.</param>
+public sealed record ConfiguracoesDeIntegracao(ChavePixDaClinica Pix, IReadOnlyList<FeriadoNaTela> Feriados, DadosDaClinica Clinica, decimal? LimiteDeAprovacao = null);
 
 public interface IIntegracoesDaClinica
 {
     Task<ConfiguracoesDeIntegracao> LerAsync(CancellationToken ct = default);
     Task<ResultadoDaAcao> SalvarPixAsync(ChavePixDaClinica pix, CancellationToken ct = default);
     Task<ResultadoDaAcao> SalvarClinicaAsync(DadosDaClinica clinica, CancellationToken ct = default);
+    /// <summary>TOP 5 item 1 (v117): a alçada de aprovação das contas a pagar; nulo ou zero desliga.</summary>
+    Task<ResultadoDaAcao> SalvarAlcadaAsync(decimal? limite, CancellationToken ct = default);
     /// <summary>Feriado estadual ou municipal da clínica (nacional não se cadastra).</summary>
     Task<ResultadoDaAcao> AdicionarFeriadoAsync(DateOnly? data, string? nome, TipoDeFeriado? tipo, CancellationToken ct = default);
     Task<ResultadoDaAcao> RemoverFeriadoAsync(Guid id, CancellationToken ct = default);

@@ -152,7 +152,7 @@ public sealed class IntegracoesSobreOMotor(IServicoDeConfiguracaoDoFinanceiro co
     {
         var c = await configuracao.ObterAsync(ct);
         return new(new(c.ChavePix, c.NomeDoRecebedor, c.CidadeDoRecebedor), await FeriadosAsync(ct),
-            new(c.RazaoSocial, c.NomeDaClinica, c.DocumentoDoRecebedor, c.EnderecoNoRecibo, c.TelefoneDaClinica, c.Cnes, c.CidadeDaClinica, c.UfDaClinica));
+            new(c.RazaoSocial, c.NomeDaClinica, c.DocumentoDoRecebedor, c.EnderecoNoRecibo, c.TelefoneDaClinica, c.Cnes, c.CidadeDaClinica, c.UfDaClinica), c.LimiteDeAprovacao);
     }
 
     private async Task<IReadOnlyList<FeriadoNaTela>> FeriadosAsync(CancellationToken ct)
@@ -167,8 +167,8 @@ public sealed class IntegracoesSobreOMotor(IServicoDeConfiguracaoDoFinanceiro co
     }
 
     /// <summary>Salvar a configuração reescreve todos os campos: o que esta tela não mexe vai como está.</summary>
-    private static DadosDaConfiguracaoDoFinanceiro Com(ConfiguracaoDoFinanceiroVista c, ChavePixDaClinica? pix = null, DadosDaClinica? clinica = null) => new(
-        c.LimiteDeAprovacao, pix is null ? c.ChavePix : pix.Chave, pix is null ? c.NomeDoRecebedor : pix.NomeDoRecebedor, pix is null ? c.CidadeDoRecebedor : pix.Cidade,
+    private static DadosDaConfiguracaoDoFinanceiro Com(ConfiguracaoDoFinanceiroVista c, ChavePixDaClinica? pix = null, DadosDaClinica? clinica = null, (decimal? Valor, bool Mudou) limite = default) => new(
+        limite.Mudou ? limite.Valor : c.LimiteDeAprovacao, pix is null ? c.ChavePix : pix.Chave, pix is null ? c.NomeDoRecebedor : pix.NomeDoRecebedor, pix is null ? c.CidadeDoRecebedor : pix.Cidade,
         clinica is null ? c.DocumentoDoRecebedor : clinica.Cnpj, clinica is null ? c.EnderecoNoRecibo : clinica.Endereco,
         c.ToleranciaDeDiasNaConciliacao, c.HorizonteDeRecorrenciaEmMeses, c.LimitesDasFaixasDeAtraso,
         clinica is null ? c.NomeDaClinica : clinica.NomeDeExibicao, clinica is null ? c.RazaoSocial : clinica.RazaoSocial, clinica is null ? c.TelefoneDaClinica : clinica.Telefone,
@@ -186,6 +186,15 @@ public sealed class IntegracoesSobreOMotor(IServicoDeConfiguracaoDoFinanceiro co
         var r = await configuracao.SalvarAsync(Com(c, pix: new(Limpo(pix.Chave), Limpo(pix.NomeDoRecebedor), Limpo(pix.Cidade))), ct);
         return Traducao.Acao(r, "Chave PIX salva. Os próximos recibos já saem com ela.",
             new Dictionary<string, string> { ["ChavePix"] = "Chave", ["CidadeDoRecebedor"] = "Cidade" });
+    }
+
+    public async Task<ResultadoDaAcao> SalvarAlcadaAsync(decimal? limite, CancellationToken ct = default)
+    {
+        var c = await configuracao.ObterAsync(ct);
+        var valor = limite is > 0 ? limite : null;
+        var r = await configuracao.SalvarAsync(Com(c, limite: (valor, true)), ct);
+        return Traducao.Acao(r, valor is { } v ? $"Alçada salva: contas a pagar acima de {CDML.Web.Design.Formato.Dinheiro(v)} pedem aprovação." : "Alçada desligada: nenhuma conta a pagar pede aprovação.",
+            new Dictionary<string, string> { ["LimiteDeAprovacao"] = "Limite" });
     }
 
     public async Task<ResultadoDaAcao> SalvarClinicaAsync(DadosDaClinica clinica, CancellationToken ct = default)

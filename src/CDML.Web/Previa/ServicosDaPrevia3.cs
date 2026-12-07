@@ -255,7 +255,7 @@ public sealed class IntegracoesDaPrevia(BancoDaPrevia b) : IIntegracoesDaClinica
     {
         await Espera.Curta(ct);
         lock (b.Trava)
-            return new(b.Pix, b.Feriados.OrderBy(f => f.Data).ToList(), b.Clinica);
+            return new(b.Pix, b.Feriados.OrderBy(f => f.Data).ToList(), b.Clinica, b.LimiteDeAprovacao);
     }
 
     public async Task<ResultadoDaAcao> SalvarPixAsync(ChavePixDaClinica pix, CancellationToken ct = default)
@@ -269,6 +269,14 @@ public sealed class IntegracoesDaPrevia(BancoDaPrevia b) : IIntegracoesDaClinica
         if (e.Count > 0) return ResultadoDaAcao.Recusado("Nada foi salvo.", e);
         lock (b.Trava) b.Pix = pix;
         return ResultadoDaAcao.Feito("Chave PIX salva. Os próximos recibos já saem com ela.");
+    }
+
+    public async Task<ResultadoDaAcao> SalvarAlcadaAsync(decimal? limite, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        var valor = limite is > 0 ? limite : null;
+        lock (b.Trava) b.LimiteDeAprovacao = valor;
+        return ResultadoDaAcao.Feito(valor is { } v ? $"Alçada salva: contas a pagar acima de {Design.Formato.Dinheiro(v)} pedem aprovação." : "Alçada desligada: nenhuma conta a pagar pede aprovação.");
     }
 
     public async Task<ResultadoDaAcao> SalvarClinicaAsync(DadosDaClinica clinica, CancellationToken ct = default)
