@@ -299,6 +299,8 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .porta-com-visoes .segmentado::-webkit-scrollbar { display: none; }
 .porta-com-visoes .segmento { flex: none; height: var(--controle-32); padding: 0 var(--esp-16); font-weight: var(--peso-medio); }
 @media (max-width: 599px) { .porta-com-visoes .segmento { height: var(--controle-48); } }
+/* L11/D7 (v117): a porta e as abas da tela juntas numa linha só no celular (celular.css); acima disso, cada uma na sua fileira. */
+.visoes-juntas { display: contents; }
 /* v6: as visões de uma tela são abas sublinhadas, com a contagem ao lado. */
 .segmentado--abas { align-self: stretch; display: flex; gap: var(--esp-24); border-bottom: var(--traco-1) solid var(--cor-borda); }
 /* Onda 5 (20/11): em toda largura a faixa de abas rola DENTRO dela quando não cabe (em 1024, com 8 abas e contagens, passava
