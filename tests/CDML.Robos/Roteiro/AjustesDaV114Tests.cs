@@ -11,7 +11,7 @@ namespace CDML.Robos.Roteiro;
 /// rolar junto), a marca do primeiro horário a partir de agora diz "Próximo", e o "Convênio" do guia Agendar fica à vista sem rolar:
 /// à direita, abaixo do resumo, em duas colunas; antes dos horários no celular. Abaixo de 1680 a Recepção não muda: o robô só
 /// confere que nada rola de lado. As vistas irmãs (Mesa do dia, Salas e painel) começam no mesmo lugar da lista: trocar de vista
-/// não anda a tela de lado.
+/// não anda a tela de lado. v116: a lista vai até a coluna da direita (que só existe com conteúdo, max(320, 16%)) ou até a borda.
 /// </summary>
 public sealed class AjustesDaV114Tests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
@@ -62,7 +62,10 @@ public sealed class AjustesDaV114Tests(AmbienteDosRobos ambiente) : RoboBase(amb
             b.Vistas.Should().BeApproximately(lista.Vistas, 1, $"{vista}: as pílulas das vistas não andam de lado");
             b.Conteudo.Should().BeApproximately(lista.Conteudo, 1, $"{vista}: o conteúdo começa onde a lista começava");
             b.Direita.Should().BeLessThanOrEqualTo(1, $"{vista}: a tela vai até a borda da janela");
-            b.LarguraDoConteudo.Should().BeLessThanOrEqualTo(1441, $"{vista}: o conteúdo fica na largura de leitura, sem esticar");
+            // v116 (dono, 06/12: "a lista fica estreita e o resto em branco"): no lugar do teto de 1440, o conteúdo vai até a coluna
+            // da direita (24 de vão) ou, sem ela, até a borda; e a coluna da direita não passa de max(320, 16%).
+            b.Folga.Should().BeLessThanOrEqualTo(25, $"{vista}: o conteúdo vai até a coluna da direita ou até a borda, sem faixa branca");
+            b.LarguraDaDireita.Should().BeLessThanOrEqualTo(Math.Max(320, 0.16 * b.LarguraDaGrade) + 1, $"{vista}: a coluna da direita não fica com o resto da tela");
             b.SobraDeLado.Should().BeLessThanOrEqualTo(0, $"{vista} não rola de lado");
             if (vista == "Mesa do dia")
             {
@@ -73,6 +76,16 @@ public sealed class AjustesDaV114Tests(AmbienteDosRobos ambiente) : RoboBase(amb
             }
             await CapturarAsync(p, $"{largura}-{vista.ToLowerInvariant().Replace(' ', '-')}");
         }
+        s.Passo("Lista do dia em outro dia (sem o Agora): a lista vai até a borda");
+        await p.Locator("[data-acao=dia-seguinte]").ClickAsync();
+        await Expect(p).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(@"[?&]dia="), new() { Timeout = 15_000 });
+        await Expect(p.Locator("[data-recepcao-lista]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await s.EsperarAsync();
+        var outroDia = await BordasAsync(p);
+        outroDia.Folga.Should().BeLessThanOrEqualTo(25, "em outro dia a lista vai até a coluna da direita ou até a borda");
+        if (outroDia.LarguraDaDireita == 0) outroDia.Folga.Should().BeLessThanOrEqualTo(1, "sem o Agora, nada fica à direita da lista: ela vai até a borda");
+        outroDia.SobraDeLado.Should().BeLessThanOrEqualTo(0, "e nada rola de lado");
+        await CapturarAsync(p, $"{largura}-lista-de-outro-dia");
         await s.ConferirAsync("depois de trocar de vista");
     }, largura, altura);
 
@@ -84,19 +97,29 @@ public sealed class AjustesDaV114Tests(AmbienteDosRobos ambiente) : RoboBase(amb
         await Menu.ClicarAsync(s.Pagina, "Recepção > Recepção do dia");
     }
 
-    private sealed record Bordas(double Esquerda, double Direita, double Titulo, double Vistas, double Conteudo, double LarguraDoConteudo, int SobraDeLado);
+    private sealed record Bordas(double Esquerda, double Direita, double Titulo, double Vistas, double Conteudo, double Folga, double LarguraDaDireita,
+        double LarguraDaGrade, int SobraDeLado);
 
-    /// <summary>Onde começam a página, o título, as pílulas das vistas e o conteúdo principal (a lista, a área da mesa).</summary>
+    /// <summary>Onde começam a página, o título, as pílulas das vistas e o conteúdo principal (a lista, a área da mesa); e o que sobra à
+    /// direita do conteúdo até a coluna da direita (o que começa depois dele) ou, sem ela, até a borda de dentro da página.</summary>
     private static async Task<Bordas> BordasAsync(IPage p)
     {
         var m = await p.EvaluateAsync<System.Text.Json.JsonElement>(@"() => {
             const r = s => document.querySelector(s).getBoundingClientRect();
-            const pg = r('.pagina'), conteudo = r('.pagina > .recepcao-lista, .pagina > .area-fixa, .pagina > .lista');
+            const el = document.querySelector('.pagina'), pg = el.getBoundingClientRect(), estilo = getComputedStyle(el);
+            const conteudo = r('.pagina > .recepcao-lista, .pagina > .area-fixa, .pagina > .lista');
+            const aDireita = [...el.children].map(e => e.getBoundingClientRect()).filter(q => q.width > 8 && q.height > 8 && q.left >= conteudo.right - 1);
+            const bordaDeDentro = pg.right - parseFloat(estilo.paddingRight) - parseFloat(estilo.borderRightWidth);
+            const limite = aDireita.length ? Math.min(...aDireita.map(q => q.left)) : bordaDeDentro;
             return { esquerda: pg.left, direita: innerWidth - pg.right, titulo: r('.pagina__cab h1, .pagina__cab h2').left, vistas: r('[data-porta=recepcao-do-dia]').left,
-                conteudo: conteudo.left, larguraDoConteudo: conteudo.width, sobraDeLado: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+                conteudo: conteudo.left, folga: limite - conteudo.right,
+                larguraDaDireita: aDireita.length ? Math.max(...aDireita.map(q => q.width)) : 0,
+                larguraDaGrade: bordaDeDentro - pg.left - parseFloat(estilo.paddingLeft) - parseFloat(estilo.borderLeftWidth),
+                sobraDeLado: document.documentElement.scrollWidth - document.documentElement.clientWidth };
         }");
         return new(m.GetProperty("esquerda").GetDouble(), m.GetProperty("direita").GetDouble(), m.GetProperty("titulo").GetDouble(), m.GetProperty("vistas").GetDouble(),
-            m.GetProperty("conteudo").GetDouble(), m.GetProperty("larguraDoConteudo").GetDouble(), m.GetProperty("sobraDeLado").GetInt32());
+            m.GetProperty("conteudo").GetDouble(), m.GetProperty("folga").GetDouble(), m.GetProperty("larguraDaDireita").GetDouble(),
+            m.GetProperty("larguraDaGrade").GetDouble(), m.GetProperty("sobraDeLado").GetInt32());
     }
 
     private Task PassarAsync(int largura, int altura) => RodarAsync($"Ajustes da v114 em {largura}x{altura}", async s =>
