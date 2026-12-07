@@ -207,9 +207,12 @@
   .recepcao-lista tr[data-concluida] > td.col-hora { grid-row: 1; }
   .recepcao-lista tr[data-concluida] > td.col-profissional, .recepcao-lista tr[data-concluida] > td.slot-recepcao:has([data-nada]),
   .recepcao-lista tr[data-concluida] > td.slot-recepcao:empty { display: none; }
-  .recepcao-lista tr[data-concluida] > td.col-folga { grid-column: 2 / 5; }
-  .recepcao-lista tr[data-concluida] > td.slot-recepcao { grid-row: 1; grid-column: 5 / 7; justify-content: flex-end; }
-  .recepcao-lista tr[data-concluida] > td.slot-recepcao ~ td.slot-recepcao:not(:has([data-nada])) { grid-row: 2; }
+  /* v117 (Design, homologação a 390): "Pago · 3 formas" ao lado do nome passava por cima dele. O nome fica com a linha toda e os
+     estados descem, alinhados à direita, um por linha. */
+  .recepcao-lista tr[data-concluida] > td.col-folga { grid-column: 2 / 7; }
+  .recepcao-lista tr[data-concluida] > td.slot-recepcao { grid-row: 2; grid-column: 2 / 7; justify-content: flex-end; }
+  .recepcao-lista tr[data-concluida] > td.slot-recepcao:not(:has([data-nada])):not(:empty) ~ td.slot-recepcao:not(:has([data-nada])) {
+    grid-row: 3; }
 }
 /* A lista do dia abre na marca "Agora" e rola POR DENTRO também na janela baixa (768 de altura): os números e a busca ficam
    sempre à vista. Exceção à regra B29/B32 das listas de 10 linhas (lá a página rola inteira), só nesta tela e no computador. */
