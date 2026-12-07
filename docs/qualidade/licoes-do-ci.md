@@ -573,3 +573,13 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - Exemplo na tela ("Tente: receita…") só com o que aquele perfil acha.
   - Mudou a regra de um componente (folga, tamanho, lugar): ache cada `@media` desse componente e rode o robô dele nas larguras do roteiro (com o Chefe autorizando) antes de mandar o SHA.
 - Como provar: `ComandoComServidorLentoTests.Na_recepcao_o_nada_encontrado_so_sugere_o_que_ela_acha`; os robôs `PergunteAoCdmlTests` e `VitrineDeComponentesTests` com `CDML_ROBOS=roteiro` (com a folha de borda a borda, o de 390 cai; com o passo antigo, o Ctrl K cai a 1366).
+
+## 91. "Cai depois da meia-noite" pode ser a ORDEM dos robôs: prove a hora antes de culpar o relógio
+- O que aconteceu (v116): o `DocumentosA4EmPdfTests` caiu na bateria inteira da Clínica, cada vez num caso (recibo, agenda impressa), e a suspeita foi o fuso ou a virada do dia. Não era: com o relógio da clínica às 00:20, às 23:59 (virando o dia no meio) e com o UTC já no dia seguinte, os 4 casos passaram. Eram duas causas, nenhuma de hora:
+  - **Estado da prévia deixado por outro robô.** O recibo usava a 1ª linha de Recebidas. O `DevolverParteTests`, que roda antes (ordem alfabética), devolve R$ 5 do recebimento do Otávio, a 1ª linha do dia; depois disso o "Recibo" dessa linha não monta. Rodar `Devolver_parte_em_1366` e o recibo juntos reproduz sempre.
+  - **Atributo lido antes da tela trocar.** O robô lia o `href` do "Imprimir agenda" logo depois de clicar no nome do profissional; com o servidor carregado ainda vinha o do dia de todos, e o "dia de um profissional" abria a folha de todos (`ToHaveCount(1)` caía).
+- Regra:
+  - Antes de dizer "depende da hora", rode o robô com `CDML_RELOGIO=aaaa-MM-ddTHH:mm` na hora suspeita e virando o dia. Se passar, procure quem roda ANTES na bateria (`--filter` com o robô anterior e o que cai).
+  - O robô escolhe um dado que nenhum outro robô toca (aqui: recebimento de outro dia, das sementes), nunca a "1ª linha" de uma lista que outros robôs mexem.
+  - Atributo que depende de um clique anterior (href, data-*) se lê depois de `Expect(...).ToHaveAttributeAsync` com o valor novo, nunca logo depois do clique.
+- Como provar: `FILTRO='FullyQualifiedName~Devolver_parte_em_1366|FullyQualifiedName~Recibo_do_financeiro'` cai com o robô antigo e passa com o novo; `DocumentosA4EmPdfTests` com `CDML_RELOGIO` às 00:20 e às 23:59.
