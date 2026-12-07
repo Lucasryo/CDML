@@ -509,7 +509,7 @@
    Marca a faixa com data-mais-antes / data-mais-depois conforme o que ficou fora da vista; o CSS esmaece a borda desse
    lado (celular.css). Recalcula ao rolar a faixa, ao mudar o tamanho e quando a tela troca (Blazor reescreve o DOM). */
 (function () {
-  var SELETOR = '.segmentado--abas, .abas, .filtros, .grade:has(> .indicador), .barra-filtros__pilulas, .funcoes__lista';
+  var SELETOR = '.segmentado--abas, .abas, .filtros, .grade:has(> .indicador), .barra-filtros__pilulas, .funcoes__lista, .atendimento-ferramentas';
   function marcar(el) {
     // v95.1: só a faixa que rola de verdade. No computador a faixa de filtros não rola (overflow visível): o menu de um chip
     // aberto (absoluto) aumentava o scrollWidth, a máscara entrava e cortava o próprio menu, que abria invisível.

@@ -181,6 +181,26 @@
   }
 }
 
+/* Celular (QA de Design, v116): as ferramentas da evolução numa linha só, que rola de lado como as abas (sem barra de
+   rolagem, a borda esmaece onde há mais), todas no mesmo estilo de botão; Dias e CID do atestado na largura toda. */
+@media (max-width: 767px) {
+  .atendimento-principal .atendimento-evolucao .linha.atendimento-ferramentas { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .atendimento-evolucao .atendimento-ferramentas::-webkit-scrollbar { display: none; }
+  .atendimento-evolucao .atendimento-ferramentas > * { flex: none; }
+  .atendimento-evolucao .atendimento-ferramentas .botao--texto { background: var(--cor-superficie); border-color: var(--cor-fio-forte); color: var(--cor-texto); padding: 0 var(--esp-16); }
+  .atendimento-ferramentas[data-mais-depois]:not([data-mais-antes]) { -webkit-mask-image: var(--mascara-mais-depois); mask-image: var(--mascara-mais-depois); }
+  .atendimento-ferramentas[data-mais-antes]:not([data-mais-depois]) { -webkit-mask-image: var(--mascara-mais-antes); mask-image: var(--mascara-mais-antes); }
+  .atendimento-ferramentas[data-mais-antes][data-mais-depois] { -webkit-mask-image: var(--mascara-mais-os-dois); mask-image: var(--mascara-mais-os-dois); }
+  /* O esmaecido (mask) recorta também o que flutua dentro da faixa: com a escolha aberta (Usar modelo, Frase pronta), sem mask. */
+  .atendimento-ferramentas:has(.popout):is([data-mais-antes], [data-mais-depois]) { -webkit-mask-image: none; mask-image: none; }
+  .atendimento-atestado__campos > .campo { flex: 1 1 100%; }
+  /* O pé no celular: o que falta numa linha e o Finalizar na de baixo, na largura toda (o selo não encosta no botão). */
+  .atendimento-pe { flex-wrap: wrap; row-gap: var(--esp-8); }
+  .atendimento-pe__estado { flex: 1 1 100%; }
+  .atendimento-pe__estado:empty { display: none; }
+  .atendimento-pe [data-acao=finalizar] { flex: 1 1 100%; }
+}
+
 /* Abaixo de 1024 (QA de Design, v116): o pé do Finalizar fica preso acima da barra de baixo, sempre à vista, em qualquer aba;
    a página ganha folga para nada ficar sob ele, e a pilha de avisos nasce acima dele. */
 @media (max-width: 1023px) {
