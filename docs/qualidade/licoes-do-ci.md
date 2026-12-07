@@ -597,3 +597,16 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - "Está à vista?" em JS é `el.getClientRects().length`, não `offsetParent` (que some com `fixed`).
   - Ao mudar onde um painel aparece, procure nos robôs o atributo do botão que o abre (`ver-paciente`) e o do painel, e rode todos juntos.
 - Como provar: `FullyQualifiedName~PainelDoPaciente|FullyQualifiedName~CopilotoDoConsultorio|FullyQualifiedName~LinhaDoTempo` com `CDML_ROBOS=roteiro`, nas larguras de cada um.
+
+## 94. Dinheiro se testa pela CADEIA e pelo estado do meio, não pelo passo sozinho
+- O que aconteceu (v117, teste intensivo de pagamentos na homologação): cada passo isolado estava certo e tinha teste. Os defeitos saíram quando um passo seguiu outro:
+  - o pedido de devolução da Recepção (situação `EstornoPedido`) tirou do Gerente o "Devolver…" e o "Devolver parte…", porque os botões exigiam `Situacao == Valido` (Q2);
+  - particular pago → convênio com guia → assistência sem ANS deixou "Devolver R$ 250" quando a prévia prometia R$ 70 (Q9);
+  - cancelar um horário já pago não falou do dinheiro (Q5);
+  - "Devolver parte" no crédito aceitou devolver mais do que entrou no crédito, e o recibo saiu com uma conta impossível (Q7).
+- Regra:
+  - Para cada ação de dinheiro, pergunte "e depois?": o que acontece se o próximo passo for trocar de novo, cancelar, pedir a devolução ou acrescentar procedimento. Escreva ao menos um teste ou robô com dois passos seguidos.
+  - Toda situação intermediária (pedido, devolução parcial, conta zerada pela guia) precisa dizer quais ações continuam valendo. Um `if (Situacao == Valido)` em botão é suspeito.
+  - Ao devolver, confira por FORMA, e não só pelo total: o que volta no cartão não passa do que entrou no cartão.
+  - Na prévia, o robô que grava dinheiro usa o paciente reservado dele (lição 65) e confere o recibo, porque é o papel que o paciente leva.
+- Como provar: `FullyQualifiedName~PagamentosDoBalcaoV117` com `CDML_ROBOS=roteiro`. Na main 8572255b, o pedido de devolução e a devolução no crédito caem; o dividido em 3 formas passa.
