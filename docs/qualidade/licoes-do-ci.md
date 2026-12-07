@@ -583,3 +583,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - O robô escolhe um dado que nenhum outro robô toca (aqui: recebimento de outro dia, das sementes), nunca a "1ª linha" de uma lista que outros robôs mexem.
   - Atributo que depende de um clique anterior (href, data-*) se lê depois de `Expect(...).ToHaveAttributeAsync` com o valor novo, nunca logo depois do clique.
 - Como provar: `FILTRO='FullyQualifiedName~Devolver_parte_em_1366|FullyQualifiedName~Recibo_do_financeiro'` cai com o robô antigo e passa com o novo; `DocumentosA4EmPdfTests` com `CDML_RELOGIO` às 00:20 e às 23:59.
+
+## 92. "O último movimento da parcela" não é "o recebimento": filtre pelo TIPO
+- O que aconteceu (v116): depois de "Devolver parte", a linha de Contas a receber › Recebidas tomou o movimento da devolução (tipo Estorno, sem `EstornoDeId`) por ser o último "vivo" da parcela. O Recibo não montava e o Desfazer de 5 min apontava para a devolução. O teste do "Desfazer" só tinha o caso feliz: recebimento sem devolução.
+- Regra: consulta que escolhe "o movimento da linha" diz o tipo que quer (`Pagamento` ou `Recebimento`), não só "não estornado". Toda ação de 1 clique de uma linha tem teste com a conta que JÁ teve devolução ou estorno, e o servidor recusa por regra (não só a tela esconde o botão).
+- Como provar: `DevolucaoNaListaDeRecebidasNoBancoTests` (banco) e `Recebida_com_devolucao_de_parte_mostra_o_devolvido_abre_o_recibo_e_nao_oferece_desfazer` (tela, sobre a prévia com recebida devolvida); sem o filtro de tipo, os dois caem.

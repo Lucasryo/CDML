@@ -145,6 +145,14 @@ internal static class BalcaoDaPrevia
                     if (paga)
                     {
                         d.Por(t.Baixar(new DadosDaBaixa(t.Parcelas[0].Id, banco, hoje.AddDays(-1), valor, 0m, 0m, 0m, pix, null, null, null, null), null, autor, agora));
+
+                        // v116: parte das contas recebidas teve devolução de parte (o "Devolver parte" do balcão): a linha segue sendo o recebimento.
+                        if (natureza == NaturezaDoTitulo.Receber && i % 2 == 0)
+                        {
+                            var (devolucao, ajuste) = t.DevolverParteDaBaixa(banco, 10m, pix, hoje.AddDays(-1), t.Competencia, null, "Devolução parcial", null, "Valor combinado era menor", autor, agora.AddMinutes(1));
+                            d.Por(devolucao);
+                            d.Por(ajuste);
+                        }
                     }
 
                     if (natureza == NaturezaDoTitulo.Pagar && !paga && dias > 0) primeiraCompra ??= t;
