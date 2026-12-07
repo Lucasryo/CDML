@@ -42,7 +42,7 @@
                 @foreach (var minutos in RegrasDoAvisoDoPaciente.AtrasosPossiveis)
                 {
                     <button type="submit" class="botao botao--texto botao--toque num" name="Aviso.Acao" value="@($"atraso{minutos}:{Consulta.AgendamentoId}")"
-                            data-acao="vou-me-atrasar" data-minutos="@minutos" aria-label="@($"Vou me atrasar {minutos} minutos")">@minutos min</button>
+                            data-acao="vou-me-atrasar" data-minutos="@minutos" aria-label="@($"Vou me atrasar {minutos} min")">@minutos min</button>
                 }
             </div>
         </div>
