@@ -195,6 +195,13 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
 
     // ───────────── Competência ─────────────
 
+    public async Task<bool> PodeTerAFecharAsync(int ano, int mes, CancellationToken ct = default)
+    {
+        ExigirVer();
+        return await Dados.ExisteAsync(Dados.Ler<RegraDeRepasse>(), ct).ConfigureAwait(false)
+            || await Dados.ExisteAsync(Dados.Ler<AjusteDeRepasse>().Where(a => a.Ano == ano && a.Mes == mes && a.CanceladoEm == null && a.Valor > 0), ct).ConfigureAwait(false);
+    }
+
     public async Task<ResumoDosRepasses> ResumirAsync(int ano, int mes, CancellationToken ct = default)
     {
         ExigirVer();
