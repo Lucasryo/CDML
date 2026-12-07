@@ -71,7 +71,7 @@ else
         <Selo Texto="@RotulosDoConsultorio.Rotulo(a.Situacao)" Tipo="@(a.Finalizado ? "sucesso" : "info")" data-situacao="@a.Situacao" />
         <span class="cresce"></span>
         @* v116 (Design): de 1024 a 1279 a coluna do paciente fica recolhida; este botão a abre no lugar, e a parte ganha a largura. *@
-        @if (!ForaDasPartes) {<span class="atendimento-faixa__paciente"><Botao Compacto="true" Icone="@(_pacienteAberto ? "fechar" : "pessoa")" OnClick="() => _pacienteAberto = !_pacienteAberto" aria-expanded="@(_pacienteAberto ? "true" : "false")" data-acao="ver-paciente">Paciente</Botao></span>}
+        @if (!ForaDasPartes) {<span class="atendimento-faixa__paciente"><Botao Compacto="true" Icone="@(_pacienteAberto ? "fechar" : "pessoa")" OnClick="() => _pacienteAberto = !_pacienteAberto" aria-expanded="@(_pacienteAberto ? "true" : "false")" aria-controls="at-paciente" data-acao="ver-paciente">Paciente</Botao></span>}
         @* v116 (dono): o Finalizar saiu do topo e foi para a barra fixa no pé da coluna da evolução (com o "salvo às"). *@
         @if (a.Finalizado)
         {
@@ -104,7 +104,8 @@ else
     }
 
     <div class="atendimento-grade atendimento-grade--partes@(_pacienteAberto ? " atendimento-grade--com-paciente" : null)" hidden="@ForaDasPartes">
-        <aside class="atendimento-lado pilha g-16" aria-label="O paciente">
+        <aside class="atendimento-lado pilha g-16" id="at-paciente" aria-label="O paciente" tabindex="-1" data-painel-lateral>
+            <div class="atendimento-lado__cab"><h2 class="cartao__titulo">O paciente</h2><Botao Tipo="texto" Compacto="true" Icone="fechar" OnClick="() => _pacienteAberto = false" RotuloAcessivel="Fechar o painel do paciente" Dica="Fechar (Esc)" data-acao="fechar-paciente" /></div>
             @* Painel do paciente (fase 2 da nova evolução, dono 20/11/2026): o que o médico precisa à vista o atendimento inteiro.
                Em 1366 e 1024 a coluna fica fixa à esquerda; abaixo de 1024, estes cartões sobem para o topo, inteiros. *@
             @* v116 (dono): o "Antes de entrar" sobe para o alto da coluna do paciente; a trilha "Este atendimento" saiu (as abas contam). *@
@@ -189,11 +190,14 @@ else
                 @if (_avisoDaCopia is { } avisoCopia) {<p class="t-12 suave" role="status" data-aviso-da-copia>@avisoCopia</p>}
                 @if (a.PodeEditar)
                 {
-                    <CDML.Web.Telas.Consultorio.Copiloto.AcoesDoQueEscreveu Atendimento="a" Texto="@_ev.Texto" Extras="_extras" AoFazer="CarregarAsync" />
-                    <CampoTexto Rotulo="Queixa principal" Id="at-queixa" Valor="@_ev.Queixa" ValorChanged="v => Mudou(() => _ev.Queixa = v)" Opcional="true" Erro="@_rEvolucao?.Erro("Queixa")" />
+                    @* v116 (dono): a queixa e o "Do que você escreveu" numa linha só, acima do texto. *@
+                    <div class="atendimento-evolucao__topo">
+                        <CampoTexto Rotulo="Queixa principal" Id="at-queixa" Valor="@_ev.Queixa" ValorChanged="v => Mudou(() => _ev.Queixa = v)" Opcional="true" Erro="@_rEvolucao?.Erro("Queixa")" />
+                        <CDML.Web.Telas.Consultorio.Copiloto.AcoesDoQueEscreveu Atendimento="a" Texto="@_ev.Texto" Extras="_extras" AoFazer="CarregarAsync" />
+                    </div>
                     @* v116 (dono): a caixa do texto ocupa toda a altura que sobra na aba (a página não rola em 1024 e acima). *@
                     <Campo Rotulo="Evolução" Id="at-texto" Erro="@ErroDaEvolucao" Classe="atendimento-evolucao__campo">
-                        <textarea class="entrada atendimento-texto" id="at-texto" rows="16" value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
+                        <textarea class="entrada atendimento-texto" id="at-texto" rows="16" data-cresce value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
                                   aria-invalid="@(ErroDaEvolucao is not null ? "true" : null)" @ref="_campoDaEvolucao" data-campo-evolucao></textarea>
                     </Campo>
                 }

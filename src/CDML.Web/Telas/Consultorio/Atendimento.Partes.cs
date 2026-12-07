@@ -19,6 +19,7 @@ public partial class Atendimento
     /// <summary>De 1024 a 1279 a coluna do paciente nasce recolhida (Design, v116); o "Paciente" da faixa a abre no lugar.</summary>
     private bool _pacienteAberto;
 
+
     /// <summary>O que falta conferir antes de finalizar: o texto do selo e a parte aonde ele leva.</summary>
     private sealed record Pendencia(string Chave, string Texto, string Aba);
 

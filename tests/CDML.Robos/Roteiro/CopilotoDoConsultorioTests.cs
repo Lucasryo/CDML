@@ -97,12 +97,18 @@ public sealed class CopilotoDoConsultorioTests(AmbienteDosRobos ambiente) : Robo
 
                 var campo = p.Locator("main [data-campo-evolucao]");
                 await Expect(campo).ToBeVisibleAsync(new() { Timeout = 15_000 });
-                // v116 (Design): de 1024 a 1279 a coluna do paciente nasce recolhida; o "Paciente" da faixa a abre.
+                // v116: de 1024 para cima o painel do paciente fica no "Paciente" da faixa (pop-out); a tela já montou (campo à vista).
                 var verPaciente = p.Locator("main [data-acao=ver-paciente]");
                 if (await verPaciente.IsVisibleAsync()) { await verPaciente.ClickAsync(); await Expect(verPaciente).ToHaveAttributeAsync("aria-expanded", "true"); }
                 var resumo = p.Locator("main [data-antes-de-entrar=com-historico], main [data-antes-de-entrar=primeira-vez]");
                 await Expect(resumo).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 await ConferirAsync("atendimento-antes-de-entrar", "main [data-antes-de-entrar]");
+                // v116: de 1024 para cima o painel é um pop-out sobre a página; fecha (Esc) antes de escrever, para não cobrir as fichas.
+                if (await verPaciente.GetAttributeAsync("aria-expanded") == "true")
+                {
+                    await p.Keyboard.PressAsync("Escape");
+                    await Expect(verPaciente).ToHaveAttributeAsync("aria-expanded", "false");
+                }
 
                 s.Passo("Evolução: o que o médico escreve vira ficha");
                 await campo.FillAsync($"Paciente estável, sem queixas novas. Prescrevo dipirona 500 mg se dor. Solicito {exame1}, {exame2}. Retorno em 30 dias.");

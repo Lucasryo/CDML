@@ -558,3 +558,12 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   aba (`#aba-...`) antes de preencher.
 - Como provar: `AtendimentoEmPartesTelaTests.PartesAVista` (uma parte à vista por vez) e o script de medida da prévia (faixa acima
   das abas, página sem rolagem em 1366 e 1024).
+
+## 92. Coluna que vira pop-out: o robô decide pela LARGURA, espera o botão, e fecha antes de clicar embaixo
+- O que aconteceu (v116): a coluna do paciente passou a ficar no botão "Paciente" (primeiro de 1024 a 1279, depois em toda largura ≥ 1024). O `PainelDoPacienteTests` decidia abrir com `if (await verPaciente.IsVisibleAsync())`; com a tela ainda montando, o `IsVisible` (que responde na hora) deu falso, o robô não abriu e o painel estava "hidden" no CI. Depois, com o painel em pop-out sobre a página, o `CopilotoDoConsultorio` abria o "Paciente" e seguia escrevendo: o pop-out interceptou o clique na ficha "Retorno". E o JS que levava o foco ao pop-out usava `offsetParent`, que é `null` em elemento `position: fixed`.
+- Regra:
+  - O que muda com a largura se decide pela largura do robô (`if (largura >= 1024)`) e se espera com `Expect(...).ToBeVisibleAsync`, nunca com `IsVisibleAsync` logo depois de abrir a tela (passo da skill de robôs).
+  - Robô que abre um pop-out para conferir algo o fecha (Esc, conferindo `aria-expanded="false"`) antes de clicar no resto da tela.
+  - "Está à vista?" em JS é `el.getClientRects().length`, não `offsetParent` (que some com `fixed`).
+  - Ao mudar onde um painel aparece, procure nos robôs o atributo do botão que o abre (`ver-paciente`) e o do painel, e rode todos juntos.
+- Como provar: `FullyQualifiedName~PainelDoPaciente|FullyQualifiedName~CopilotoDoConsultorio|FullyQualifiedName~LinhaDoTempo` com `CDML_ROBOS=roteiro`, nas larguras de cada um.
