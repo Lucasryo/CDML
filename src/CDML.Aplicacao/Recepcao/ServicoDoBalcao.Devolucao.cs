@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Financeiro;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Financeiro;
@@ -45,7 +46,7 @@ public sealed partial class ServicoDoBalcao
             DevolucaoNoBalcao.Conferir(r, ja, d.Valor, d.Motivo);
             var disponivel = Disponibilidade(d.Forma, await FormasDesativadasAsync(ct).ConfigureAwait(false));
             if (!disponivel.Disponivel) throw new RegraVioladaException(disponivel.Motivo!, "forma");
-            var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
+            var config = await LeiturasDaClinica.BalcaoAsync(Dados, ct).ConfigureAwait(false);
             var contaId = d.Forma switch
             {
                 FormaNoBalcao.Dinheiro => (await SessaoDoDiaAsync(ct).ConfigureAwait(false)

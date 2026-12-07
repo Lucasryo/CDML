@@ -5,8 +5,10 @@ using Npgsql;
 namespace CDML.Infraestrutura.Persistencia.Financeiro;
 
 /// <summary>A porta de dados do financeiro sobre o <see cref="BancoCdml"/> (EF Core + PostgreSQL).</summary>
-public sealed class DadosDoFinanceiroEf(BancoCdml banco) : IDadosDoFinanceiro
+public sealed class DadosDoFinanceiroEf(BancoCdml banco, LeiturasDaClinica? leituras = null) : IDadosDoFinanceiro
 {
+    public LeiturasDaClinica? Leituras => leituras;
+
     public IQueryable<T> Consultar<T>()
         where T : class => banco.Set<T>();
 
@@ -35,9 +37,13 @@ public sealed class DadosDoFinanceiroEf(BancoCdml banco) : IDadosDoFinanceiro
 
     public async Task SalvarAsync(CancellationToken ct = default)
     {
+        // v117: gravou o horário da clínica ou a configuração do balcão: o que cada circuito guardou vence (LeiturasDaClinica).
+        var mudouAClinica = banco.ChangeTracker.Entries().Any(e => e.State != EntityState.Unchanged
+            && e.Entity is CDML.Dominio.Recepcao.PreferenciasDaRecepcao or CDML.Dominio.Recepcao.ConfiguracaoDoBalcao);
         try
         {
             await banco.SaveChangesAsync(ct).ConfigureAwait(false);
+            if (mudouAClinica) LeiturasDaClinica.Mudou();
 
             // Cada caso de uso começa do banco: nada rastreado de um ato vaza para o próximo
             // (no Blazor o escopo dura a sessão inteira da tela).

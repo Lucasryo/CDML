@@ -51,6 +51,9 @@ public interface IDadosDoFinanceiro
 
     /// <summary>Esquece o que foi carregado e alterado sem salvar (depois de uma falha, antes de tentar de novo).</summary>
     void Descartar();
+
+    /// <summary>v117: o horário da clínica e a configuração do balcão guardados no circuito (<see cref="LeiturasDaClinica"/>); sem ele, lê sempre.</summary>
+    LeiturasDaClinica? Leituras => null;
 }
 
 /// <summary>O banco recusou por chave única repetida (duplo clique, mesma linha de extrato, mesma competência da recorrência).</summary>

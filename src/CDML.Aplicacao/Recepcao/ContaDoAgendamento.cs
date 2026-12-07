@@ -192,7 +192,7 @@ public static class ContaDoAgendamento
         var preco = await PrecoAsync(dados, a, ct).ConfigureAwait(false);
         var valor = valorCombinado ?? await ValorDaTabelaAsync(dados, a, preco, ct).ConfigureAwait(false);
         if (valor is not > 0m) return null;
-        var categoria = await dados.PrimeiroAsync(dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico).Select(c => c.CategoriaDaReceitaId), ct).ConfigureAwait(false);
+        var categoria = (await LeiturasDaClinica.BalcaoAsync(dados, ct).ConfigureAwait(false))?.CategoriaDaReceitaId;
         if (categoria is not { } categoriaId) return null;
         if (await MesFechadoAsync(dados, a.Data, ct).ConfigureAwait(false)) return null;
         try

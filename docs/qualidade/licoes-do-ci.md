@@ -607,3 +607,12 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - Teste que fazia o dado pela função que saiu passa a semear direto no banco o que continua existindo (`DireitoDeRetornoNoBanco`), e um teste prova que a linha antiga não aparece nem esconde ninguém.
   - Robôs: procure pelo atributo (`data-ficha=Retorno`, `agendar-retorno`), pela aba (`Retornos` da Mesa) e pelo texto ("Pedir retorno"), também nos laços de cliques rápidos.
 - Como provar: `FullyQualifiedName~QuemChamarNoBanco` cai sem o filtro da retenção (a Ana do pedido antigo não aparece na lista da regra); robôs `RoteiroDoDiaDaClinica|CopilotoDoConsultorio|CliquesRapidosNaRecepcao` com `CDML_ROBOS=roteiro`; `grep -rn "Pedir retorno" src` só acha o comentário de quando saiu.
+
+## 97. Configuração única lida por regra: guarde no CIRCUITO, e a gravação vence o retrato de todos
+- O que aconteceu (v117): a Recepção do dia passava do teto de 250 comandos SQL (261 depois da moldura da lição 95). O horário da clínica (`PreferenciasDaRecepcao`) era lido 17 vezes e a configuração do balcão 7, uma por regra que os usa, e cada chamada da tela abre um escopo (um banco) novo (`PorOperacao`): guardar no escopo não adianta.
+- Regra:
+  - Configuração de linha única lida por muitas regras vem de `LeiturasDaClinica.PreferenciasAsync` / `BalcaoAsync`, nunca de `Ler<...>()` direto. O retrato é do circuito (`EscopoDeOperacao` passa o do circuito para a operação); fora de circuito, só do escopo.
+  - Quem GRAVA uma delas não faz nada a mais: o `SalvarAsync` da porta de dados vê a entidade mudada e troca a versão do processo, e todo retrato de todo circuito vence. A leitura para ALTERAR continua `Consultar<...>()`, sem retrato.
+  - A validade (30 s) é do relógio da máquina (`Stopwatch`), não do `IRelogio`: o relógio falso dos testes fica parado e o retrato nunca venceria.
+  - O retrato é só leitura: não altere a entidade devolvida.
+- Como provar: `FullyQualifiedName~IdasAoBancoPorTelaTests` (Recepção do dia 240 com a lição 95) e `FullyQualifiedName~LeiturasDaClinicaNoBancoTests`, que cai se a gravação não vencer o retrato.
