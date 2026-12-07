@@ -29,13 +29,24 @@ Sobre o mockup do Design (`mockup-atendimento-em-partes.pdf`), aprovado pelo don
   à esquerda, e o Finalizar à direita. Clicar no que falta leva à parte. O que falta é regra daqui (`Atendimento.Partes.cs`),
   sobre o que está na tela e não foi feito: evolução em branco, lacuna `___`, receita escrita e não emitida, CID do
   atestado escrito sem emitir, exame escrito e não pedido. Nada disso bloqueia; a conferência ao clicar continua.
-- **A evolução ocupa a altura que sobra.** A partir de 1024 px a página não rola: a coluna da esquerda e a parte rolam por
-  dentro, e a caixa da evolução cresce até o pé. Os outros campos de texto (receita, orientações, atestado, laudo,
-  encaminhamento, termo, adendo) abrem com 6 a 8 linhas.
-  Para caber, nessa largura: a faixa do paciente deixa de ficar presa (a página não rola), a queixa leva o rótulo ao lado e o
-  botão das ferramentas virou "Copiar a última" (o nome inteiro fica no leitor de tela e na dica). De 1024 a 1279 a coluna do
-  paciente nasce recolhida e o botão "Paciente" da faixa a abre no lugar (QA de Design). Medido na prévia, janela de 768 de
-  altura: cerca de 1.390 caracteres de texto corrido à vista em 1366 e 1.270 em 1024, sem rolar.
+- **A caixa da evolução cresce com o texto** (terceira decisão do dono, 06/12: "a evolução precisa de mais espaço; baseie-se
+  nas evoluções já salvas"). Medido na produção pelo Servidor, só números, nas últimas evoluções:
+
+  | Evoluções | Caracteres p50 / p90 / máx. | Linhas p50 / p90 / máx. |
+  |---|---|---|
+  | Feitas no sistema (14 até hoje) | 1.341 / 2.645 / 7.128 | 37 / 59 / 92 |
+  | Importadas (50 últimas) | 466 / 1.811 / 6.203 | 16 / 58 / 116 |
+
+  A caixa nasce com o p90 em linhas (`--linhas-evolucao: 64` em `tokens.css`: as 59 linhas mais as quebras da linha longa,
+  p90 de 553 caracteres) e nunca menor que a altura livre até o pé (`--alt-livre`, de `cdml-evolucao.js`). Ela não rola por
+  dentro: cresce com o texto (`field-sizing: content`; plano B no JS onde o navegador não tem) e quem rola é a página. A faixa
+  do paciente e o pé ficam presos; `scroll-padding-bottom` mantém o cursor acima do pé ao digitar no fim. A caixa tem a largura toda da
+  coluna. Os outros campos de texto (receita, orientações, atestado,
+  laudo, encaminhamento, termo, adendo) abrem com 6 a 8 linhas.
+  Para dar a largura à evolução, de 1024 para cima a coluna do paciente ("Antes de entrar", alergias, sinais) fica no botão
+  "Paciente" da faixa e abre num pop-out à direita, que termina acima do pé; Esc ou o × fecham e devolvem o foco ao botão.
+  A queixa (rótulo ao lado, de 768 para cima) e o "Do que você escreveu" dividem uma linha; no pop-out os blocos não têm moldura própria (fio entre eles); as ferramentas são uma linha de 32 (48 no toque),
+  a 16 das abas. Provas: `Shared/CDML/v116/evolucao/final2/` (1366, 1024 e 390, texto fictício do tamanho do p90 e do máximo).
 - **Abaixo de 1024** (QA de Design, muda a decisão de 20/11 sobre o painel): a parte escolhida vem logo abaixo das abas e o
   painel do paciente depois dela; o pé do Finalizar fica preso acima da barra de baixo, em toda aba, com folga na página e a
   pilha de avisos acima dele.
@@ -74,7 +85,7 @@ Sobre o mockup do Design (`mockup-atendimento-em-partes.pdf`), aprovado pelo don
 ## As quatro lentes
 
 - 🧑‍💻 **UX.** A tela fica com o que se usa: texto, receita, atestado, pedido de exame e documentos, uma parte por vez. A caixa
-  da evolução é grande (cerca de 1.300 caracteres à vista em 1366). O Finalizar é um só, sempre à vista, e diz o que falta.
+  da evolução nasce do tamanho do p90 das evoluções salvas e cresce sem rolar por dentro; o paciente fica a um clique. O Finalizar é um só, sempre à vista, e diz o que falta.
 - 🛠️ **DX.** Os componentes que saíram da tela continuam no código, com os testes de tela deles renderizando o componente
   sozinho. `SinaisSemMedidaNoAtendimentoTests` prova que não há caixa vazia, com uma prova negativa.
   `AtendimentoEmPartesTelaTests` prova uma parte à vista por vez, o rascunho que fica, um Finalizar só em toda aba e o que

@@ -84,6 +84,14 @@ public class AtendimentoEmPartesTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("#aba-anteriores").Click());
         t.FindAll("[data-acao=ver-paciente]").Should().BeEmpty("fora das partes não há coluna do paciente para abrir");
 
+        // A caixa da evolução cresce com o texto e mostra, no mínimo, o p90 das evoluções salvas (60 linhas); a queixa e o
+        // "Do que você escreveu" ficam numa linha acima dela.
+        var caixa = t.Find("#at-texto");
+        caixa.HasAttribute("data-cresce").Should().BeTrue();
+        t.FindAll(".atendimento-evolucao__topo > .campo #at-queixa").Should().ContainSingle();
+        t.Find("[data-painel-lateral]").GetAttribute("id").Should().Be("at-paciente", "o \"Paciente\" controla o pop-out pelo aria-controls");
+        t.Find("[data-acao=fechar-paciente]").TextContent.Trim().Should().BeEmpty("o Fechar do pop-out é só ícone, com rótulo acessível");
+
         t.FindAll("[data-salvo]").Should().BeEmpty("\"Salvo às\" só depois de salvar de verdade");
         t.FindAll("[data-trilha]").Should().BeEmpty("v116 (dono): a trilha saiu");
         t.Markup.Should().NotContain("Salva sozinha a cada pausa", "v116 (dono): a ajuda saiu");

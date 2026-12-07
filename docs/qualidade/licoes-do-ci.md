@@ -588,3 +588,12 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (v116): depois de "Devolver parte", a linha de Contas a receber › Recebidas tomou o movimento da devolução (tipo Estorno, sem `EstornoDeId`) por ser o último "vivo" da parcela. O Recibo não montava e o Desfazer de 5 min apontava para a devolução. O teste do "Desfazer" só tinha o caso feliz: recebimento sem devolução.
 - Regra: consulta que escolhe "o movimento da linha" diz o tipo que quer (`Pagamento` ou `Recebimento`), não só "não estornado". Toda ação de 1 clique de uma linha tem teste com a conta que JÁ teve devolução ou estorno, e o servidor recusa por regra (não só a tela esconde o botão).
 - Como provar: `DevolucaoNaListaDeRecebidasNoBancoTests` (banco) e `Recebida_com_devolucao_de_parte_mostra_o_devolvido_abre_o_recibo_e_nao_oferece_desfazer` (tela, sobre a prévia com recebida devolvida); sem o filtro de tipo, os dois caem.
+
+## 93. Coluna que vira pop-out: o robô decide pela LARGURA, espera o botão, e fecha antes de clicar embaixo
+- O que aconteceu (v116): a coluna do paciente passou a ficar no botão "Paciente" (primeiro de 1024 a 1279, depois em toda largura ≥ 1024). O `PainelDoPacienteTests` decidia abrir com `if (await verPaciente.IsVisibleAsync())`; com a tela ainda montando, o `IsVisible` (que responde na hora) deu falso, o robô não abriu e o painel estava "hidden" no CI. Depois, com o painel em pop-out sobre a página, o `CopilotoDoConsultorio` abria o "Paciente" e seguia escrevendo: o pop-out interceptou o clique na ficha "Retorno". E o JS que levava o foco ao pop-out usava `offsetParent`, que é `null` em elemento `position: fixed`.
+- Regra:
+  - O que muda com a largura se decide pela largura do robô (`if (largura >= 1024)`) e se espera com `Expect(...).ToBeVisibleAsync`, nunca com `IsVisibleAsync` logo depois de abrir a tela (passo da skill de robôs).
+  - Robô que abre um pop-out para conferir algo o fecha (Esc, conferindo `aria-expanded="false"`) antes de clicar no resto da tela.
+  - "Está à vista?" em JS é `el.getClientRects().length`, não `offsetParent` (que some com `fixed`).
+  - Ao mudar onde um painel aparece, procure nos robôs o atributo do botão que o abre (`ver-paciente`) e o do painel, e rode todos juntos.
+- Como provar: `FullyQualifiedName~PainelDoPaciente|FullyQualifiedName~CopilotoDoConsultorio|FullyQualifiedName~LinhaDoTempo` com `CDML_ROBOS=roteiro`, nas larguras de cada um.
