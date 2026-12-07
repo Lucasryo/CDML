@@ -209,9 +209,14 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
         var contas = chavesP.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Financeiro.Titulo>()
             .Where(t => t.ChaveDeOrigem != null && chavesP.Contains(t.ChaveDeOrigem)), ct).ConfigureAwait(false);
         foreach (var t in contas.Where(ParcelaNaVez.FaltaParcela)) pagos.Remove(chavesDoPrincipal[t.ChaveDeOrigem!]);
+        // Q6 (v117): a conta viva quitada sem recebimento do balcão (o financeiro deu a baixa) também é "Pago": a linha não oferece
+        // Receber (o Receber já diz "Este atendimento já foi pago (registrado pelo financeiro)").
+        foreach (var t in contas.Where(t => t.CanceladoEm == null && t.Parcelas.Count > 0 && t.Parcelas.Sum(p => p.Valor) > 0m && t.Parcelas.Sum(p => p.Saldo) == 0m))
+            pagos.Add(chavesDoPrincipal[t.ChaveDeOrigem!]);
         var comConta = contas.Select(t => chavesDoPrincipal[t.ChaveDeOrigem!]).ToHashSet();
         var semPreco = await SemPrecoAsync(linhas.Select(l => l.A).Where(a => a.ConvenioId == null && !comConta.Contains(a.Id)).ToList(), ct).ConfigureAwait(false);
         var saldos = contas.Where(t => t.CanceladoEm == null).ToDictionary(t => chavesDoPrincipal[t.ChaveDeOrigem!], t => t.Parcelas.Sum(p => p.Saldo));
+        var recebidos = contas.Where(t => t.CanceladoEm == null).ToDictionary(t => chavesDoPrincipal[t.ChaveDeOrigem!], t => t.Parcelas.Sum(p => p.ValorBaixado));
         // O extra que o médico acrescentou (rodada v13): a conta do extra do atendimento, ainda com saldo, se recebe na saída.
         // v109: também o convênio (o procedimento a mais que a recepção acrescentou é particular, pago pelo paciente).
         var chavesDoExtra = linhas.Select(l => l.A.Id).Distinct().ToDictionary(ServicoDoBalcao.ChaveDoExtra, id => id);
@@ -237,6 +242,7 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
                     a.ChamadoEm, a.SalaId is { } sala ? salas.GetValueOrDefault(sala) : null, a.Chamadas, a.SaiuEm, pagos.Contains(a.Id), comExtra.Contains(a.Id))
                 {
                     TabelaDoConvenioId = a.TabelaDoConvenioId,
+                    SemPacote = a.SemPacote,
                     Pacote = pacotes.GetValueOrDefault(a.Id)?.Frase,
                     PacoteAcabando = pacotes.GetValueOrDefault(a.Id) is { } cobertura && (cobertura.Acabando || cobertura.Vencendo),
                     FormaPaga = formas.GetValueOrDefault(a.Id),
@@ -246,6 +252,7 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
                     SemConta = a.ConvenioId is null && !comConta.Contains(a.Id),
                     SemPreco = semPreco.Contains(a.Id),
                     ADevolver = aDevolver.TryGetValue(a.Id, out var devolver) ? devolver : null,
+                    ValorRecebido = recebidos.TryGetValue(a.Id, out var recebido) && recebido > 0m ? recebido : null,
                 };
             })
             .ToList();

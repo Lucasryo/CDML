@@ -56,7 +56,7 @@ public class ContasPaginadasNoBancoTests
         await ContaAsync(await QuemAsync("Convênio Exemplo", tipo: TipoDeContraparte.Convenio), 50m, -3);   // convênio vencida
         var paga = await ContaAsync(ana, 80m, 10, descricao: "Exame fictício pago");     // vence em 10 dias, paga hoje
         var parcelaPaga = (await a.Banco().Set<Titulo>().Include(t => t.Parcelas).SingleAsync(t => t.Id == paga)).Parcelas.Single().Id;
-        (await contas.PagarAsync(parcelaPaga, Guid.NewGuid())).Sucesso.Should().BeTrue();
+        (await contas.PagarAsync(parcelaPaga, Guid.NewGuid(), formaId: await a.FormaAsync())).Sucesso.Should().BeTrue();
 
         var todas = await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.AVencer, TamanhoDaPagina: 200));
         todas.Abas.Should().Equal(new TotalDaAba(AbaDasContas.AVencer, 7, 700m), new TotalDaAba(AbaDasContas.Vencidas, 1, 50m), new TotalDaAba(AbaDasContas.Pagas, 1, 80m));

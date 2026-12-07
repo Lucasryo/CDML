@@ -1,7 +1,12 @@
 using System.Globalization;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Contas;
 using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recepcao;
+using CDML.Aplicacao.Recursos;
+using CDML.Dominio.Financeiro;
+using CDML.Dominio.Recursos;
 
 namespace CDML.Aplicacao.Analise.Resumo;
 
@@ -47,20 +52,69 @@ public static class RegrasDasPendenciasDaGestao
     }
 }
 
+/// <summary>
+/// v117 (TOP5 do financeiro, item 3; L4/L8 do teste de leigo): o que pede ação no dinheiro e ficava espalhado. Cada linha lê a MESMA
+/// leitura da tela de origem (regra de UX 13): a faixa dos atendidos sem conta e a das devoluções de Contas a receber, e a aba A vencer
+/// de Contas a pagar filtrada pelos próximos 3 dias. Aqui só se escreve a linha.
+/// </summary>
+public static class RegrasDosAlertasDoDinheiro
+{
+    /// <summary>Até quantos dias à frente a conta a pagar "vence logo".</summary>
+    public const int DiasParaVencer = 3;
+
+    public static Pendencia? DeAtendidosSemConta(IReadOnlyList<AtendidoSemConta> atendidos)
+    {
+        ArgumentNullException.ThrowIfNull(atendidos);
+        if (atendidos.Count == 0) return null;
+        var maisAntigo = atendidos.Min(a => a.Data);
+        var semPreco = atendidos.Count(a => a.Valor is null);
+        var apoio = $"O mais antigo é de {maisAntigo.ToString("dd/MM", CultureInfo.InvariantCulture)}" + (semPreco > 0 ? $"; {Plural.Contagem(semPreco, "sem preço na tabela", "sem preço na tabela")}" : string.Empty);
+        var valor = atendidos.Where(a => a.Valor is not null).Sum(a => a.Valor!.Value);
+        return new Pendencia(TiposDePendencia.AtendidosSemConta, "Contas a receber", $"{Plural.Contagem(atendidos.Count, "atendido", "atendidos")} sem conta a receber.",
+            valor > 0 ? valor : null, maisAntigo, "Lançar", null, atendidos.Count, Plural.Palavra(atendidos.Count, "Atendido sem conta", "Atendidos sem conta"), apoio);
+    }
+
+    public static Pendencia? DeDevolucoes(int pacientes, decimal total)
+    {
+        if (pacientes == 0 || total <= 0m) return null;
+        var quem = Plural.Contagem(pacientes, "paciente", "pacientes");
+        return new Pendencia(TiposDePendencia.DevolverAPacientes, "Devoluções", $"Devolver {Dinheiro.Formatar(total)} a {quem}.", total, null, "Devolver", null,
+            pacientes, $"Devolver {Dinheiro.Formatar(total)}", $"a {quem}");
+    }
+
+    public static Pendencia? DePagarVencendo(TotalDaAba aVencer, DateOnly hoje)
+    {
+        ArgumentNullException.ThrowIfNull(aVencer);
+        if (aVencer.Quantidade == 0) return null;
+        // (a leitura: as parcelas a pagar em aberto com vencimento de hoje até hoje + 3, a mesma janela da aba A vencer filtrada)
+        var contas = Plural.Contagem(aVencer.Quantidade, "conta a pagar", "contas a pagar");
+        return new Pendencia(TiposDePendencia.PagarVencendo, "Contas a pagar", $"{contas} {(aVencer.Quantidade == 1 ? "vence" : "vencem")} em até {DiasParaVencer} dias.",
+            aVencer.Soma, hoje.AddDays(DiasParaVencer), "Pagar", null, aVencer.Quantidade, Plural.Palavra(aVencer.Quantidade, "Conta a pagar vencendo", "Contas a pagar vencendo"),
+            $"até {hoje.AddDays(DiasParaVencer).ToString("dd/MM", CultureInfo.InvariantCulture)}");
+    }
+}
+
 /// <summary>As pendências de fora do financeiro que entram em "Precisa de você" (<see cref="RegrasDasPendenciasDaGestao"/>).</summary>
 public interface IPendenciasDaGestao
 {
-    Task<IReadOnlyList<Pendencia>> ListarAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<Pendencia>> ListarAsync(CancellationToken ct = default) => ListarAsync(true, ct);
+
+    /// <summary>
+    /// v117: <paramref name="comOsAlertasDoDinheiro"/> falso para o sino da moldura: os alertas do dinheiro (TOP5 item 3) moram no
+    /// "Precisa de você" do Início e não somam idas ao banco a cada tela (Chefe, 07/12/2026: a Recepção do dia no número da main).
+    /// </summary>
+    Task<IReadOnlyList<Pendencia>> ListarAsync(bool comOsAlertasDoDinheiro, CancellationToken ct = default);
 }
 
 /// <summary>
 /// Lê, em sequência, a fila de Glosas (só para quem vê o faturamento) e o resumo dos Repasses do mês que acabou (para quem vê o
 /// financeiro). Quem não vê uma das duas não recebe a linha dela.
 /// </summary>
-public sealed class ServicoDasPendenciasDaGestao(IUsuarioAtual usuario, IRelogio relogio, IConsultasDoFaturamento? faturamento = null, IServicoDeRepasses? repasses = null)
+public sealed class ServicoDasPendenciasDaGestao(IUsuarioAtual usuario, IRelogio relogio, IConsultasDoFaturamento? faturamento = null, IServicoDeRepasses? repasses = null,
+    IAtendidosSemConta? atendidos = null, CDML.Aplicacao.Financeiro.Dados.IDadosDoFinanceiro? dados = null, IServicoDeRecursos? recursos = null)
     : IPendenciasDaGestao
 {
-    public async Task<IReadOnlyList<Pendencia>> ListarAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<Pendencia>> ListarAsync(bool comOsAlertasDoDinheiro, CancellationToken ct = default)
     {
         var lista = new List<Pendencia>();
         if (faturamento is not null && usuario.Pode(PermissoesDoFaturamento.Ver)
@@ -74,6 +128,27 @@ public sealed class ServicoDasPendenciasDaGestao(IUsuarioAtual usuario, IRelogio
             && RegrasDasPendenciasDaGestao.DeRepasses(await repasses.ResumirAsync(anterior.Year, anterior.Month, ct).ConfigureAwait(false)) is { } repasse)
         {
             lista.Add(repasse);
+        }
+
+        // v117 (TOP5 item 3): os alertas do dinheiro, para quem vê o financeiro, em sequência (nunca em paralelo no mesmo contexto).
+        if (comOsAlertasDoDinheiro && usuario.Pode(PermissoesDoFinanceiro.Ver) && await RecursoNoMotor.LigadoAsync(recursos, RecursosDaClinicaV117.AlertasDoDinheiro, ct).ConfigureAwait(false))
+        {
+            if (atendidos is not null && RegrasDosAlertasDoDinheiro.DeAtendidosSemConta(await atendidos.ListarAsync(ct).ConfigureAwait(false)) is { } semConta) lista.Add(semConta);
+            if (dados is not null)
+            {
+                // Uma consulta para cada (o sino relê a moldura): o total a devolver e as parcelas a pagar dos próximos 3 dias.
+                var (pacientes, total) = await ServicoDasDevolucoesPendentes.ResumoAsync(dados, ct).ConfigureAwait(false);
+                if (RegrasDosAlertasDoDinheiro.DeDevolucoes(pacientes, total) is { } devolver) lista.Add(devolver);
+                var hoje = relogio.Hoje;
+                var ate = hoje.AddDays(RegrasDosAlertasDoDinheiro.DiasParaVencer);
+                var saldos = await dados.ListarAsync(
+                    from t in dados.Ler<Titulo>()
+                    where t.Natureza == NaturezaDoTitulo.Pagar && t.CanceladoEm == null
+                    from p in t.Parcelas
+                    where p.ValorBaixado < p.Valor && p.Vencimento >= hoje && p.Vencimento <= ate
+                    select p.Valor - p.ValorBaixado, ct).ConfigureAwait(false);
+                if (RegrasDosAlertasDoDinheiro.DePagarVencendo(new TotalDaAba(AbaDasContas.AVencer, saldos.Count, saldos.Sum()), hoje) is { } vencendo) lista.Add(vencendo);
+            }
         }
 
         return lista;

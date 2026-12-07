@@ -69,6 +69,16 @@
 .balcao-receber__lado { position: sticky; top: 0; }
 .flutua__corpo .balcao-receber__lado [data-pe-do-receber] { position: static; margin-bottom: 0; padding: var(--esp-16) 0 0; }
 .balcao-parte .balcao-forma { justify-content: flex-start; }
+/* v117 (Qualidade, Q14: Receber › Dividir a 1024×768): o pé preso ao fim da área que rola (pix conferido + duas ações empilhadas)
+   cobria quase toda a altura útil do pop-out: as formas da divisão ficavam numa linha e o que falta sumia. Dividindo em tela baixa, o
+   pé segue a leitura (depois das partes); e na chegada a coluna do paciente cede espaço à do pagamento abaixo de 1280. */
+@media (max-height: 800px) {
+  .flutua__corpo [data-receber-embutido]:has([data-dividir]) [data-pe-do-receber] { position: static; margin-bottom: 0; padding-bottom: 0; }
+}
+@media (max-width: 1279px) { @media not all and (max-width: 767px) {
+  .detalhe-grande__colunas:has([data-receber-na-chegada]) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
+}
 @media (max-width: 767px) {
   .balcao-receber { grid-template-columns: minmax(0, 1fr); }
   .balcao-receber__lado { position: static; }

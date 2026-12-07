@@ -189,11 +189,12 @@ else
                            pop-out; o pé dele faz os dois atos: "Receber R$ X e registrar chegada" ou "Só registrar a chegada". *@
                         <section class="pilha g-8" aria-label="Receber na chegada" data-receber-na-chegada>
                             <ReceberNoBalcao AgendamentoId="@a.AgendamentoId" Paciente="@a.Paciente" Embutido="true"
-                                             RotuloDaAcao="@(t => $"Receber {t} e registrar chegada")" RotuloDoCancelar="Só registrar a chegada" RotuloSemPreco="Registrar a chegada"
+                                             RotuloDaAcao="@(t => $"Receber {t} e registrar chegada")" RotuloDoCancelar="Só registrar a chegada" RotuloSemPreco="Registrar a chegada" OnComprovante="id => _reciboDoDetalhe = (a.AgendamentoId, id)"
                                              OnRecebido="() => RegistrarChegadaDepoisAsync(a, pago: true)" OnFechar="() => RegistrarChegadaDepoisAsync(a, pago: false)" />
                         </section>
                     }
                 }
+                @if (ReciboDoDetalhe(a) is { } reciboDoDetalhe) {<p class="linha linha--quebra g-8" data-recibo-da-chegada><span class="t-14">Recebido e na sala de espera.</span><Botao Tipo="secundario" Compacto="true" Icone="arquivo" Href="@($"recepcao/comprovante/{reciboDoDetalhe}")" data-acao="imprimir-recibo">Imprimir recibo</Botao></p>}
                 else if (a.AvisoDeCarteirinha is { } aviso && a.Aberto)
                 {
                     <Aviso Tipo="atencao">@aviso</Aviso>
@@ -229,13 +230,16 @@ else
     <ChildContent>
         @if (_rCancelar is { Ok: false, Erros.Count: 0 } rc) {<Aviso Tipo="erro">@rc.Mensagem</Aviso>}
         <CampoTexto Rotulo="Motivo" Id="ca-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rCancelar?.Erro("Motivo")" Dica="Por exemplo: o paciente pediu, o profissional não atende." data-foco />
+        @if (_cancelando is { } pagoAoCancelar && RotulosDaRecepcao.AvisoDoCancelarPago(pagoAoCancelar, PodeEstornar) is { } avisoDoPago) {<Aviso Tipo="atencao" data-cancelar-pago>@avisoDoPago</Aviso>}
     </ChildContent>
-    <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao><Botao Tipo="perigo" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">Cancelar o horário</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _cancelando = null">Voltar</Botao>@* Q5 (v117): pago, "Só cancelar" (fica em Devolver) ou cancelar e devolver junto *@
+        <Botao Tipo="@(DevolveAoCancelar ? "texto" : "perigo")" OnClick="CancelarAsync" RotuloAoGravar="Cancelando…" data-acao="confirmar-cancelamento">@(DevolveAoCancelar ? "Só cancelar o horário" : "Cancelar o horário")</Botao>
+        @if (DevolveAoCancelar) {<Botao Tipo="perigo" OnClick="CancelarEDevolverAsync" RotuloAoGravar="Cancelando…" data-acao="cancelar-e-estornar">@(PodeEstornar ? "Cancelar e devolver o pagamento" : "Cancelar e pedir a devolução")</Botao>}</Rodape>
 </Flutuante>
 
 @* ───────────── Encaixe / chegou sem horário (guia, v88) ───────────── *@
 <CorrigirAtendimento Agendamento="_correcao" OnFechar="() => _correcao = null" OnCorrigido="CorrigidoAsync" /><TrocarFormaDoAtendimento Agendamento="_trocandoForma" Convenios="_convenios" OnFechar="() => _trocandoForma = null" OnFeito="TrocaFeitaAsync" /><CorrigirODia Aberto="_corrigindoODia" Dia="_dia" Itens="@(_leitura.Dado?.Itens ?? [])" OnFechar="() => _corrigindoODia = false" OnCorrigido="CorrigidoAsync" />
-<GuiaDeEncaixe Aberto="_encaixe" OnFechar="() => _encaixe = false" OnEncaixado="EncaixadoAsync" OnRegistrarChegada="ChegadaDoEncaixeAsync" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="TrocaFeitaAsync" /><AcrescentarProcedimento AgendamentoId="_acrescentando" OnFechar="() => _acrescentando = null" OnFeito="TrocaFeitaAsync" />
+<GuiaDeEncaixe Aberto="_encaixe" OnFechar="() => _encaixe = false" OnEncaixado="EncaixadoAsync" OnRegistrarChegada="ChegadaDoEncaixeAsync" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="TrocaFeitaAsync" /><AcrescentarProcedimento AgendamentoId="_acrescentando" OnFechar="() => _acrescentando = null" OnFeito="TrocaFeitaAsync" /><PacoteDoAtendimento AgendamentoId="_pacoteDoAtendimento?.AgendamentoId" Paciente="@_pacoteDoAtendimento?.Paciente" SemPacote="_pacoteDoAtendimento?.SemPacote == true" OnFechar="() => _pacoteDoAtendimento = null" OnFeito="TrocaFeitaAsync" />
 
 @if (_mesa.Dado is { } mesaDoPainel)
 {
@@ -1078,9 +1082,9 @@ else
     private int AReceberNoDia(FilaDoDia f) => f.Itens.Count(a => a.Situacao is not (SituacaoDoAgendamento.Faltou or SituacaoDoAgendamento.Cancelado) && (a.AReceber || a.ExtraAReceber));
 
     /// <summary>O que já foi feito, no lugar do botão: o visto e o texto (estado nunca só por cor).</summary>
-    private static RenderFragment Feito(string texto, string tom = "sucesso", string? apoio = null) => __builder =>
+    private static RenderFragment Feito(string texto, string tom = "sucesso", string? apoio = null, string? curto = null) => __builder =>
     {
-        <span class="feito-na-linha feito-na-linha--@tom" data-feito="@texto"><Icone Nome="check" /><span>@texto</span></span>
+        <span class="feito-na-linha feito-na-linha--@tom" data-feito="@texto" title="@(curto is null ? null : texto)"><Icone Nome="check" /><span>@(curto ?? texto)</span></span>
         @if (apoio is not null) {<span class="t-12 suave feito-na-linha__apoio" data-etapa-texto>@apoio</span>}
     };
 
@@ -1117,7 +1121,7 @@ else
             <Botao Tipo="principal" Compacto="true" OnClick="() => SelecionarAsync(a)" RotuloAcessivel="@($"Receber o extra de {a.Paciente}")" data-acao-rapida="receber-extra">Receber extra</Botao>
             return;
         }
-        if (a.Particular && a.Pago) { @Feito(RotulosDaRecepcao.Pagamento(a)?.Texto ?? "Pago"); return; }
+        if (a.Particular && a.Pago) { var pago = RotulosDaRecepcao.Pagamento(a)?.Texto ?? "Pago"; @Feito(pago, curto: PagoNoLugar(pago)); return; }
         if (a.Pacote is { } pacote)
         {
             // v96: a frase inteira ("Pacote Fisioterapia · 10 sessões · sessão 9 de 10 · resta 1") não cabe no lugar (128 px) e

@@ -86,6 +86,10 @@ public class TrocaDeFormaNoBancoTests
         recusada.Mensagem.Should().Contain("já teve parte devolvida");
         (await RecebimentoAsync(a, recebido.RecebimentoId)).Partes.Single().Forma.Should().Be(FormaNoBalcao.Pix);
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(x => x.Acao == "balcao.forma-trocada")).Should().Be(0);
+        // v117 (LQ1): a lista do dia marca o comprovante, e a tela deixa de oferecer "Trocar a forma" (que só traria a recusa).
+        var dia = await a.Servico<IServicoDasEntradasESaidas>().DiaAsync(new FiltroDoDia(a.Relogio.Hoje));
+        dia.Lancamentos.Where(l => l.RecebimentoId == recebido.RecebimentoId && l.Tipo == TipoDoLancamentoDoDia.Entrada)
+            .Should().NotBeEmpty().And.OnlyContain(l => l.TeveParteDevolvida);
     }
 
     /// <summary>Revisão da Qualidade: cada forma entra uma vez no comprovante. O dividido que já tem a forma de destino não troca.</summary>

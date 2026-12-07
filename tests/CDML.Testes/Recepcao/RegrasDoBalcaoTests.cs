@@ -196,4 +196,13 @@ public class RegrasDoBalcaoTests
         caixa.Conferir("Troco dado a mais; conversado com a recepção.", new Autor(Guid.NewGuid(), "Renata Gestora"), Agora);
         caixa.Conferido.Should().BeTrue();
     }
+
+    /// <summary>v117 (LQ5): a segunda sessão ouve quem recebeu e a hora da clínica (UTC 13:42 = 10:42 em São Paulo).</summary>
+    [Fact]
+    public void Ja_recebido_diz_quem_e_a_hora_da_clinica()
+    {
+        JaRecebidoNoBalcao.Frase("Ana Recepção Fictícia", new DateTimeOffset(2026, 12, 7, 13, 42, 0, TimeSpan.Zero))
+            .Should().Be("Já recebido por Ana Recepção Fictícia às 10:42.");
+        JaRecebidoNoBalcao.Frase(" ", new DateTimeOffset(2026, 12, 7, 13, 42, 0, TimeSpan.Zero)).Should().StartWith("Já recebido às 10:42");
+    }
 }

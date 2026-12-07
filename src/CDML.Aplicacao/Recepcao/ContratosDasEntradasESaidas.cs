@@ -44,6 +44,9 @@ public sealed record LancamentoDoDia(
     Guid? LancadoPorId = null,
     string? MotivoDoDesfazer = null)
 {
+    /// <summary>v117 (LQ1): o comprovante já teve parte devolvida: a forma não se troca mais (a tela não oferece "Trocar a forma").</summary>
+    public bool TeveParteDevolvida { get; init; }
+
     /// <summary>
     /// A chave da linha na lista (o @key da tabela). Produção, 01/12/2026: o recibo recebido e devolvido no MESMO dia gera a entrada
     /// e a devolução com o mesmo Id e a mesma forma; "Id:Forma" repetia e o Blazor derrubava a tela. O tipo entra na chave.

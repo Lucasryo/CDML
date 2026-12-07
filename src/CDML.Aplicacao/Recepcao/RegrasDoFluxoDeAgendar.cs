@@ -13,6 +13,15 @@ public static class RegrasDoFluxoDeAgendar
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     /// <summary>
+    /// v117 (Qualidade, Q13): a clínica tem tipos para agendar, mas nenhum de consulta ativo (a tabela antiga deixava só o preço
+    /// "Consulta (qualquer)"): o Agendar oferecia só "Retorno" sem dizer por quê. Lista vazia já tem o próprio aviso.
+    /// </summary>
+    public static bool SemConsulta(IReadOnlyList<TipoDeAtendimentoNaTela> tipos) =>
+        tipos is { Count: > 0 } && !tipos.Any(t => t.Ativo && t.Natureza == CDML.Dominio.Recepcao.TipoDeAgendamento.Consulta);
+
+    public const string AvisoSemConsulta = "Não há tipo Consulta para agendar. Peça à gerência para criar em Configuração › Serviços e preços.";
+
+    /// <summary>
     /// O tipo que o Agendar escolhe sozinho para o profissional (CI v91): v95 (dono, 29/11: "Retirar todo vínculo de especialidade"), o
     /// tipo que ele mais marcou (<see cref="ProfissionalNaAgenda.TipoMaisUsado"/>), se ainda ativo; sem histórico, a consulta, quando a
     /// clínica tem UMA só; com várias, nenhum (a recepção escolhe; nunca um palpite). A grade do dia e da semana e o calendário calculam

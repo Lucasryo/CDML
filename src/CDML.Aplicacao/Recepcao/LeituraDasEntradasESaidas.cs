@@ -72,6 +72,10 @@ public static class LeituraDasEntradasESaidas
             : (await dados.ListarAsync(dados.Ler<Categoria>().Where(c => categoriaIds.Contains(c.Id)).Select(c => new { c.Id, c.Codigo, c.Nome }), ct).ConfigureAwait(false))
                 .ToDictionary(c => c.Id, c => $"{c.Codigo} {c.Nome}");
 
+        // v117 (Qualidade, LQ1): o comprovante que já teve parte devolvida (em qualquer dia) não oferece "Trocar a forma" (o motor recusa).
+        var doPeriodo = recebimentos.Where(r => r.Data >= de && r.Data <= ate).Select(r => r.Id).ToList();
+        var comParteDevolvida = doPeriodo.Count == 0 ? [] : (await dados.ListarAsync(dados.Ler<DevolucaoNoBalcao>().Where(d => doPeriodo.Contains(d.RecebimentoId))
+            .Select(d => d.RecebimentoId).Distinct(), ct).ConfigureAwait(false)).ToHashSet();
         foreach (var r in recebimentos.Where(r => r.Data >= de && r.Data <= ate))
         {
             var situacao = r.Estornado ? SituacaoDoLancamento.Estornado : r.EstornoPedido ? SituacaoDoLancamento.EstornoPedido : SituacaoDoLancamento.Valido;
@@ -79,7 +83,7 @@ public static class LeituraDasEntradasESaidas
             foreach (var p in r.Partes)
             {
                 linhas.Add(new EntradaOuSaida(r.Data, new LancamentoDoDia(r.Id, TipoDoLancamentoDoDia.Entrada, r.RecebidoEm, r.Referente, paciente, p.Forma, p.Valor,
-                    r.RecebidoPorNome, situacao, r.Id, null, r.NumeroFormatado), r.AgendamentoId));
+                    r.RecebidoPorNome, situacao, r.Id, null, r.NumeroFormatado) { TeveParteDevolvida = comParteDevolvida.Contains(r.Id) }, r.AgendamentoId));
             }
         }
 

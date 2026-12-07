@@ -56,7 +56,7 @@ public sealed partial class AvisosSobreAsLeituras(IPainelFinanceiro painel, ICon
             try
             {
                 var hoje = relogio.Hoje;
-                var p = await painel.LerAsync(hoje.Year, hoje.Month, ct);
+                var p = await painel.LerParaOSinoAsync(hoje.Year, hoje.Month, ct);
                 // A meta que falta também vem na fila do Início; aqui ela tem fonte própria (abaixo), que vale também para quem não vê o financeiro.
                 itens.AddRange(p.Pendencias.Where(x => x.Href.Length > 0 && !EnderecosDaMeta.Contains(x.Href)).Select(x => new AvisoDaCentral(
                     $"fila:{x.Href}:{x.Titulo ?? x.Texto}", x.Estado, x.Titulo ?? x.Texto, x.Titulo is null ? x.Rotulo : x.Apoio, x.Href, x.Quantidade)));

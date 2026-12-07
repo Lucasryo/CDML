@@ -67,7 +67,7 @@ public class DevolucaoParcialNoBancoTests
         (await a.Banco().Set<AjusteDeValorDoTitulo>().SingleAsync(x => x.TituloId == conta.Id)).Should()
             .Match<AjusteDeValorDoTitulo>(x => x.Valor == -100m && x.Origem == ServicoDoBalcao.OrigemDaDevolucaoParcial);
         Recepcao(a);
-        (await balcao.CobrancaAsync(c.Agendamento))!.Impedimento.Should().Be("Este atendimento já foi recebido.");
+        (await balcao.CobrancaAsync(c.Agendamento))!.Impedimento.Should().StartWith("Já recebido por ");
         (await ExtraDoAtendimentoNoBancoTests.FinalizarAsync(a, c.Agendamento)).Should().BeNull("a devolução é o novo valor combinado: a finalização não cobra a diferença");
 
         // O comprovante segue válido pelo resto e mostra a devolução.

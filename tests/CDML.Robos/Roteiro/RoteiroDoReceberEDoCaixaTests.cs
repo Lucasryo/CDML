@@ -27,8 +27,12 @@ public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : R
         var linha = p.Locator("main tbody tr[data-conta]").Filter(new() { Has = p.Locator("[data-acao=pagar-1-clique]") }).First;
         var quem = await linha.GetAttributeAsync("data-conta") ?? string.Empty;
 
-        s.Passo($"{quem}: clique DUPLO em Receber");
-        await linha.Locator("[data-acao=pagar-1-clique]").DblClickAsync();
+        // TOP5 item 5 (v117): Receber pergunta "Como pagou?" (a forma nunca é adivinhada); o clique DUPLO vai na forma.
+        s.Passo($"{quem}: Receber e clique DUPLO na forma");
+        await linha.Locator("[data-acao=pagar-1-clique]").ClickAsync();
+        var forma = p.Locator("[data-formas-do-receber] [data-forma]").First;
+        await Expect(forma).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await forma.DblClickAsync();
         await Expect(p.Locator("[data-pago-agora]")).ToBeVisibleAsync();
         await Expect(p.Locator("[data-pago-agora]")).ToContainTextAsync(quem);
         await Expect(vencidas.Locator("span.num.suave").First).ToHaveTextAsync(new System.Text.RegularExpressions.Regex($@"^\s*{antes - 1}\s*$"));

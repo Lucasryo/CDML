@@ -258,8 +258,14 @@ public sealed record AgendamentoNaTela(
     /// <summary>O pacote que cobre está acabando (restam poucas sessões) ou vencendo em até 7 dias: o selo vem em atenção.</summary>
     public bool PacoteAcabando { get; init; }
 
+    /// <summary>v117 (LQ2): a recepção tirou o pacote deste atendimento ("Não usar o pacote"): a linha oferece "Usar o pacote de novo".</summary>
+    public bool SemPacote { get; init; }
+
     /// <summary>v114: o que falta devolver ao paciente deste atendimento (a conta paga ficou mais barata).</summary>
     public decimal? ADevolver { get; init; }
+
+    /// <summary>Q5 (v117): o que a conta viva do atendimento já recebeu (balcão ou financeiro): o aviso de "Cancelar o horário".</summary>
+    public decimal? ValorRecebido { get; init; }
 
     /// <summary>O recebimento do balcão (vivo) deste atendimento: o que "Cancelar e estornar o pagamento" devolve.</summary>
     public Guid? RecebimentoId { get; init; }

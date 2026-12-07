@@ -345,7 +345,7 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
         : a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou ? "Horário cancelado ou com falta: não há valor a ajustar."
         : a.ConvenioId is not null ? "Atendimento de convênio: o valor vem da guia, não do balcão."
         : titulo is null && await PacoteQueCobre.DoAtendimentoAsync(Dados, a, Hoje, ct).ConfigureAwait(false) is { } pacote
-            ? $"Coberto pelo pacote {pacote.Nome}: o valor é o do pacote. Para cobrar à parte, use “Não usar o pacote neste atendimento”."
+            ? $"Coberto pelo pacote {pacote.Nome}: o valor é o do pacote. Para cobrar à parte, use “Não usar o pacote” na linha do paciente."
         : null;
 
     private Task<Titulo?> TituloAsync(Guid agendamentoId, bool rastrear, CancellationToken ct)

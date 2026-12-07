@@ -304,7 +304,7 @@
                 {
                     <CampoEscolha Rotulo="Tipo de atendimento" Id="fa-tipo" Opcoes="EscolhaDoTipo()" Valor="@_tipoId?.ToString()" ValorChanged="TrocarTipoAsync" Escolha="Escolha o tipo"
                                   Procurar="Consulta, retorno, exame, DIU…" Erro="@_avisoDoTipo"
-                                  Dica="@(_tipoId is null && _avisoDoTipo is null ? "Escolha o que vai ser feito: a duração e o preço vêm do tipo." : null)" data-tipo-escolhido="@(_tipoId is null ? "nao" : "sim")" />
+                                  Dica="@(RegrasDoFluxoDeAgendar.SemConsulta(_tipos) ? RegrasDoFluxoDeAgendar.AvisoSemConsulta : _tipoId is null && _avisoDoTipo is null ? "Escolha o que vai ser feito: a duração e o preço vêm do tipo." : null)" data-tipo-escolhido="@(_tipoId is null ? "nao" : "sim")" />
                 }
             </div>
             @if (_umaColuna) {<CampoVaiPor Id="fa-convenio" Convenios="_convenios" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" PacienteId="_pacienteId" Sugerir="true" />}

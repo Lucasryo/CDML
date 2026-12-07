@@ -118,7 +118,7 @@ else
             var cb = _cobranca;
             if (cb.Comprovante is { } ja)
             {
-                <Aviso Tipo="sucesso" data-ja-recebido><ChildContent>Este atendimento já foi recebido.</ChildContent>
+                <Aviso Tipo="sucesso" data-ja-recebido><ChildContent>@(cb.Impedimento is { } quemRecebeu && quemRecebeu.StartsWith("Já recebido", StringComparison.Ordinal) ? quemRecebeu : "Este atendimento já foi recebido.")</ChildContent>
                     <Acao><Botao Compacto="true" Href="@($"recepcao/comprovante/{ja}")">Ver o comprovante</Botao></Acao></Aviso>
             }
             else if (cb.Impedimento is { } impedimento)

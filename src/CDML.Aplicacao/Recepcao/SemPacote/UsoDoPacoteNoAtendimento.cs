@@ -15,10 +15,10 @@ public interface IUsoDoPacoteNoAtendimento
 {
     Task<UsoDoPacote> EstadoAsync(Guid agendamentoId, CancellationToken ct = default);
 
-    /// <summary>Recepcao.AjustarValorDoAtendimento. A sessão volta (ou não baixa) e a conta nasce pela tabela da forma atual.</summary>
+    /// <summary>Recepcao.Agendar (v117, LQ2: era o AjustarValor, que a recepção perdeu). A sessão volta (ou não baixa) e a conta nasce pela tabela da forma atual.</summary>
     Task<Resultado> NaoUsarAsync(Guid agendamentoId, string? motivo, CancellationToken ct = default);
 
-    /// <summary>Recepcao.AjustarValorDoAtendimento. Só enquanto a conta avulsa não tem recebimento: ela sai e o pacote volta a cobrir.</summary>
+    /// <summary>Recepcao.Agendar (v117, LQ2). Só enquanto a conta avulsa não tem recebimento: ela sai e o pacote volta a cobrir.</summary>
     Task<Resultado> UsarDeNovoAsync(Guid agendamentoId, CancellationToken ct = default);
 }
 
@@ -31,7 +31,7 @@ public sealed class ServicoDoUsoDoPacote(IDadosDoFinanceiro dados, IUsuarioAtual
     public async Task<UsoDoPacote> EstadoAsync(Guid agendamentoId, CancellationToken ct = default)
     {
         var a = await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), ct).ConfigureAwait(false);
-        if (a is null || !a.Vivo || a.ConvenioId is not null || !Usuario.Pode(PermissoesDaRecepcao.AjustarValorDoAtendimento)) return new UsoDoPacote(null, false);
+        if (a is null || !a.Vivo || a.ConvenioId is not null || !Usuario.Pode(PermissoesDaRecepcao.Agendar)) return new UsoDoPacote(null, false);
         if (a.SemPacote)
         {
             a.UsarOPacote(true); // leitura sem rastreio: só para perguntar se o pacote ainda cobriria
@@ -42,7 +42,7 @@ public sealed class ServicoDoUsoDoPacote(IDadosDoFinanceiro dados, IUsuarioAtual
     }
 
     public Task<Resultado> NaoUsarAsync(Guid agendamentoId, string? motivo, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.AjustarValorDoAtendimento, async () =>
+        ExecutarAsync(PermissoesDaRecepcao.Agendar, async () =>
         {
             var porque = (motivo ?? string.Empty).Trim();
             if (porque.Length == 0) throw new RegraVioladaException("Diga o motivo.", "motivo");
@@ -58,7 +58,7 @@ public sealed class ServicoDoUsoDoPacote(IDadosDoFinanceiro dados, IUsuarioAtual
         }, ct);
 
     public Task<Resultado> UsarDeNovoAsync(Guid agendamentoId, CancellationToken ct = default) =>
-        ExecutarAsync(PermissoesDaRecepcao.AjustarValorDoAtendimento, async () =>
+        ExecutarAsync(PermissoesDaRecepcao.Agendar, async () =>
         {
             var a = await AtendimentoAsync(agendamentoId, ct).ConfigureAwait(false);
             if (!a.SemPacote) throw new RegraVioladaException("Este atendimento já usa o pacote: recarregue a tela.", "pacote");

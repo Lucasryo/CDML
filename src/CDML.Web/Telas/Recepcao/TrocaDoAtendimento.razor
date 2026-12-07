@@ -63,7 +63,7 @@
             }
             @if (_previa is { } p) {@Resumo(p)}
         }
-        @if (SoValor && AgendamentoId is { } alvo) {<UsoDoPacoteNaTela AgendamentoId="alvo" OnFeito="RelerAsync" />}
+        @* v117 (LQ2): o "Não usar o pacote" saiu daqui: é ação própria da linha (PacoteDoAtendimento), com a permissão de agendar. *@
     </ChildContent>
     <Rodape>
         @if (_feito is { ADevolver: > 0 } devolver)

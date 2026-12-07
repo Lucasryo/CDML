@@ -1,0 +1,32 @@
+@namespace CDML.Web.Telas.Recepcao
+@* v117 (Chefe, LQ2, 07/12/2026): "Não usar o pacote" saiu de dentro do Ajustar valor (que a recepção não tem mais) e virou ação
+   própria da linha, com a permissão de agendar. O pop-out pequeno só hospeda o UsoDoPacoteNaTela (a regra mora no motor). *@
+
+<Flutuante Aberto="AgendamentoId is not null" OnFechar="OnFechar" Id="pacote-do-atendimento" Tipo="modal modal--dialogo"
+           Titulo="@(SemPacote ? "Usar o pacote de novo" : "Não usar o pacote")" Subtitulo="@Paciente">
+    <ChildContent>
+        @if (AgendamentoId is { } alvo)
+        {
+            <div data-pacote-do-atendimento="@(SemPacote ? "voltar" : "tirar")">
+                <UsoDoPacoteNaTela AgendamentoId="alvo" SemDivisor="true" OnFeito="FeitoAsync" />
+            </div>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao Tipo="secundario" OnClick="OnFechar" data-acao="fechar-pacote-do-atendimento">Fechar</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public Guid? AgendamentoId { get; set; }
+    [Parameter] public string? Paciente { get; set; }
+    [Parameter] public bool SemPacote { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    [Parameter] public EventCallback OnFeito { get; set; }
+
+    private async Task FeitoAsync()
+    {
+        await OnFeito.InvokeAsync();
+        await OnFechar.InvokeAsync();
+    }
+}
