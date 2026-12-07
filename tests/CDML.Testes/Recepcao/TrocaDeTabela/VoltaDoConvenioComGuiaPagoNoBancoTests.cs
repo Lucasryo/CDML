@@ -56,6 +56,32 @@ public class VoltaDoConvenioComGuiaPagoNoBancoTests
         (await balcao.PrepararAsync(id))!.ADevolverAoPaciente.Should().Be(107m);
     }
 
+    /// <summary>Notas da revisão do Q9: os mesmos passos antes da chegada e com a consulta já atendida.</summary>
+    [FatoComBanco]
+    public Task Antes_da_chegada_a_volta_tambem_devolve_so_a_diferenca() => VoltaAsync(atendido: false);
+
+    [FatoComBanco]
+    public Task Ja_atendido_a_volta_tambem_devolve_so_a_diferenca() => VoltaAsync(atendido: true);
+
+    private static async Task VoltaAsync(bool atendido)
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var id = await MarcarAsync(c, null);
+        var servico = a.Servico<IServicoDoAtendimento>();
+        if (atendido) await ChegarAsync(c, id);
+        await ReceberAsync(c, id, new ParteInformada(FormaNoBalcao.Dinheiro, 280m));
+        if (atendido) (await servico.MarcarAtendidoAsync(id)).Sucesso.Should().BeTrue();
+
+        var ida = await servico.TrocarFormaAsync(id, c.Operadora, Motivo);
+        ida.Sucesso.Should().BeTrue(ida.Mensagem);
+        var volta = await servico.TrocarFormaAsync(id, c.Assistencia, Motivo);
+        volta.Sucesso.Should().BeTrue(volta.Mensagem);
+
+        (await ADevolverAsync(a, id)).Should().Be(107m);
+        (await ContaUnicaAsync(a, id)).Should().Be((280m, 280m));
+    }
+
     private static async Task<decimal> ADevolverAsync(AmbienteComBanco a, Guid id)
     {
         var chave = ServicoDoBalcao.ChaveDoAtendimento(id);
