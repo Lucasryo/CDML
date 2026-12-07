@@ -533,3 +533,13 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (v115): a conta de paciente deixou de "vencer" (ficou em A vencer). O robô `Receber_em_1_clique_recebe_uma_vez_e_desfazer_devolve` abria a aba Vencidas de Contas a receber e esperava uma linha de paciente com `[data-acao=pagar-1-clique]`. Sem a linha, esperou 15 s e caiu no CI. Os testes de unidade foram ajustados; o robô não, porque nenhuma busca por "vencido" o achava: ele só clica `#aba-Vencidas`.
 - Regra: ao tirar ou mudar um comportamento visível, procure em `tests/CDML.Robos` por tudo o que o robô usa para chegar ali: o id da aba (`#aba-Vencidas`), o filtro (`situacao=vencido`), o texto e o atributo `data-acao`. Ajuste o robô à regra nova mantendo o que ele prova (aqui: recebe uma vez só e o desfazer devolve).
 - Como provar: rode só esse robô com `CDML_ROBOS=roteiro` e `--logger "console;verbosity=normal"` (lição 22) e mostre os "Passo …" e a duração em segundos.
+
+## 89. "Cai depois da meia-noite" pode ser a ORDEM dos robôs: prove a hora antes de culpar o relógio
+- O que aconteceu (v116): o `DocumentosA4EmPdfTests` caiu na bateria inteira da Clínica, cada vez num caso (recibo, agenda impressa), e a suspeita foi o fuso ou a virada do dia. Não era: com o relógio da clínica às 00:20, às 23:59 (virando o dia no meio) e com o UTC já no dia seguinte, os 4 casos passaram. Eram duas causas, nenhuma de hora:
+  - **Estado da prévia deixado por outro robô.** O recibo usava a 1ª linha de Recebidas. O `DevolverParteTests`, que roda antes (ordem alfabética), devolve R$ 5 do recebimento do Otávio, a 1ª linha do dia; depois disso o "Recibo" dessa linha não monta. Rodar `Devolver_parte_em_1366` e o recibo juntos reproduz sempre.
+  - **Atributo lido antes da tela trocar.** O robô lia o `href` do "Imprimir agenda" logo depois de clicar no nome do profissional; com o servidor carregado ainda vinha o do dia de todos, e o "dia de um profissional" abria a folha de todos (`ToHaveCount(1)` caía).
+- Regra:
+  - Antes de dizer "depende da hora", rode o robô com `CDML_RELOGIO=aaaa-MM-ddTHH:mm` na hora suspeita e virando o dia. Se passar, procure quem roda ANTES na bateria (`--filter` com o robô anterior e o que cai).
+  - O robô escolhe um dado que nenhum outro robô toca (aqui: recebimento de outro dia, das sementes), nunca a "1ª linha" de uma lista que outros robôs mexem.
+  - Atributo que depende de um clique anterior (href, data-*) se lê depois de `Expect(...).ToHaveAttributeAsync` com o valor novo, nunca logo depois do clique.
+- Como provar: `FILTRO='FullyQualifiedName~Devolver_parte_em_1366|FullyQualifiedName~Recibo_do_financeiro'` cai com o robô antigo e passa com o novo; `DocumentosA4EmPdfTests` com `CDML_RELOGIO` às 00:20 e às 23:59.

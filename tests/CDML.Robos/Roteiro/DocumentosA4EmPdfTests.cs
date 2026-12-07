@@ -104,7 +104,13 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             await p.Locator("#aba-Pagas").ClickAsync();
             await s.EsperarAsync();
             // Direto na linha: clicar a linha abriria o detalhe, e o véu dele tomaria o clique do Recibo da linha.
-            await p.Locator("main tbody tr [data-acao=recibo]").First.ClickAsync();
+            // v116 (lição 89): a prévia é uma só para todos os robôs. Um recebimento de HOJE pode ter sido mexido por outro robô antes deste
+            // (o DevolverParte devolve R$ 5 do recebimento do Otávio, que vira a 1ª linha). O recibo é de uma conta recebida em outro dia,
+            // que nenhum robô toca (as sementes de ontem e antes), e não da 1ª linha.
+            var hoje = ConfiguracaoDosRobos.AgoraDaClinica.ToOffset(TimeSpan.FromHours(-3)).ToString("dd/MM/yyyy", Ajuda.PtBr);
+            var deOutroDia = p.Locator("main tbody tr").Filter(new() { Has = p.Locator("[data-acao=recibo]"), HasNotText = hoje });
+            await Expect(deOutroDia.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await deOutroDia.First.Locator("[data-acao=recibo]").ClickAsync();
             await Expect(p.Locator("[data-recibo-formal]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await s.EsperarAsync();
             await ProvarAsync(s, "recibo-do-particular");
@@ -271,6 +277,9 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             await Ajuda.SairDoFeriadoNaAgendaAsync(p);
             await p.Locator(".grade-agenda__nome--botao").First.ClickAsync();
             await s.EsperarAsync();
+            // v116 (lição 89): o link só vira o da semana depois que a tela troca de vista. Lido antes (servidor carregado), ele ainda era
+            // o do dia de todos ("imprimir?dia=…"), e o "dia de um profissional" abria a folha de todos. Espera o link da semana.
+            await Expect(p.Locator("[data-acao=imprimir-agenda]").First).ToHaveAttributeAsync("href", new Regex("semana=1&profissional="), new() { Timeout = 15_000 });
             var semana = await p.Locator("[data-acao=imprimir-agenda]").First.GetAttributeAsync("href") ?? string.Empty;
             await AbrirAsync(s, p.Locator("[data-acao=imprimir-agenda]").First, "agenda-semana");
             if (await p.Locator("article.folha-agenda[data-semana] .folha-agenda__cab-dia").CountAsync() < 2) _falhas.Add("agenda da semana: sem um bloco por dia");
