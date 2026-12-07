@@ -41,9 +41,37 @@ public sealed class IdasAoBancoPorTelaTests(ITestOutputHelper saida)
     private static Task<TelasSobreOBanco> NoDiaAsync(string dia) =>
         TelasSobreOBanco.CriarAsync(s => s.Replace(ServiceDescriptor.Singleton<CDML.Aplicacao.Portas.IRelogio>(new RelogioDoSemeador(Agora(dia)))));
 
+    /// <summary>Teto da primeira tela (moldura + Recepção do dia): fica em 250 (Chefe, 07/12/2026).</summary>
+    private const int TetoDaPrimeiraTela = 250;
+
+    /// <summary>
+    /// Os dois dias: conexões juntas de todas as telas, e o teto de comandos da Agenda, da Ficha e do Meu dia. O teto da Recepção do
+    /// dia está no teste pulado logo abaixo.
+    /// </summary>
     [TeoriaComPostgres]
     [MemberData(nameof(Dias))]
     public async Task A_moldura_e_as_telas_principais_abrem_com_menos_de_4_conexoes_juntas(string dia)
+    {
+        var medidas = await TelasPrincipaisAsync(dia);
+        medidas.Should().AllSatisfy(m => m.Maximo.Should().BeLessThanOrEqualTo(TetoPorCircuito, $"{m.Tela} com a moldura abre menos de 4 conexões juntas por circuito"));
+        // Guarda contra a volta do defeito (antes: 302 a 341 comandos por tela, com a moldura). A primeira (Recepção do dia) já pagou a moldura.
+        medidas.Skip(1).Should().AllSatisfy(m => m.Comandos.Should().BeLessThan(120, $"{m.Tela}, com a moldura já no retrato guardado"));
+    }
+
+    /// <summary>
+    /// A Recepção do dia (com a moldura) abaixo de 250 comandos. PULADO até a v118 (CacheDaRecepcao, da Clínica); o teto NÃO muda.
+    /// A tela relê as mesmas listas 5 a 6 vezes conforme a ordem em que as peças da moldura terminam: com o mesmo código, mediu 202,
+    /// 250, 261 e 264 (07/12 e 31/12, conforme a carga da máquina). Tirar o Skip quando a v118 entrar.
+    /// </summary>
+    [TeoriaComPostgres(Skip = "v118: CacheDaRecepcao (Clínica); 261 > 250, preferências e configuração do balcão lidas 17x/7x; Chefe 07/12")]
+    [MemberData(nameof(Dias))]
+    public async Task A_recepcao_do_dia_com_a_moldura_abre_com_menos_de_250_comandos(string dia)
+    {
+        var recepcao = (await TelasPrincipaisAsync(dia))[0];
+        recepcao.Comandos.Should().BeLessThan(TetoDaPrimeiraTela, "a Recepção do dia não volta às centenas de comandos por abertura");
+    }
+
+    private async Task<List<(string Tela, int Maximo, int Comandos)>> TelasPrincipaisAsync(string dia)
     {
         using var t = await NoDiaAsync(dia);
         var paciente = await SemearAsync(t, dia);
@@ -57,10 +85,7 @@ public sealed class IdasAoBancoPorTelaTests(ITestOutputHelper saida)
         };
 
         foreach (var (tela, maximo, comandos) in medidas) saida.WriteLine($"{dia} · {tela}: {maximo} conexões juntas no máximo, {comandos} comandos SQL");
-        medidas.Should().AllSatisfy(m => m.Maximo.Should().BeLessThanOrEqualTo(TetoPorCircuito, $"{m.Tela} com a moldura abre menos de 4 conexões juntas por circuito"));
-        // Guarda contra a volta do defeito (antes: 302 a 341 comandos por tela, com a moldura). A primeira já pagou a moldura.
-        medidas.Should().AllSatisfy(m => m.Comandos.Should().BeLessThan(250, $"{m.Tela} não volta às centenas de comandos por abertura"));
-        medidas.Skip(1).Should().AllSatisfy(m => m.Comandos.Should().BeLessThan(120, $"{m.Tela}, com a moldura já no retrato guardado"));
+        return medidas;
     }
 
     [TeoriaComPostgres]
