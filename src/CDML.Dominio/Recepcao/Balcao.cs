@@ -626,6 +626,18 @@ public sealed partial class RecebimentoNoBalcao
         MotivoDoPedidoDeEstorno = MotivoObrigatorio(motivo, "Diga por que a devolução é precisa (cobrado em dobro, valor errado, paciente desistiu…).");
     }
 
+    /// <summary>
+    /// v117 (Q2): quem pode devolver atendeu o pedido da recepção devolvendo PARTE do comprovante: o pedido acaba (a linha deixa de
+    /// dizer "Devolução pedida"). Quem pediu, quando e o motivo vão para a trilha de quem chama, antes. Sem pedido aberto: nada muda.
+    /// </summary>
+    public void AtenderPedidoDeEstorno()
+    {
+        if (!EstornoPedido) return;
+        EstornoPedidoEm = null;
+        EstornoPedidoPorNome = null;
+        MotivoDoPedidoDeEstorno = null;
+    }
+
     /// <summary>O financeiro estornou os movimentos (no mesmo salvamento): o recebimento fica, marcado estornado.</summary>
     public void RegistrarEstorno(string? motivo, Autor autor, DateTimeOffset agora)
     {

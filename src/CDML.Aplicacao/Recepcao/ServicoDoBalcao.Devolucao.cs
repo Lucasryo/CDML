@@ -43,6 +43,7 @@ public sealed partial class ServicoDoBalcao
             }
 
             DevolucaoNoBalcao.Conferir(r, ja, d.Valor, d.Motivo);
+            await ConferirCartaoAsync(r, d.Forma, d.Valor, ct).ConfigureAwait(false);
             var disponivel = Disponibilidade(d.Forma, await FormasDesativadasAsync(ct).ConfigureAwait(false));
             if (!disponivel.Disponivel) throw new RegraVioladaException(disponivel.Motivo!, "forma");
             var config = await Dados.PrimeiroAsync(Dados.Ler<ConfiguracaoDoBalcao>().Where(c => c.Id == ConfiguracaoDoBalcao.IdUnico), ct).ConfigureAwait(false);
@@ -76,13 +77,34 @@ public sealed partial class ServicoDoBalcao
                 await RepasseDaTroca.DevolverAsync(Dados, a, movimento.Id, d.Valor, Hoje, Autor, Agora, ct).ConfigureAwait(false);
             }
 
+            // v117 (Q2): o pedido de devolução da recepção foi atendido por esta devolução; a trilha guarda quem pediu e por quê.
+            var pedido = r.EstornoPedido ? $"; atende o pedido de devolução de {r.EstornoPedidoPorNome} ({r.MotivoDoPedidoDeEstorno})" : string.Empty;
+            r.AtenderPedidoDeEstorno();
             var resta = r.Total - ja - d.Valor;
             Auditar("balcao.devolvido-parte", nameof(RecebimentoNoBalcao), r.Id,
-                $"Comprovante {r.NumeroFormatado}: devolvido {Moeda(d.Valor)} em {RegrasDoBalcao.Nome(d.Forma)}; o comprovante vale agora {Moeda(resta)} e a conta do atendimento também desce {Moeda(d.Valor)}",
+                $"Comprovante {r.NumeroFormatado}: devolvido {Moeda(d.Valor)} em {RegrasDoBalcao.Nome(d.Forma)}; o comprovante vale agora {Moeda(resta)} e a conta do atendimento também desce {Moeda(d.Valor)}{pedido}",
                 motivo);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return resta;
         }, ct);
+
+    /// <summary>
+    /// v117 (Q7): no cartão, a maquininha só estorna o que passou NELA: devolver em crédito (ou débito) vai até o que entrou nessa
+    /// forma no comprovante, menos o que já voltou nela. O resto volta em outra forma (dinheiro ou PIX).
+    /// </summary>
+    private async Task ConferirCartaoAsync(RecebimentoNoBalcao r, FormaNoBalcao forma, decimal valor, CancellationToken ct)
+    {
+        if (forma is not (FormaNoBalcao.CartaoDeCredito or FormaNoBalcao.CartaoDeDebito)) return;
+        var entrou = r.Partes.Where(p => p.Forma == forma).Sum(p => p.Valor);
+        var jaVoltou = (await Dados.ListarAsync(Dados.Ler<DevolucaoNoBalcao>().Where(x => x.RecebimentoId == r.Id && x.Forma == forma).Select(x => x.Valor), ct)
+            .ConfigureAwait(false)).Sum();
+        var cabe = entrou - jaVoltou;
+        if (valor <= cabe) return;
+        var nome = RegrasDoBalcao.Nome(forma).ToLowerInvariant();
+        throw new RegraVioladaException(cabe <= 0
+            ? $"Nada deste comprovante {(entrou == 0 ? "entrou" : "sobrou")} em {nome}: devolva em dinheiro ou PIX."
+            : $"Em {nome} entrou {Moeda(entrou)}{(jaVoltou > 0 ? $" e já voltou {Moeda(jaVoltou)}" : string.Empty)}: devolva até {Moeda(cabe)} nele e o resto em dinheiro ou PIX.", "valor");
+    }
 
     /// <summary>O que as devoluções de parte já tiraram do comprovante.</summary>
     private async Task<decimal> DevolvidoDoRecebimentoAsync(Guid recebimentoId, CancellationToken ct) =>
