@@ -534,7 +534,7 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - Regra: ao tirar ou mudar um comportamento visível, procure em `tests/CDML.Robos` por tudo o que o robô usa para chegar ali: o id da aba (`#aba-Vencidas`), o filtro (`situacao=vencido`), o texto e o atributo `data-acao`. Ajuste o robô à regra nova mantendo o que ele prova (aqui: recebe uma vez só e o desfazer devolve).
 - Como provar: rode só esse robô com `CDML_ROBOS=roteiro` e `--logger "console;verbosity=normal"` (lição 22) e mostre os "Passo …" e a duração em segundos.
 
-## 89. "Cai depois da meia-noite" pode ser a ORDEM dos robôs: prove a hora antes de culpar o relógio
+## 91. "Cai depois da meia-noite" pode ser a ORDEM dos robôs: prove a hora antes de culpar o relógio
 - O que aconteceu (v116): o `DocumentosA4EmPdfTests` caiu na bateria inteira da Clínica, cada vez num caso (recibo, agenda impressa), e a suspeita foi o fuso ou a virada do dia. Não era: com o relógio da clínica às 00:20, às 23:59 (virando o dia no meio) e com o UTC já no dia seguinte, os 4 casos passaram. Eram duas causas, nenhuma de hora:
   - **Estado da prévia deixado por outro robô.** O recibo usava a 1ª linha de Recebidas. O `DevolverParteTests`, que roda antes (ordem alfabética), devolve R$ 5 do recebimento do Otávio, a 1ª linha do dia; depois disso o "Recibo" dessa linha não monta. Rodar `Devolver_parte_em_1366` e o recibo juntos reproduz sempre.
   - **Atributo lido antes da tela trocar.** O robô lia o `href` do "Imprimir agenda" logo depois de clicar no nome do profissional; com o servidor carregado ainda vinha o do dia de todos, e o "dia de um profissional" abria a folha de todos (`ToHaveCount(1)` caía).
