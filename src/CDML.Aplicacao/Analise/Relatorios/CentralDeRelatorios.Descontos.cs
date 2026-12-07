@@ -20,7 +20,7 @@ public sealed partial class CentralDeRelatorios
             .Where(r => r.Data >= p.Inicio && r.Data <= p.Fim && r.EstornadoEm == null && (r.Desconto > 0 || r.ValorDaTabela == null || r.ValorDaTabela != r.Valor))
             .Select(r => new { r.Data, r.PacienteId, r.Referente, r.ValorDaTabela, r.Valor, r.Desconto, r.Motivo, r.RecebidoPorNome }), ct).ConfigureAwait(false);
         var ajustes = await Dados.ListarAsync(Dados.Ler<AjusteDeValorDoTitulo>()
-            .Where(a => a.Data >= p.Inicio && a.Data <= p.Fim)
+            .Where(a => a.Data >= p.Inicio && a.Data <= p.Fim && a.Origem != OrigemDoBalcao)
             .Join(Dados.Ler<Titulo>(), a => a.TituloId, t => t.Id, (a, t) => new { a.Data, a.Valor, a.Origem, a.Motivo, a.FeitoPorNome, t.ContraparteId, t.Descricao }), ct)
             .ConfigureAwait(false);
         var nomes = await NomesDosPacientesAsync(recebimentos.Select(r => r.PacienteId).Concat(ajustes.Select(a => a.ContraparteId)), ct).ConfigureAwait(false);
@@ -29,10 +29,14 @@ public sealed partial class CentralDeRelatorios
         foreach (var r in recebimentos)
         {
             var paciente = nomes.GetValueOrDefault(r.PacienteId, "Paciente");
-            if (r.ValorDaTabela != r.Valor)
+            if (r.ValorDaTabela is null)
+            {
+                linhas.Add(new LinhaDoDesconto(r.Data, TipoSemPreco, Nome(r.RecebidoPorNome), paciente, r.Referente, null, r.Valor, 0m, r.Motivo));
+            }
+            else if (r.ValorDaTabela != r.Valor)
             {
                 linhas.Add(new LinhaDoDesconto(r.Data, TipoForaDaTabela, Nome(r.RecebidoPorNome), paciente, r.Referente, r.ValorDaTabela, r.Valor,
-                    r.Valor - (r.ValorDaTabela ?? r.Valor), r.Motivo));
+                    r.Valor - r.ValorDaTabela.Value, r.Motivo));
             }
 
             if (r.Desconto > 0)
@@ -49,6 +53,15 @@ public sealed partial class CentralDeRelatorios
 
     internal const string TipoDesconto = "Desconto";
     internal const string TipoForaDaTabela = "Fora da tabela";
+    internal const string TipoSemPreco = "Sem preço na tabela";
+
+    /// <summary>
+    /// A origem do ajuste que o balcão grava na conta prevista quando cobra fora da tabela (ServicoDoBalcao, "Balcão"). O mesmo fato
+    /// já vem do recebimento como "Fora da tabela": contar os dois o dobraria (revisão da Clínica, v117).
+    /// </summary>
+    internal const string OrigemDoBalcao = "Balcão";
+
+    private static bool EhAjuste(LinhaDoDesconto l) => l.Tipo is not (TipoDesconto or TipoForaDaTabela or TipoSemPreco);
 
     private static string Nome(string? nome) => string.IsNullOrWhiteSpace(nome) ? "Sem nome" : nome.Trim();
 
@@ -57,17 +70,24 @@ public sealed partial class CentralDeRelatorios
     {
         var descontos = linhas.Where(l => l.Tipo == TipoDesconto).ToList();
         var fora = linhas.Where(l => l.Tipo == TipoForaDaTabela).ToList();
-        var ajustes = linhas.Where(l => l.Tipo != TipoDesconto && l.Tipo != TipoForaDaTabela).ToList();
+        var ajustes = linhas.Where(EhAjuste).ToList();
+        var semPreco = linhas.Count(l => l.Tipo == TipoSemPreco);
         var numeros = new List<NumeroDoRelatorio>
         {
             new("Descontos dados", -descontos.Sum(l => l.Diferenca), TipoDaColuna.Dinheiro, Vezes(descontos.Count)),
             new("Fora da tabela", fora.Sum(l => l.Diferenca), TipoDaColuna.Dinheiro, $"{Vezes(fora.Count)}; negativo = cobrou menos que a tabela"),
             new("Ajustes no valor", ajustes.Sum(l => l.Diferenca), TipoDaColuna.Dinheiro, $"{Vezes(ajustes.Count)}; negativo = a conta diminuiu"),
         };
+        if (semPreco > 0)
+        {
+            numeros.Add(new("Sem preço na tabela", semPreco, TipoDaColuna.Inteiro, "recebimentos de atendimento sem preço cadastrado: o valor foi digitado"));
+        }
+
 
         var porPessoa = linhas.GroupBy(l => l.Quem)
             .Select(g => (Quem: g.Key, D: g.Where(l => l.Tipo == TipoDesconto).ToList(), F: g.Where(l => l.Tipo == TipoForaDaTabela).ToList(),
-                A: g.Where(l => l.Tipo != TipoDesconto && l.Tipo != TipoForaDaTabela).ToList()))
+                A: g.Where(EhAjuste).ToList()))
+            .Where(x => x.D.Count + x.F.Count + x.A.Count > 0)
             .OrderByDescending(x => x.D.Count + x.F.Count + x.A.Count).ThenBy(x => x.Quem, StringComparer.Create(PtBr, true))
             .Select(x => Linha(x.Quem, x.D.Count, -x.D.Sum(l => l.Diferenca), x.F.Count, x.F.Sum(l => l.Diferenca), x.A.Count, x.A.Sum(l => l.Diferenca)))
             .Cast<IReadOnlyList<object?>>().ToList();

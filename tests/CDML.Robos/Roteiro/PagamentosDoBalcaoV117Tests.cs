@@ -228,10 +228,10 @@ public sealed class PagamentosDoBalcaoV117Tests(AmbienteDosRobos ambiente) : Rob
     /// <summary>Na divisão, deixa ligadas só as formas pedidas (uma por vez, esperando a lista mudar).</summary>
     private static async Task LigarSoAsync(ILocator janela, params string[] formas)
     {
-        // A divisão já nasce com PIX e dinheiro ligados: espera o painel desenhar e só então
-        // alterna cada forma para o estado pedido (clicar numa já ligada a desligaria).
+        // Vale para os dois começos do Dividir: com PIX e dinheiro já ligados (v116) ou sem forma ligada (v117, LQ7). Espera o
+        // painel desenhar e só então alterna cada forma para o estado pedido (clicar numa já ligada a desligaria).
         await Expect(janela.Locator("[data-dividir]")).ToBeVisibleAsync();
-        await Expect(janela.Locator("[data-usar][aria-pressed=true]").First).ToBeVisibleAsync();
+        await Expect(janela.Locator("[data-usar]").First).ToBeVisibleAsync();
         foreach (var chave in new[] { "dinheiro", "pix", "debito", "credito" })
         {
             var botao = janela.Locator($"[data-usar={chave}]");

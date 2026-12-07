@@ -34,7 +34,7 @@ public class DescontosEAjustesNoBancoTests
         var prof = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dra. Exemplo Desconto", "CRM", "654334", "SP", "225125", "Clínica geral"))).Valor;
         a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular, CDML.Dominio.Acesso.PermissoesDoAcesso.ConfigurarRecursos,
             PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.CadastrarPaciente, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.RegistrarChegada,
-            PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao, PermissoesDaRecepcao.DarDesconto]);
+            PermissoesDaRecepcao.ConfigurarAgenda, PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao, PermissoesDaRecepcao.DarDesconto, PermissoesDaRecepcao.CobrarForaDaTabela]);
         (await a.Servico<IServicoDaTabelaDoParticular>().IncluirPrecoAsync(new NovoPrecoDoParticular(TipoDeAgendamento.Consulta, null, null, "Consulta", 350m, new DateOnly(2026, 1, 1)))).Sucesso.Should().BeTrue();
         (await a.Servico<IServicoDaTabelaDoParticular>().DefinirContasAsync(banco, banco, await a.CategoriaAsync("1.01"))).Sucesso.Should().BeTrue();
         var turnos = Enumerable.Range(1, 5).Select(d => new TurnoInformado((DayOfWeek)d, new TimeOnly(8, 0), new TimeOnly(17, 0), null, null)).ToList();
@@ -45,11 +45,19 @@ public class DescontosEAjustesNoBancoTests
 
         a.Relogio.Hoje = Hoje.AddDays(-2);
         var pago = (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(paciente, prof, Hoje, new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null))).Valor!.AgendamentoId;
+        var fora = (await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(paciente, prof, Hoje, new TimeOnly(10, 0), TipoDeAgendamento.Consulta, null))).Valor!.AgendamentoId;
         a.Relogio.Hoje = Hoje;
         (await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(pago, new ConferenciaDaChegada("(11) 90000-0005", null, null))).Sucesso.Should().BeTrue();
         (await a.Servico<IServicoDoBalcao>().AbrirCaixaAsync(gaveta, 100m)).Sucesso.Should().BeTrue();
         const string motivo = "Paciente da casa (fictício)";
         (await a.Servico<IServicoDoBalcao>().ReceberAsync(new PagamentoNoBalcao(pago, null, 50m, motivo, [new ParteInformada(FormaNoBalcao.Pix, 300m)], true, Guid.NewGuid()))).Sucesso.Should().BeTrue();
+
+        // Fora da tabela sobre a conta prevista da marcação: o balcão grava o recebimento E um ajuste "Balcão" na conta. O relatório
+        // conta o fato uma vez só (revisão da Clínica, v117).
+        (await a.Servico<IServicoDoAtendimento>().RegistrarChegadaAsync(fora, new ConferenciaDaChegada("(11) 90000-0005", null, null))).Sucesso.Should().BeTrue();
+        const string motivoFora = "Valor combinado (fictício)";
+        (await a.Servico<IServicoDoBalcao>().ReceberAsync(new PagamentoNoBalcao(fora, 280m, 0m, motivoFora, [new ParteInformada(FormaNoBalcao.Pix, 280m)], true, Guid.NewGuid()))).Sucesso.Should().BeTrue();
+        a.Banco().Set<AjusteDeValorDoTitulo>().Count(x => x.Origem == "Balcão").Should().Be(1, "o caminho do dobro existe: a conta prevista foi ajustada no balcão");
 
         var central = a.Servico<ICentralDeRelatorios>();
         (await central.OpcoesAsync()).Disponiveis.Should().Contain(TipoDeRelatorio.DescontosEAjustes);
@@ -57,12 +65,15 @@ public class DescontosEAjustesNoBancoTests
 
         r.Titulo.Should().Be("Descontos e ajustes");
         r.Numeros.Single(n => n.Rotulo == "Descontos dados").Valor.Should().Be(50m);
-        r.Numeros.Single(n => n.Rotulo == "Fora da tabela").Valor.Should().Be(0m, "cobrou o preço da tabela");
+        r.Numeros.Single(n => n.Rotulo == "Fora da tabela").Valor.Should().Be(-70m, "R$ 280 numa consulta de R$ 350, uma vez só");
+        r.Numeros.Single(n => n.Rotulo == "Ajustes no valor").Valor.Should().Be(0m, "o ajuste \"Balcão\" é o mesmo fato do fora da tabela");
         var pessoa = r.Tabelas.Single(t => t.Titulo == "Por pessoa").Linhas.Should().ContainSingle().Subject;
-        pessoa[0].Should().Be("Renata Gestora");
-        (pessoa[1], pessoa[2]).Should().Be((1, 50m));
-        var linha = r.Tabelas.Single(t => t.Titulo == "Um a um").Linhas.Should().ContainSingle().Subject;
+        pessoa.Should().Equal("Renata Gestora", 1, 50m, 1, -70m, 0, 0m);
+        var umAUm = r.Tabelas.Single(t => t.Titulo == "Um a um").Linhas;
+        umAUm.Should().HaveCount(2);
+        var linha = umAUm.Single(l => (string?)l[1] == "Desconto");
         linha.Should().Equal(Hoje, "Desconto", "Paciente Exemplo Desconto", linha[3], 350m, 300m, -50m, "Renata Gestora", motivo);
+        umAUm.Single(l => (string?)l[1] == "Fora da tabela").Should().Equal(Hoje, "Fora da tabela", "Paciente Exemplo Desconto", umAUm[1][3] ?? umAUm[0][3], 350m, 280m, -70m, "Renata Gestora", motivoFora);
         FormatoDoRelatorio.Csv(r).Should().Contain(motivo, "o motivo sai no CSV e no A4");
 
         // Desligado em Configuração › Recursos: some da lista e o pedido direto é recusado.
