@@ -14,7 +14,11 @@ public sealed record LinhaDoExtratoNaTela(Guid Id, DateOnly Data, string Descric
 public sealed record LancamentoNaTela(Guid Id, string Descricao, decimal Valor, string Apoio);
 
 /// <summary>Uma linha do extrato e o lançamento do sistema ao lado (ou nenhum). A sugestão e a regra aprendida vêm do motor.</summary>
-public sealed record ParDaConciliacao(Guid Id, LinhaDoExtratoNaTela Extrato, LancamentoNaTela? Lancamento, EstadoDoPar Estado, string? Regra);
+public sealed record ParDaConciliacao(Guid Id, LinhaDoExtratoNaTela Extrato, LancamentoNaTela? Lancamento, EstadoDoPar Estado, string? Regra,
+    IReadOnlyList<ContaAbertaNaTela>? ContasAbertas = null, string? AoDesfazer = null);
+
+/// <summary>Conta em aberto do mesmo valor e data da linha sem par.</summary>
+public sealed record ContaAbertaNaTela(Guid ParcelaId, string Nome, DateOnly Vencimento);
 
 public sealed record PainelDaConciliacao(Guid ContaFinanceiraId, string NomeDaConta, int Linhas, int Conciliadas, int Sugeridas, int SemPar,
     decimal SaldoNoExtrato, DateOnly? DataDoSaldo, decimal SaldoPeloSistema, decimal Diferenca, IReadOnlyList<ParDaConciliacao> Pares);
@@ -40,4 +44,8 @@ public interface IConciliacao
     Task<ResultadoDaAcao> ConfirmarSugeridasAsync(Guid contaFinanceiraId, CancellationToken ct = default);
     Task<ResultadoDaAcao> DesfazerAsync(Guid parId, CancellationToken ct = default);
     Task<ResultadoDaAcao> LancarDaLinhaAsync(Guid parId, Guid? categoriaId, string? descricao, CancellationToken ct = default);
+    /// <summary>Paga (ou recebe) a conta em aberto com a linha do extrato, sem lançar outra.</summary>
+    Task<ResultadoDaAcao> PagarContaComALinhaAsync(Guid parId, Guid parcelaId, CancellationToken ct = default);
+    /// <summary>Solta o par e desfaz o que a própria linha lançou, com o motivo.</summary>
+    Task<ResultadoDaAcao> DesfazerOLancamentoAsync(Guid parId, string? motivo, CancellationToken ct = default);
 }

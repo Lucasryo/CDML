@@ -2,6 +2,8 @@ using System.Text;
 using CDML.Aplicacao.Portas;
 using CDML.Web.Contratos;
 using CDML.Web.Design;
+using CDML.Web.Ligacoes;
+using OQueALinhaCriou = CDML.Aplicacao.Financeiro.OQueALinhaCriou;
 
 namespace CDML.Web.Previa;
 
@@ -407,7 +409,24 @@ public sealed class ConciliacaoDaPrevia(BancoDaPrevia b) : IConciliacao
     public async Task<ResultadoDaAcao> DesfazerAsync(Guid parId, CancellationToken ct = default)
     {
         await Espera.Curta(ct);
-        return Trocar(parId, p => p.Estado == EstadoDoPar.Conciliado ? p with { Estado = p.Lancamento is null ? EstadoDoPar.SemPar : EstadoDoPar.Sugerido } : null, "Conciliação desfeita.");
+        return Trocar(parId, p => p.Estado == EstadoDoPar.Conciliado ? p with { Estado = p.Lancamento is null ? EstadoDoPar.SemPar : EstadoDoPar.Sugerido, AoDesfazer = null } : null, "Conciliação desfeita.");
+    }
+
+    public async Task<ResultadoDaAcao> PagarContaComALinhaAsync(Guid parId, Guid parcelaId, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        return Trocar(parId, p => p.Estado == EstadoDoPar.SemPar && p.ContasAbertas?.FirstOrDefault(c => c.ParcelaId == parcelaId) is { } conta
+            ? p with { Estado = EstadoDoPar.Conciliado, Lancamento = new(Guid.NewGuid(), conta.Nome, p.Extrato.Valor, "Conta em aberto baixada pela linha"),
+                AoDesfazer = FraseDoDesfazer.Para(OQueALinhaCriou.BaixaDeConta, conta.Nome, p.Extrato.Valor > 0) }
+            : null, "Conta baixada com a linha do extrato. Nenhuma conta nova foi criada.");
+    }
+
+    public async Task<ResultadoDaAcao> DesfazerOLancamentoAsync(Guid parId, string? motivo, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("Nada foi desfeito.", new Dictionary<string, string> { ["Motivo"] = "Escreva o motivo: ele fica na trilha." });
+        return Trocar(parId, p => p.Estado == EstadoDoPar.Conciliado && p.AoDesfazer is not null ? p with { Estado = EstadoDoPar.SemPar, Lancamento = null, AoDesfazer = null } : null,
+            "Desfeito. A linha voltou para Sem par.");
     }
 
     public async Task<ResultadoDaAcao> LancarDaLinhaAsync(Guid parId, Guid? categoriaId, string? descricao, CancellationToken ct = default)
@@ -417,7 +436,8 @@ public sealed class ConciliacaoDaPrevia(BancoDaPrevia b) : IConciliacao
         lock (b.Trava) cat = b.Categorias.FirstOrDefault(c => c.Id == categoriaId);
         if (cat is null) return ResultadoDaAcao.Recusado("Nada foi lançado.", new Dictionary<string, string> { ["CategoriaId"] = "Escolha a categoria." });
         return Trocar(parId, p => p.Estado == EstadoDoPar.SemPar
-            ? p with { Estado = EstadoDoPar.Conciliado, Lancamento = new(Guid.NewGuid(), string.IsNullOrWhiteSpace(descricao) ? p.Extrato.Descricao : descricao.Trim(), p.Extrato.Valor, $"Lançado da linha · {cat.Nome}") }
+            ? p with { Estado = EstadoDoPar.Conciliado, Lancamento = new(Guid.NewGuid(), string.IsNullOrWhiteSpace(descricao) ? p.Extrato.Descricao : descricao.Trim(), p.Extrato.Valor, $"Lançado da linha · {cat.Nome}"),
+                AoDesfazer = FraseDoDesfazer.Para(OQueALinhaCriou.Lancamento, string.IsNullOrWhiteSpace(descricao) ? p.Extrato.Descricao : descricao.Trim(), p.Extrato.Valor > 0) }
             : null, "Lançamento criado e conciliado.");
     }
 }
