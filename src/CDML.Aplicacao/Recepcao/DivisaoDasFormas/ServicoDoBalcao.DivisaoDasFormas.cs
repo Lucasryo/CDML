@@ -197,7 +197,7 @@ public sealed partial class ServicoDoBalcao
 
         static string Texto(IEnumerable<ValorNaForma> partes) =>
             string.Join(" + ", partes.OrderBy(p => p.Forma).Select(p => $"{RegrasDoBalcao.Nome(p.Forma)} {Moeda(p.Valor)}"));
-        Auditar("balcao.divisao-corrigida", nameof(RecebimentoNoBalcao), r.Id,
+        Auditar(AcaoDaDivisao, nameof(RecebimentoNoBalcao), r.Id,
             $"Comprovante {r.NumeroFormatado}: divisão corrigida, total {Moeda(r.Total)}. Antes: {Texto(antes)}. Depois: {Texto(r.Partes.Select(p => new ValorNaForma(p.Forma, p.Valor)))}"
             + (fechado ? $"; caixa de {r.Data:dd/MM/yyyy} já fechado: ajuste lançado em {Hoje:dd/MM/yyyy}" : string.Empty),
             motivo);

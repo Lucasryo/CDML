@@ -124,6 +124,9 @@ public sealed record ComprovanteDoBalcao(
 
     /// <summary>O que o comprovante vale, por extenso (sem devolução, o do total).</summary>
     public string? LiquidoPorExtenso { get; init; }
+
+    /// <summary>v118: as trocas de forma e correções da divisão, para a tela (na folha impressa não saem).</summary>
+    public IReadOnlyList<CorrecaoNoComprovante> Correcoes { get; init; } = [];
 }
 
 /// <summary>Uma devolução de parte no comprovante.</summary>

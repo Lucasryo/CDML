@@ -88,6 +88,8 @@ public class DivisaoNoBancoTests
         var trilha = await a.Banco().Set<RegistroDeAuditoria>().AsNoTracking().SingleAsync(x => x.Acao == "balcao.divisao-corrigida");
         trilha.Resumo.Should().Contain("Antes: dinheiro R$").And.Contain("Depois: dinheiro R$").And.Contain("340,00");
         trilha.Motivo.Should().Be("Lancei ao contrário (fictício)");
+        (await balcao.ComprovanteAsync(recebido.RecebimentoId))!.Correcoes.Should().ContainSingle()
+            .Which.Frase.Should().StartWith("Divisão corrigida").And.Contain("Antes:");
         var lido = await balcao.DivisaoAsync(recebido.RecebimentoId);
         lido!.Partes.Should().HaveCount(2);
         (lido.Total, lido.CaixaFechado, lido.Impedimento).Should().Be((350m, false, (string?)null));

@@ -92,7 +92,7 @@ public sealed partial class ServicoDoBalcao
                 movimento.CorrigirFormaEConta(contaId, forma, sessaoId);
             }
 
-            Auditar("balcao.forma-trocada", nameof(RecebimentoNoBalcao), r.Id,
+            Auditar(AcaoDaTroca, nameof(RecebimentoNoBalcao), r.Id,
                 $"Comprovante {r.NumeroFormatado}: forma de pagamento trocada de {RegrasDoBalcao.Nome(t.De)} para {RegrasDoBalcao.Nome(t.Para)} ({Moeda(parte.Valor)}), sem devolver nem receber de novo" + (fechado ? $"; caixa de {r.Data:dd/MM/yyyy} já fechado: ajuste lançado em {Hoje:dd/MM/yyyy}" : string.Empty),
                 motivo);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
