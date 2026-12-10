@@ -31,4 +31,10 @@ public sealed class ContasSimplesSobreOMotor(IServicoDasContasSimples servico) :
 
     public async Task<ResultadoDaAcao> DesfazerAsync(Guid movimentoId, string? motivo = null, CancellationToken ct = default) =>
         Traducao.Acao(await servico.DesfazerAsync(movimentoId, motivo, ct), "Pagamento desfeito: a conta voltou para em aberto.", Campos);
+
+    public Task<TrocaNaConta> FormasParaTrocarAsync(Guid movimentoId, CancellationToken ct = default) => servico.FormasParaTrocarAsync(movimentoId, ct);
+
+    public async Task<ResultadoDaAcao> TrocarFormaAsync(Guid movimentoId, Guid? formaId, string? motivo, CancellationToken ct = default) =>
+        Traducao.Acao(await servico.TrocarFormaAsync(movimentoId, formaId, motivo, ct), "Forma de pagamento trocada. O valor não mudou.",
+            new Dictionary<string, string> { ["forma"] = "Forma", ["motivo"] = "Motivo" });
 }

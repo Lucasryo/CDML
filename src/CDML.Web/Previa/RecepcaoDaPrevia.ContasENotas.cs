@@ -17,7 +17,8 @@ public sealed partial class RecepcaoDaPrevia
     {
         var (dados, usuario, relogio) = Partes(sp);
         var motor = new ContasSimplesSobreOMotor(new ServicoDasContasSimples(dados, usuario, relogio, new ServicoDeTitulos(dados, usuario, relogio, _calendario),
-            new ServicoDeMovimentos(dados, usuario, relogio, _calendario)));
+            new ServicoDeMovimentos(dados, usuario, relogio, _calendario),
+            new CDML.Aplicacao.Recepcao.ServicoDoBalcao(dados, usuario, relogio, _calendario, Pix(sp))));
         return new ContasSimplesDaPrevia(motor, dados, sp.GetRequiredService<BancoDaPrevia>(), relogio);
     }
 
@@ -127,6 +128,11 @@ public sealed partial class RecepcaoDaPrevia
             motor.PagarAsync(parcelaId, chave, formaId, data, valor, ct);
 
         public Task<ResultadoDaAcao> DesfazerAsync(Guid movimentoId, string? motivo = null, CancellationToken ct = default) => motor.DesfazerAsync(movimentoId, motivo, ct);
+
+        public Task<TrocaNaConta> FormasParaTrocarAsync(Guid movimentoId, CancellationToken ct = default) => motor.FormasParaTrocarAsync(movimentoId, ct);
+
+        public Task<ResultadoDaAcao> TrocarFormaAsync(Guid movimentoId, Guid? formaId, string? motivo, CancellationToken ct = default) =>
+            motor.TrocarFormaAsync(movimentoId, formaId, motivo, ct);
 
         private Guid QuemNoMotor(Guid quemId)
         {

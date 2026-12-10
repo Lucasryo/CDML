@@ -87,7 +87,8 @@
 else
 {
     <AtendimentosSemValor />
-    <ContasSimples @ref="_lista" Natureza="NaturezaDoTitulo.Receber" OnNovaConta="() => _nova = true" NoLugar="@((_lista?.DetalheAberto == true) ? VistaNoLugarDe_acao_na_conta() : null)">
+    <ContasSimples @ref="_lista" Natureza="NaturezaDoTitulo.Receber" OnNovaConta="() => _nova = true" NoLugar="@((_lista?.DetalheAberto == true) ? VistaNoLugarDe_acao_na_conta() : null)"
+                   AoAbrirOutraConta="() => _trocar = null">
         <AcoesDaLinha Context="c">
             @* O recibo formal fica à mão na conta recebida (aba Recebidas), sem abrir o detalhe. *@
             @if (c.PagaEm is not null && c.MovimentoId is not null)
@@ -98,6 +99,8 @@ else
         </AcaoDoPagoAgora>
         <AcoesDoDetalhe Context="c">
             <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(c)" data-acao="recibo">@(c.PagaEm is not null ? "Recibo" : "Recibo com PIX para cobrar")</Botao>
+            @if (c.MovimentoId is not null && Usuario.Pode(P.CorrigirFormaDePagamento))
+            {<Botao Tipo="texto" Compacto="true" OnClick="() => _trocar = c" data-acao="trocar-forma">Trocar a forma</Botao>}
             @if (Usuario.Pode(c.PagaEm is not null ? P.Estornar : P.CancelarDocumentos))
             {
                 @if (c.PagaEm is not null && c.MovimentoId is not null)
@@ -142,7 +145,7 @@ else
     private ContasSimples? _lista;
     private bool _nova, _importar, _exportar, _estornando;
     private ReciboDoTitulo? _recibo;
-    private ContaNaLista? _semVolta;
+    private ContaNaLista? _semVolta, _trocar;
     private string? _motivo;
     private ResultadoDaAcao? _rSemVolta;
     private string? _enderecoAplicado;
@@ -222,6 +225,12 @@ else
         await RelerAsync();
     }
 
+    private async Task FormaTrocadaAsync()
+    {
+        _trocar = null;
+        await RelerAsync();
+    }
+
     // ───────────── Nunca pop-out sobre pop-out (regra do dono): de dentro do pop-out aberto, o passo abre NO LUGAR ─────────────
     private RenderFragment NoLugar_acao_na_conta_Corpo => __builder =>
     {
@@ -240,6 +249,11 @@ else
     /// pop-out (o único na tela).</summary>
     private RenderFragment? VistaNoLugarDe_acao_na_conta()
     {
+        if (_trocar is { MovimentoId: { } movimento })
+            return __builder =>
+            {
+                <TrocarFormaDaConta @key="movimento" MovimentoId="movimento" OnVoltar="() => _trocar = null" OnTrocada="FormaTrocadaAsync" />
+            };
         if (_recibo is not null)
             return __builder =>
             {

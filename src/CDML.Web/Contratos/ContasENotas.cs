@@ -26,6 +26,11 @@ public interface IContasSimplesNaTela
 
     /// <summary>No recebimento o motivo é obrigatório.</summary>
     Task<ResultadoDaAcao> DesfazerAsync(Guid movimentoId, string? motivo = null, CancellationToken ct = default);
+
+    /// <summary>As formas para onde o recebimento pode ir, ou a frase que diz por que não pode.</summary>
+    Task<TrocaNaConta> FormasParaTrocarAsync(Guid movimentoId, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> TrocarFormaAsync(Guid movimentoId, Guid? formaId, string? motivo, CancellationToken ct = default);
 }
 
 public sealed record PreviaDasNotasNaTela(ResultadoDaAcao Resultado, CDML.Aplicacao.Financeiro.Notas.PreviaDaImportacao? Previa);

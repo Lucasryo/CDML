@@ -207,6 +207,9 @@
     /// </summary>
     [Parameter] public RenderFragment? NoLugar { get; set; }
 
+    /// <summary>A pessoa abriu ou fechou um detalhe: quem hospeda descarta o passo que estava no lugar.</summary>
+    [Parameter] public EventCallback AoAbrirOutraConta { get; set; }
+
     /// <summary>O detalhe de uma conta está aberto: quem hospeda abre o passo no lugar, não num 2º pop-out.</summary>
     public bool DetalheAberto => _selecionada is not null;
 
@@ -391,6 +394,7 @@
     private async Task SelecionarAsync(ContaNaLista? c)
     {
         (_selecionada, _notas) = (c, null);
+        await AoAbrirOutraConta.InvokeAsync();
         if (c is not { TemNota: true }) return;
         try { _notas = await Notas.DaContaAsync(c.TituloId); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Contas: notas da conta não lidas"); _notas = []; }

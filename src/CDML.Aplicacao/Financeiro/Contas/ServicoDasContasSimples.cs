@@ -117,6 +117,12 @@ public interface IServicoDasContasSimples
     /// <see cref="ServicoDasContasSimples.MinutosParaDesfazer"/> minutos depois; depois disso, o "Estornar" do detalhe (Financeiro.Estornar).
     /// </summary>
     Task<Resultado> DesfazerAsync(Guid movimentoId, string? motivo = null, CancellationToken ct = default);
+
+    /// <summary>Financeiro.CorrigirFormaDePagamento. As formas para onde o recebimento pode ir, ou a frase que diz por que não pode.</summary>
+    Task<TrocaNaConta> FormasParaTrocarAsync(Guid movimentoId, CancellationToken ct = default);
+
+    /// <summary>Financeiro.CorrigirFormaDePagamento. Só o recebimento de hoje; motivo obrigatório. Campos de erro: "forma", "motivo".</summary>
+    Task<Resultado> TrocarFormaAsync(Guid movimentoId, Guid? formaId, string? motivo, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -124,7 +130,8 @@ public interface IServicoDasContasSimples
 /// <see cref="IServicoDeTitulos"/> e a baixa a de <see cref="IServicoDeMovimentos"/> (mesmas regras: aprovação, mês fechado, caixa,
 /// idempotência). O que é novo aqui: as abas, a sugestão de forma e conta e o desfazer do 1 clique.
 /// </summary>
-public sealed partial class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, IServicoDeTitulos titulos, IServicoDeMovimentos movimentos)
+public sealed partial class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, IServicoDeTitulos titulos, IServicoDeMovimentos movimentos,
+    IServicoDoBalcao balcao)
     : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDasContasSimples
 {
     public const int MinutosParaDesfazer = 15;
