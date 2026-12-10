@@ -28,7 +28,6 @@ public static class TiposDePendencia
     public const string Conciliar = "conciliar";
 
     /// <summary>Caixa aberto desde um dia anterior → caixa (ReferenciaId = sessão).</summary>
-    public const string CaixaAberto = "caixa-aberto";
 
     /// <summary>Mês anterior ainda aberto → fechamento do mês.</summary>
     public const string FecharMes = "fechar-mes";
@@ -57,7 +56,7 @@ public static class TiposDePendencia
     /// <summary>Só no próximo passo: plano de contas vazio → criar o plano inicial.</summary>
     public const string CriarPlanoDeContas = "criar-plano-de-contas";
 
-    public static IReadOnlyList<string> Todos { get; } = [ReceberVencidas, PagarVencidas, Aprovar, Conciliar, CaixaAberto, FecharMes, ConfigurarPix, CadastrarContas, CriarPlanoDeContas, GlosasComPrazo, RepassesAFechar,
+    public static IReadOnlyList<string> Todos { get; } = [ReceberVencidas, PagarVencidas, Aprovar, Conciliar, FecharMes, ConfigurarPix, CadastrarContas, CriarPlanoDeContas, GlosasComPrazo, RepassesAFechar,
         AtendidosSemConta, DevolverAPacientes, PagarVencendo];
 }
 

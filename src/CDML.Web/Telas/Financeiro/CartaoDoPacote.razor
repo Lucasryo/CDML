@@ -19,7 +19,7 @@
     <Medidor Percentual="@(P.Sessoes == 0 ? 0 : P.Usadas * 100 / P.Sessoes)" Tipo="@(P.Situacao == SituacaoDoPacote.Ativo ? "entrada" : "")" Rotulo="@($"{P.Usadas} de {P.Sessoes} sessões usadas")" />
     <p class="t-12 suave" data-validade-e-preco>@(P.Situacao == SituacaoDoPacote.Cancelado ? "Pacote de" : $"Vale até {Formato.Data(P.ValidoAte)} ·") @Formato.Dinheiro(P.Preco)@if (P.SaldoAPagar > 0) {<span data-a-pagar> · falta pagar @Formato.Dinheiro(P.SaldoAPagar)</span>}</p>
     @if (P.PedidoDeCancelamento is { } pedido) {<p class="t-12" data-pedido-de-cancelamento>@pedido</p>}
-    @if (P.ValorDevolvido is { } devolvido)
+    @if (P.ValorDevolvido is { } devolvido && devolvido > 0)
     {
         <p class="linha linha--quebra g-8 t-14" data-devolvido><span>Devolvido @Formato.Dinheiro(devolvido)</span>
             <Botao Tipo="texto" Compacto="true" Href="@($"pacotes/devolucao/{P.Id}")" data-acao="comprovante-da-devolucao">Comprovante da devolução</Botao></p>

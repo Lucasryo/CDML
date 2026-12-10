@@ -185,7 +185,11 @@ public sealed class ServicoDeFechamentoDeMes(IDadosDoFinanceiro dados, IUsuarioA
         foreach (var c in caixas)
         {
             // v118 (L9, regra do dono de 26/11): o caixa não se fecha à mão; o dia fecha sozinho às 00h05.
-            impedimentos.Add($"O dia {c.DataDeAbertura.ToString("dd/MM", System.Globalization.CultureInfo.InvariantCulture)} ainda não terminou: ele fecha sozinho às 00h05.");
+            var dia = c.DataDeAbertura.ToString("dd/MM", System.Globalization.CultureInfo.InvariantCulture);
+            // Caixa de dia passado ainda aberto é falha da rodada das 00h05: a frase tem de dizer, é o único sinal para a gestão.
+            impedimentos.Add(c.DataDeAbertura < Hoje
+                ? $"O caixa de {dia} não fechou sozinho: o fechamento automático tenta de novo à 00h05 ou quando o sistema reinicia; se continuar, avise o suporte."
+                : $"O dia {dia} ainda não terminou: ele fecha sozinho às 00h05.");
         }
 
         var semPar = await Dados.ContarAsync(Dados.Ler<LinhaDoExtrato>().Where(l => l.Situacao == SituacaoDaLinhaDoExtrato.SemPar && l.Data >= inicio && l.Data <= fim), ct).ConfigureAwait(false);
