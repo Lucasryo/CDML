@@ -27,6 +27,15 @@ public interface IDocumentosNaTela
     /// <summary>Nulo se não existe ou se a pessoa não lê o prontuário.</summary>
     Task<DocumentoClinicoNaTela?> DocumentoAsync(Guid documentoId, CancellationToken ct = default);
 
+    /// <summary>v118: a aba Documentos emitidos (IConsultasDosEmitidos): mais novos primeiro, paginado; vazio para quem não vê.</summary>
+    Task<EmitidosNaTela> EmitidosAsync(FiltroDeEmitidos filtro, CancellationToken ct = default);
+
+    /// <summary>v118: a folha A4 do documento emitido (Abrir e Imprimir); nulo se não existe ou a pessoa não o vê. Registra a leitura.</summary>
+    Task<FolhaDoEmitido?> FolhaDoEmitidoAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>v118: a impressão vai para "Quem leu o prontuário"; falso quando a pessoa não imprime este documento.</summary>
+    Task<bool> RegistrarImpressaoDoEmitidoAsync(Guid id, CancellationToken ct = default);
+
     /// <summary>Campos: Modelo, Respostas.</summary>
     Task<ResultadoDaAcao> PreencherFichaAsync(Guid atendimentoId, Guid modeloId, IReadOnlyDictionary<string, string?> respostas, CancellationToken ct = default);
 

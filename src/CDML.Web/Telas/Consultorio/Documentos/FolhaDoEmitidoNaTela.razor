@@ -1,0 +1,23 @@
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@* v118: a folha A4 de um documento emitido, montada do conteúdo congelado na central, com o carimbo e a assinatura de quem ASSINA.
+   Uma peça para o "Abrir" (pop-out grande) e para o "Imprimir" (página limpa): a mesma FolhaDoDocumento da emissão. *@
+
+<FolhaDoDocumento Titulo="@Folha.Titulo" Linha="@Linha" Paciente="@Folha.Paciente" Dados="Folha.DadosDoPaciente"
+                  Assinante="@Folha.Profissional" AssinanteId="Folha.AssinanteId" Registro="@Folha.Registro"
+                  Especialidade="@(Folha.Tipo == TipoNaCentral.Encaminhamento ? null : Folha.Especialidade)" Data="Folha.Data"
+                  Termo="@(Folha.Tipo == TipoNaCentral.TermoDeConsentimento)" TituloNoCorpo="@(Folha.Tipo == TipoNaCentral.Laudo)"
+                  Rodape="@Rodape" data-documento-emitido="@Folha.Tipo">
+    <TextoDaFolha Texto="@Folha.Corpo" />
+</FolhaDoDocumento>
+
+@code {
+    [Parameter, EditorRequired] public FolhaDoEmitido Folha { get; set; } = default!;
+
+    /// <summary>O rodapé da clínica (Configuração › Clínica); nada quando a configuração não tem.</summary>
+    [Parameter] public string? Rodape { get; set; }
+
+    private string Linha => string.IsNullOrEmpty(Folha.Codigo) || Folha.Codigo == Folha.Numero
+        ? $"Nº {Folha.Numero} · {Formato.Data(Folha.Data)}"
+        : $"Nº {Folha.Numero} · código de conferência {Folha.Codigo} · {Formato.Data(Folha.Data)}";
+}

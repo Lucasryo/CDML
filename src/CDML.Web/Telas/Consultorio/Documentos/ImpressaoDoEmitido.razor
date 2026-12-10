@@ -1,0 +1,101 @@
+@page "/consultorio/documentos/emitidos/{Id:guid}"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender + "|" + PermissoesDoConsultorio.VerTodos + "|" + PermissoesDoConsultorio.VerEImprimirDocumentos)]
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IDocumentosNaTela Servico
+@inject IJSRuntime JS
+@inject ILogger<ImpressaoDoEmitido> Log
+@* v118: a impressão de um documento emitido, pela aba Documentos emitidos, em página limpa (só a folha vai ao papel, como em
+   /consultorio/documento/{Id}). A folha é a do conteúdo congelado na emissão, com a assinatura e o carimbo de quem assina. Cada
+   impressão vai para "Quem leu o prontuário"; documento cancelado ou que a pessoa não imprime não tem o botão. *@
+
+<PageTitle>@(_f?.Titulo ?? "Documento") · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="@(_f?.Titulo ?? "Documento")" Serve="O documento pronto para imprimir em folha A4. Só o documento vai para o papel."
+                   Voltar="consultorio/documentos/emitidos" RotuloDoVoltar="Voltar aos documentos emitidos" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Preparando o documento…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao preparar o documento" Texto="O documento não foi lido. Nada foi alterado." OnTentarDeNovo="CarregarAsync" />
+}
+else if (_f is not { } f)
+{
+    <EstadoVazio Titulo="Documento não encontrado" Texto="Ele não existe, ou o seu usuário não vê este documento.">
+        <Acoes><Botao Href="consultorio/documentos/emitidos">Voltar aos documentos emitidos</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        @if (f.Imprime)
+        {
+            <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
+        }
+        else
+        {
+            <Aviso Tipo="atencao" data-nao-imprime>@(f.Situacao == SituacaoNaCentral.Cancelado ? "Documento cancelado: não é impresso." : "Este documento é impresso só por quem lê o prontuário.")</Aviso>
+        }
+        <Botao Tipo="texto" Href="consultorio/documentos/emitidos">Voltar aos documentos emitidos</Botao>
+    </div>
+    <FolhaDoEmitidoNaTela Folha="f" Rodape="@_rodape" />
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    /// <summary>Vindo do "Imprimir" da aba: a impressão abre sozinha.</summary>
+    [SupplyParameterFromQuery(Name = "imprimir")] public int? ImprimirNaUrl { get; set; }
+
+    private FolhaDoEmitido? _f;
+    private string? _rodape;
+    private bool _carregando = true, _falhou, _imprimiu;
+    private Guid? _lido;
+
+    // Só relê quando o documento muda (os parâmetros da URL chegam de novo depois do primeiro desenho).
+    protected override Task OnParametersSetAsync() => _lido == Id ? Task.CompletedTask : CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        _lido = Id;
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            _f = await Servico.FolhaDoEmitidoAsync(Id);
+            if (_f is not null) _rodape = (await Servico.ClinicaAsync()).Rodape;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Documento emitido {Id}: não lido", Id);
+            _falhou = true;
+        }
+        finally { _carregando = false; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_imprimiu || ImprimirNaUrl != 1 || _carregando || _f is not { Imprime: true }) return;
+        _imprimiu = true;
+        await ImprimirAsync();
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try
+        {
+            if (!await Servico.RegistrarImpressaoDoEmitidoAsync(Id)) return; // registra antes de ir ao papel
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Documento emitido {Id}: impressão não registrada", Id);
+            return;
+        }
+
+        try { await JS.InvokeVoidAsync("cdml.folha.imprimir"); } // espera a assinatura digitalizada carregar
+        catch (JSException) { }
+    }
+}

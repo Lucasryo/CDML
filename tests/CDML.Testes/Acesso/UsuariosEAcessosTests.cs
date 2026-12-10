@@ -56,8 +56,8 @@ public class UsuariosEAcessosTests
         perfis.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().BeEquivalentTo(PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Recepcao, ambiente.Catalogo),
             "a Recepção que nasce numa instalação que já existe vem com as permissões da recepção");
         perfis.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().OnlyContain(c => c.StartsWith("Recepcao.", StringComparison.Ordinal) || c.StartsWith("Recados.", StringComparison.Ordinal) || c.StartsWith("Treinamento.", StringComparison.Ordinal)
-            || c == "Consultorio.VerEImprimirEvolucoes" || c == "Consultorio.Anexar",
-            "nenhuma noção de finanças; os recados internos e o treinamento são de toda a equipe; ver e imprimir as evoluções (22/11/2026) e anexar os exames trazidos (v100, 01/12/2026) são decisões do dono");
+            || c == "Consultorio.VerEImprimirEvolucoes" || c == "Consultorio.VerEImprimirDocumentos" || c == "Consultorio.Anexar",
+            "nenhuma noção de finanças; os recados internos e o treinamento são de toda a equipe; ver e imprimir as evoluções (22/11/2026) anexar os exames trazidos (v100, 01/12/2026) e ver e imprimir os documentos emitidos (v118) são decisões do dono");
         var trilha = await ambiente.TrilhaAsync();
         trilha.Should().ContainSingle(t => t.Tipo == TipoDeEventoDeAcesso.PerfilAlterado && t.Detalhe.Contains("passa a se chamar Master"), "a renomeação acontece uma vez");
         trilha.Should().ContainSingle(t => t.Tipo == TipoDeEventoDeAcesso.PerfilAlterado && t.Detalhe.Contains("Perfis de partida criados: Gerente, Recepção, Profissional"));

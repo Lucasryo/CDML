@@ -220,3 +220,36 @@
   padding-bottom: var(--esp-4); border-bottom: var(--traco-1) solid var(--cor-texto); }
 .assinatura-do-profissional__soltar { cursor: pointer; }
 .assinatura-do-profissional__soltar:hover { border-color: var(--cor-acao); background: var(--cor-acao-suave); }
+
+/* ── v118: Consultório › Documentos › Documentos emitidos ────────────────────────────────────────────────────────────────── */
+.emitidos-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--esp-16); margin-bottom: var(--esp-16); }
+.emitidos-filtros__busca { display: flex; align-items: flex-end; gap: var(--esp-8); margin: 0; }
+.emitidos-total { margin: 0 0 var(--esp-8); }
+.emitidos-tabela .emitidos-tabela__titulo { white-space: normal; min-width: var(--larg-240); }
+.emitidos-tabela td:nth-child(2) { white-space: normal; overflow-wrap: break-word; }
+.emitidos-tabela .emitidos-tabela__acoes { text-align: right; white-space: nowrap; }
+/* A folha A4 no pop-out grande: centrada; em tela estreita rola para o lado em vez de espremer o documento. */
+.emitidos-folha { display: flex; justify-content: center; overflow-x: auto; }
+/* De 1024 a 1279 as oito colunas não cabem em uma linha: a data quebra em duas, o título encolhe e Abrir/Imprimir ficam um sobre
+   o outro (robô DocumentosEmitidosTests pegou "Abrir" passando da caixa em 1024). */
+@media (max-width: 1279px) {
+  .emitidos-tabela td.num { white-space: normal; }
+  .emitidos-tabela .emitidos-tabela__titulo { min-width: var(--larg-128); }
+  .emitidos-tabela .emitidos-tabela__acoes { display: flex; flex-direction: column; align-items: flex-end; gap: var(--esp-4); }
+}
+/* Abaixo de 1024 cada documento é um cartão (como a Auditoria): paciente e título em cima; data, tipo, quem assina e situação
+   embaixo; Abrir e Imprimir no fim, na altura de toque. O cabeçalho fica só para o leitor de tela. */
+@media (max-width: 1023px) {
+  .tabela-caixa:has(> .emitidos-tabela) { overflow: visible; }
+  .emitidos-tabela, .emitidos-tabela tbody { display: block; width: 100%; }
+  .emitidos-tabela thead { position: absolute; top: 0; left: 0; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .emitidos-tabela tbody tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--esp-16); row-gap: var(--esp-4);
+    padding: var(--esp-8) var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+  .emitidos-tabela td { display: block; flex: 0 1 auto; height: auto; min-width: 0; max-width: 100%; padding: 0; border: 0; text-align: left;
+    white-space: normal; overflow-wrap: anywhere; font-size: var(--texto-12); line-height: var(--linha-12); color: var(--cor-texto-suave); }
+  .emitidos-tabela td:nth-child(2) { flex: 1 1 100%; order: -2; font-size: var(--texto-14); line-height: var(--linha-20); color: var(--cor-texto); }
+  .emitidos-tabela .emitidos-tabela__titulo { flex: 1 1 100%; order: -1; min-width: 0; font-size: var(--texto-14); line-height: var(--linha-20); color: var(--cor-texto); }
+  .emitidos-tabela .emitidos-tabela__acoes { flex: 1 1 100%; display: flex; flex-direction: row; justify-content: flex-end; gap: var(--esp-8); }
+  .emitidos-tabela .emitidos-tabela__acoes .botao { min-height: var(--controle-48); }
+  .emitidos-filtros__busca { flex: 1 1 100%; }
+}

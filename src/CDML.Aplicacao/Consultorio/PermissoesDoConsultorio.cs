@@ -38,6 +38,18 @@ public static class PermissoesDoConsultorio
         Descricao = "Abrir a aba Evoluções da ficha e imprimir as evoluções em A4, sem editar nada. Cada abertura e impressão fica em Quem leu o prontuário.")]
     public const string VerEImprimirEvolucoes = "Consultorio.VerEImprimirEvolucoes";
 
+    /// <summary>
+    /// v118 (pedido da clínica): o médico da ultrassonografia faz o laudo e, no outro dia, a recepção imprime o laudo salvo para o
+    /// paciente. No mesmo molde de <see cref="VerEImprimirEvolucoes"/>: a aba "Documentos emitidos" de Consultório › Documentos
+    /// lista todos os documentos emitidos e a recepção abre a folha A4 (com a assinatura e o carimbo do médico) e imprime. Só ler e
+    /// imprimir: não emite, não edita, não cancela; a receita de controle especial e o documento cancelado não se imprimem por aqui
+    /// (2ª via de controlada é do médico). Toda abertura e impressão vai para "Quem leu o prontuário". Nasce na Recepção; o perfil
+    /// Recepção que já existe recebe na partida do sistema (PreparacaoDoAcesso incorpora a permissão nova aos perfis de partida, sem migração).
+    /// </summary>
+    [Permissao("Consultório", "ver e imprimir documentos emitidos", PerfisDePartida = PerfilDePartida.Recepcao,
+        Descricao = "Abrir a aba Documentos emitidos (Consultório › Documentos) e imprimir em A4, com a assinatura, o laudo, a receita, o atestado e os outros documentos já emitidos, sem emitir, editar nem cancelar. Cada abertura e impressão fica em Quem leu o prontuário.")]
+    public const string VerEImprimirDocumentos = "Consultorio.VerEImprimirDocumentos";
+
     /// <summary>LGPD: ler o registro de quem leu o prontuário (quem, quando, o quê). Da gestão; não dá leitura do prontuário.</summary>
     [Permissao("Consultório", "ver quem leu o prontuário", PerfisDePartida = PerfilDePartida.Gerente,
         Descricao = "Ver o registro de quem abriu o prontuário dos pacientes (atendimento, histórico, documento, anexo), com usuário e hora. Não mostra o conteúdo clínico.")]
