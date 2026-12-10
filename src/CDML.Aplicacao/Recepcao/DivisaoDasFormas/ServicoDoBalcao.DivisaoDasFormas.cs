@@ -31,7 +31,8 @@ public sealed partial class ServicoDoBalcao
         var devolvido = await DevolvidoDoRecebimentoAsync(r.Id, ct).ConfigureAwait(false);
         var sessao = await Dados.PrimeiroAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.Id == r.SessaoDeCaixaId), ct).ConfigureAwait(false);
         var desativadas = await FormasDesativadasAsync(ct).ConfigureAwait(false);
-        var impedimento = r.Estornado ? "Este comprovante foi devolvido inteiro: não há o que corrigir."
+        var impedimento = await ForaDoAlcanceAsync(r, ct).ConfigureAwait(false) ? QuemCorrigeAForma.SoODeHoje
+            : r.Estornado ? "Este comprovante foi devolvido inteiro: não há o que corrigir."
             : devolvido > 0m ? "Este comprovante já teve parte devolvida: a divisão não pode mais ser corrigida." : null;
         return new DivisaoDoRecebimento(r.Id, r.NumeroFormatado, r.Total, r.Partes.Select(p => new ValorNaForma(p.Forma, p.Valor)).ToList(), r.Data,
             sessao is { Aberta: false }, Enum.GetValues<FormaNoBalcao>().Select(f => Disponibilidade(f, desativadas)).ToList(), impedimento);
@@ -48,6 +49,7 @@ public sealed partial class ServicoDoBalcao
             if (pedido.Vista.Concat(pedido.Certa).Any(x => x.Forma == FormaNoBalcao.Dinheiro)) await GarantirPadroesAsync(gaveta: true, ct).ConfigureAwait(false);
             var r = await ObterAsync(Dados.Consultar<RecebimentoNoBalcao>().Where(x => x.Id == pedido.RecebimentoId), "Recebimento não encontrado: recarregue a lista.", null, ct)
                 .ConfigureAwait(false);
+            if (await ForaDoAlcanceAsync(r, ct).ConfigureAwait(false)) throw new RegraVioladaException(QuemCorrigeAForma.SoODeHoje, "divisao");
             if (await DevolvidoDoRecebimentoAsync(r.Id, ct).ConfigureAwait(false) > 0m)
             {
                 throw new RegraVioladaException("Este comprovante já teve parte devolvida: a divisão não pode mais ser corrigida.", "divisao");

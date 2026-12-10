@@ -76,6 +76,10 @@ public sealed class BaixaComConfirmacaoTests(AmbienteDosRobos ambiente) : RoboBa
 
     private static async Task CapturarAsync(IPage p, string nome)
     {
-        if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } pasta) await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, nome), Animations = ScreenshotAnimations.Disabled });
+        if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is not { Length: > 0 } pasta) return;
+        // O aviso do passo anterior não entra na foto: fecha como a pessoa faria.
+        await p.EvaluateAsync("() => document.querySelectorAll('[data-pilha-de-avisos] .notificacao button').forEach(b => { if (b.textContent.trim() === 'Fechar') b.click(); })");
+        await Expect(p.Locator("[data-pilha-de-avisos] .notificacao")).ToHaveCountAsync(0, new() { Timeout = 10_000 });
+        await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, nome), Animations = ScreenshotAnimations.Disabled });
     }
 }

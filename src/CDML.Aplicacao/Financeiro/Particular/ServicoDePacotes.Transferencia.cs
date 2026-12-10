@@ -22,6 +22,11 @@ public sealed partial class ServicoDePacotes
             var usadas = await Dados.ContarAsync(Dados.Ler<ConsumoDePacote>().Where(c => c.PacoteId == p.Id && c.DevolvidoEm == null), ct).ConfigureAwait(false);
             var novo = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == pacienteId && c.Tipo == TipoDeContraparte.Paciente), ct).ConfigureAwait(false)
                 ?? throw new NaoEncontradoException("Escolha o paciente certo.", "paciente");
+            if (!novo.Ativa || await Dados.ExisteAsync(Dados.Ler<Paciente>().Where(x => x.Id == novo.Id && x.MescladoNoId != null), ct).ConfigureAwait(false))
+            {
+                throw new RegraVioladaException("Este cadastro está desativado ou foi unificado com outro: escolha o cadastro em uso do paciente.", "paciente");
+            }
+
             var anterior = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == anteriorId), ct).ConfigureAwait(false);
             p.Transferir(novo.Id, usadas);
 

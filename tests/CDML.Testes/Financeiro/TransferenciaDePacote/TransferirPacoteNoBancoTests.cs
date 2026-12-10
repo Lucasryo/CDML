@@ -69,6 +69,19 @@ public class TransferirPacoteNoBancoTests
         (await pacotes.TransferirAsync(pacote, certa, "Vendido no nome errado")).Sucesso.Should().BeFalse("a recepção pede o cancelamento, não transfere");
         a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDoParticular.ConfigurarTabelaDoParticular, PermissoesDaRecepcao.Ver, PermissoesDaRecepcao.Agendar, PermissoesDaRecepcao.ReceberNoBalcao]);
 
+        // Destino desativado ou unificado com outro cadastro: não recebe pacote.
+        var banco = a.Banco();
+        (await banco.Set<Contraparte>().SingleAsync(c => c.Id == certa)).Desativar();
+        await banco.SaveChangesAsync();
+        (await pacotes.TransferirAsync(pacote, certa, "Vendido no nome errado")).Campo.Should().Be("paciente");
+        (await banco.Set<Contraparte>().SingleAsync(c => c.Id == certa)).Ativar();
+        var ficha = await banco.Set<Paciente>().SingleAsync(x => x.Id == certa);
+        ficha.MarcarMesclado(errada, new Autor(Guid.NewGuid(), "Renata Gestora"), a.Relogio.Agora);
+        await banco.SaveChangesAsync();
+        (await pacotes.TransferirAsync(pacote, certa, "Vendido no nome errado")).Campo.Should().Be("paciente");
+        banco.Entry(ficha).Property(x => x.MescladoNoId).CurrentValue = null;
+        await banco.SaveChangesAsync();
+
         var hoje = a.Relogio.Hoje;
         a.Relogio.Hoje = hoje.AddDays(-1);
         var marcado = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(errada, prof, hoje, new TimeOnly(9, 0), TipoDeAgendamento.Consulta, null));

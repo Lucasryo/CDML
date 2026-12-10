@@ -5,7 +5,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @* Desfazer, numa tela só, o que a linha do extrato lançou: soltar só o par (o lançamento fica) ou desfazer junto. *@
 
-<Flutuante Aberto="Par is not null" OnFechar="OnFechar" Id="desfazer-do-extrato" Tipo="modal" Titulo="Desfazer a conferência"
+<Flutuante Aberto="Par is not null" OnFechar="OnFechar" Id="desfazer-do-extrato" Tipo="modal" Titulo="Desfazer a conferência?"
            Subtitulo="@(Par is null ? null : $"{Par.Extrato.Descricao} · {Formato.Dinheiro(Par.Extrato.Valor)} · {Formato.Data(Par.Extrato.Data)}")">
     <ChildContent>
         @if (Par is { } par)
@@ -26,7 +26,7 @@
     <Rodape>
         <Botao OnClick="OnFechar">Cancelar</Botao>
         <Botao OnClick="SoltarAsync" data-acao="so-soltar">Só soltar o par</Botao>
-        @if (PodeDesfazer) {<Botao Tipo="principal" OnClick="DesfazerAsync" data-acao="desfazer-o-lancamento">Desfazer o lançamento</Botao>}
+        @if (PodeDesfazer) {<Botao Tipo="perigo" OnClick="DesfazerAsync" RotuloAoGravar="Desfazendo…" data-acao="desfazer-o-lancamento">Desfazer o lançamento</Botao>}
     </Rodape>
 </Flutuante>
 

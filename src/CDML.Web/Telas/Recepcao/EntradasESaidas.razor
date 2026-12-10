@@ -499,7 +499,7 @@
 
     /// <summary>Quem tem Financeiro.Estornar estorna; a recepção pede (o financeiro faz).</summary>
     private bool PodeEstornar => Usuario.Pode(Fin.DevolverAoPaciente);
-    private bool PodeCorrigirAForma => Usuario.Pode(Fin.CorrigirFormaDePagamento);
+    private bool PodeCorrigirAForma => Usuario.Pode(Fin.CorrigirFormaDePagamento) && (_dia == Relogio.Hoje || QuemCorrigeAForma.EmQualquerDia(Usuario));
 
     private void AbrirEstorno(LancamentoDoDia l) => (_estornando, _motivo, _rEstorno) = (l, null, null);
 

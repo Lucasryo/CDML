@@ -29,6 +29,7 @@ public sealed partial class ServicoDoBalcao
             if (t.De == FormaNoBalcao.Dinheiro || t.Para == FormaNoBalcao.Dinheiro) await GarantirPadroesAsync(gaveta: true, ct).ConfigureAwait(false);
             var r = await ObterAsync(Dados.Consultar<RecebimentoNoBalcao>().Where(x => x.Id == t.RecebimentoId), "Recebimento não encontrado: recarregue a lista.", null, ct)
                 .ConfigureAwait(false);
+            if (await ForaDoAlcanceAsync(r, ct).ConfigureAwait(false)) throw new RegraVioladaException(QuemCorrigeAForma.SoODeHoje, "forma");
             if (await DevolvidoDoRecebimentoAsync(r.Id, ct).ConfigureAwait(false) > 0m)
             {
                 throw new RegraVioladaException("Este comprovante já teve parte devolvida: a forma não pode mais ser trocada.", "forma");

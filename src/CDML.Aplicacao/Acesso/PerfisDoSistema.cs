@@ -136,7 +136,7 @@ public static class PerfisDoSistema
         {
             PerfilDePartida.Gerente => "Toda a operação, inclusive a configuração do financeiro (alçada, PIX, recibo, feriados). Não administra acessos nem as integrações de e-mail e WhatsApp.",
             PerfilDePartida.Financeiro => "O financeiro e o faturamento de convênios: contas, caixa, conciliação, fechamento, guias, autorizações, lotes e glosas.",
-            PerfilDePartida.Recepcao => "Pacientes, agenda, a chegada do dia e o recebimento do particular no balcão, com a correção da forma lançada errada (pede motivo). Só o valor da cobrança dela e os recebimentos que ela fez hoje: nenhum saldo nem relatório.",
+            PerfilDePartida.Recepcao => "Pacientes, agenda, a chegada do dia e o recebimento do particular no balcão, com a correção da forma lançada errada no recebimento de hoje (pede motivo). Só o valor da cobrança dela e os recebimentos que ela fez hoje: nenhum saldo nem relatório.",
             PerfilDePartida.Profissional => "A própria agenda do dia, só para ler. Nem recepção nem dinheiro.",
             PerfilDePartida.Enfermagem => "A sala de procedimentos (registra o que fez, com o COREN), as pendências e o treinamento. Nem dinheiro nem a evolução do médico.",
             PerfilDePartida.PainelDeChamada => "Só o painel de chamada da TV da sala de espera: primeiro nome, inicial e sala. Nada mais.",
