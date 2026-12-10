@@ -102,9 +102,11 @@
         return l.Formas.FirstOrDefault(d => d.Forma == forma) is { Disponivel: false } sem ? sem.Motivo : null;
     }
 
-    /// <summary>As formas em uma frase; o detalhe do lançamento usa a mesma.</summary>
-    internal static string Texto(IEnumerable<ValorNaForma> partes) =>
-        string.Join(" + ", partes.OrderBy(p => p.Forma).Select(p => $"{EntradasESaidas.Rotulo(p.Forma)} {Formato.Dinheiro(p.Valor)}"));
+    /// <summary>Cada forma com o valor; o detalhe do lançamento usa as mesmas e só quebra a linha entre elas.</summary>
+    internal static IEnumerable<string> Frases(IEnumerable<ValorNaForma> partes) =>
+        partes.OrderBy(p => p.Forma).Select(p => $"{EntradasESaidas.Rotulo(p.Forma)} {Formato.Dinheiro(p.Valor)}");
+
+    private static string Texto(IEnumerable<ValorNaForma> partes) => string.Join(" + ", Frases(partes));
 
     private void Marcar(FormaNoBalcao forma, bool naoLeu)
     {

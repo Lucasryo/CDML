@@ -134,7 +134,7 @@
                             @if (l.Categoria is { } c) {<dt>Categoria</dt><dd>@c</dd>}
                         }
                         <dt>Forma</dt><dd>@Rotulo(l.Forma)</dd>
-                        @if (l.DivididoEm is { } formas) {<dt>Dividido em</dt><dd class="num" data-dividido-em>@CorrigirDivisao.Texto(formas)</dd>}
+                        @if (l.DivididoEm is { } formas) {<dt>Dividido em</dt><dd data-dividido-em>@foreach (var (frase, i) in CorrigirDivisao.Frases(formas).Select((f, i) => (f, i))) {if (i > 0) {<text> + </text>}<span class="num">@frase</span>}</dd>}
                         <dt>Lançado por</dt><dd>@l.LancadoPor</dd>
                         <dt>Hora</dt><dd class="num">@Formato.Hora(l.Em)</dd>
                     </dl>
