@@ -100,6 +100,9 @@ public sealed record PacoteAcabando(Guid PacienteId, string Paciente, Guid Pacot
 
 public interface IServicoDePacotes
 {
+    /// <summary>v118 (A4): passa o pacote sem sessão usada, a conta e os pagamentos para o paciente certo, com motivo.</summary>
+    Task<Resultado> TransferirAsync(Guid pacoteId, Guid pacienteId, string motivo, CancellationToken ct = default);
+
     Task<IReadOnlyList<PacoteNoCatalogo>> CatalogoAsync(bool soAtivos = true, CancellationToken ct = default);
 
     Task<Resultado<Guid>> IncluirNoCatalogoAsync(NovoPacoteDoCatalogo pacote, CancellationToken ct = default);

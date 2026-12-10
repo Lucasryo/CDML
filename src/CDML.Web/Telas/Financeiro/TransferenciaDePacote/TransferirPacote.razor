@@ -1,0 +1,61 @@
+@namespace CDML.Web.Telas.Financeiro
+@using CDML.Aplicacao.Financeiro.Particular
+@using CDML.Web.Telas.Recepcao
+@inject IPacotesNaTela Servico
+@inject Notificacoes Notificacoes
+@* v118 (A4): o pacote vendido ao paciente errado passa para o certo (Pacotes e a aba Pacotes da ficha). Só aparece sem sessão
+   usada, para quem cancela pacote. A regra está em ServicoDePacotes.TransferirAsync. *@
+<Flutuante Aberto="Pacote is not null" OnFechar="OnFechar" Id="transferir-pacote" Tipo="modal modal--acao modal--detalhe"
+           Titulo="Transferir para outro paciente" Subtitulo="@(Pacote is { } p ? $"{p.Nome} · hoje em nome de {De}" : null)">
+    <Miniatura><Icone Nome="lote" /></Miniatura>
+    <ChildContent>
+        @if (_r is { Ok: false } r && r.Erro("paciente") is null && r.Erro("motivo") is null) {<Aviso Tipo="erro" data-recusa>@r.FraseSemCampo</Aviso>}
+        <p>A conta do pacote e o que já foi pago vão junto. Os horários já marcados continuam na agenda de @De, sem o pacote.</p>
+        <EscolhaDePaciente PacienteId="_para" PacienteIdChanged="v => (_para, _r) = (v, null)" Nome="@_nome" NomeChanged="v => _nome = v" Erro="@_r?.Erro("paciente")" />
+        <CampoTexto Rotulo="Motivo" Id="tp-motivo" @bind-Valor="_motivo" Erro="@_r?.Erro("motivo")" Exemplo="Vendido no nome errado" Maximo="300" />
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="OnFechar">Voltar</Botao>
+        <Botao Tipo="principal" OnClick="TransferirAsync" RotuloAoGravar="Transferindo…" data-acao="confirmar-transferencia">Transferir o pacote</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>O pacote a transferir; nulo, o pop-out fica fechado.</summary>
+    [Parameter] public PacoteDoPacienteNaTela? Pacote { get; set; }
+
+    /// <summary>O nome de quem tem o pacote hoje.</summary>
+    [Parameter] public string De { get; set; } = "paciente";
+
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    /// <summary>Depois de transferir: o paciente que ficou com o pacote.</summary>
+    [Parameter] public EventCallback<(Guid Id, string Nome)> OnFeito { get; set; }
+
+    private Guid? _para;
+    private string? _nome, _motivo;
+    private ResultadoDaAcao? _r;
+    private Guid? _aberto;
+
+    protected override void OnParametersSet()
+    {
+        if (Pacote?.Id == _aberto) return;
+        _aberto = Pacote?.Id;
+        (_para, _nome, _motivo, _r) = (null, null, null, null);
+    }
+
+    private async Task TransferirAsync()
+    {
+        if (Pacote is null) return;
+        if (_para is not { } para)
+        {
+            _r = ResultadoDaAcao.Recusado("Escolha o paciente certo.", new Dictionary<string, string> { ["paciente"] = "Escolha o paciente certo." });
+            return;
+        }
+
+        _r = await Servico.TransferirAsync(Pacote.Id, para, _motivo);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso($"Pacote transferido para {_nome}.");
+        await OnFeito.InvokeAsync((para, _nome ?? "Paciente"));
+    }
+}

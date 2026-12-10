@@ -36,9 +36,12 @@
             }
         </ul>
     }
-    @if (OnCancelar.HasDelegate && P.Situacao != SituacaoDoPacote.Cancelado)
+    @if ((OnCancelar.HasDelegate || OnTransferir.HasDelegate) && P.Situacao != SituacaoDoPacote.Cancelado)
     {
-        <div class="linha fim"><Botao Tipo="perigo-texto" Compacto="true" OnClick="() => OnCancelar.InvokeAsync(P)" data-acao="cancelar-pacote">@RotuloDoCancelar</Botao></div>
+        <div class="linha linha--quebra g-8 fim">
+            @if (OnTransferir.HasDelegate && P.Usadas == 0) {<Botao Tipo="texto" Compacto="true" OnClick="() => OnTransferir.InvokeAsync(P)" data-acao="transferir-pacote">Transferir para outro paciente</Botao>}
+            @if (OnCancelar.HasDelegate) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => OnCancelar.InvokeAsync(P)" data-acao="cancelar-pacote">@RotuloDoCancelar</Botao>}
+        </div>
     }
 </article>
 
@@ -55,6 +58,9 @@
     [Parameter] public EventCallback<PacoteDoPacienteNaTela> OnCancelar { get; set; }
 
     [Parameter] public string RotuloDoCancelar { get; set; } = "Cancelar pacote";
+
+    /// <summary>v118 (A4): quem cancela pacote também passa para o paciente certo (só sem sessão usada).</summary>
+    [Parameter] public EventCallback<PacoteDoPacienteNaTela> OnTransferir { get; set; }
 
     private static string AvisoDe(PacoteDoPacienteNaTela p) =>
         p.Acabando ? (p.Restantes == 1 ? "Resta 1 sessão" : $"Restam {p.Restantes} sessões") : $"Vence em {Formato.Data(p.ValidoAte)}";

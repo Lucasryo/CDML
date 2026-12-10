@@ -150,7 +150,9 @@ else
                             {
                                 <div class="grade grade--2">@foreach (var p in lista) {<CDML.Web.Telas.Financeiro.CartaoDoPacote P="p" MaximoDeSessoes="int.MaxValue"
                                     OnCancelar="@(PodeEstornarPacote || p.PedidoDeCancelamento is null ? EventCallback.Factory.Create<CDML.Aplicacao.Financeiro.Particular.PacoteDoPacienteNaTela>(this, x => _cancelandoPacote = x) : default)"
-                                    RotuloDoCancelar="@(PodeEstornarPacote ? "Cancelar pacote" : "Pedir cancelamento")" />}</div>
+                                    RotuloDoCancelar="@(PodeEstornarPacote ? "Cancelar pacote" : "Pedir cancelamento")"
+                                    OnTransferir="@(PodeEstornarPacote ? EventCallback.Factory.Create<CDML.Aplicacao.Financeiro.Particular.PacoteDoPacienteNaTela>(this, x => _transferindoPacote = x) : default)" />}</div>
+                                <CDML.Web.Telas.Financeiro.TransferirPacote Pacote="_transferindoPacote" De="@f.Dados.Nome" OnFechar="() => _transferindoPacote = null" OnFeito="PacoteTransferidoAsync" />
                                 <CDML.Web.Telas.Financeiro.CancelarPacote Pacote="_cancelandoPacote" OnFechar="() => _cancelandoPacote = null" OnFeito="PacoteCanceladoAsync" />
                             }
                             break;
@@ -242,6 +244,15 @@ else
     /// <summary>Quem vende ou acompanha pacote (o balcão e o financeiro) vê a aba; ela só aparece se o paciente tiver pacote.</summary>
     /// <summary>Cancelar o pacote (dono, 25/11/2026): quem estorna cancela com a devolução; a recepção pede.</summary>
     private CDML.Aplicacao.Financeiro.Particular.PacoteDoPacienteNaTela? _cancelandoPacote;
+
+    private CDML.Aplicacao.Financeiro.Particular.PacoteDoPacienteNaTela? _transferindoPacote;
+
+    private async Task PacoteTransferidoAsync((Guid Id, string Nome) para)
+    {
+        _transferindoPacote = null;
+        await CarregarPacotesAsync();
+        if (_ficha is { } ficha) await CarregarFinanceiroAsync(ficha.Dados.Nome);
+    }
 
     private async Task PacoteCanceladoAsync()
     {
