@@ -123,9 +123,10 @@ public sealed partial class RecepcaoDaPrevia
             return motor.CriarAsync(conta with { QuemId = QuemNoMotor(conta.QuemId), CategoriaId = categoria }, ct);
         }
 
-        public Task<ResultadoDaAcao> PagarAsync(Guid parcelaId, Guid chave, Guid? formaId = null, CancellationToken ct = default) => motor.PagarAsync(parcelaId, chave, formaId, ct);
+        public Task<ResultadoDaAcao> PagarAsync(Guid parcelaId, Guid chave, Guid? formaId = null, DateOnly? data = null, decimal? valor = null, CancellationToken ct = default) =>
+            motor.PagarAsync(parcelaId, chave, formaId, data, valor, ct);
 
-        public Task<ResultadoDaAcao> DesfazerAsync(Guid movimentoId, CancellationToken ct = default) => motor.DesfazerAsync(movimentoId, ct);
+        public Task<ResultadoDaAcao> DesfazerAsync(Guid movimentoId, string? motivo = null, CancellationToken ct = default) => motor.DesfazerAsync(movimentoId, motivo, ct);
 
         private Guid QuemNoMotor(Guid quemId)
         {

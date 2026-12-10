@@ -11,7 +11,7 @@
 @inject NavigationManager Nav
 @inject ILogger<ContasAPagar> Log
 @* Contas a pagar, simples (dono, 27/11/2026: "melhore e simplifique o contas a pagar/receber"; rodada v84, CONTRATO.md §3): a lista
-   única com as abas A vencer · Vencidas · Pagas (ContasSimples), "Nova conta" e "Importar notas" no topo, pagar em 1 clique com
+   única com as abas A vencer · Vencidas · Pagas (ContasSimples), "Nova conta" e "Importar notas" no topo, pagar confirmando a data, com
    desfazer. Ficam desta tela: a aprovação da conta acima da alçada (faixa que pede ação, com Aprovar e Recusar), e no detalhe o
    estorno do pagamento e o cancelamento da conta, com motivo (nada se apaga). As recorrentes têm a tela delas. *@
 
@@ -19,7 +19,7 @@
 <header class="painel-cab" data-tela-fin="pagar">
     <div class="linha g-8">
         <h1>Contas a pagar</h1>
-        <AjudaDaTela Tela="Contas a pagar" Serve="O que a clínica tem a pagar, por vencimento. Paga em 1 clique, com desfazer; a nota do fornecedor entra pelo Importar notas." Termos="Termos" />
+        <AjudaDaTela Tela="Contas a pagar" Serve="O que a clínica tem a pagar, por vencimento. Paga em dois cliques (confirme a data), com desfazer; a nota do fornecedor entra pelo Importar notas." Termos="Termos" />
     </div>
     <div class="linha linha--quebra g-8" data-acoes-da-pagina>
         @if (Usuario.Pode(P.Lancar))
@@ -113,7 +113,7 @@
     [
         new("A vencer", "conta em aberto que ainda não venceu (vence hoje incluída)."),
         new("Vencidas", "conta em aberto depois do vencimento."),
-        new("Pagar em 1 clique", "paga o saldo hoje, com a forma e a conta do último pagamento; dá para desfazer logo depois."),
+        new("Pagar", "paga o saldo, com a forma e a conta do último pagamento; confirme a data (hoje já vem marcado); dá para desfazer logo depois."),
         new("Aguardando aprovação", "conta acima da alçada: só pode ser paga depois de aprovada por quem tem essa permissão."),
     ];
 

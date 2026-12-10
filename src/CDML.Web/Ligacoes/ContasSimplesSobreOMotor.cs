@@ -26,9 +26,9 @@ public sealed class ContasSimplesSobreOMotor(IServicoDasContasSimples servico) :
         return Traducao.Criado(r, $"Conta lançada: {Formato.Dinheiro(conta.Valor)}{(conta.Parcelas > 1 ? $" em {conta.Parcelas} parcelas" : string.Empty)}.", Campos);
     }
 
-    public async Task<ResultadoDaAcao> PagarAsync(Guid parcelaId, Guid chave, Guid? formaId = null, CancellationToken ct = default) =>
-        Traducao.Criado(await servico.PagarAsync(parcelaId, chave, formaId: formaId, ct: ct), "Pago. Você pode desfazer nos próximos minutos.", Campos);
+    public async Task<ResultadoDaAcao> PagarAsync(Guid parcelaId, Guid chave, Guid? formaId = null, DateOnly? data = null, decimal? valor = null, CancellationToken ct = default) =>
+        Traducao.Criado(await servico.PagarAsync(parcelaId, chave, formaId: formaId, data: data, valor: valor, ct: ct), "Pago. Você pode desfazer nos próximos minutos.", Campos);
 
-    public async Task<ResultadoDaAcao> DesfazerAsync(Guid movimentoId, CancellationToken ct = default) =>
-        Traducao.Acao(await servico.DesfazerAsync(movimentoId, ct), "Pagamento desfeito: a conta voltou para em aberto.", Campos);
+    public async Task<ResultadoDaAcao> DesfazerAsync(Guid movimentoId, string? motivo = null, CancellationToken ct = default) =>
+        Traducao.Acao(await servico.DesfazerAsync(movimentoId, motivo, ct), "Pagamento desfeito: a conta voltou para em aberto.", Campos);
 }

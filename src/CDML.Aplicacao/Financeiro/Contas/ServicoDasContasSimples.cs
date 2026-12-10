@@ -105,17 +105,18 @@ public interface IServicoDasContasSimples
     Task<Resultado<Guid>> CriarAsync(ContaNova conta, CancellationToken ct = default);
 
     /// <summary>
-    /// Financeiro.Pagar (a pagar) ou Financeiro.Receber (a receber). Baixa o SALDO da parcela hoje, com a forma e a conta sugeridas (ou as
-    /// informadas). A chave impede o duplo clique. Devolve o Id do movimento (para o Desfazer). TOP5 item 5 (v117): o RECEBER nunca
+    /// Financeiro.Pagar (a pagar) ou Financeiro.Receber (a receber). Baixa o SALDO da parcela hoje (ou o <c>valor</c> e a <c>data</c>
+    /// informados: v118, M3 e M4), com a forma e a conta sugeridas (ou as informadas). A chave impede o duplo clique. Devolve o Id do movimento (para o Desfazer). TOP5 item 5 (v117): o RECEBER nunca
     /// adivinha a forma (regra do dono "nunca palpite"): sem forma informada, recusa no campo "forma" e a tela pergunta.
     /// </summary>
-    Task<Resultado<Guid>> PagarAsync(Guid parcelaId, Guid chave, Guid? contaId = null, Guid? formaId = null, CancellationToken ct = default);
+    Task<Resultado<Guid>> PagarAsync(Guid parcelaId, Guid chave, Guid? contaId = null, Guid? formaId = null,
+        DateOnly? data = null, decimal? valor = null, CancellationToken ct = default);
 
     /// <summary>
-    /// Desfaz o pagamento de 1 clique com um estorno ("Desfeito logo após o pagamento"). Só quem pagou, até
+    /// Desfaz o que acabou de ser pago ou recebido, com um estorno. No recebimento o motivo é obrigatório (v118, M4). Só quem registrou, até
     /// <see cref="ServicoDasContasSimples.MinutosParaDesfazer"/> minutos depois; depois disso, o "Estornar" do detalhe (Financeiro.Estornar).
     /// </summary>
-    Task<Resultado> DesfazerAsync(Guid movimentoId, CancellationToken ct = default);
+    Task<Resultado> DesfazerAsync(Guid movimentoId, string? motivo = null, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -127,7 +128,7 @@ public sealed partial class ServicoDasContasSimples(IDadosDoFinanceiro dados, IU
     : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDasContasSimples
 {
     public const int MinutosParaDesfazer = 15;
-    public const string MotivoDoDesfazer = "Desfeito logo após o pagamento (1 clique).";
+    public const string MotivoDoDesfazer = "Desfeito logo após o pagamento.";
 
     /// <summary>
     /// Uma parcela com o que a lista filtra e ordena. Classe com propriedades (não record com construtor): o EF traduz filtro, ordem e
@@ -406,7 +407,8 @@ public sealed partial class ServicoDasContasSimples(IDadosDoFinanceiro dados, IU
         return r.Sucesso || r.Campo is not ("contraparte" or "parcelas") ? r : Resultado.Falha<Guid>(r.Mensagem ?? "Nada foi gravado.", r.Campo == "contraparte" ? "quem" : "parcelas", r.Motivo ?? MotivoDaFalha.Regra);
     }
 
-    public async Task<Resultado<Guid>> PagarAsync(Guid parcelaId, Guid chave, Guid? contaId = null, Guid? formaId = null, CancellationToken ct = default)
+    public async Task<Resultado<Guid>> PagarAsync(Guid parcelaId, Guid chave, Guid? contaId = null, Guid? formaId = null,
+        DateOnly? data = null, decimal? valor = null, CancellationToken ct = default)
     {
         var p = await Dados.PrimeiroAsync(
             from t in Dados.Ler<Titulo>()
@@ -441,6 +443,13 @@ public sealed partial class ServicoDasContasSimples(IDadosDoFinanceiro dados, IU
             return Resultado.Falha<Guid>("Escolha como o paciente pagou (a forma): nada foi recebido.", "forma");
         }
 
+        // v118 (M4): parte do valor pode ser recebida (o resto continua em aberto); mais que o saldo, nunca.
+        var principal = valor ?? saldo;
+        if (principal <= 0 || principal > saldo)
+        {
+            return Resultado.Falha<Guid>($"Digite um valor entre R$ 0,01 e {Moeda(saldo)}, o que falta nesta conta.", "valor");
+        }
+
         var sugestao = await FormaEContaAsync(p.Natureza, p.ContraparteId, ct).ConfigureAwait(false);
         var conta = contaId ?? sugestao.ContaId;
         if (conta is null)
@@ -448,11 +457,11 @@ public sealed partial class ServicoDasContasSimples(IDadosDoFinanceiro dados, IU
             return Resultado.Falha<Guid>("Cadastre uma conta bancária em Configuração › Cadastros › Contas financeiras.", "conta");
         }
 
-        return await movimentos.RegistrarBaixaAsync(new BaixaInformada(parcelaId, conta.Value, Hoje, saldo, FormaDePagamentoId: formaId ?? sugestao.FormaId,
-            Observacao: "Pago em 1 clique na lista", ChaveDeIdempotencia: chave), ct).ConfigureAwait(false);
+        return await movimentos.RegistrarBaixaAsync(new BaixaInformada(parcelaId, conta.Value, data ?? Hoje, principal, FormaDePagamentoId: formaId ?? sugestao.FormaId,
+            Observacao: p.Natureza == NaturezaDoTitulo.Pagar ? "Pago pela lista de contas" : "Recebido pela lista de contas", ChaveDeIdempotencia: chave), ct).ConfigureAwait(false);
     }
 
-    public Task<Resultado> DesfazerAsync(Guid movimentoId, CancellationToken ct = default) =>
+    public Task<Resultado> DesfazerAsync(Guid movimentoId, string? motivo = null, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoFinanceiro.Ver, async () =>
         {
             var m = await ObterAsync(Dados.Consultar<Movimento>().Where(x => x.Id == movimentoId), "Pagamento não encontrado: recarregue a lista.", null, ct).ConfigureAwait(false);
@@ -476,10 +485,17 @@ public sealed partial class ServicoDasContasSimples(IDadosDoFinanceiro dados, IU
                     $"O Desfazer vale só para quem pagou, até {MinutosParaDesfazer} minutos depois. Para corrigir agora, use \"Estornar\" no detalhe da conta.", (string?)null);
             }
 
+            // v118 (M4): desfazer um recebimento pede o porquê; o pagamento da clínica segue sem pergunta.
+            if (titulo.Natureza == NaturezaDoTitulo.Receber && string.IsNullOrWhiteSpace(motivo))
+            {
+                throw new RegraVioladaException("Escreva por que o recebimento está sendo desfeito.", "motivo");
+            }
+
+            var porque = string.IsNullOrWhiteSpace(motivo) ? MotivoDoDesfazer : motivo.Trim();
             var (_, sessao) = await PrepararMovimentoAsync(m.ContaFinanceiraId, Hoje, ct).ConfigureAwait(false);
-            var estorno = titulo.EstornarBaixa(m, MotivoDoDesfazer, Hoje, sessao, Autor, Agora);
+            var estorno = titulo.EstornarBaixa(m, porque, Hoje, sessao, Autor, Agora);
             Dados.Adicionar(estorno);
-            Auditar("movimento.desfeito", nameof(Movimento), m.Id, $"Pagamento desfeito logo depois (1 clique): {titulo.Descricao}, {Moeda(Math.Abs(m.Valor))}", MotivoDoDesfazer);
+            Auditar("movimento.desfeito", nameof(Movimento), m.Id, $"{(titulo.Natureza == NaturezaDoTitulo.Pagar ? "Pagamento" : "Recebimento")} desfeito logo depois: {titulo.Descricao}, {Moeda(Math.Abs(m.Valor))}", porque);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 }
