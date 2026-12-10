@@ -243,6 +243,12 @@ public interface IServicoDoBalcao
     /// O lançamento passa para a conta da forma nova; comprovante, valor e conta do atendimento ficam. Com trilha.
     /// </summary>
     Task<Resultado> TrocarFormaAsync(TrocaDeForma t, CancellationToken ct = default);
+
+    /// <summary>v118: a divisão atual do comprovante, para corrigir; nulo quando não existe.</summary>
+    Task<DivisaoDoRecebimento?> DivisaoAsync(Guid recebimentoId, CancellationToken ct = default);
+
+    /// <summary>v118: diz quanto foi em cada forma; o total não muda.</summary>
+    Task<Resultado> CorrigirDivisaoAsync(DivisaoCorrigida pedido, CancellationToken ct = default);
 }
 
 // ═════════════ A tabela do particular (financeiro) ═════════════

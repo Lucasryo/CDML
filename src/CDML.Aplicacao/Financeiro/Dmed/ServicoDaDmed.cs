@@ -64,7 +64,7 @@ public sealed class ServicoDaDmed(IDadosDoFinanceiro dados, IUsuarioAtual usuari
             from m in Dados.Ler<Movimento>()
             join c in Dados.Ler<Contraparte>() on m.ContraparteId equals c.Id
             where m.Tipo == TipoDeMovimento.Recebimento && m.EstornadoPorId == null && m.EstornoDeId == null && m.Data >= de && m.Data <= ate && c.Tipo == TipoDeContraparte.Paciente
-                && (m.Observacao == null || !m.Observacao.StartsWith(Movimento.ObservacaoDoAjusteDeForma))
+                && (m.Observacao == null || !m.Observacao.StartsWith(Movimento.PrefixoDoAjusteDeForma))
             select new { PacienteId = c.Id, m.Valor, Desconto = 0m }, ct).ConfigureAwait(false);
         // v114 (revisão da Qualidade): o lançamento refeito pela troca de forma vale no ano em que o paciente PAGOU (a data do
         // comprovante), não no dia do ajuste.
@@ -72,7 +72,7 @@ public sealed class ServicoDaDmed(IDadosDoFinanceiro dados, IUsuarioAtual usuari
             from r in Dados.Ler<CDML.Dominio.Recepcao.RecebimentoNoBalcao>().Where(r => r.Data >= de && r.Data <= ate).SelectMany(r => r.Partes)
             join m in Dados.Ler<Movimento>() on r.MovimentoId equals m.Id
             join c in Dados.Ler<Contraparte>() on m.ContraparteId equals c.Id
-            where m.EstornadoPorId == null && c.Tipo == TipoDeContraparte.Paciente && m.Observacao != null && m.Observacao.StartsWith(Movimento.ObservacaoDoAjusteDeForma)
+            where m.EstornadoPorId == null && c.Tipo == TipoDeContraparte.Paciente && m.Observacao != null && m.Observacao.StartsWith(Movimento.PrefixoDoAjusteDeForma)
             select new { PacienteId = c.Id, m.Valor, Desconto = 0m }, ct).ConfigureAwait(false);
         recebidos = [.. recebidos, .. refeitos];
         var ids = recebidos.Select(r => r.PacienteId).Distinct().ToList();

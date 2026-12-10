@@ -57,6 +57,12 @@ public interface IBalcaoNaTela
 
     /// <summary>v112: troca a forma de pagamento do recebimento sem devolver nem receber de novo. Campos: Forma, Motivo.</summary>
     Task<ResultadoDaAcao> TrocarFormaAsync(Guid recebimentoId, FormaNoBalcao de, FormaNoBalcao? para, string? motivo, CancellationToken ct = default);
+
+    /// <summary>v118: a divisão atual do comprovante; nulo quando não existe.</summary>
+    Task<DivisaoDoRecebimento?> DivisaoAsync(Guid recebimentoId, CancellationToken ct = default);
+
+    /// <summary>v118: quanto foi pago em cada forma (o total não muda). Campos: Divisao, Motivo.</summary>
+    Task<ResultadoDaAcao> CorrigirDivisaoAsync(Guid recebimentoId, IReadOnlyList<ValorNaForma> vista, IReadOnlyList<ValorNaForma> certa, string? motivo, CancellationToken ct = default);
 }
 
 /// <summary>A tabela do particular e as contas do balcão (financeiro).</summary>

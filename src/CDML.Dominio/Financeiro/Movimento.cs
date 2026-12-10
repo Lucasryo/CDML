@@ -128,11 +128,17 @@ public sealed class Movimento
     /// <summary>Marca as três pernas da troca de forma com o caixa do dia fechado (o original, a anulação e o novo): o RDO e a NFS-e as reconhecem.</summary>
     public const string ObservacaoDoAjusteDeForma = "Ajuste de forma com o caixa do dia fechado";
 
-    public void MarcarComoAjusteDeForma()
+    /// <summary>v118: a correção da divisão que anula e refaz um lançamento com o dia ainda aberto.</summary>
+    public const string ObservacaoDaCorrecaoDaDivisao = "Ajuste de forma pela correção da divisão";
+
+    /// <summary>O começo comum das duas marcas: é por ele que o RDO, a DMED e a NFS-e reconhecem o lançamento anulado e refeito.</summary>
+    public const string PrefixoDoAjusteDeForma = "Ajuste de forma";
+
+    public void MarcarComoAjusteDeForma(string marca = ObservacaoDoAjusteDeForma)
     {
         // A marca vai na frente (quem lê usa o começo); a observação que havia continua.
-        if (Observacao is { } antes && antes.StartsWith(ObservacaoDoAjusteDeForma, StringComparison.Ordinal)) return;
-        var texto = Observacao is null ? ObservacaoDoAjusteDeForma : $"{ObservacaoDoAjusteDeForma}. {Observacao}";
+        if (Observacao is { } antes && antes.StartsWith(PrefixoDoAjusteDeForma, StringComparison.Ordinal)) return;
+        var texto = Observacao is null ? marca : $"{marca}. {Observacao}";
         Observacao = texto.Length > 500 ? texto[..500] : texto;
     }
 

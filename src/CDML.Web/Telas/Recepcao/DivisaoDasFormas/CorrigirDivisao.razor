@@ -1,0 +1,151 @@
+@namespace CDML.Web.Telas.Recepcao
+@using CDML.Aplicacao.Recepcao
+@using CDML.Dominio.Recepcao
+@inject IBalcaoNaTela Balcao
+@inject Notificacoes Notificacoes
+@inject ILogger<CorrigirDivisao> Log
+@* v118 (dono: "corrigir a divisão"): o pagamento dividido foi lançado com os valores trocados. Uma linha por forma; a pessoa
+   escreve quanto foi pago em cada uma, a diferença aparece ao vivo e o botão só libera quando o total fecha e há motivo. A regra
+   mora no motor (ServicoDoBalcao.CorrigirDivisaoAsync); aqui só se desenha. *@
+
+<Flutuante Aberto="RecebimentoId is not null" OnFechar="FecharAsync" Id="corrigir-divisao" Tipo="modal modal--acao modal--detalhe" Titulo="Corrigir a divisão"
+           Subtitulo="@(_lida is { } l ? $"Comprovante {l.Numero} · total {Formato.Dinheiro(l.Total)} (não muda)" : null)">
+    <Miniatura><Icone Nome="recurso" /></Miniatura>
+    <ChildContent>
+        @if (_falhou)
+        {
+            <FalhaAoCarregar Titulo="Falha ao ler o comprovante" Texto="Nada foi mudado. Tente de novo." OnTentarDeNovo="CarregarAsync" />
+        }
+        else if (_lida is null)
+        {
+            <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        }
+        else if (_lida.Impedimento is { } impedimento)
+        {
+            <Aviso Tipo="info" data-impedimento>@impedimento</Aviso>
+        }
+        else
+        {
+            @if (_r is { Ok: false } r && (r.Erro("Divisao") ?? (r.Erros.Count == 0 ? r.Mensagem : null)) is { } recusa) {<Aviso Tipo="erro" data-recusa>@recusa</Aviso>}
+            <p class="t-14" data-explica>Escreva quanto foi pago de verdade em cada forma. Deixe em branco a forma que não foi usada.</p>
+            <div class="acao-campos">
+                @foreach (var forma in Formas)
+                {
+                    <div @key="forma" data-forma="@forma">
+                        <CampoDinheiro Rotulo="@EntradasESaidas.Rotulo(forma)" Id="@($"cd-{forma}")" Valor="_valores.GetValueOrDefault(forma)" ValorChanged="v => _valores[forma] = v"
+                                       NaoLeuChanged="nao => Marcar(forma, nao)" Dica="@Dica(forma)" Exemplo="—" />
+                    </div>
+                }
+            </div>
+            <Aviso Tipo="@(Diferenca == 0 && _naoLidos.Count == 0 ? "info" : "atencao")" Compacto="true" data-diferenca>@FraseDaDiferenca</Aviso>
+            <CampoTexto Rotulo="Motivo" Id="cd-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_r?.Erro("Motivo")"
+                        Dica="Por exemplo: lancei o dinheiro no PIX e o PIX no dinheiro." />
+            <ResumoDaAcao>
+                <LinhaDoResumo Rotulo="Antes">@Texto(_lida.Partes)</LinhaDoResumo>
+                <LinhaDoResumo Rotulo="Depois" Forte="true">@(Certa.Count == 0 ? "—" : Texto(Certa))</LinhaDoResumo>
+            </ResumoDaAcao>
+            @if (_lida.CaixaFechado && MexeNoDinheiro)
+            {<Aviso Tipo="info" Compacto="true" data-caixa-fechado>Caixa já fechado: o fechamento não muda e o ajuste entra com a data de hoje.</Aviso>}
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="FecharAsync">Voltar</Botao>
+        <Botao Tipo="principal" OnClick="CorrigirAsync" RotuloAoGravar="Corrigindo…" Desabilitado="@(Falta is not null)" Dica="@Falta" MotivoVisivel="false" data-acao="confirmar-corrigir-divisao">Corrigir a divisão</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>O comprovante; nulo fecha o pop-out.</summary>
+    [Parameter] public Guid? RecebimentoId { get; set; }
+
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    [Parameter] public EventCallback OnCorrigida { get; set; }
+
+    private static readonly FormaNoBalcao[] Formas = [FormaNoBalcao.Dinheiro, FormaNoBalcao.Pix, FormaNoBalcao.CartaoDeDebito, FormaNoBalcao.CartaoDeCredito];
+
+    private Guid? _carregado;
+    private DivisaoDoRecebimento? _lida;
+    private bool _falhou;
+    private readonly Dictionary<FormaNoBalcao, decimal?> _valores = [];
+    private readonly HashSet<FormaNoBalcao> _naoLidos = [];
+    private string? _motivo;
+    private ResultadoDaAcao? _r;
+
+    private List<ValorNaForma> Certa => Formas.Where(f => _valores.GetValueOrDefault(f) is not (null or 0m)).Select(f => new ValorNaForma(f, _valores[f]!.Value)).ToList();
+
+    /// <summary>Quanto falta (positivo) ou passou (negativo) para fechar o total.</summary>
+    private decimal Diferenca => (_lida?.Total ?? 0m) - Certa.Sum(c => c.Valor);
+
+    private bool Mudou => _lida is { } l && !Certa.OrderBy(c => c.Forma).SequenceEqual(l.Partes.OrderBy(p => p.Forma));
+
+    private bool MexeNoDinheiro => _lida is { } l && l.Partes.FirstOrDefault(p => p.Forma == FormaNoBalcao.Dinheiro)?.Valor != Certa.FirstOrDefault(c => c.Forma == FormaNoBalcao.Dinheiro)?.Valor;
+
+    private string FraseDaDiferenca => _lida is not { } l ? string.Empty
+        : _naoLidos.Count > 0 ? "Há um valor que não deu para ler: escreva como 1.234,56."
+        : Diferenca > 0 ? $"Falta {Formato.Dinheiro(Diferenca)} para fechar {Formato.Dinheiro(l.Total)}."
+        : Diferenca < 0 ? $"Passou {Formato.Dinheiro(-Diferenca)} de {Formato.Dinheiro(l.Total)}."
+        : $"Fecha certinho: {Formato.Dinheiro(l.Total)}.";
+
+    /// <summary>Por que o botão ainda não libera; nulo quando pode.</summary>
+    private string? Falta => _lida is not { Impedimento: null } ? "Aguarde a leitura do comprovante."
+        : _naoLidos.Count > 0 || Diferenca != 0 || Certa.Any(c => c.Valor < 0) ? FraseDaDiferenca
+        : !Mudou ? "Mude o valor que está errado."
+        : string.IsNullOrWhiteSpace(_motivo) ? "Escreva o motivo."
+        : null;
+
+    private string? Dica(FormaNoBalcao forma)
+    {
+        if (_lida is not { } l) return null;
+        var antes = l.Partes.FirstOrDefault(p => p.Forma == forma);
+        if (antes is not null) return $"Estava {Formato.Dinheiro(antes.Valor)}";
+        return l.Formas.FirstOrDefault(d => d.Forma == forma) is { Disponivel: false } sem ? sem.Motivo : null;
+    }
+
+    private static string Texto(IEnumerable<ValorNaForma> partes) =>
+        string.Join(" + ", partes.OrderBy(p => p.Forma).Select(p => $"{EntradasESaidas.Rotulo(p.Forma)} {Formato.Dinheiro(p.Valor)}"));
+
+    private void Marcar(FormaNoBalcao forma, bool naoLeu)
+    {
+        if (naoLeu) _naoLidos.Add(forma);
+        else _naoLidos.Remove(forma);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (RecebimentoId == _carregado) return;
+        _carregado = RecebimentoId;
+        (_lida, _falhou, _r, _motivo) = (null, false, null, null);
+        _valores.Clear();
+        _naoLidos.Clear();
+        if (RecebimentoId is not null) await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        if (RecebimentoId is not { } id) return;
+        _falhou = false;
+        try
+        {
+            _lida = await Balcao.DivisaoAsync(id);
+            _falhou = _lida is null;
+            foreach (var parte in _lida?.Partes ?? []) _valores[parte.Forma] = parte.Valor;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogError(ex, "Corrigir a divisão: o comprovante não foi lido");
+            _falhou = true;
+        }
+    }
+
+    private async Task CorrigirAsync()
+    {
+        if (RecebimentoId is not { } id || _lida is not { } l || Falta is not null) return;
+        _r = await Balcao.CorrigirDivisaoAsync(id, l.Partes, Certa, _motivo);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        await OnCorrigida.InvokeAsync();
+    }
+
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+}

@@ -83,7 +83,7 @@ public static class LeituraDasEntradasESaidas
             foreach (var p in r.Partes)
             {
                 linhas.Add(new EntradaOuSaida(r.Data, new LancamentoDoDia(r.Id, TipoDoLancamentoDoDia.Entrada, r.RecebidoEm, r.Referente, paciente, p.Forma, p.Valor,
-                    r.RecebidoPorNome, situacao, r.Id, null, r.NumeroFormatado) { TeveParteDevolvida = comParteDevolvida.Contains(r.Id) }, r.AgendamentoId));
+                    r.RecebidoPorNome, situacao, r.Id, null, r.NumeroFormatado) { TeveParteDevolvida = comParteDevolvida.Contains(r.Id), Dividido = r.Partes.Count > 1 }, r.AgendamentoId));
             }
         }
 
