@@ -16,14 +16,18 @@ public sealed class CorrigirDivisaoTests(AmbienteDosRobos ambiente) : RoboBase(a
     [FatoDoRoteiro] public Task No_tablet() => PassarAsync(768, 1024, toque: true);
     [FatoDoRoteiro] public Task Em_1024() => PassarAsync(1024, 768, toque: false);
     [FatoDoRoteiro] public Task Em_1366() => PassarAsync(1366, 768, toque: false);
+    // v118 (dono, 10/12/2026): a recepção corrige sozinha, o mesmo caminho com o perfil dela.
+    [FatoDoRoteiro] public Task Com_o_perfil_Recepcao_no_celular() => PassarAsync(390, 844, toque: true, "recepcao");
+    [FatoDoRoteiro] public Task Com_o_perfil_Recepcao_em_1024() => PassarAsync(1024, 768, toque: false, "recepcao");
 
     private static readonly string[] Formas = ["Dinheiro", "PIX", "Débito", "Crédito"];
 
-    private Task PassarAsync(int largura, int altura, bool toque) => RodarAsync($"Roteiro · corrigir a divisão ({largura})", async s =>
+    private Task PassarAsync(int largura, int altura, bool toque, string perfil = "master") => RodarAsync($"Roteiro · corrigir a divisão ({perfil}, {largura})", async s =>
     {
         var p = s.Pagina;
         s.Passo("menu Recepção › Entradas e saídas");
-        await s.IrParaAsync("/previa/ver-como?perfil=master");
+        await s.IrParaAsync($"/previa/ver-como?perfil={perfil}");
+        var captura = perfil == "master" ? $"{largura}" : $"{perfil}-{largura}";
         await s.IrParaAsync("/");
         if (largura >= 1024) await Menu.IrAsync(s, "Recepção", "Entradas e saídas"); else await Menu.ClicarAsync(p, "Recepção > Entradas e saídas");
 
@@ -36,11 +40,11 @@ public sealed class CorrigirDivisaoTests(AmbienteDosRobos ambiente) : RoboBase(a
         s.Passo("a entrada › Trocar a forma… › Dividir o valor…");
         await linhas.First.ClickAsync();
         await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Reimprimir o comprovante" }).Or(p.GetByRole(AriaRole.Link, new() { Name = "Reimprimir o comprovante" })).First).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await CapturarAsync(p, $"0-antes-{largura}.png");
+        await CapturarAsync(p, $"0-antes-{captura}.png");
         await AcaoDoRodapeAsync(p, "Trocar a forma…");
         var dividir = p.GetByRole(AriaRole.Button, new() { Name = "Dividir o valor…" });
         await Expect(dividir).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await CapturarAsync(p, $"0b-trocar-a-forma-{largura}.png");
+        await CapturarAsync(p, $"0b-trocar-a-forma-{captura}.png");
         await dividir.ClickAsync();
         var janela = Ajuda.Janela(p, "Corrigir a divisão");
         var corrigir = janela.GetByRole(AriaRole.Button, new() { Name = "Corrigir a divisão" });
@@ -50,7 +54,7 @@ public sealed class CorrigirDivisaoTests(AmbienteDosRobos ambiente) : RoboBase(a
         original.Should().HaveCount(1);
         var (forma, total) = original.Single();
         var outra = forma == "Dinheiro" ? "PIX" : "Dinheiro";
-        await CapturarAsync(p, $"1-aberto-{largura}.png");
+        await CapturarAsync(p, $"1-aberto-{captura}.png");
 
         s.Passo("falta: o botão não libera e a tela diz quanto falta");
         await EscreverAsync(janela, forma, 10m);
@@ -58,12 +62,12 @@ public sealed class CorrigirDivisaoTests(AmbienteDosRobos ambiente) : RoboBase(a
         await janela.GetByLabel("Motivo").FillAsync("Foi pago em duas formas (fictício)");
         await janela.GetByLabel("Motivo").PressAsync("Tab");
         await Expect(corrigir).ToBeDisabledAsync();
-        await CapturarAsync(p, $"2-falta-{largura}.png");
+        await CapturarAsync(p, $"2-falta-{captura}.png");
 
         await EscreverAsync(janela, outra, total - 10m);
         await Expect(janela.Locator("[data-diferenca]")).ToContainTextAsync("Fecha certinho");
         await s.ConferirAsync("pop-out de corrigir a divisão");
-        await CapturarAsync(p, $"3-fecha-{largura}.png");
+        await CapturarAsync(p, $"3-fecha-{captura}.png");
         await corrigir.ClickAsync();
         await Expect(janela).ToBeHiddenAsync(new() { Timeout = 15_000 });
         await Expect(linhas).ToHaveCountAsync(2, new() { Timeout = 15_000 });
@@ -73,19 +77,19 @@ public sealed class CorrigirDivisaoTests(AmbienteDosRobos ambiente) : RoboBase(a
         await FecharAvisosAsync(p);
         await linhas.First.ClickAsync();
         await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Reimprimir o comprovante" }).Or(p.GetByRole(AriaRole.Link, new() { Name = "Reimprimir o comprovante" })).First).ToBeVisibleAsync(new() { Timeout = 15_000 });
-        await CapturarAsync(p, $"4-detalhe-dividido-{largura}.png");
+        await CapturarAsync(p, $"4-detalhe-dividido-{captura}.png");
         await AcaoDoRodapeAsync(p, "Corrigir a divisão…");
         await Expect(janela.Locator("[data-diferenca]")).ToContainTextAsync("Fecha certinho", new() { Timeout = 15_000 });
         await EscreverAsync(janela, forma, total - 10m);
         await EscreverAsync(janela, outra, 10m);
         await janela.GetByLabel("Motivo").FillAsync("Lancei ao contrário (fictício)");
         await janela.GetByLabel("Motivo").PressAsync("Tab");
-        await CapturarAsync(p, $"5-invertendo-{largura}.png");
+        await CapturarAsync(p, $"5-invertendo-{captura}.png");
         await corrigir.ClickAsync();
         await Expect(janela).ToBeHiddenAsync(new() { Timeout = 15_000 });
         await Expect(linhas).ToHaveCountAsync(2, new() { Timeout = 15_000 });
         await FecharAvisosAsync(p);
-        await CapturarAsync(p, $"6-depois-{largura}.png");
+        await CapturarAsync(p, $"6-depois-{captura}.png");
 
         s.Passo("junta de novo na forma de antes (a prévia volta a ficar como estava)");
         await FecharSeAbertoAsync(p);
@@ -100,6 +104,7 @@ public sealed class CorrigirDivisaoTests(AmbienteDosRobos ambiente) : RoboBase(a
         await Expect(janela).ToBeHiddenAsync(new() { Timeout = 15_000 });
         await Expect(linhas).ToHaveCountAsync(1, new() { Timeout = 15_000 });
         await s.ConferirAsync("depois de corrigir a divisão");
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
     }, largura, altura, toque);
 
     private static async Task AcaoDoRodapeAsync(IPage p, string nome)

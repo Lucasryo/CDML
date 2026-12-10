@@ -102,7 +102,7 @@ public sealed class PreparacaoDoAcesso(
             repositorio.Acrescentar(new PermissaoConhecida(permissao.Codigo, agora));
         }
 
-        mudouPerfil |= AplicarAjustes(perfis, conhecidas, novas, agora);
+        mudouPerfil |= AplicarAjustes(perfis, conhecidas, agora);
 
         // Em blocos: numa instalação nova a lista toda passa dos 2000 caracteres do detalhe e a partida falharia.
         foreach (var bloco in novas.Select(p => p.Codigo).Chunk(25))
@@ -179,16 +179,16 @@ public sealed class PreparacaoDoAcesso(
     }
 
     /// <summary>
-    /// Cada ajuste de classificação, uma vez. Instalação em que a permissão é nova (primeira partida) não precisa dele: o
-    /// perfil já a recebeu pelo catálogo; só se marca o ajuste como visto.
+    /// Cada ajuste de classificação, uma vez. Na instalação nova o perfil já recebeu a permissão pelo catálogo e o ajuste só é
+    /// marcado como visto. v118: vale também quando a permissão chega nesta mesma partida pela herança (o perfil que já existia
+    /// e não tinha a de origem), senão quem pula versões ficaria sem o ajuste.
     /// </summary>
-    private bool AplicarAjustes(List<Perfil> perfis, IReadOnlySet<string> conhecidas, IReadOnlyList<PermissaoDeclarada> novas, DateTimeOffset agora)
+    private bool AplicarAjustes(List<Perfil> perfis, IReadOnlySet<string> conhecidas, DateTimeOffset agora)
     {
         var aplicados = new List<string>();
         foreach (var ajuste in PerfisDoSistema.Ajustes.Where(a => !conhecidas.Contains(a.Chave) && catalogo.Existe(a.Permissao)))
         {
-            if (!novas.Any(p => p.Codigo == ajuste.Permissao)
-                && perfis.FirstOrDefault(p => p.Partida == ajuste.Partida && !p.TodasAsPermissoes) is { } perfil
+            if (perfis.FirstOrDefault(p => p.Partida == ajuste.Partida && !p.TodasAsPermissoes) is { } perfil
                 && !perfil.Permissoes.Contains(ajuste.Permissao, StringComparer.Ordinal))
             {
                 perfil.Acrescentar(ajuste.Permissao);

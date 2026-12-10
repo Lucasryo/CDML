@@ -101,6 +101,8 @@ public static class PerfisDoSistema
             "O Gerente vê o consultório de todos, só leitura, sem assinar (decisão do dono, 19/11/2026; B49)."),
         new("Ajuste.2026-12-01.RecepcaoAnexaExames", PerfilDePartida.Recepcao, Consultorio.PermissoesDoConsultorio.Anexar,
             "A recepção anexa os exames que o paciente traz, ao agendar e na Recepção do dia (v100, dono 01/12/2026)."),
+        new("Ajuste.2026-12-10.RecepcaoCorrigeAForma", PerfilDePartida.Recepcao, PermissoesDoFinanceiro.CorrigirFormaDePagamento,
+            "A recepção corrige a forma e a divisão do que recebeu, com motivo (decisão do dono, 10/12/2026)."),
     ];
 
     /// <summary>
@@ -134,7 +136,7 @@ public static class PerfisDoSistema
         {
             PerfilDePartida.Gerente => "Toda a operação, inclusive a configuração do financeiro (alçada, PIX, recibo, feriados). Não administra acessos nem as integrações de e-mail e WhatsApp.",
             PerfilDePartida.Financeiro => "O financeiro e o faturamento de convênios: contas, caixa, conciliação, fechamento, guias, autorizações, lotes e glosas.",
-            PerfilDePartida.Recepcao => "Pacientes, agenda, a chegada do dia e o recebimento do particular no balcão. Só o valor da cobrança dela e os recebimentos que ela fez hoje: nenhum saldo nem relatório.",
+            PerfilDePartida.Recepcao => "Pacientes, agenda, a chegada do dia e o recebimento do particular no balcão, com a correção da forma lançada errada (pede motivo). Só o valor da cobrança dela e os recebimentos que ela fez hoje: nenhum saldo nem relatório.",
             PerfilDePartida.Profissional => "A própria agenda do dia, só para ler. Nem recepção nem dinheiro.",
             PerfilDePartida.Enfermagem => "A sala de procedimentos (registra o que fez, com o COREN), as pendências e o treinamento. Nem dinheiro nem a evolução do médico.",
             PerfilDePartida.PainelDeChamada => "Só o painel de chamada da TV da sala de espera: primeiro nome, inicial e sala. Nada mais.",

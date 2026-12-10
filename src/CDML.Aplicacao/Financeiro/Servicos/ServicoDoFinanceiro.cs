@@ -36,7 +36,7 @@ public abstract class ServicoDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         PermissoesDoFinanceiro.Estornar => "Estornar é do gestor: peça a ele, explicando o motivo.",
         PermissoesDoFinanceiro.CancelarDocumentos => "Cancelar documento é do gestor: peça a ele, explicando o motivo.",
         PermissoesDoFinanceiro.DevolverAoPaciente => "Devolver dinheiro ao paciente é do gestor: peça a ele, explicando o motivo.",
-        PermissoesDoFinanceiro.CorrigirFormaDePagamento => "Corrigir a forma de pagamento é do gestor: peça a ele, dizendo a forma certa.",
+        PermissoesDoFinanceiro.CorrigirFormaDePagamento => "Seu perfil não corrige a forma de pagamento: peça a quem corrige, dizendo a forma certa.",
         PermissoesDoFinanceiro.Aprovar => "Só o gestor aprova pagamentos acima do limite.",
         PermissoesDoFinanceiro.OperarCaixa => "Você não tem permissão para operar caixa. Peça ao gestor para liberar.",
         PermissoesDoFinanceiro.ReabrirCaixa => "Só o gestor reabre um caixa fechado.",
