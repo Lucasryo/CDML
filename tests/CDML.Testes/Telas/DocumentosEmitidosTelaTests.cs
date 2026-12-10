@@ -44,6 +44,7 @@ public class DocumentosEmitidosTelaTests : ContextoDasTelas
     {
         internal IDocumentosNaTela? Real;
         internal List<Guid> Impressos = [];
+        internal bool SemPapel, RegistroCai;
 
         private static readonly DateTimeOffset Em = new(2026, 11, 12, 9, 30, 0, TimeSpan.FromHours(-3));
 
@@ -60,7 +61,7 @@ public class DocumentosEmitidosTelaTests : ContextoDasTelas
                     2, 1, 20), true, [new OpcaoDeLista(Guid.NewGuid(), "Dra. Ana Exemplo")])),
                 nameof(IDocumentosNaTela.FolhaDoEmitidoAsync) => Task.FromResult<FolhaDoEmitido?>(new FolhaDoEmitido(Laudo, TipoNaCentral.Laudo, "Laudo de ultrassonografia",
                     "2026/0042", "K7Q2-9XPA", "Lívia Exemplo Prado", "Ultrassonografia de abdome total sem alterações.", "Dra. Ana Exemplo", Guid.NewGuid(), "CRM 112233/SP",
-                    "Clínica geral", new DateOnly(2026, 11, 12), SituacaoNaCentral.Valido, true, null)),
+                    "Clínica geral", new DateOnly(2026, 11, 12), SituacaoNaCentral.Valido, !SemPapel, null)),
                 nameof(IDocumentosNaTela.RegistrarImpressaoDoEmitidoAsync) => Registrar((Guid)args![0]!),
                 _ => targetMethod.Invoke(Real, args),
             };
@@ -68,6 +69,7 @@ public class DocumentosEmitidosTelaTests : ContextoDasTelas
 
         private Task<bool> Registrar(Guid id)
         {
+            if (RegistroCai) throw new InvalidOperationException("banco fora (teste)");
             Impressos.Add(id);
             return Task.FromResult(true);
         }
@@ -143,5 +145,51 @@ public class DocumentosEmitidosTelaTests : ContextoDasTelas
         var abas = RenderComponent<PortaComVisoes>(p => p.Add(x => x.Grupo, PortasDaClinica.Documentos).Add(x => x.Ativa, "conferir"));
         abas.Markup.Should().NotContain("Documentos emitidos");
         MenuDoSistema.VisiveisPara(pessoa).SelectMany(g => g.Itens).Should().NotContain(i => i.Href == "consultorio/documentos/emitidos");
+    }
+
+    /// <summary>Revisão da Qualidade (v118): se o registro da impressão falha, a tela diz o que fazer e não vai ao papel; o
+    /// "?imprimir=1" sai do endereço, para o F5 não imprimir de novo.</summary>
+    [Fact]
+    public void Se_o_registro_da_impressao_falha_a_tela_avisa_e_nao_vai_ao_papel()
+    {
+        var fake = ComDoisEmitidos(new Recepcionista());
+        fake.RegistroCai = true;
+        JSInterop.SetupVoid("cdml.folha.imprimir");
+        var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        nav.NavigateTo($"consultorio/documentos/emitidos/{Laudo}?imprimir=1");
+
+        var impressao = RenderComponent<ImpressaoDoEmitido>(p => p.Add(x => x.Id, Laudo));
+        Esperar(impressao, () => impressao.FindAll("[data-impressao-falhou]").Count == 1);
+        impressao.Find("[data-impressao-falhou]").TextContent.Should().Contain("Não consegui registrar a impressão. Tente de novo");
+        JSInterop.Invocations.Should().NotContain(i => i.Identifier == "cdml.folha.imprimir", "sem registro na trilha, nada vai ao papel");
+        nav.Uri.Should().NotContain("imprimir=1", "o F5 depois não imprime de novo");
+
+        // Tentar de novo com o banco de volta: o aviso some e a impressão sai.
+        fake.RegistroCai = false;
+        impressao.Find("[data-acao=imprimir]").Click();
+        Esperar(impressao, () => fake.Impressos.Count == 1);
+        impressao.FindAll("[data-impressao-falhou]").Should().BeEmpty();
+        JSInterop.Invocations.Should().Contain(i => i.Identifier == "cdml.folha.imprimir");
+    }
+
+    /// <summary>Revisão da Qualidade (v118): a folha que a pessoa não imprime nunca vai ao papel; o Ctrl+P sai só com a frase.</summary>
+    [Fact]
+    public void A_folha_que_nao_se_imprime_leva_a_marca_e_a_frase_do_papel()
+    {
+        var fake = ComDoisEmitidos(new Recepcionista());
+        fake.SemPapel = true;
+
+        var impressao = RenderComponent<ImpressaoDoEmitido>(p => p.Add(x => x.Id, Laudo));
+        Esperar(impressao, () => impressao.FindAll("[data-documento-emitido]").Count == 1);
+        impressao.FindAll("[data-acao=imprimir]").Should().BeEmpty();
+        impressao.Find("[data-folha-sem-papel]").GetAttribute("data-folha-sem-papel").Should().Be("controle-especial");
+        impressao.Find(".emitido-sem-papel__frase").TextContent.Should().Contain("impressa só por quem lê o prontuário");
+
+        // Prova negativa: a folha que se imprime não leva nem a marca nem a frase.
+        fake.SemPapel = false;
+        var outra = RenderComponent<ImpressaoDoEmitido>(p => p.Add(x => x.Id, Laudo));
+        Esperar(outra, () => outra.FindAll("[data-documento-emitido]").Count == 1);
+        outra.FindAll("[data-folha-sem-papel]").Should().BeEmpty();
+        outra.FindAll(".emitido-sem-papel__frase").Should().BeEmpty();
     }
 }

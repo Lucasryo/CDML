@@ -34,6 +34,7 @@ public interface IDocumentosNaTela
     Task<FolhaDoEmitido?> FolhaDoEmitidoAsync(Guid id, CancellationToken ct = default);
 
     /// <summary>v118: a impressão vai para "Quem leu o prontuário"; falso quando a pessoa não imprime este documento.</summary>
+    [CDML.Web.Ligacoes.Grava]   // grava a impressão na trilha e devolve se a pessoa imprime
     Task<bool> RegistrarImpressaoDoEmitidoAsync(Guid id, CancellationToken ct = default);
 
     /// <summary>Campos: Modelo, Respostas.</summary>

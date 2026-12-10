@@ -4,6 +4,7 @@
 @using CDML.Dominio.Consultorio
 @inject IDocumentosNaTela Servico
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 @inject ILogger<ImpressaoDoEmitido> Log
 @* v118: a impressão de um documento emitido, pela aba Documentos emitidos, em página limpa (só a folha vai ao papel, como em
    /consultorio/documento/{Id}). A folha é a do conteúdo congelado na emissão, com a assinatura e o carimbo de quem assina. Cada
@@ -31,6 +32,7 @@ else if (_f is not { } f)
 else
 {
     <div class="declaracao-acoes">
+        @if (_erroDaImpressao is { } erro) {<Aviso Tipo="erro" data-impressao-falhou>@erro</Aviso>}
         @if (f.Imprime)
         {
             <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
@@ -53,6 +55,7 @@ else
     private FolhaDoEmitido? _f;
     private string? _rodape;
     private bool _carregando = true, _falhou, _imprimiu;
+    private string? _erroDaImpressao;
     private Guid? _lido;
 
     // Só relê quando o documento muda (os parâmetros da URL chegam de novo depois do primeiro desenho).
@@ -70,7 +73,7 @@ else
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Log.LogError(ex, "Documento emitido {Id}: não lido", Id);
+            Log.LogError(ex, "Documento emitido: não lido");
             _falhou = true;
         }
         finally { _carregando = false; }
@@ -80,18 +83,28 @@ else
     {
         if (_imprimiu || ImprimirNaUrl != 1 || _carregando || _f is not { Imprime: true }) return;
         _imprimiu = true;
+        // Sem o ?imprimir=1 no endereço: o F5 depois de imprimir não imprime (nem registra) de novo.
+        Nav.NavigateTo($"consultorio/documentos/emitidos/{Id}", replace: true);
         await ImprimirAsync();
+        StateHasChanged();
     }
 
     private async Task ImprimirAsync()
     {
+        // Revisão da Qualidade (v118): a falha ao registrar diz o que fazer; nunca um Imprimir que não faz nada.
+        _erroDaImpressao = null;
         try
         {
-            if (!await Servico.RegistrarImpressaoDoEmitidoAsync(Id)) return; // registra antes de ir ao papel
+            if (!await Servico.RegistrarImpressaoDoEmitidoAsync(Id)) // registra antes de ir ao papel
+            {
+                _erroDaImpressao = "Este documento não pode ser impresso pelo seu usuário. Recarregue a página para ver a situação dele.";
+                return;
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Log.LogError(ex, "Documento emitido {Id}: impressão não registrada", Id);
+            Log.LogError(ex, "Documento emitido: impressão não registrada");
+            _erroDaImpressao = "Não consegui registrar a impressão. Tente de novo; se continuar, avise o suporte.";
             return;
         }
 

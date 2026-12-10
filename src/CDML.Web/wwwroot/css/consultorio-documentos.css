@@ -45,6 +45,14 @@
   .doc-v8__quadro { border-color: var(--cor-texto); }
 }
 
+/* v118, Documentos emitidos: a folha que não se imprime (cancelada; controle especial para quem não lê o prontuário) fica só na
+   tela; no papel, pelo Ctrl+P, sai só a frase no lugar dela. */
+.emitido-sem-papel__frase { display: none; }
+@media print {
+  .emitido-sem-papel > .declaracao:not(.emitido-sem-papel__frase) { display: none !important; }
+  .emitido-sem-papel > .emitido-sem-papel__frase { display: block !important; font: var(--peso-normal) var(--texto-16)/var(--linha-16) var(--fonte); }
+}
+
 /* Consultório › Documentos: os filtros da central, lado a lado. */
 .documentos-filtros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); }
 
