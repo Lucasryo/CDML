@@ -75,7 +75,7 @@ public static class LeituraDasEntradasESaidas
         // v117 (Qualidade, LQ1): o comprovante que já teve parte devolvida (em qualquer dia) não oferece "Trocar a forma" (o motor recusa).
         var doPeriodo = recebimentos.Where(r => r.Data >= de && r.Data <= ate).Select(r => r.Id).ToList();
         var comParteDevolvida = doPeriodo.Count == 0 ? [] : (await dados.ListarAsync(dados.Ler<DevolucaoNoBalcao>().Where(d => doPeriodo.Contains(d.RecebimentoId))
-            .Select(d => d.RecebimentoId).Distinct(), ct).ConfigureAwait(false)).ToHashSet();
+            .GroupBy(d => d.RecebimentoId).Where(g => g.Sum(d => d.Valor) > 0).Select(g => g.Key), ct).ConfigureAwait(false)).ToHashSet(); // v118: desfeita não conta
         foreach (var r in recebimentos.Where(r => r.Data >= de && r.Data <= ate))
         {
             var situacao = r.Estornado ? SituacaoDoLancamento.Estornado : r.EstornoPedido ? SituacaoDoLancamento.EstornoPedido : SituacaoDoLancamento.Valido;
@@ -98,11 +98,17 @@ public static class LeituraDasEntradasESaidas
                 e.MotivoDoEstorno ?? r.MotivoDoEstorno), r.AgendamentoId, r.RecebidoPorNome));
         }
 
+        var movimentosDasDevolucoes = devolucoes.Select(d => d.MovimentoId).ToList();
+        var desfeitas = movimentosDasDevolucoes.Count == 0 ? [] : (await dados.ListarAsync(dados.Ler<Movimento>().Where(m => movimentosDasDevolucoes.Contains(m.Id) && m.EstornadoPorId != null)
+            .Select(m => m.Id), ct).ConfigureAwait(false)).ToHashSet();
         foreach (var d in devolucoes)
         {
             var r = porId[d.RecebimentoId];
-            linhas.Add(new EntradaOuSaida(d.Data, new LancamentoDoDia(d.Id, TipoDoLancamentoDoDia.Estorno, d.FeitaEm, $"Devolução de parte do comprovante {r.NumeroFormatado}: {r.Referente}",
-                nomes.GetValueOrDefault(r.PacienteId), d.Forma, d.Valor, d.FeitaPorNome, SituacaoDoLancamento.Valido, r.Id, null, r.NumeroFormatado, d.Motivo),
+            // v118 (A9): o registro negativo é o desfazer: volta a entrar. A devolução desfeita continua na lista, marcada.
+            var oQue = d.Valor < 0 ? "Devolução desfeita" : "Devolução de parte";
+            linhas.Add(new EntradaOuSaida(d.Data, new LancamentoDoDia(d.Id, TipoDoLancamentoDoDia.Estorno, d.FeitaEm, $"{oQue} do comprovante {r.NumeroFormatado}: {r.Referente}",
+                nomes.GetValueOrDefault(r.PacienteId), d.Forma, d.Valor, d.FeitaPorNome, SituacaoDoLancamento.Valido, r.Id, null, r.NumeroFormatado, d.Motivo)
+                { DevolucaoDesfeita = desfeitas.Contains(d.MovimentoId), PodeDesfazerDevolucao = d.Valor > 0 && !desfeitas.Contains(d.MovimentoId) },
                 r.AgendamentoId, r.RecebidoPorNome));
         }
 

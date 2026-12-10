@@ -72,7 +72,7 @@ public sealed class ServicoDeMovimentos(IDadosDoFinanceiro dados, IUsuarioAtual 
                 {
                     // v106: a forma de um comprovante do balcão que já teve parte devolvida não se estorna inteira (devolveria mais que entrou).
                     if (await Dados.ExisteAsync(Dados.Ler<CDML.Dominio.Recepcao.RecebimentoNoBalcao>().Where(r => r.Partes.Any(x => x.MovimentoId == perna.Id)
-                            && Dados.Ler<CDML.Dominio.Recepcao.DevolucaoNoBalcao>().Any(d => d.RecebimentoId == r.Id)), ct).ConfigureAwait(false))
+                            && Dados.Ler<CDML.Dominio.Recepcao.DevolucaoNoBalcao>().Where(d => d.RecebimentoId == r.Id).Sum(d => (decimal?)d.Valor) > 0), ct).ConfigureAwait(false))
                     {
                         throw new RegraVioladaException(CDML.Aplicacao.Recepcao.ServicoDoBalcao.JaTeveParteDevolvida, "movimento");
                     }

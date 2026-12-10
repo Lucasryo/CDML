@@ -80,6 +80,13 @@ public sealed class BalcaoSobreOMotor(IServicoDoBalcao servico) : IBalcaoNaTela
         return DaRecepcao.Traduzir(r, feito, Campos, recebimentoId);
     }
 
+    public async Task<ResultadoDaAcao> DesfazerDevolucaoAsync(Guid devolucaoId, string? motivo, CancellationToken ct = default)
+    {
+        var r = await servico.DesfazerDevolucaoAsync(devolucaoId, motivo, ct);
+        var feito = r.Sucesso ? $"Devolução desfeita. O comprovante vale {Formato.Dinheiro(r.Valor)}." : "Devolução desfeita.";
+        return DaRecepcao.Traduzir(r, feito, Campos, devolucaoId);
+    }
+
     public async Task<ResultadoDaAcao> TrocarFormaAsync(Guid recebimentoId, FormaNoBalcao de, FormaNoBalcao? para, string? motivo, CancellationToken ct = default)
     {
         if (Traducao.Faltando((para is null, "Forma", "Escolha a forma certa.")) is { } falta) return falta;

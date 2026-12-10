@@ -198,6 +198,39 @@ public sealed class Movimento
         return m;
     }
 
+    /// <summary>v118 (A9): a observação do lançamento que desfaz uma devolução de parte.</summary>
+    public const string ObservacaoDaDevolucaoDesfeita = "Devolução desfeita";
+
+    /// <summary>
+    /// v118 (A9): a devolução de parte feita errada se desfaz com o lançamento contrário (mesma conta, forma e parcela), ligado a
+    /// ela. <see cref="Estornar"/> continua recusando estorno de estorno: só a devolução de parte tem volta, e uma vez.
+    /// </summary>
+    public Movimento DesfazerDevolucaoDeParte(string? motivo, DateOnly data, Guid? sessaoDeCaixaId, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (string.IsNullOrWhiteSpace(motivo)) throw new RegraVioladaException("Diga por que desfazer a devolução: o motivo fica na trilha.", "motivo");
+        if (EstornoDeId is not null || Observacao?.Contains(ObservacaoDaDevolucaoParcial, StringComparison.Ordinal) != true)
+        {
+            throw new RegraVioladaException("Este lançamento não é uma devolução de parte.", "motivo");
+        }
+
+        if (EstornadoPorId is not null) throw new RegraVioladaException("Esta devolução já foi desfeita.", "motivo");
+        if (Conciliado) throw new RegraVioladaException("Esta devolução já foi conferida com o extrato: desfaça a conferência antes.", "motivo");
+
+        var volta = Novo(ContaFinanceiraId, data, -Valor, TipoDeMovimento.Estorno, "Devolução desfeita: " + Descricao.Replace("Devolução parcial: ", string.Empty, StringComparison.Ordinal), autor, agora);
+        volta.TituloId = TituloId;
+        volta.ParcelaId = ParcelaId;
+        volta.ContraparteId = ContraparteId;
+        volta.ValorPrincipal = -ValorPrincipal;
+        volta.FormaDePagamentoId = FormaDePagamentoId;
+        volta.SessaoDeCaixaId = sessaoDeCaixaId;
+        volta.EstornoDeId = Id;
+        volta.MotivoDoEstorno = motivo.Trim();
+        volta.Observacao = ObservacaoDaDevolucaoDesfeita;
+        EstornadoPorId = volta.Id;
+        return volta;
+    }
+
     /// <summary>Tarifa de banco: sai da conta, com a categoria de tarifa (entra no resultado pela data).</summary>
     public static Movimento DeTarifa(Guid contaId, DateOnly data, decimal valor, string descricao, Guid categoriaId, Autor autor, DateTimeOffset agora, Guid? chave)
     {

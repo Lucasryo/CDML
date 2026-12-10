@@ -239,6 +239,12 @@ public interface IServicoDoBalcao
     Task<Resultado<decimal>> DevolverParteAsync(DevolucaoParcial d, CancellationToken ct = default);
 
     /// <summary>
+    /// v118 (A9): desfaz uma devolução de parte (Financeiro.DevolverAoPaciente, motivo obrigatório): entra hoje o lançamento
+    /// contrário e o comprovante e a conta voltam ao que eram. Devolve quanto o comprovante vale. Campo de erro: "motivo".
+    /// </summary>
+    Task<Resultado<decimal>> DesfazerDevolucaoAsync(Guid devolucaoId, string? motivo, CancellationToken ct = default);
+
+    /// <summary>
     /// v112: troca a forma de pagamento de um recebimento sem devolver nem receber de novo (Financeiro.Estornar, motivo obrigatório).
     /// O lançamento passa para a conta da forma nova; comprovante, valor e conta do atendimento ficam. Com trilha.
     /// </summary>

@@ -55,6 +55,9 @@ public interface IBalcaoNaTela
     /// <summary>v106: devolve parte do comprovante. Campos: Valor, Forma, Motivo. A mesma chave nunca devolve duas vezes.</summary>
     Task<ResultadoDaAcao> DevolverParteAsync(Guid recebimentoId, decimal? valor, FormaNoBalcao? forma, string? motivo, Guid chave, CancellationToken ct = default);
 
+    /// <summary>v118 (A9): desfaz uma devolução de parte, com motivo.</summary>
+    Task<ResultadoDaAcao> DesfazerDevolucaoAsync(Guid devolucaoId, string? motivo, CancellationToken ct = default);
+
     /// <summary>v112: troca a forma de pagamento do recebimento sem devolver nem receber de novo. Campos: Forma, Motivo.</summary>
     Task<ResultadoDaAcao> TrocarFormaAsync(Guid recebimentoId, FormaNoBalcao de, FormaNoBalcao? para, string? motivo, CancellationToken ct = default);
 

@@ -253,7 +253,7 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
                 .Select(m => new { ParcelaId = m.ParcelaId!.Value, m.Id, m.RegistradoEm, m.RegistradoPorId, m.RegistradoPorNome, m.FormaDePagamentoId, m.ContaFinanceiraId }), ct).ConfigureAwait(false))
             .GroupBy(m => m.ParcelaId).ToDictionary(g => g.Key, g => g.OrderByDescending(m => m.RegistradoEm).First());
         var devolvidos = (await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => m.ParcelaId != null && parcelas.Contains(m.ParcelaId!.Value) && m.Tipo == TipoDeMovimento.Estorno
-                    && m.EstornoDeId == null && m.Observacao == Movimento.ObservacaoDaDevolucaoParcial).Select(m => new { ParcelaId = m.ParcelaId!.Value, m.Valor }), ct).ConfigureAwait(false))
+                    && m.EstornoDeId == null && m.EstornadoPorId == null && m.Observacao == Movimento.ObservacaoDaDevolucaoParcial).Select(m => new { ParcelaId = m.ParcelaId!.Value, m.Valor }), ct).ConfigureAwait(false))
             .GroupBy(m => m.ParcelaId).ToDictionary(g => g.Key, g => -g.Sum(m => m.Valor));
         var sugestoes = await FormasEContasAsync(natureza, pagina.Select(l => l.ContraparteId).Distinct().ToList(), ct).ConfigureAwait(false);
         var (_, formasAtivas) = await ContasEFormasAtivasAsync(ct).ConfigureAwait(false);
@@ -460,7 +460,7 @@ public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAt
 
             // v116: depois de "Devolver parte" o 1 clique não desfaz o recebimento (a conta já desceu pela devolução): o caminho é explícito.
             if (m.ParcelaId is { } parcelaDoMovimento && await Dados.ExisteAsync(Dados.Ler<Movimento>().Where(x => x.ParcelaId == parcelaDoMovimento && x.Tipo == TipoDeMovimento.Estorno
-                    && x.EstornoDeId == null && x.Observacao == Movimento.ObservacaoDaDevolucaoParcial), ct).ConfigureAwait(false))
+                    && x.EstornoDeId == null && x.EstornadoPorId == null && x.Observacao == Movimento.ObservacaoDaDevolucaoParcial), ct).ConfigureAwait(false))
             {
                 throw new RegraVioladaException("Esta conta teve devolução de parte: o Desfazer não vale mais. Use \"Estornar\" no detalhe da conta.", (string?)null);
             }

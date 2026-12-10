@@ -124,7 +124,7 @@
                         }
                         else if (l.Tipo == TipoDoLancamentoDoDia.Estorno)
                         {
-                            <dt>Devolução de</dt><dd>@(l.Paciente is { } pe ? $"{pe} · {l.Descricao}" : l.Descricao)</dd>
+                            <dt>@(l.Valor < 0 ? "Desfez a devolução de" : "Devolução de")</dt><dd>@(l.Paciente is { } pe ? $"{pe} · {l.Descricao}" : l.Descricao)</dd>
                             @if (l.Motivo is { } me) {<dt>Motivo</dt><dd>@me</dd>}
                             @if (l.NumeroDoComprovante is { } ne) {<dt>Comprovante</dt><dd class="num">@ne</dd>}
                         }
@@ -139,14 +139,19 @@
                         <dt>Hora</dt><dd class="num">@Formato.Hora(l.Em)</dd>
                     </dl>
                     <div class="detalhe-grande__bloco">
-                        <div class="pilha g-4"><span class="t-12 suave">@(l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => "Devolvido", _ => "Saiu" })</span>
-                            @if (l.Situacao == SituacaoDoLancamento.Estornado) {<s><Valor Quantia="l.Valor" Tamanho="destaque" /></s>} else {<Valor Quantia="l.Valor" Tamanho="destaque" />}</div>
+                        <div class="pilha g-4"><span class="t-12 suave">@(l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => l.Valor < 0 ? "Voltou a entrar" : "Devolvido", _ => "Saiu" })</span>
+                            @if (l.Situacao == SituacaoDoLancamento.Estornado) {<s><Valor Quantia="l.Valor" Tamanho="destaque" /></s>} else {<Valor Quantia="Math.Abs(l.Valor)" Tamanho="destaque" />}</div>
+                        @if (l.DevolucaoDesfeita) {<Aviso Tipo="info" data-devolucao-desfeita>Esta devolução foi desfeita: o valor voltou a entrar.</Aviso>}
                         @if (l.Situacao == SituacaoDoLancamento.EstornoPedido) {<Aviso Tipo="atencao">Devolução pedida: quem tem a permissão de devolver confere e devolve.</Aviso>}
                         @if (l.Situacao == SituacaoDoLancamento.Estornado) {<Aviso Tipo="info" data-desfeita="@(l.Tipo == TipoDoLancamentoDoDia.Saida)">@(l.Tipo == TipoDoLancamentoDoDia.Saida ? $"Desfeita{(l.MotivoDoDesfazer is { } md ? $": {md}" : string.Empty)}. Não entra no total do dia." : "Devolvido. Não entra no total do dia.")</Aviso>}
                     </div>
                 </div>
             </Detalhe>
             <RodapeDoDetalhe Context="l">
+                @if (l.PodeDesfazerDevolucao && PodeEstornar)
+                {
+                    <Botao Tipo="perigo-contorno" Compacto="true" OnClick="() => AbrirEstorno(l)" data-acao="desfazer-devolucao">Desfazer a devolução…</Botao>
+                }
                 @if (l.Tipo == TipoDoLancamentoDoDia.Saida && l.Situacao == SituacaoDoLancamento.Valido && PodeDesfazerSaida(l))
                 {
                     <Botao Tipo="perigo-contorno" Compacto="true" OnClick="() => AbrirEstorno(l)" data-acao="estornar-saida">Desfazer…</Botao>
@@ -229,10 +234,10 @@
            Subtitulo="@SubtituloDoEstorno">
     <ChildContent>
         @if (_rEstorno is { Ok: false, Erros.Count: 0 } re) {<Aviso Tipo="erro">@re.Mensagem</Aviso>}
-        <CampoTexto Rotulo="Motivo" Id="es-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_rEstorno?.Erro("Motivo")"
-                    Dica="Por exemplo: cobrado em dobro, valor errado, o paciente desistiu." data-foco />
+        <CampoTexto Rotulo="Motivo" Id="es-motivo" Valor="@_motivo" ValorChanged="v => { _motivo = v; _rEstorno = null; }" Maximo="300" Erro="@_rEstorno?.Erro("Motivo")"
+                    Dica="@(DesfazendoDevolucao ? "Por exemplo: valor errado, forma errada, comprovante errado." : "Por exemplo: cobrado em dobro, valor errado, o paciente desistiu.")" data-foco />
     </ChildContent>
-    <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="@(PodeEstornar || EstornandoSaida ? "perigo" : "principal")" OnClick="EstornarAsync" RotuloAoGravar="@(EstornandoSaida ? "Desfazendo…" : PodeEstornar ? "Devolvendo…" : "Pedindo…")" data-acao="confirmar-estorno">@(EstornandoSaida ? "Desfazer a saída" : PodeEstornar ? "Devolver" : "Pedir a devolução")</Botao></Rodape>
+    <Rodape><Botao OnClick="() => _estornando = null">Voltar</Botao><Botao Tipo="@(PodeEstornar || EstornandoSaida ? "perigo" : "principal")" OnClick="EstornarAsync" RotuloAoGravar="@(EstornandoSaida || DesfazendoDevolucao ? "Desfazendo…" : PodeEstornar ? "Devolvendo…" : "Pedindo…")" data-acao="confirmar-estorno">@(DesfazendoDevolucao ? "Desfazer a devolução" : EstornandoSaida ? "Desfazer a saída" : PodeEstornar ? "Devolver" : "Pedir a devolução")</Botao></Rodape>
 </Flutuante>
 
 <DevolverParte RecebimentoId="_devolvendoParte?.RecebimentoId" FormaSugerida="@(_devolvendoParte?.Forma ?? FormaNoBalcao.Dinheiro)" OnFechar="() => _devolvendoParte = null"
@@ -410,7 +415,7 @@
     private static string? SubDa(LancamentoDoDia l) => l.Tipo switch
     {
         TipoDoLancamentoDoDia.Entrada => l.Descricao,
-        TipoDoLancamentoDoDia.Estorno => l.Motivo is { } m ? $"Devolução · {m}" : "Devolução",
+        TipoDoLancamentoDoDia.Estorno => (l.Valor < 0 ? "Desfez a devolução" : "Devolução") + (l.Motivo is { } m ? $" · {m}" : string.Empty),
         _ => l.Categoria,
     };
 
@@ -428,7 +433,12 @@
         SituacaoDoLancamento.EstornoPedido => "Devolução pedida",
         // Reteste 2 (01/12): a saída desfeita não é devolução a paciente.
         SituacaoDoLancamento.Estornado => l.Tipo == TipoDoLancamentoDoDia.Saida ? "Desfeita" : "Devolvido",
-        _ => l.Tipo switch { TipoDoLancamentoDoDia.Entrada => "Entrou", TipoDoLancamentoDoDia.Estorno => "Estorno", _ => "Saiu" },
+        _ => l.Tipo switch
+        {
+            TipoDoLancamentoDoDia.Entrada => "Entrou",
+            TipoDoLancamentoDoDia.Estorno => l.DevolucaoDesfeita ? "Desfeita" : l.Valor < 0 ? "Voltou" : "Estorno",
+            _ => "Saiu",
+        },
     };
 
     private static string TomDa(LancamentoDoDia l) => l.Situacao switch
@@ -499,11 +509,14 @@
     private bool PodeDesfazerSaida(LancamentoDoDia l) => Usuario.Pode(Fin.Estornar)
         || (l.LancadoPorId is { } quem && quem == Usuario.Id && Relogio.Agora - l.Em <= TimeSpan.FromMinutes(CDML.Aplicacao.Recepcao.ServicoDoBalcao.MinutosParaDesfazerSaida));
 
-    private string TituloDoEstorno => EstornandoSaida ? "Desfazer a saída?" : PodeEstornar ? "Devolver o recebimento?" : "Pedir a devolução?";
+    private bool DesfazendoDevolucao => _estornando is { Tipo: TipoDoLancamentoDoDia.Estorno };
+
+    private string TituloDoEstorno => DesfazendoDevolucao ? "Desfazer a devolução?" : EstornandoSaida ? "Desfazer a saída?" : PodeEstornar ? "Devolver o recebimento?" : "Pedir a devolução?";
 
     private string? SubtituloDoEstorno => _estornando switch
     {
         null => null,
+        { Tipo: TipoDoLancamentoDoDia.Estorno } e => $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. Os {Formato.Dinheiro(e.Valor)} voltam a entrar hoje em {Rotulo(e.Forma)} e o comprovante volta a valer. Para devolver o certo, use “Devolver parte” depois.",
         { Tipo: TipoDoLancamentoDoDia.Saida } e => $"{e.Motivo ?? e.Descricao} · {Formato.Dinheiro(e.Valor)}. O valor deixa de contar no que saiu; a saída fica riscada, com o motivo na trilha.",
         var e when PodeEstornar => $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. O dinheiro volta pela mesma forma; a conta do atendimento reabre e a devolução fica na trilha.",
         var e => $"{e.Paciente} · comprovante {e.NumeroDoComprovante}. Quem tem a permissão de devolver confere e devolve.",
@@ -517,6 +530,16 @@
             if (!_rEstorno.Ok) return;
             Notificacoes.Sucesso(_rEstorno.Mensagem);
             _estornando = null;
+            await CarregarAsync();
+            return;
+        }
+
+        if (_estornando is { Tipo: TipoDoLancamentoDoDia.Estorno } devolucao)
+        {
+            _rEstorno = await Balcao.DesfazerDevolucaoAsync(devolucao.Id, _motivo);
+            if (!_rEstorno.Ok) return;
+            Notificacoes.Sucesso(_rEstorno.Mensagem);
+            (_estornando, _escolhido) = (null, null);
             await CarregarAsync();
             return;
         }
