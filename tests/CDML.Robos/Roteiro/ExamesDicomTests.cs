@@ -21,7 +21,7 @@ namespace CDML.Robos.Roteiro;
 /// </summary>
 public sealed class ExamesDicomTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
-    private const string Fluxo = "[data-fluxo=importar-dicom]";
+    internal const string Fluxo = "[data-fluxo=importar-dicom]";
 
     /// <summary>A ficha usada: um paciente da prévia sem homônimo (RecepcaoDaPrevia).</summary>
     private const string Paciente = "José Roberto Alves";
@@ -139,7 +139,7 @@ public sealed class ExamesDicomTests(AmbienteDosRobos ambiente) : RoboBase(ambie
     /// Escolhe o zip no passo Arquivo e espera o servidor ler: lido, o fluxo segue sozinho para o passo <paramref name="passo"/>
     /// ("Paciente" sem paciente escolhido; "Imagens" na ficha).
     /// </summary>
-    private static async Task EnviarZipAsync(Sessao s, byte[] zip, string passo)
+    internal static async Task EnviarZipAsync(Sessao s, byte[] zip, string passo)
     {
         var p = s.Pagina;
         var fluxo = p.Locator(Fluxo);
@@ -152,7 +152,7 @@ public sealed class ExamesDicomTests(AmbienteDosRobos ambiente) : RoboBase(ambie
         await s.ConferirAsync("exame lido");
     }
 
-    private static async Task PrincipalAsync(Sessao s)
+    internal static async Task PrincipalAsync(Sessao s)
     {
         var p = s.Pagina;
         var antes = await p.Locator($"{Fluxo} [data-fluxo-onde]").InnerTextAsync();
@@ -175,7 +175,7 @@ public sealed class ExamesDicomTests(AmbienteDosRobos ambiente) : RoboBase(ambie
     }
 
     /// <summary>Passo Folha: layout 4, a descrição, a prévia A4 ao lado com 4 por folha; Guardar abre a folha.</summary>
-    private static async Task FolhaEGuardarAsync(Sessao s, string descricao)
+    internal static async Task FolhaEGuardarAsync(Sessao s, string descricao)
     {
         var p = s.Pagina;
         s.Passo($"Folha: 4 imagens por folha, \"{descricao}\"");
@@ -230,7 +230,7 @@ public sealed class ExamesDicomTests(AmbienteDosRobos ambiente) : RoboBase(ambie
     /// Um zip DICOM fictício e pequeno: 2 séries (4 + 2 imagens de 64 px em degradê, CT com janela/nível), o paciente e o nascimento
     /// dados (no formato do DICOM). Nada de dado real.
     /// </summary>
-    private static byte[] ZipFicticio(string paciente, string nascimento)
+    internal static byte[] ZipFicticio(string paciente, string nascimento)
     {
         var estudo = $"1.2.826.0.1.3680043.8.498.{Random.Shared.Next(100000, 999999)}";
         using var s = new MemoryStream();

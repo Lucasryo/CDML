@@ -53,8 +53,10 @@ public sealed record PacienteCandidatoDicom(Guid PacienteId, string Nome, DateOn
 public sealed record ExameDicomRecente(Guid Id, Guid PacienteId, string Paciente, string Descricao, string Modalidade, DateOnly? DataDoExame, int Imagens,
     bool NoPortal, string GuardadoPor, DateTimeOffset GuardadoEm);
 
+/// <param name="PodeCorrigir">v118 (A8): quem vê pode "Mover para outro paciente" e "Remover": quem guardou (com a permissão de anexar) ou quem
+/// corrige o exame de outra pessoa (o Master de partida).</param>
 public sealed record ExameDicomNaLista(Guid Id, string Descricao, string Modalidade, DateOnly? DataDoExame, int Imagens, int ImagensPorFolha, Guid AnexoDoPdfId,
-    bool NoPortal, string GuardadoPor, DateTimeOffset GuardadoEm);
+    bool NoPortal, string GuardadoPor, DateTimeOffset GuardadoEm, bool PodeCorrigir = false);
 
 /// <summary>
 /// A folha do exame (28/11/2026, "um PDF por exame", no formato do centro de diagnóstico): uma página por série, grade densa.
@@ -105,4 +107,14 @@ public interface IServicoDeExamesDicom
     Task<Stream?> ImagemAsync(Guid exameId, int ordem, CancellationToken ct = default);
 
     Task<Stream?> PdfAsync(Guid exameId, CancellationToken ct = default);
+
+    /// <summary>
+    /// v118 (A8): o exame guardado no paciente errado vai para o certo, com motivo. O PDF é refeito com o cabeçalho do paciente certo (o
+    /// antigo sai da ficha do errado), o exame sai do atendimento e do portal. Quem guardou ou quem tem
+    /// <see cref="PermissoesDoConsultorio.CorrigirExamesDeImagem"/>. Trilha "dicom.movido".
+    /// </summary>
+    Task<Resultado> MoverAsync(Guid exameId, Guid pacienteId, string? motivo, CancellationToken ct = default);
+
+    /// <summary>v118 (A8): tira o exame da ficha e do portal, com motivo (o PDF sai junto). As mesmas pessoas de mover. Trilha "dicom.removido".</summary>
+    Task<Resultado> RemoverAsync(Guid exameId, string? motivo, CancellationToken ct = default);
 }

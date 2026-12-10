@@ -14,7 +14,7 @@ public static class ExamesDicomNoPortal
         ArgumentNullException.ThrowIfNull(dados);
         ArgumentNullException.ThrowIfNull(arquivos);
         var chave = await dados.PrimeiroAsync(
-            from e in dados.Ler<ExameDicom>().Where(e => e.Id == exameId && e.PacienteId == pacienteId && e.NoPortal)
+            from e in dados.Ler<ExameDicom>().Where(e => e.Id == exameId && e.PacienteId == pacienteId && e.NoPortal && e.RemovidoEm == null)
             join a in dados.Ler<AnexoDoPaciente>() on e.AnexoDoPdfId equals a.Id
             select a.Chave, ct).ConfigureAwait(false);
         return chave is null ? null : await arquivos.AbrirAsync(chave, ct).ConfigureAwait(false);

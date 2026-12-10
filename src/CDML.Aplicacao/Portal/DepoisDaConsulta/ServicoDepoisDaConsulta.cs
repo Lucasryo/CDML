@@ -88,7 +88,7 @@ public sealed class ServicoDepoisDaConsulta(IDadosDoFinanceiro dados, IRelogio r
         doAtendimento.UnionWith(await dados.ListarAsync(dados.Ler<Atestado>().Where(x => x.AtendimentoId == id).Select(x => x.Id), ct).ConfigureAwait(false));
         doAtendimento.UnionWith(await dados.ListarAsync(dados.Ler<PedidoDeExame>().Where(x => x.AtendimentoId == id).Select(x => x.Id), ct).ConfigureAwait(false));
         doAtendimento.UnionWith(await dados.ListarAsync(dados.Ler<DocumentoClinico>().Where(x => x.AtendimentoId == id).Select(x => x.Id), ct).ConfigureAwait(false));
-        doAtendimento.UnionWith(await dados.ListarAsync(dados.Ler<ExameDicom>().Where(x => x.AtendimentoId == id).Select(x => x.Id), ct).ConfigureAwait(false));
+        doAtendimento.UnionWith(await dados.ListarAsync(dados.Ler<ExameDicom>().Where(x => x.AtendimentoId == id && x.RemovidoEm == null).Select(x => x.Id), ct).ConfigureAwait(false));
         if (doAtendimento.Count == 0) return [];
         var doPortal = await portal.DocumentosAsync(consulta.PacienteId, ct).ConfigureAwait(false);
         return doPortal.Where(d => d.Tipo != "recibo" && doAtendimento.Contains(d.Id)).ToList();

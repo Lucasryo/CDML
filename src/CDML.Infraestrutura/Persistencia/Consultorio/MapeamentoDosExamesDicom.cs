@@ -23,6 +23,10 @@ internal sealed class MapeamentoDoExameDicom : IEntityTypeConfiguration<ExameDic
         b.Property(e => e.NomeNoExame).HasMaxLength(ExameDicom.NomeNoExameMaximo);
         b.Property(e => e.NumeroDoExame).HasMaxLength(64); // 28/11: coluna nova (aditiva)
         b.Property(e => e.GuardadoPorNome).HasMaxLength(200).IsRequired();
+        // v118 (A8, mover e remover): colunas novas (aditivas, anuláveis), geradas na integração.
+        b.Property(e => e.RemovidoPorNome).HasMaxLength(200);
+        b.Property(e => e.MotivoDaRemocao).HasMaxLength(ExameDicom.MotivoMaximo);
+        b.Ignore(e => e.Removido);
         b.Ignore(e => e.Imagens);
         b.HasMany<ImagemDoExameDicom>("_imagens").WithOne().HasForeignKey(i => i.ExameId).OnDelete(DeleteBehavior.Cascade);
         b.Navigation("_imagens").UsePropertyAccessMode(PropertyAccessMode.Field);

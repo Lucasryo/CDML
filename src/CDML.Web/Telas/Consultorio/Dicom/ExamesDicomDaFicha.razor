@@ -1,10 +1,14 @@
 @using CDML.Aplicacao.Consultorio
 @using CDML.Aplicacao.Consultorio.Dicom
+@using CDML.Web.Telas.Recepcao
 @inject IServicoDeExamesDicom Dicom
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject Notificacoes Notificacoes
 @inject ILogger<ExamesDicomDaFicha> Log
 @* Os exames de imagem (DICOM) na ficha do paciente, aba Arquivos (rodada v84): "Importar exame (zip DICOM)" para quem anexa, e os
-   exames guardados, cada um com a folha para imprimir, o PDF e se está no portal. Três estados. *@
+   exames guardados, cada um com a folha para imprimir, o PDF e se está no portal. Três estados.
+   v118 (A8, "errei, e agora?"): quem guardou, ou o Master, tem no "…" da linha "Mover para outro paciente" e "Remover…", com motivo;
+   os dois tiram o exame do portal e ficam na trilha. *@
 
 <section class="pilha g-16 dicom-da-ficha" aria-labelledby="@($"{Id}-dicom")" data-exames-dicom>
     <div class="linha linha--quebra g-8">
@@ -39,12 +43,37 @@
                         @if (x.NoPortal) {<Selo Texto="No portal" Tipo="sucesso" />}
                         <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/dicom/exame/{x.Id}/folha")" data-acao="abrir-folha-dicom">Folha A4</Botao>
                         <Botao Tipo="texto" Compacto="true" Icone="baixar" Href="@($"consultorio/dicom/exame/{x.Id}.pdf")" data-acao="baixar-pdf-dicom">PDF</Botao>
+                        @if (x.PodeCorrigir)
+                        {
+                            <MenuDaLinha Rotulo="@($"Mais ações do exame {x.Descricao}")" Chave="@($"dicom-{x.Id}")" Acoes="@AcoesDe(x)" />
+                        }
                     </div>
                 </li>
             }
         </ul>
     }
 </section>
+<Flutuante Aberto="_movendo is not null" OnFechar="FecharCorrecao" Id="dicom-mover" Tipo="modal modal--dialogo" Titulo="Mover para outro paciente"
+           Subtitulo="@($"{_movendo?.Descricao}: o PDF é refeito no nome do paciente certo e sai desta ficha. Sai do portal; quem moveu e o motivo ficam na trilha.")" data-dicom-mover>
+    <ChildContent>
+        @if (_erro is { } em && _campo is not ("paciente" or "motivo")) {<Aviso Tipo="erro" data-dicom-erro>@em</Aviso>}
+        <EscolhaDePaciente @bind-PacienteId="_destino" @bind-PacienteId:after="LimparErroDoPaciente" @bind-Nome="_destinoNome" Erro="@(_campo == "paciente" ? _erro : null)" />
+        <CampoTexto Rotulo="Por que mover" Id="dm-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="200" Erro="@(_campo == "motivo" ? _erro : null)"
+                    Dica="Por exemplo: guardado no paciente errado, homônimo." />
+    </ChildContent>
+    <Rodape><Botao OnClick="FecharCorrecao">Voltar</Botao>
+        <Botao Tipo="principal" OnClick="MoverAsync" RotuloAoGravar="Movendo…" data-acao="confirmar-mover-dicom">Mover o exame</Botao></Rodape>
+</Flutuante>
+<Flutuante Aberto="_removendo is not null" OnFechar="FecharCorrecao" Id="dicom-remover" Tipo="modal modal--dialogo" Titulo="Remover o exame da ficha?"
+           Subtitulo="@($"{_removendo?.Descricao}: sai da ficha, da folha, do PDF e do portal. Quem removeu e o motivo ficam na trilha.")" data-dicom-remover>
+    <ChildContent>
+        @if (_erro is { } er && _campo != "motivo") {<Aviso Tipo="erro" data-dicom-erro>@er</Aviso>}
+        <CampoTexto Rotulo="Motivo" Id="dr-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="200" Erro="@(_campo == "motivo" ? _erro : null)"
+                    Dica="Por exemplo: exame duplicado, de outro paciente." data-foco />
+    </ChildContent>
+    <Rodape><Botao OnClick="FecharCorrecao">Voltar</Botao>
+        <Botao Tipo="perigo" OnClick="RemoverAsync" RotuloAoGravar="Removendo…" data-acao="confirmar-remover-dicom">Remover o exame</Botao></Rodape>
+</Flutuante>
 <ImportarExameDicom Aberto="_importar" PacienteId="PacienteId" Paciente="@Paciente" AtendimentoId="AtendimentoId" OnFechar="FecharAsync" />
 
 @code {
@@ -83,6 +112,64 @@
             Log.LogWarning(ex, "DICOM: exames do paciente {Id} não lidos", PacienteId);
             _falhou = true;
         }
+    }
+
+    private ExameDicomNaLista? _movendo, _removendo;
+    private Guid? _destino;
+    private string? _destinoNome, _motivo, _erro, _campo;
+
+    // O menu da linha chama a ação como Func, não como EventCallback: sem o StateHasChanged a ficha não redesenha e o pop-out não abre.
+    private IReadOnlyList<AcaoDoMenu> AcoesDe(ExameDicomNaLista x) =>
+    [
+        new("Mover para outro paciente", () => { AbrirCorrecao(); _movendo = x; return InvokeAsync(StateHasChanged); }, Chave: "mover-dicom"),
+        new("Remover…", () => { AbrirCorrecao(); _removendo = x; return InvokeAsync(StateHasChanged); }, SemVolta: true, Chave: "remover-dicom"),
+    ];
+
+    private void AbrirCorrecao() => (_movendo, _removendo, _destino, _destinoNome, _motivo, _erro, _campo) = (null, null, null, null, null, null, null);
+
+    private void FecharCorrecao() => AbrirCorrecao();
+
+    /// <summary>Escolhido (ou trocado) o paciente, a frase "Escolha o paciente certo." não fica mais embaixo dele.</summary>
+    private void LimparErroDoPaciente()
+    {
+        if (_campo == "paciente") (_erro, _campo) = (null, null);
+    }
+
+    private async Task MoverAsync()
+    {
+        if (_movendo is not { } x) return;
+        if (_destino is not { } destino)
+        {
+            (_erro, _campo) = ("Escolha o paciente certo.", "paciente");
+            return;
+        }
+
+        var r = await Dicom.MoverAsync(x.Id, destino, _motivo);
+        if (!r.Sucesso)
+        {
+            (_erro, _campo) = (r.Mensagem, r.Campo);
+            return;
+        }
+
+        var para = _destinoNome;
+        FecharCorrecao();
+        Notificacoes.Sucesso($"Exame movido{(para is null ? string.Empty : $" para {para}")}. O motivo ficou na trilha.");
+        await CarregarAsync();
+    }
+
+    private async Task RemoverAsync()
+    {
+        if (_removendo is not { } x) return;
+        var r = await Dicom.RemoverAsync(x.Id, _motivo);
+        if (!r.Sucesso)
+        {
+            (_erro, _campo) = (r.Mensagem, r.Campo);
+            return;
+        }
+
+        FecharCorrecao();
+        Notificacoes.Sucesso("Exame removido da ficha. O motivo ficou na trilha.");
+        await CarregarAsync();
     }
 
     private async Task FecharAsync()

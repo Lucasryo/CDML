@@ -77,6 +77,15 @@ public static class PermissoesDoConsultorio
     public const string EmitirEmNome = "Consultorio.EmitirEmNome";
 
     /// <summary>
+    /// Mover para outro paciente ou remover (com motivo) um exame de imagem DICOM guardado por OUTRA pessoa (v118, A8 do "errei, e
+    /// agora?"). Quem guardou corrige o próprio exame só com a permissão de anexar; o de outra pessoa é do Master de partida
+    /// (configuração sensível: o Gerente não recebe), que pode dar a alguém. Tudo vai para a trilha, com o motivo.
+    /// </summary>
+    [Permissao("Consultório", "mover ou remover exame de imagem de outra pessoa",
+        Descricao = "Mover para o paciente certo ou remover, com motivo, um exame de imagem (DICOM) que outra pessoa guardou. Quem guardou já corrige o próprio. Fica na trilha.")]
+    public const string CorrigirExamesDeImagem = "Consultorio.CorrigirExamesDeImagem";
+
+    /// <summary>
     /// Criar e editar os modelos de documento DA CLÍNICA (v105, dono, 02/12/2026): atestado, receita, pedido de exame, laudo,
     /// encaminhamento e termo que valem para todos os profissionais, depois dos modelos de cada um. É texto de documento, não
     /// prontuário: não lê paciente nem assina. Operação: o Gerente recebe sozinho; o Master tem tudo.

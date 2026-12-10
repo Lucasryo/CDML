@@ -526,6 +526,9 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .ficha-lista__linha { flex-wrap: wrap; }
   /* O título não encolhe abaixo de meia linha: com selo longo ("A receber no dia"), o selo desce em vez de espremer o título. */
   .ficha-lista__linha > .cresce { flex-basis: 50%; }
+  /* v118: no exame de imagem o título ocupa a linha e o selo, Folha A4, PDF e o "…" descem juntos, numa linha só. */
+  .dicom-exame > :first-child { flex-basis: 100%; }
+  .dicom-exame > .cresce { display: none; }
 }
 
 /* Avaliação final (20/11): a caixa de marcar e o rótulo dela são um alvo só, de 48 px de toque no celular (Integrações › WhatsApp

@@ -156,21 +156,10 @@ public sealed class ServicoDeExamesDicom(IDadosDoFinanceiro dados, IUsuarioAtual
                 guardadas.Add((im, await arquivos.GuardarAsync(corpo, $"{im.Id}.png", "image/png", ct).ConfigureAwait(false), png));
             }
 
-            var config = await ConfiguracaoAsync(ct).ConfigureAwait(false);
-            var clinica = ClinicaNoDocumento.De(config);
-            var cabecalho = await FichaDoDocumento.CabecalhoAsync(Dados, pacienteId, Hoje, ct).ConfigureAwait(false);
             // UM PDF por exame (dono, 28/11/2026): uma página por série, a grade densa (automático até 4×5), na ordem da leitura.
             var paginas = RegrasDoExameDicom.PaginasPorSerie(guardadas.Select(g => (serieDe[g.Imagem.Id].Id, serieDe[g.Imagem.Id].Rotulo,
                 new ImagemParaPdf(g.Png, g.Imagem.Legenda))).ToList(), escolha.ImagensPorFolha);
-            var bytes = pdf.Gerar(new FolhaParaPdf(clinica.Nome, LinhaDaClinica(clinica), clinica.Rodape, cabecalho, descricao, modalidades, estudo.Data,
-                estudo.NumeroDoExame, paginas, Agora));
-            if (bytes.LongLength > AnexoDoPaciente.TamanhoMaximoGerado)
-            {
-                throw new RegraVioladaException("O PDF passaria do limite: marque menos imagens.", "imagens");
-            }
-
-            using var corpoDoPdf = new MemoryStream(bytes, writable: false);
-            var arquivoDoPdf = await arquivos.GuardarAsync(corpoDoPdf, NomeDoPdf(descricao, estudo.Data), "application/pdf", ct).ConfigureAwait(false);
+            var arquivoDoPdf = await GuardarPdfAsync(pacienteId, descricao, modalidades, estudo.Data, estudo.NumeroDoExame, paginas, ct).ConfigureAwait(false);
             var anexo = AnexoDoPaciente.Registrar(pacienteId, i.AtendimentoId, TipoDeAnexo.Imagem, $"{descricao} (imagens em PDF)", estudo.Data is { } d && d <= Hoje ? d : null,
                 arquivoDoPdf.Chave, arquivoDoPdf.NomeOriginal, arquivoDoPdf.TipoDeConteudo, arquivoDoPdf.Tamanho, arquivoDoPdf.Sha256, Hoje, Autor, Agora,
                 AnexoDoPaciente.TamanhoMaximoGerado);
@@ -270,7 +259,7 @@ public sealed class ServicoDeExamesDicom(IDadosDoFinanceiro dados, IUsuarioAtual
         }
 
         var eu = Usuario.Id;
-        var consulta = Dados.Ler<ExameDicom>().Where(e => leProntuario || e.GuardadoPorId == eu);
+        var consulta = Dados.Ler<ExameDicom>().Where(e => e.RemovidoEm == null && (leProntuario || e.GuardadoPorId == eu));
         var linhas = await Dados.ListarAsync(
             (from e in consulta
              join c in Dados.Ler<Contraparte>() on e.PacienteId equals c.Id
@@ -291,11 +280,11 @@ public sealed class ServicoDeExamesDicom(IDadosDoFinanceiro dados, IUsuarioAtual
             return [];
         }
 
-        var exames = await Dados.ListarAsync(Dados.Ler<ExameDicom>().Where(e => e.PacienteId == pacienteId).OrderByDescending(e => e.GuardadoEm)
-            .Select(e => new { e.Id, e.Descricao, e.Modalidade, e.DataDoExame, Imagens = Dados.Ler<ImagemDoExameDicom>().Count(x => x.ExameId == e.Id), e.ImagensPorFolha, e.AnexoDoPdfId, e.NoPortal, e.GuardadoPorNome, e.GuardadoEm }), ct)
+        var exames = await Dados.ListarAsync(Dados.Ler<ExameDicom>().Where(e => e.PacienteId == pacienteId && e.RemovidoEm == null).OrderByDescending(e => e.GuardadoEm)
+            .Select(e => new { e.Id, e.Descricao, e.Modalidade, e.DataDoExame, Imagens = Dados.Ler<ImagemDoExameDicom>().Count(x => x.ExameId == e.Id), e.ImagensPorFolha, e.AnexoDoPdfId, e.NoPortal, e.GuardadoPorNome, e.GuardadoEm, e.GuardadoPorId }), ct)
             .ConfigureAwait(false);
         return exames.Select(e => new ExameDicomNaLista(e.Id, e.Descricao, e.Modalidade, e.DataDoExame, e.Imagens, e.ImagensPorFolha, e.AnexoDoPdfId, e.NoPortal,
-            e.GuardadoPorNome, e.GuardadoEm)).ToList();
+            e.GuardadoPorNome, e.GuardadoEm, PodeCorrigir(e.GuardadoPorId))).ToList();
     }
 
     public async Task<FolhaDoExameDicom?> FolhaAsync(Guid exameId, CancellationToken ct = default)
@@ -320,8 +309,10 @@ public sealed class ServicoDeExamesDicom(IDadosDoFinanceiro dados, IUsuarioAtual
             return null;
         }
 
-        var chave = await Dados.PrimeiroAsync(Dados.Ler<ImagemDoExameDicom>().Where(x => x.ExameId == exameId && x.Ordem == ordem).Select(x => x.Chave), ct)
-            .ConfigureAwait(false);
+        var chave = await Dados.PrimeiroAsync(
+            (from x in Dados.Ler<ImagemDoExameDicom>().Where(x => x.ExameId == exameId && x.Ordem == ordem)
+             join e in Dados.Ler<ExameDicom>().Where(e => e.RemovidoEm == null) on x.ExameId equals e.Id
+             select x.Chave), ct).ConfigureAwait(false);
         return chave is null ? null : await arquivos.AbrirAsync(chave, ct).ConfigureAwait(false);
     }
 
@@ -336,6 +327,106 @@ public sealed class ServicoDeExamesDicom(IDadosDoFinanceiro dados, IUsuarioAtual
         return chave is null ? null : await arquivos.AbrirAsync(chave, ct).ConfigureAwait(false);
     }
 
+    public Task<Resultado> MoverAsync(Guid exameId, Guid pacienteId, string? motivo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Anexar, async () =>
+        {
+            var e = await ExameParaCorrigirAsync(exameId, ct).ConfigureAwait(false);
+            var porque = ExameDicom.Motivo(motivo);
+            if (pacienteId == e.PacienteId)
+            {
+                throw new RegraVioladaException("O exame já está neste paciente: escolha o paciente certo.", "paciente");
+            }
+
+            var destino = await ObterAsync(
+                from c in Dados.Ler<Contraparte>().Where(c => c.Id == pacienteId && c.Tipo == TipoDeContraparte.Paciente && c.Ativa)
+                join p in Dados.Ler<Paciente>().Where(p => p.MescladoNoId == null) on c.Id equals p.Id
+                select c.Nome, "Paciente não encontrado: escolha outro na busca.", "paciente", ct).ConfigureAwait(false);
+            var origem = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(c => c.Id == e.PacienteId).Select(c => c.Nome), ct).ConfigureAwait(false) ?? "Paciente";
+
+            // O PDF levava o cabeçalho do paciente errado: refaz-se com as mesmas imagens, no nome do certo. O antigo sai da ficha do errado.
+            var imagens = await Dados.ListarAsync(Dados.Ler<ImagemDoExameDicom>().Where(x => x.ExameId == e.Id).OrderBy(x => x.Ordem), ct).ConfigureAwait(false);
+            var paraPdf = new List<(string SerieId, string Serie, ImagemParaPdf Imagem)>();
+            foreach (var im in imagens)
+            {
+                await using var corpo = await arquivos.AbrirAsync(im.Chave, ct).ConfigureAwait(false)
+                    ?? throw new RegraVioladaException("Uma imagem do exame não foi achada nos arquivos: nada foi mudado. Avise o suporte.", "exame");
+                using var m = new MemoryStream();
+                await corpo.CopyToAsync(m, ct).ConfigureAwait(false);
+                paraPdf.Add((im.Serie ?? "Imagens", im.Serie ?? "Imagens", new ImagemParaPdf(m.ToArray(), im.Legenda)));
+            }
+
+            var arquivoDoPdf = await GuardarPdfAsync(pacienteId, e.Descricao, e.Modalidade, e.DataDoExame, e.NumeroDoExame,
+                RegrasDoExameDicom.PaginasPorSerie(paraPdf, e.ImagensPorFolha), ct).ConfigureAwait(false);
+            var antigo = await Dados.PrimeiroAsync(Dados.Consultar<AnexoDoPaciente>().Where(a => a.Id == e.AnexoDoPdfId), ct).ConfigureAwait(false);
+            var novo = AnexoDoPaciente.Registrar(pacienteId, null, TipoDeAnexo.Imagem, antigo?.Descricao ?? $"{e.Descricao} (imagens em PDF)", antigo?.DataDoDocumento,
+                arquivoDoPdf.Chave, arquivoDoPdf.NomeOriginal, arquivoDoPdf.TipoDeConteudo, arquivoDoPdf.Tamanho, arquivoDoPdf.Sha256, Hoje, Autor, Agora,
+                AnexoDoPaciente.TamanhoMaximoGerado);
+            Dados.Adicionar(novo);
+            if (antigo is { Apagado: false })
+            {
+                antigo.Apagar($"Exame de imagem movido para outro paciente: {porque}", Autor, Agora);
+            }
+
+            var estavaNoPortal = e.NoPortal;
+            e.MoverPara(pacienteId, novo.Id);
+            Auditar("dicom.movido", nameof(ExameDicom), e.Id,
+                $"Exame de imagem movido de {origem} para {destino}{(estavaNoPortal ? ", retirado do portal" : string.Empty)}. Motivo: {porque}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<Resultado> RemoverAsync(Guid exameId, string? motivo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDoConsultorio.Anexar, async () =>
+        {
+            var e = await ExameParaCorrigirAsync(exameId, ct).ConfigureAwait(false);
+            var estavaNoPortal = e.NoPortal;
+            e.Remover(motivo, Autor, Agora);
+            if (await Dados.PrimeiroAsync(Dados.Consultar<AnexoDoPaciente>().Where(a => a.Id == e.AnexoDoPdfId && a.ApagadoEm == null), ct).ConfigureAwait(false) is { } anexo)
+            {
+                anexo.Apagar($"Exame de imagem removido: {e.MotivoDaRemocao}", Autor, Agora);
+            }
+
+            Auditar("dicom.removido", nameof(ExameDicom), e.Id,
+                $"Exame de imagem removido da ficha{(estavaNoPortal ? " e do portal" : string.Empty)}. Motivo: {e.MotivoDaRemocao}");
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
+    /// <summary>Quem corrige (mover, remover): quem guardou, com a permissão de anexar, ou quem corrige o de outra pessoa (o Master de partida).</summary>
+    private bool PodeCorrigir(Guid? guardadoPorId) =>
+        Usuario.Pode(PermissoesDoConsultorio.Anexar)
+        && (Usuario.Pode(PermissoesDoConsultorio.CorrigirExamesDeImagem) || (guardadoPorId is not null && guardadoPorId == Usuario.Id));
+
+    private async Task<ExameDicom> ExameParaCorrigirAsync(Guid exameId, CancellationToken ct)
+    {
+        var e = await ObterAsync(Dados.Consultar<ExameDicom>().Where(x => x.Id == exameId), "Exame não encontrado: recarregue a tela.", "exame", ct).ConfigureAwait(false);
+        if (e.Removido)
+        {
+            throw new RegraVioladaException("Este exame já foi removido da ficha: recarregue a tela.", "exame");
+        }
+
+        if (!PodeCorrigir(e.GuardadoPorId))
+        {
+            throw new RegraVioladaException($"Só quem guardou o exame ({e.GuardadoPorNome}) ou o Master move ou remove.", "exame");
+        }
+
+        return e;
+    }
+
+    /// <summary>Gera o PDF do exame com o cabeçalho do paciente e guarda na porta de arquivos (que nunca apaga).</summary>
+    private async Task<ArquivoGuardado> GuardarPdfAsync(Guid pacienteId, string descricao, string modalidades, DateOnly? data, string? numeroDoExame,
+        IReadOnlyList<PaginaDoExame<ImagemParaPdf>> paginas, CancellationToken ct)
+    {
+        var clinica = ClinicaNoDocumento.De(await ConfiguracaoAsync(ct).ConfigureAwait(false));
+        var cabecalho = await FichaDoDocumento.CabecalhoAsync(Dados, pacienteId, Hoje, ct).ConfigureAwait(false);
+        var bytes = pdf.Gerar(new FolhaParaPdf(clinica.Nome, LinhaDaClinica(clinica), clinica.Rodape, cabecalho, descricao, modalidades, data, numeroDoExame, paginas, Agora));
+        if (bytes.LongLength > AnexoDoPaciente.TamanhoMaximoGerado)
+        {
+            throw new RegraVioladaException("O PDF passaria do limite: marque menos imagens.", "imagens");
+        }
+
+        using var corpoDoPdf = new MemoryStream(bytes, writable: false);
+        return await arquivos.GuardarAsync(corpoDoPdf, NomeDoPdf(descricao, data), "application/pdf", ct).ConfigureAwait(false);
+    }
+
     /// <summary>A importação, só para quem a enviou (as miniaturas ainda não são prontuário de ninguém mais).</summary>
     private ImportacaoDicom? Minha(Guid importacaoId) =>
         Usuario.Pode(PermissoesDoConsultorio.Anexar) && fila.Obter(importacaoId) is { } i && i.UsuarioId == Usuario.Id ? i : null;
@@ -347,7 +438,7 @@ public sealed class ServicoDeExamesDicom(IDadosDoFinanceiro dados, IUsuarioAtual
             return null;
         }
 
-        var e = await Dados.PrimeiroAsync(Dados.Ler<ExameDicom>().Where(x => x.Id == exameId), ct).ConfigureAwait(false);
+        var e = await Dados.PrimeiroAsync(Dados.Ler<ExameDicom>().Where(x => x.Id == exameId && x.RemovidoEm == null), ct).ConfigureAwait(false);
         if (e is null)
         {
             return null;
