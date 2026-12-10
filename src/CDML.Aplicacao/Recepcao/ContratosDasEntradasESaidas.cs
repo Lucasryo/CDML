@@ -47,8 +47,8 @@ public sealed record LancamentoDoDia(
     /// <summary>v117 (LQ1): o comprovante já teve parte devolvida: a forma não se troca mais (a tela não oferece "Trocar a forma").</summary>
     public bool TeveParteDevolvida { get; init; }
 
-    /// <summary>v118: o comprovante foi pago em mais de uma forma: a tela oferece "Corrigir a divisão".</summary>
-    public bool Dividido { get; init; }
+    /// <summary>v118: as formas do comprovante pago em mais de uma: o detalhe mostra e a tela oferece "Corrigir a divisão".</summary>
+    public IReadOnlyList<ValorNaForma>? DivididoEm { get; init; }
 
     /// <summary>
     /// A chave da linha na lista (o @key da tabela). Produção, 01/12/2026: o recibo recebido e devolvido no MESMO dia gera a entrada

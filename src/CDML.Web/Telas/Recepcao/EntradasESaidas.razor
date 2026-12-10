@@ -134,6 +134,7 @@
                             @if (l.Categoria is { } c) {<dt>Categoria</dt><dd>@c</dd>}
                         }
                         <dt>Forma</dt><dd>@Rotulo(l.Forma)</dd>
+                        @if (l.DivididoEm is { } formas) {<dt>Dividido em</dt><dd class="num" data-dividido-em>@CorrigirDivisao.Texto(formas)</dd>}
                         <dt>Lançado por</dt><dd>@l.LancadoPor</dd>
                         <dt>Hora</dt><dd class="num">@Formato.Hora(l.Em)</dd>
                     </dl>
@@ -163,7 +164,7 @@
                     @if (l.Situacao is SituacaoDoLancamento.Valido or SituacaoDoLancamento.EstornoPedido && PodeCorrigirAForma && !l.TeveParteDevolvida)
                     {
                         @* v118: dividido corrige os valores (inverte, junta, separa); numa forma só, a troca simples (que leva à divisão). *@
-                        if (l.Dividido) {<Botao Compacto="true" OnClick="() => _dividindo = l.RecebimentoId" data-acao="corrigir-divisao">Corrigir a divisão…</Botao>}
+                        if (l.DivididoEm is not null) {<Botao Compacto="true" OnClick="() => _dividindo = l.RecebimentoId" data-acao="corrigir-divisao">Corrigir a divisão…</Botao>}
                         else {<Botao Compacto="true" OnClick="() => _trocandoForma = l" data-acao="trocar-forma">Trocar a forma…</Botao>}
                     }
                     <Botao Tipo="principal" Icone="arquivo" Href="@($"recepcao/comprovante/{rid}")" data-acao="comprovante">Reimprimir o comprovante</Botao>

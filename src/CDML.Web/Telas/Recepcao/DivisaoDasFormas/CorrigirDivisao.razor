@@ -50,7 +50,7 @@
     </ChildContent>
     <Rodape>
         <Botao OnClick="FecharAsync">Voltar</Botao>
-        <Botao Tipo="principal" OnClick="CorrigirAsync" RotuloAoGravar="Corrigindo…" Desabilitado="@(Falta is not null)" Dica="@Falta" MotivoVisivel="false" data-acao="confirmar-corrigir-divisao">Corrigir a divisão</Botao>
+        <Botao Tipo="principal" OnClick="CorrigirAsync" RotuloAoGravar="Corrigindo…" Desabilitado="@(Falta is not null)" Dica="@Falta" MotivoVisivel="@(_lida is { Impedimento: null } && Falta != FraseDaDiferenca)" data-acao="confirmar-corrigir-divisao">Corrigir a divisão</Botao>
     </Rodape>
 </Flutuante>
 
@@ -102,7 +102,8 @@
         return l.Formas.FirstOrDefault(d => d.Forma == forma) is { Disponivel: false } sem ? sem.Motivo : null;
     }
 
-    private static string Texto(IEnumerable<ValorNaForma> partes) =>
+    /// <summary>As formas em uma frase; o detalhe do lançamento usa a mesma.</summary>
+    internal static string Texto(IEnumerable<ValorNaForma> partes) =>
         string.Join(" + ", partes.OrderBy(p => p.Forma).Select(p => $"{EntradasESaidas.Rotulo(p.Forma)} {Formato.Dinheiro(p.Valor)}"));
 
     private void Marcar(FormaNoBalcao forma, bool naoLeu)

@@ -38,7 +38,10 @@ public sealed class CorrigirDivisaoTests(AmbienteDosRobos ambiente) : RoboBase(a
         await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Reimprimir o comprovante" }).Or(p.GetByRole(AriaRole.Link, new() { Name = "Reimprimir o comprovante" })).First).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await CapturarAsync(p, $"0-antes-{largura}.png");
         await AcaoDoRodapeAsync(p, "Trocar a forma…");
-        await p.GetByRole(AriaRole.Button, new() { Name = "Dividir o valor…" }).ClickAsync();
+        var dividir = p.GetByRole(AriaRole.Button, new() { Name = "Dividir o valor…" });
+        await Expect(dividir).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await CapturarAsync(p, $"0b-trocar-a-forma-{largura}.png");
+        await dividir.ClickAsync();
         var janela = Ajuda.Janela(p, "Corrigir a divisão");
         var corrigir = janela.GetByRole(AriaRole.Button, new() { Name = "Corrigir a divisão" });
         await Expect(janela.Locator("[data-diferenca]")).ToContainTextAsync("Fecha certinho", new() { Timeout = 15_000 });
@@ -67,6 +70,7 @@ public sealed class CorrigirDivisaoTests(AmbienteDosRobos ambiente) : RoboBase(a
 
         s.Passo("os valores saíram ao contrário: Corrigir a divisão… inverte");
         await FecharSeAbertoAsync(p);
+        await FecharAvisosAsync(p);
         await linhas.First.ClickAsync();
         await Expect(p.GetByRole(AriaRole.Button, new() { Name = "Reimprimir o comprovante" }).Or(p.GetByRole(AriaRole.Link, new() { Name = "Reimprimir o comprovante" })).First).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await CapturarAsync(p, $"4-detalhe-dividido-{largura}.png");
@@ -80,6 +84,7 @@ public sealed class CorrigirDivisaoTests(AmbienteDosRobos ambiente) : RoboBase(a
         await corrigir.ClickAsync();
         await Expect(janela).ToBeHiddenAsync(new() { Timeout = 15_000 });
         await Expect(linhas).ToHaveCountAsync(2, new() { Timeout = 15_000 });
+        await FecharAvisosAsync(p);
         await CapturarAsync(p, $"6-depois-{largura}.png");
 
         s.Passo("junta de novo na forma de antes (a prévia volta a ficar como estava)");
@@ -103,6 +108,14 @@ public sealed class CorrigirDivisaoTests(AmbienteDosRobos ambiente) : RoboBase(a
         await acao.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 });
         if (!await acao.IsVisibleAsync()) await p.Locator("[data-flutuante] [data-mais-acoes]").Last.ClickAsync();
         await acao.ClickAsync();
+    }
+
+    /// <summary>Os avisos de passos anteriores saem antes da captura; o que já está saindo sozinho não é clicado.</summary>
+    private static async Task FecharAvisosAsync(IPage p)
+    {
+        var fechar = p.Locator(".notificacao").GetByRole(AriaRole.Button, new() { Name = "Fechar" });
+        for (var i = await fechar.CountAsync(); i > 0 && await fechar.CountAsync() > 0; i--) await fechar.First.DispatchEventAsync("click");
+        await Expect(p.Locator(".notificacao")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
     }
 
     /// <summary>O detalhe da linha continua aberto depois de corrigir: a pessoa fecha antes de clicar na outra linha.</summary>

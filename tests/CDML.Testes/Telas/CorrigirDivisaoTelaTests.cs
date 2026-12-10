@@ -39,12 +39,15 @@ public class CorrigirDivisaoTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("#cd-Dinheiro").Count == 1);
         t.FindAll("[data-flutuante=trocar-forma]").Should().BeEmpty("um pop-out por vez");
         Travado().Should().BeTrue("nada mudou ainda");
+        string Janela() => t.Find("[data-flutuante=corrigir-divisao]").TextContent;
+        Janela().Should().Contain("Mude o valor que está errado.", "o botão apagado diz por quê");
 
         foreach (var forma in new[] { "Dinheiro", "Pix", "CartaoDeDebito", "CartaoDeCredito" }) Escrever(forma, null);
         Escrever("Dinheiro", total - 10m);
         Esperar(t, () => t.Find("[data-diferenca]").TextContent.Contains("Falta", StringComparison.Ordinal));
         NaFila(t, () => t.Find("#cd-motivo").Input("Foi pago em duas formas (teste)"));
         Travado().Should().BeTrue("o total não fecha");
+        System.Text.RegularExpressions.Regex.Matches(Janela(), "Falta R").Should().ContainSingle("o aviso já explica: o botão não repete");
         Escrever("Pix", 20m);
         Esperar(t, () => t.Find("[data-diferenca]").TextContent.Contains("Passou", StringComparison.Ordinal));
         Escrever("Pix", 10m);
@@ -56,6 +59,7 @@ public class CorrigirDivisaoTelaTests : ContextoDasTelas
         AbrirALinha();
         Esperar(t, () => t.FindAll("[data-acao=corrigir-divisao]").Count == 1);
         t.FindAll("[data-acao=trocar-forma]").Should().BeEmpty("dividido tem uma porta só");
+        t.Find("[data-dividido-em]").TextContent.Should().Contain("Dinheiro").And.Contain(" + PIX", "o detalhe de uma parte diz que o comprovante é dividido");
         NaFila(t, () => t.Find("[data-acao=corrigir-divisao]").Click());
         Esperar(t, () => t.FindAll("#cd-Dinheiro").Count == 1);
         Escrever("Dinheiro", 10m);
