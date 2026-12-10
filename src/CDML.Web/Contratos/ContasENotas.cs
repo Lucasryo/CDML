@@ -14,6 +14,9 @@ public interface IContasSimplesNaTela
 
     Task<SugestaoDaConta> SugerirAsync(NaturezaDoTitulo natureza, Guid? quemId, CancellationToken ct = default);
 
+    /// <summary>A conta a pagar com o mesmo fornecedor, valor e vencimento; nulo se não há.</summary>
+    Task<ContaParecida?> ParecidaAsync(Guid quemId, decimal valor, DateOnly vencimento, CancellationToken ct = default);
+
     /// <summary>Id = o título criado.</summary>
     Task<ResultadoDaAcao> CriarAsync(ContaNova conta, CancellationToken ct = default);
 

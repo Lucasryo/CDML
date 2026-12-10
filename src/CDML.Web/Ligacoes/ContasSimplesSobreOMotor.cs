@@ -17,6 +17,8 @@ public sealed class ContasSimplesSobreOMotor(IServicoDasContasSimples servico) :
 
     public Task<SugestaoDaConta> SugerirAsync(NaturezaDoTitulo natureza, Guid? quemId, CancellationToken ct = default) => servico.SugerirAsync(natureza, quemId, ct);
 
+    public Task<ContaParecida?> ParecidaAsync(Guid quemId, decimal valor, DateOnly vencimento, CancellationToken ct = default) => servico.ParecidaAsync(quemId, valor, vencimento, ct);
+
     public async Task<ResultadoDaAcao> CriarAsync(ContaNova conta, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(conta);

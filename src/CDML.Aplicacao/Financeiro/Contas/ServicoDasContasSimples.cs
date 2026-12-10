@@ -98,6 +98,9 @@ public interface IServicoDasContasSimples
     /// <summary>A categoria do último lançamento de quem (senão a padrão), a forma e a conta do último pagamento.</summary>
     Task<SugestaoDaConta> SugerirAsync(NaturezaDoTitulo natureza, Guid? quemId, CancellationToken ct = default);
 
+    /// <summary>Financeiro.Lancar. Nulo quando não há conta a pagar parecida; só avisa, nunca barra o lançamento.</summary>
+    Task<ContaParecida?> ParecidaAsync(Guid quemId, decimal valor, DateOnly vencimento, CancellationToken ct = default);
+
     /// <summary>Financeiro.Lancar. Campos de erro: "quem", "valor", "vencimento", "categoria", "parcelas". Devolve o Id do título.</summary>
     Task<Resultado<Guid>> CriarAsync(ContaNova conta, CancellationToken ct = default);
 
@@ -120,7 +123,7 @@ public interface IServicoDasContasSimples
 /// <see cref="IServicoDeTitulos"/> e a baixa a de <see cref="IServicoDeMovimentos"/> (mesmas regras: aprovação, mês fechado, caixa,
 /// idempotência). O que é novo aqui: as abas, a sugestão de forma e conta e o desfazer do 1 clique.
 /// </summary>
-public sealed class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, IServicoDeTitulos titulos, IServicoDeMovimentos movimentos)
+public sealed partial class ServicoDasContasSimples(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, IServicoDeTitulos titulos, IServicoDeMovimentos movimentos)
     : ServicoDoFinanceiro(dados, usuario, relogio), IServicoDasContasSimples
 {
     public const int MinutosParaDesfazer = 15;

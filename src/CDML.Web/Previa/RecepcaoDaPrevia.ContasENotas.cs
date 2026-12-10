@@ -113,6 +113,9 @@ public sealed partial class RecepcaoDaPrevia
         public Task<SugestaoDaConta> SugerirAsync(NaturezaDoTitulo natureza, Guid? quemId, CancellationToken ct = default) =>
             motor.SugerirAsync(natureza, quemId is { } q ? QuemNoMotor(q) : null, ct);
 
+        public Task<ContaParecida?> ParecidaAsync(Guid quemId, decimal valor, DateOnly vencimento, CancellationToken ct = default) =>
+            motor.ParecidaAsync(QuemNoMotor(quemId), valor, vencimento, ct);
+
         public Task<ResultadoDaAcao> CriarAsync(ContaNova conta, CancellationToken ct = default)
         {
             ArgumentNullException.ThrowIfNull(conta);
