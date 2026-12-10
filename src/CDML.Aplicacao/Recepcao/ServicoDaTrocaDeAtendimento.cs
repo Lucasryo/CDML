@@ -273,22 +273,7 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
         if (gravar && novo.Value != total)
         {
             var competencia = await MesFechadoAsync(titulo.Competencia, ct).ConfigureAwait(false) ? Hoje : titulo.Competencia;
-            // v114 (dono, 05/12/2026): a conta parcelada pelo financeiro também se acerta aqui: o que sobe entra na última parcela em
-            // aberto; o que desce sai das parcelas em aberto, da última para a primeira, nunca abaixo do que cada uma já recebeu.
-            var parcelada = titulo.Parcelas.Count != 1;
-            if (novo.Value > total)
-            {
-                Dados.Adicionar(parcelada ? titulo.SomarNaUltimaParcela(novo.Value - total, Hoje, competencia, origem, a.Id, motivo, Autor, Agora)
-                    : titulo.DevolverAoValor(novo.Value - total, Hoje, competencia, origem, a.Id, motivo, Autor, Agora));
-            }
-            else if (parcelada)
-            {
-                foreach (var ajuste in titulo.ReduzirParaOValor(Math.Max(novo.Value, pago), Hoje, competencia, origem, a.Id, motivo, Autor, Agora)) Dados.Adicionar(ajuste);
-            }
-            else if (Math.Min(total - novo.Value, total - pago) is var corte && corte > 0)
-            {
-                Dados.Adicionar(titulo.AbaterDoValor(corte, Hoje, competencia, origem, a.Id, motivo, Autor, Agora));
-            }
+            AcertoDoValorDaConta.LevarSemSalvar(Dados, titulo, novo.Value, competencia, origem, a.Id, motivo, Hoje, Autor, Agora);
 
             if (origem is OrigemDaTroca or OrigemDaTabela)
             {
