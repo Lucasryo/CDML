@@ -259,6 +259,12 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
         return DaRecepcao.Traduzir(r, Telas.Recepcao.FaltaDesfeitaNaTela.Mensagem(r.Sucesso ? r.Valor : null), Campos, agendamentoId);
     }
 
+    public async Task<ResultadoDaAcao> DesfazerAtendidoNoDiaAsync(Guid agendamentoId, CancellationToken ct = default)
+    {
+        var r = await atendimento.DesfazerAtendidoNoDiaAsync(agendamentoId, ct);
+        return DaRecepcao.Traduzir(r, r.Sucesso ? r.Valor ?? "Atendido desfeito." : string.Empty, Campos, agendamentoId);
+    }
+
     public async Task<ResultadoDaAcao> CorrigirAsync(CorrecaoDoGerente correcao, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(correcao);

@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Particular;
 using CDML.Dominio.Faturamento;
 using CDML.Dominio.Consultorio;
@@ -15,6 +16,28 @@ public sealed partial class ServicoDoAtendimento
     public const string MotivoDaSessaoDevolvida = "Atendido desfeito (marcado por engano)";
 
     public const string FraseDaEvolucao = "O profissional já finalizou este atendimento, com a evolução: o atendido não se desfaz.";
+
+    /// <summary>v118 (A3, "errei, e agora?"): o motivo que a trilha guarda quando a recepção desfaz o atendido no próprio dia.</summary>
+    public const string MotivoDoAtendidoDesfeitoNoDia = "Marcado como atendido por engano (desfeito pela recepção no mesmo dia)";
+
+    public const string FraseDeOutroDia = "Só se desfaz pela recepção o atendido de hoje. O de outro dia vai pela correção do gerente.";
+
+    /// <summary>
+    /// v118 (A3): a recepção desfaz o "Marcar atendido" do paciente errado, no mesmo dia, como já faz com a falta. A regra é a mesma
+    /// da correção do gerente (evolução finalizada, guia criada e mês fechado recusam; a sessão do pacote e o retorno voltam); o
+    /// motivo fixo vai à trilha.
+    /// </summary>
+    public Task<Resultado<string>> DesfazerAtendidoNoDiaAsync(Guid agendamentoId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.RegistrarChegada, async () =>
+        {
+            var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
+            if (a.Situacao == SituacaoDoAgendamento.Atendido && (a.Data != Hoje || a.AtendidoEm is not { } em || DateOnly.FromDateTime(em.ToOffset(Agora.Offset).DateTime) != Hoje))
+            {
+                throw new RegraVioladaException(FraseDeOutroDia, "situacao");
+            }
+
+            return await DesfazerAtendidoAsync(agendamentoId, MotivoDoAtendidoDesfeitoNoDia, ct).ConfigureAwait(false);
+        }, ct);
 
     private async Task<string> DesfazerAtendidoAsync(Guid agendamentoId, string motivo, CancellationToken ct)
     {

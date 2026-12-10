@@ -484,6 +484,12 @@ public interface IServicoDoAtendimento
     /// </summary>
     Task<Resultado<FaltaDesfeita>> DesfazerFaltaAsync(Guid agendamentoId, CancellationToken ct = default);
 
+    /// <summary>
+    /// v118 (A3). Recepcao.RegistrarChegada. Desfaz o "Marcar atendido" de hoje feito por engano: o paciente volta à sala de espera (ou a
+    /// marcado), com a mesma regra da correção do gerente e o motivo fixo na trilha. Evolução finalizada, guia criada ou outro dia recusam.
+    /// </summary>
+    Task<Resultado<string>> DesfazerAtendidoNoDiaAsync(Guid agendamentoId, CancellationToken ct = default);
+
     /// <summary>Recepcao.RegistrarChegada. Só de quem chegou. Registra a emissão na trilha.</summary>
     Task<Resultado<DeclaracaoDeComparecimento>> EmitirDeclaracaoAsync(Guid agendamentoId, CancellationToken ct = default);
 

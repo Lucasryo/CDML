@@ -44,15 +44,15 @@ public partial class RecepcaoDoDia
     /// mostra o giro enquanto o OnClick não termina, e o OnClick espera a resposta da pergunta). Falta e desfazer falta perguntam antes:
     /// o giro segue a gravação da linha (LinhasNaHora). As outras ações, nulo: o Botao decide como sempre.
     /// </summary>
-    private bool? GiroDaAcao(AgendamentoNaTela a, string chave) => chave is "falta" or "desfazer-falta" ? _naHora.Grava(a.AgendamentoId) : null;
+    private bool? GiroDaAcao(AgendamentoNaTela a, string chave) => chave is "falta" or "desfazer-falta" or "desfazer-atendido" ? _naHora.Grava(a.AgendamentoId) : null;
 
     /// <summary>
     /// O aviso do que foi gravado: o sucesso de 5 s, com o nome do paciente. A falta desfeita num horário já ocupado (encaixe) pede
     /// uma ação: sai em atenção e fica até fechar (Design e UX, v110).
     /// </summary>
-    private void Avisar(AgendamentoNaTela a, string mensagem)
+    private void Avisar(AgendamentoNaTela a, string mensagem, Func<Task>? desfazer = null)
     {
         if (FaltaDesfeitaNaTela.PedeAtencao(mensagem)) Notificacoes.Atencao(mensagem);
-        else Notificacoes.Sucesso(mensagem.Contains(a.Paciente, StringComparison.Ordinal) || mensagem.EndsWith(')') ? mensagem : $"{mensagem} {a.Paciente}.");
+        else Notificacoes.Sucesso(mensagem.Contains(a.Paciente, StringComparison.Ordinal) || mensagem.EndsWith(')') ? mensagem : $"{mensagem} {a.Paciente}.", desfazer);
     }
 }
