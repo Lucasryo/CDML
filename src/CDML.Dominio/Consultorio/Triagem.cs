@@ -42,6 +42,9 @@ public sealed class TriagemDoAtendimento
     /// <summary>Só pela junção de profissionais duplicados (v111): o vínculo passa para o cadastro que fica.</summary>
     public void TransferirProfissional(Guid para) => ProfissionalId = para;
 
+    /// <summary>v118 (A1): a recepção corrige o paciente do horário (o registro acompanha o atendimento); e a mescla de cadastros.</summary>
+    public void TransferirPaciente(Guid pacienteId) => PacienteId = pacienteId;
+
     public string Queixa { get; private set; }
 
     public int? PressaoSistolica { get; private set; }

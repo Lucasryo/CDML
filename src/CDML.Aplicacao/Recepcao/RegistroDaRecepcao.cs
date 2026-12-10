@@ -90,6 +90,9 @@ public static class RegistroDaRecepcao
         servicos.AddScoped<IServicoDaMarcacao, ServicoDaAgenda>();
         // v100: trocar o atendimento já marcado e ajustar o valor (a regra do dinheiro num lugar só).
         servicos.AddScoped<IServicoDaTrocaDeAtendimento, ServicoDaTrocaDeAtendimento>();
+        // v118 (A1): corrigir o profissional ou o paciente do horário de hoje; o dinheiro pelo contrato do Financeiro.
+        servicos.AddScoped<IServicoDaCorrecaoDoHorario, ServicoDaCorrecaoDoHorario>();
+        servicos.AddScoped<CDML.Aplicacao.Financeiro.IContaNaCorrecaoDoAtendimento, ContaNaCorrecaoProvisoria>();
         servicos.AddScoped<IUsoDoPacoteNoAtendimento, ServicoDoUsoDoPacote>();
         servicos.AddScoped<IServicoDosProcedimentosNoBalcao, ServicoDosProcedimentosNoBalcao>(); // v109
         servicos.AddScoped<CDML.Aplicacao.Perguntas.IServicoDePerguntas, CDML.Aplicacao.Perguntas.ServicoDePerguntas>(); // v111: Pergunte ao CDML

@@ -1,0 +1,161 @@
+@using CDML.Aplicacao.Recepcao
+@using CDML.Web.Ligacoes
+@inject ICorrecaoDoHorarioNaTela Servico
+@inject Notificacoes Notificacoes
+@inject ILogger<CorrecaoDoHorario> Log
+@* v118 (A1, docs/decisoes/corrigir-profissional-ou-paciente.md): o horário de HOJE lançado com o profissional ou o paciente errado
+   se corrige no lugar, com motivo. Dia, hora, tipo e pagamento ficam. Antes de confirmar, a prévia diz o que passa junto (evolução,
+   documentos, anexos) e avisa o que já saiu em papel com o nome de antes. A regra mora no motor (ServicoDaCorrecaoDoHorario). *@
+
+<Flutuante Aberto="AgendamentoId is not null" OnFechar="FecharAsync" Id="corrigir-profissional-ou-paciente" Tipo="modal modal--acao"
+           Titulo="Corrigir profissional ou paciente" Subtitulo="@Subtitulo" data-correcao-do-horario>
+    <ChildContent>
+        @if (_falhou)
+        {
+            <Aviso Tipo="erro" data-correcao-falhou>Não consegui ler este horário. Feche e abra de novo.</Aviso>
+        }
+        else if (_tela is null)
+        {
+            <Esqueleto />
+        }
+        else if (_tela.Bloqueio is { } bloqueio)
+        {
+            <Aviso Tipo="atencao" data-correcao-bloqueada>@bloqueio</Aviso>
+        }
+        else
+        {
+            @if (_resposta is { Resultado: { Ok: false } r } && r.Erro("Profissional") is null && r.Erro("Paciente") is null && r.Erro("Motivo") is null)
+            {
+                <Aviso Tipo="erro" data-recusa>@r.FraseSemCampo</Aviso>
+            }
+            <CampoEscolha Rotulo="Profissional certo" Id="ch-profissional" Opcoes="Profissionais" Valor="@_profissionalId?.ToString()" ValorChanged="TrocarProfissionalAsync"
+                          Escolha="Escolha o profissional" Erro="@_resposta?.Resultado.Erro("Profissional")" Dica="Fica o mesmo dia, a mesma hora e o mesmo atendimento." data-foco />
+            <EscolhaDePaciente PacienteId="_pacienteId" PacienteIdChanged="TrocarPacienteAsync" Nome="@_paciente" NomeChanged="v => _paciente = v"
+                               Erro="@_resposta?.Resultado.Erro("Paciente")" />
+            @if (_previa is { } p) {@Resumo(p)}
+            <CampoTexto Rotulo="O que estava errado" Id="ch-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300"
+                        Exemplo="Marquei com o médico errado" Erro="@_resposta?.Resultado.Erro("Motivo")" />
+        }
+    </ChildContent>
+    <Rodape>
+        @if (_tela?.Bloqueio is not null || _falhou)
+        {
+            <Botao Tipo="principal" OnClick="FecharAsync" data-acao="fechar-correcao">Fechar</Botao>
+        }
+        else
+        {
+            <Botao OnClick="FecharAsync">Voltar</Botao>
+            <Botao Tipo="principal" OnClick="ConfirmarAsync" RotuloAoGravar="Gravando…" Desabilitado="@(_previa is null || _previa.Conta.Bloqueio is not null)" data-acao="confirmar-correcao">
+                Corrigir horário
+            </Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>O horário a corrigir; nulo: fechado.</summary>
+    [Parameter] public Guid? AgendamentoId { get; set; }
+
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    /// <summary>A correção foi gravada: quem hospeda relê a lista.</summary>
+    [Parameter] public EventCallback OnFeito { get; set; }
+
+    private CorrecaoNaTela? _tela;
+    private bool _falhou;
+    private Guid? _aberto;
+    private Guid? _profissionalId;
+    private Guid? _pacienteId;
+    private string? _paciente;
+    private string? _motivo;
+    private PreviaDaCorrecao? _previa;
+    private CorrecaoNaResposta? _resposta;
+
+    private string? Subtitulo => _tela is { } t ? $"{t.Paciente} · {t.Data:dd/MM} às {RotulosDaRecepcao.Hora(t.Inicio)} com {t.Profissional}" : null;
+
+    private IReadOnlyList<OpcaoDeEscolha> Profissionais => _tela is { } t
+        ? [.. t.Profissionais.Select(p => new OpcaoDeEscolha(p.Id.ToString(), p.Nome, p.Id == t.ProfissionalId ? "o de agora" : null))]
+        : [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_aberto == AgendamentoId) return;
+        _aberto = AgendamentoId;
+        (_tela, _falhou, _profissionalId, _pacienteId, _paciente, _motivo, _previa, _resposta) = (null, false, null, null, null, null, null, null);
+        if (AgendamentoId is not { } id) return;
+        try
+        {
+            _tela = await Servico.PrepararAsync(id);
+            _falhou = _tela is null;
+            (_profissionalId, _pacienteId, _paciente) = (_tela?.ProfissionalId, _tela?.PacienteId, _tela?.Paciente);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Correção do horário: horário não lido");
+            _falhou = true;
+        }
+    }
+
+    private RenderFragment Resumo(PreviaDaCorrecao p) =>
+        @<ResumoDaAcao data-previa-da-correcao>
+            @if (p.ProfissionalDe != p.ProfissionalPara)
+            {
+                <LinhaDoResumo Rotulo="Profissional era">@p.ProfissionalDe</LinhaDoResumo>
+                <LinhaDoResumo Rotulo="Passa a" Forte="true" data-profissional-para>@p.ProfissionalPara</LinhaDoResumo>
+            }
+            @if (p.PacienteDe != p.PacientePara)
+            {
+                <LinhaDoResumo Rotulo="Paciente era">@p.PacienteDe</LinhaDoResumo>
+                <LinhaDoResumo Rotulo="Passa a" Forte="true" data-paciente-para>@p.PacientePara</LinhaDoResumo>
+            }
+            <LinhaDoResumo Rotulo="Vai junto" data-acompanham>@(p.Acompanham.Count == 0 ? "Nada além do horário" : string.Join(", ", p.Acompanham))</LinhaDoResumo>
+            @if (p.Conta.Pago > 0) {<LinhaDoResumo Rotulo="Já pago" data-ja-pago>@Formato.Dinheiro(p.Conta.Pago) (fica neste horário)</LinhaDoResumo>}
+            @if (p.Conta.ADevolver > 0) {<LinhaDoResumo Rotulo="Devolver ao paciente" Selo="devolver" data-a-devolver>@Formato.Dinheiro(p.Conta.ADevolver)</LinhaDoResumo>}
+            else if (p.Conta.AReceber > 0) {<LinhaDoResumo Rotulo="Fica a receber" Selo="cobrar no balcão" data-a-receber>@Formato.Dinheiro(p.Conta.AReceber)</LinhaDoResumo>}
+            @if (p.JaEmitidos.Count > 0)
+            {
+                <Aviso Tipo="atencao" Compacto="true" data-ja-emitidos>
+                    Já saiu com o nome de antes: @string.Join("; ", p.JaEmitidos). O registro passa para o paciente certo, mas o papel entregue não muda: recolha e emita de novo.
+                </Aviso>
+            }
+            @if (p.Conta.AvisoDoRecibo is { } recibo) {<Aviso Tipo="atencao" Compacto="true" data-aviso-do-recibo>@recibo</Aviso>}
+            @if (p.Conta.AvisoDoRepasse is { } repasse) {<Aviso Tipo="info" Compacto="true" data-aviso-do-repasse>@repasse</Aviso>}
+            @if (p.Conta.Bloqueio is { } bloqueio) {<Aviso Tipo="atencao" Compacto="true" data-bloqueio-da-conta>@bloqueio</Aviso>}
+        </ResumoDaAcao>;
+
+    private async Task TrocarProfissionalAsync(string? valor)
+    {
+        _profissionalId = Guid.TryParse(valor, out var g) ? g : _tela?.ProfissionalId;
+        await PreverAsync();
+    }
+
+    private async Task TrocarPacienteAsync(Guid? id)
+    {
+        _pacienteId = id;
+        await PreverAsync();
+    }
+
+    /// <summary>A prévia sai a cada escolha; sem nada mudado (ou com o paciente ainda em busca), não há prévia nem Corrigir.</summary>
+    private async Task PreverAsync()
+    {
+        (_previa, _resposta) = (null, null);
+        if (AgendamentoId is not { } id || _tela is not { } t || _pacienteId is null) return;
+        if (_profissionalId == t.ProfissionalId && _pacienteId == t.PacienteId) return;
+        _resposta = await Servico.PreverAsync(id, Mudou(_profissionalId, t.ProfissionalId), Mudou(_pacienteId, t.PacienteId));
+        _previa = _resposta.Previa;
+    }
+
+    private static Guid? Mudou(Guid? escolhido, Guid atual) => escolhido == atual ? null : escolhido;
+
+    private async Task ConfirmarAsync()
+    {
+        if (AgendamentoId is not { } id || _tela is not { } t) return;
+        _resposta = await Servico.CorrigirAsync(id, Mudou(_profissionalId, t.ProfissionalId), Mudou(_pacienteId, t.PacienteId), _motivo);
+        if (!_resposta.Resultado.Ok) return;
+        Notificacoes.Sucesso(_resposta.Resultado.Mensagem);
+        await OnFeito.InvokeAsync();
+        await FecharAsync();
+    }
+
+    private Task FecharAsync() => OnFechar.InvokeAsync();
+}

@@ -70,9 +70,10 @@ public class PermissoesNoCatalogoTests
                 PermissoesDaRecepcao.Chamar, PermissoesDaRecepcao.VerPainel,
                 PermissoesDaRecepcao.ReceberNoBalcao, PermissoesDaRecepcao.AbrirFecharCaixaDoBalcao,
                 PermissoesDaRecepcao.ListaDeEspera, PermissoesDaRecepcao.AutorizacaoPrevia,
-                PermissoesDaRecepcao.RegistrarPresencaDoProfissional, PermissoesDaRecepcao.RegistrarImprevisto, PermissoesDaRecepcao.ResolverEmLote],
+                PermissoesDaRecepcao.RegistrarPresencaDoProfissional, PermissoesDaRecepcao.RegistrarImprevisto, PermissoesDaRecepcao.ResolverEmLote,
+                PermissoesDaRecepcao.CorrigirProfissionalOuPaciente],
             "o balcão (dono, 15/11/2026): receber e abrir/fechar o próprio caixa; desde 07/12/2026 (v117) a recepcionista não muda valor: "
-            + "desconto, valor fora da tabela e ajuste do valor são do Gerente e do Master. A mesa da secretária (presença, imprevisto, lote) é o dia da recepção");
+            + "desconto, valor fora da tabela e ajuste do valor são do Gerente e do Master. A mesa da secretária (presença, imprevisto, lote) é o dia da recepção; corrigir o profissional ou o paciente lançado errado, no mesmo dia e com motivo (v118, A1), é de quem lançou");
         porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.Profissional)).Select(p => p.Key).Should().BeEquivalentTo(
             [PermissoesDaRecepcao.VerPropriaAgenda, PermissoesDaRecepcao.Chamar], "o profissional vê a própria agenda e chama os próprios pacientes");
         porCodigo.Where(p => p.Value.HasFlag(PerfilDePartida.PainelDeChamada)).Select(p => p.Key).Should().Equal(PermissoesDaRecepcao.VerPainel);
