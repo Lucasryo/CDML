@@ -79,6 +79,20 @@ public sealed class AtendimentoClinico
     public bool Finalizado => Situacao == SituacaoDoAtendimentoClinico.Finalizado;
 
     /// <summary>
+    /// v118 (A7 do "errei, e agora?"): quando o registro foi marcado como "lançado no paciente errado". O texto clínico sai deste
+    /// prontuário (fica lacrado em <see cref="RegistroRetiradoDoProntuario"/>); o atendimento (a visita) continua, com a marca.
+    /// </summary>
+    public DateTimeOffset? PacienteErradoEm { get; private set; }
+
+    public Guid? PacienteErradoPorId { get; private set; }
+
+    public string? PacienteErradoPorNome { get; private set; }
+
+    public string? MotivoDoPacienteErrado { get; private set; }
+
+    public bool NoPacienteErrado => PacienteErradoEm is not null;
+
+    /// <summary>
     /// O sistema de onde o atendimento veio ("Amplimed"), quando foi importado; nulo no atendimento feito aqui. O importado é SÓ
     /// LEITURA: já nasce finalizado, não reabre, não se reassina e não conta como emitido no CDML; a tela mostra o selo.
     /// </summary>
@@ -227,6 +241,70 @@ public sealed class AtendimentoClinico
         FinalizadoEm = agora;
         FinalizadoPorNome = autor.Nome;
         FinalizadoPorId = autor.Id;
+    }
+
+    /// <summary>
+    /// v118 (A7): o registro finalizado foi escrito no paciente errado. Risca: a queixa, a anamnese, os sinais, a evolução e o CID
+    /// saem deste prontuário (quem chama lacra antes o conteúdo em <see cref="RegistroRetiradoDoProntuario"/>, no mesmo salvamento).
+    /// Só o finalizado feito aqui; o importado é de outro sistema e o aberto se corrige direto.
+    /// </summary>
+    public void MarcarNoPacienteErrado(string? motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (!Finalizado)
+        {
+            throw new RegraVioladaException("O atendimento ainda está aberto: apague ou corrija a própria evolução.", "situacao");
+        }
+
+        if (ImportadoDe is not null)
+        {
+            throw new RegraVioladaException("O atendimento importado veio de outro sistema: não se marca aqui.", "situacao");
+        }
+
+        if (NoPacienteErrado)
+        {
+            throw new RegraVioladaException("Este registro já foi marcado como lançado no paciente errado.", "situacao");
+        }
+
+        var m = RegrasDoConsultorio.Texto(motivo, ExameDicom.MotivoMaximo, "motivo", "O motivo")
+            ?? throw new RegraVioladaException("Diga o motivo (por exemplo: escrito no prontuário do paciente anterior).", "motivo");
+        PacienteErradoEm = agora;
+        PacienteErradoPorId = autor.Id;
+        PacienteErradoPorNome = autor.Nome.Length > 200 ? autor.Nome[..200] : autor.Nome;
+        MotivoDoPacienteErrado = m;
+        Queixa = null;
+        Anamnese = null;
+        Evolucao = null;
+        Cid = null;
+        PressaoSistolica = null;
+        PressaoDiastolica = null;
+        FrequenciaCardiaca = null;
+        Temperatura = null;
+        Saturacao = null;
+        Peso = null;
+        Altura = null;
+    }
+
+    /// <summary>
+    /// v118 (A7): a cópia do registro lançado no paciente errado chega ao atendimento ABERTO do paciente certo, no fim da evolução
+    /// (o médico confere e finaliza). No finalizado, a cópia entra como adendo.
+    /// </summary>
+    public void ReceberCopia(string texto, DateTimeOffset agora)
+    {
+        ExigirAberto("receber a cópia");
+        var junto = string.IsNullOrWhiteSpace(Evolucao) ? texto : $"{Evolucao}\n\n{texto}";
+        if (junto.Length > EvolucaoMaxima)
+        {
+            throw new RegraVioladaException($"A evolução do paciente certo passaria de {EvolucaoMaxima} caracteres: resuma a dele antes de copiar.", "destino");
+        }
+
+        Evolucao = junto;
+        EvolucaoAlteradaEm = agora;
+        if (Situacao != SituacaoDoAtendimentoClinico.EmAtendimento)
+        {
+            Situacao = SituacaoDoAtendimentoClinico.EmAtendimento;
+            IniciadoEm ??= agora;
+        }
     }
 
     /// <summary>Só pela mescla de cadastros duplicados.</summary>

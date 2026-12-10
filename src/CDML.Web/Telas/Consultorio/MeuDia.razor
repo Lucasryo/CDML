@@ -12,6 +12,7 @@
 @inject IAgendaNaTela Agenda
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
 @inject NavigationManager Nav
 @inject ILogger<MeuDia> Log
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
@@ -359,9 +360,14 @@
     /// <summary>Quem assina: o profissional de saúde que não é da gestão (Master e Gerente veem todos e não atendem; GestaoNaoAssina).</summary>
     private bool Assina => Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.Atender) && !Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerTodos);
 
-    /// <summary>Atender quem ainda não chegou: o núcleo registra a chegada e abre o atendimento.</summary>
+    /// <summary>
+    /// Atender quem ainda não chegou: o núcleo registra a chegada e abre o atendimento. M5 (v118, errei-e-agora): antes, sem
+    /// pergunta, o clique no paciente errado registrava uma chegada que não houve; agora o médico confirma.
+    /// </summary>
     private async Task AtenderSemChegadaAsync(AgendamentoNaTela a)
     {
+        if (!await Dialogos.ConfirmarAsync($"{a.Paciente} ainda não chegou. Atender assim mesmo?",
+                "A chegada fica registrada agora, em seu nome, e o atendimento abre.", "Atender assim mesmo")) return;
         var r = await Servico.IniciarAsync(a.AgendamentoId);
         if (r.Ok && r.Id is { } id)
         {

@@ -15,7 +15,7 @@ namespace CDML.Aplicacao.Consultorio;
 /// Os atos do consultório. Cada um é um salvamento só, com a trilha no mesmo salvamento. A trilha nunca leva conteúdo clínico
 /// (ela é lida pela gerência): diz o que foi feito, não o que foi escrito.
 /// </summary>
-public sealed class ServicoDoConsultorio(
+public sealed partial class ServicoDoConsultorio(
     IDadosDoFinanceiro dados,
     IUsuarioAtual usuario,
     IRelogio relogio,

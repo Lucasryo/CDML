@@ -38,8 +38,9 @@ public sealed class CorrigirExameDicomTests(AmbienteDosRobos ambiente) : RoboBas
 
         async Task MedirAsync(string onde)
         {
+            // Mede e fotografa só com o pop-out assentado (a entrada anima): espera o estado, não o tempo.
+            await AssentadoAsync(p);
             if (!celular) return;
-            await p.WaitForTimeoutAsync(400);
             var problemas = new List<string>(await TelaCortada.CortadoPelaJanelaAsync(p));
             problemas.AddRange(await TelaCortada.EspremidoPorDentroAsync(p));
             problemas.Should().BeEmpty("{0} inteiro em {1}", onde, largura);
@@ -62,7 +63,7 @@ public sealed class CorrigirExameDicomTests(AmbienteDosRobos ambiente) : RoboBas
         await Expect(linha).ToHaveCountAsync(1, new() { Timeout = 15_000 });
 
         s.Passo("o \"…\" do exame › Mover para outro paciente");
-        await ItemDoMenuAsync(linha, "mover-dicom");
+        await ItemDoMenuAsync(linha, "mover-dicom", celular ? $"menu-aberto-{largura}" : null);
         var mover = p.Locator("[data-dicom-mover]");
         await Expect(mover).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await MedirAsync("pop-out Mover");
@@ -81,6 +82,7 @@ public sealed class CorrigirExameDicomTests(AmbienteDosRobos ambiente) : RoboBas
         await mover.Locator("#dm-motivo").FillAsync("Guardado no paciente errado (robô)");
         await mover.Locator("#dm-motivo").PressAsync("Tab");
         await MedirAsync("pop-out Mover preenchido");
+        await CapturarAsync(p, $"mover-preenchido-{largura}");
         await s.ConferirAsync("mover o exame, preenchido");
         await mover.Locator("[data-acao=confirmar-mover-dicom]").ClickAsync();
         await Expect(mover).ToHaveCountAsync(0, new() { Timeout = 30_000 });
@@ -99,6 +101,7 @@ public sealed class CorrigirExameDicomTests(AmbienteDosRobos ambiente) : RoboBas
         await remover.Locator("#dr-motivo").FillAsync("Exame duplicado (robô)");
         await remover.Locator("#dr-motivo").PressAsync("Tab");
         await MedirAsync("pop-out Remover");
+        await CapturarAsync(p, $"remover-com-motivo-{largura}");
         await s.ConferirAsync("remover o exame, com o motivo");
         await remover.Locator("[data-acao=confirmar-remover-dicom]").ClickAsync();
         await Expect(remover).ToHaveCountAsync(0, new() { Timeout = 30_000 });
@@ -132,11 +135,32 @@ public sealed class CorrigirExameDicomTests(AmbienteDosRobos ambiente) : RoboBas
     }
 
     /// <summary>Abre o "…" da linha, espera o menu e clica o item (o menu só existe depois do clique).</summary>
-    private static async Task ItemDoMenuAsync(ILocator linha, string item)
+    private static async Task ItemDoMenuAsync(ILocator linha, string item, string? captura = null)
     {
         await linha.Locator("[data-menu-da-linha]").ClickAsync();
         var escolha = linha.Locator($"[data-item-do-menu={item}]");
         await Expect(escolha).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        if (captura is not null)
+        {
+            await AssentadoAsync(linha.Page);
+            await CapturarAsync(linha.Page, captura);
+        }
+
         await escolha.ClickAsync();
+    }
+
+    /// <summary>Nenhuma animação correndo (a entrada do pop-out ou do menu terminou).</summary>
+    private static Task AssentadoAsync(IPage p) =>
+        p.WaitForFunctionAsync("() => document.getAnimations().every(a => a.playState !== 'running')", null, new() { Timeout = 10_000 });
+
+    /// <summary>Fotografa para a revisão do Design (só com CDML_CAPTURAS; no CI não grava nada).</summary>
+    private static async Task CapturarAsync(IPage p, string nome)
+    {
+        if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is not { Length: > 0 } pasta) return;
+        Directory.CreateDirectory(pasta);
+        // Sem aviso antigo na foto (o "movido" de antes ainda na pilha confundia a revisão).
+        await p.EvaluateAsync("() => document.querySelectorAll('[data-pilha-de-avisos] .notificacao button').forEach(b => { if (b.textContent.trim() === 'Fechar') b.click(); })");
+        await Expect(p.Locator("[data-pilha-de-avisos] .notificacao")).ToHaveCountAsync(0, new() { Timeout = 5_000 });
+        await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, nome + ".png"), FullPage = false });
     }
 }

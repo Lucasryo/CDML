@@ -77,7 +77,11 @@ public sealed record FichaDoPaciente(
     IReadOnlyList<GuiaNaFicha>? Guias = null,
     bool VeDetalheDaGuia = false,
     bool PreCadastro = false,
-    IReadOnlyList<MescladoNaFicha>? Mesclados = null);
+    IReadOnlyList<MescladoNaFicha>? Mesclados = null,
+    PedidoDeMesclaNaFicha? PedidoDeMescla = null);
+
+/// <summary>v118 (M7): a mescla que a recepção pediu ao gerente e ainda não foi feita (o duplicado é o que sairia).</summary>
+public sealed record PedidoDeMesclaNaFicha(Guid DuplicadoId, string Duplicado, string Motivo, DateTimeOffset Em, string Por);
 
 /// <summary>Uma declaração de comparecimento emitida para o paciente.</summary>
 public sealed record DeclaracaoNaFicha(Guid AgendamentoId, string Codigo, DateOnly DataDoAtendimento, DateTimeOffset EmitidaEm, string EmitidaPor);
@@ -257,6 +261,9 @@ public sealed record AgendamentoNaTela(
 
     /// <summary>O pacote que cobre está acabando (restam poucas sessões) ou vencendo em até 7 dias: o selo vem em atenção.</summary>
     public bool PacoteAcabando { get; init; }
+
+    /// <summary>v118 (M1): quando o horário foi cancelado; só o cancelado hoje se reativa pela recepção.</summary>
+    public DateTimeOffset? CanceladoEm { get; init; }
 
     /// <summary>v117 (LQ2): a recepção tirou o pacote deste atendimento ("Não usar o pacote"): a linha oferece "Usar o pacote de novo".</summary>
     public bool SemPacote { get; init; }
@@ -490,6 +497,13 @@ public interface IServicoDoAtendimento
     /// </summary>
     Task<Resultado<string>> DesfazerAtendidoNoDiaAsync(Guid agendamentoId, CancellationToken ct = default);
 
+    /// <summary>
+    /// v118 (M1, B2). Recepcao.Agendar. Reativa o horário cancelado HOJE por engano, se ele ainda não passou e continua livre: volta a
+    /// marcado (ou confirmado) com a conta de antes, pela mesma regra da correção do gerente, e o motivo fixo na trilha. Cancelado em
+    /// outro dia vai pela correção do gerente.
+    /// </summary>
+    Task<Resultado<string>> ReativarNoDiaAsync(Guid agendamentoId, CancellationToken ct = default);
+
     /// <summary>Recepcao.RegistrarChegada. Só de quem chegou. Registra a emissão na trilha.</summary>
     Task<Resultado<DeclaracaoDeComparecimento>> EmitirDeclaracaoAsync(Guid agendamentoId, CancellationToken ct = default);
 
@@ -672,4 +686,10 @@ public interface IServicoDeMescla
     /// Tudo num salvamento só, com a trilha. CPFs diferentes recusa (não são a mesma pessoa).
     /// </summary>
     Task<Resultado> MesclarAsync(Guid ficaId, Guid saiId, string? motivo, CancellationToken ct = default);
+
+    /// <summary>
+    /// Recepcao.CadastrarPaciente (v118, M7). A recepção que acha um duplicado pede a mescla ao gerente: o pedido fica no
+    /// cadastro que fica, com quem pediu, quando e por quê, e aparece no "Precisa de você". Nada passa de um cadastro ao outro.
+    /// </summary>
+    Task<Resultado> PedirAsync(Guid ficaId, Guid saiId, string? motivo, CancellationToken ct = default);
 }

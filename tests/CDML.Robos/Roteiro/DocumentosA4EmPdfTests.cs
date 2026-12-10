@@ -182,7 +182,7 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
 
             var semChegada = p.Locator("main [data-acao=atender-sem-chegada]:not([disabled])");
             if (await atender.CountAsync() > 0) await atender.First.ClickAsync();
-            else await semChegada.First.ClickAsync();
+            else await Ajuda.AbrirAtendimentoAsync(p, semChegada.First);
             await Expect(p.Locator("main [data-ferramentas-da-evolucao]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await s.EsperarAsync();
             var atendimento = p.Url;

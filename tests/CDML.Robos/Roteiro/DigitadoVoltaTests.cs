@@ -31,7 +31,7 @@ public sealed class DigitadoVoltaTests(AmbienteDosRobos ambiente) : RoboBase(amb
         await s.IrParaAsync("/consultorio");
 
         s.Passo("abrir um atendimento");
-        await p.Locator("[data-acao=atender-proximo]:not([disabled]), [data-acao=atender]:not([disabled]), [data-acao=atender-sem-chegada]:not([disabled])").First.ClickAsync();
+        await Ajuda.AbrirAtendimentoAsync(p, p.Locator("[data-acao=atender-proximo]:not([disabled]), [data-acao=atender]:not([disabled]), [data-acao=atender-sem-chegada]:not([disabled])").First);
         await p.WaitForURLAsync("**/consultorio/atendimento/**");
         await s.EsperarAsync();
 

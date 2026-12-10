@@ -74,7 +74,7 @@ public class FluxoDaChegadaTests : ContextoDasTelas
         feitos.Should().Contain(i => i.TextContent.Contains("Na sala de espera de", StringComparison.Ordinal));
         t.FindAll("[data-recibo-da-chegada]").Should().BeEmpty("sem recebimento, não há recibo");
         t.FindAll("[data-acao=fluxo-voltar]").Should().BeEmpty();
-        t.Find("[data-acao=fluxo-desfazer]").TextContent.Trim().Should().Be("Desfazer a chegada (até 5 min)");
+        t.Find("[data-acao=fluxo-desfazer]").TextContent.Trim().Should().Be("Desfazer a chegada");
         t.Find("[data-fluxo-lado]").TextContent.Should().Contain("Próximo a chegar");
         t.Find($"tr[data-linha]:not([data-concluida])").Should().NotBeNull();
         t.FindAll("tr[data-linha]").First(l => l.TextContent.Contains(nome, StringComparison.Ordinal)).QuerySelector("[data-acao-rapida=chegada]")

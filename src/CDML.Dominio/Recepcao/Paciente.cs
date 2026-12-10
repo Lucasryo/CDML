@@ -73,6 +73,53 @@ public sealed class Paciente
 
     public string? MescladoPorNome { get; private set; }
 
+    /// <summary>
+    /// M7 (v118, "errei, e agora?"): a recepção, sem a permissão de mesclar, pede ao gerente que junte este cadastro com o duplicado
+    /// (<see cref="MesclaPedidaComId"/>). O pedido fica até a mescla ou até alguém o retirar; o gerente vê em "Precisa de você".
+    /// </summary>
+    public DateTimeOffset? MesclaPedidaEm { get; private set; }
+
+    public string? MesclaPedidaPorNome { get; private set; }
+
+    /// <summary>O cadastro duplicado que a recepção apontou (o que sai na mescla).</summary>
+    public Guid? MesclaPedidaComId { get; private set; }
+
+    public string? MotivoDoPedidoDeMescla { get; private set; }
+
+    /// <summary>Registra o pedido de mescla com o duplicado; um pedido novo substitui o anterior.</summary>
+    public void PedirMescla(Guid duplicadoId, string motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (MescladoNoId is not null)
+        {
+            throw new RegraVioladaException("Este cadastro já foi mesclado em outro.", "paciente");
+        }
+
+        if (duplicadoId == Id)
+        {
+            throw new RegraVioladaException("Escolha dois cadastros diferentes.", "paciente");
+        }
+
+        if (string.IsNullOrWhiteSpace(motivo))
+        {
+            throw new RegraVioladaException("Diga por que é a mesma pessoa.", "motivo");
+        }
+
+        MesclaPedidaComId = duplicadoId;
+        MesclaPedidaEm = agora;
+        MesclaPedidaPorNome = autor.Nome;
+        MotivoDoPedidoDeMescla = motivo.Trim();
+    }
+
+    /// <summary>A mescla feita (ou o pedido retirado): o pedido sai da fila do gerente.</summary>
+    public void EncerrarPedidoDeMescla()
+    {
+        MesclaPedidaComId = null;
+        MesclaPedidaEm = null;
+        MesclaPedidaPorNome = null;
+        MotivoDoPedidoDeMescla = null;
+    }
+
     /// <summary>O pré-cadastro rápido: a ficha nasce marcada como incompleta.</summary>
     public static Paciente PreCadastrar(Contraparte contraparte, FichaInformada ficha, DateOnly hoje, Autor autor, DateTimeOffset agora)
     {

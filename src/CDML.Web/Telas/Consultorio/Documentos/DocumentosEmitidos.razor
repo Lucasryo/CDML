@@ -16,6 +16,10 @@
 <PortaComVisoes Grupo="PortasDaClinica.Documentos" Ativa="emitidos" />
 
 <div class="emitidos-filtros" data-filtros-emitidos>
+    @* Design (v118): no celular só Paciente + Buscar ficam à vista; período, tipo e profissional ficam atrás de "Filtros (n)",
+       o mesmo padrão da BarraDeFiltros (caixa de marcar + rótulo, sem script). Com o período errado a caixa já vem aberta. *@
+    <input type="checkbox" class="filtros-celular__chave" id="em-filtros-celular" aria-label="Filtros" data-filtros-celular checked="@(_erroPeriodo is not null)" />
+    <label class="filtros-celular__botao" for="em-filtros-celular"><Icone Nome="barras" /><span>Filtros</span>@if (FiltrosLigados > 0) {<span class="num">@FiltrosLigados</span>}</label>
     <CampoData Rotulo="De" Id="em-de" Valor="_de" ValorChanged="v => { _de = v; return FiltrarAsync(); }" Erro="@_erroPeriodo" />
     <CampoData Rotulo="Até" Id="em-ate" Valor="_ate" ValorChanged="v => { _ate = v; return FiltrarAsync(); }" />
     <CampoEscolha Rotulo="Tipo" Id="em-tipo" Opcoes="Tipos" Valor="@(_tipo is { } t ? ((int)t).ToString(CultureInfo.InvariantCulture) : null)"
@@ -70,10 +74,10 @@ else
                         <td>@RotulosDoClinico.Rotulo(l.Tipo)</td>
                         <td class="emitidos-tabela__titulo">@l.Titulo</td>
                         <td>@l.Profissional</td>
-                        <td class="@(l.EmitidoPor is null ? "suave" : null)">@(l.EmitidoPor ?? "—")</td>
+                        <td class="@(l.EmitidoPor is null ? "suave" : null)" data-sem-emissor="@(l.EmitidoPor is null)">@(l.EmitidoPor ?? "—")</td>
                         <td><Selo Texto="@(l.Situacao == SituacaoNaCentral.Valido ? "Válido" : "Cancelado")" Tipo="@(l.Situacao == SituacaoNaCentral.Valido ? "sucesso" : "contorno")" /></td>
                         <td class="emitidos-tabela__acoes">
-                            <Botao Tipo="texto" Compacto="true" Icone="abre" OnClick="() => AbrirAsync(l)" RotuloAcessivel="@($"Abrir {l.Titulo} de {l.Paciente}")" data-acao="abrir-emitido">Abrir</Botao>
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirAsync(l)" RotuloAcessivel="@($"Abrir {l.Titulo} de {l.Paciente}")" data-acao="abrir-emitido">Abrir</Botao>
                             @if (l.Imprime)
                             {
                                 <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@LinkDeImpressao(l)" RotuloAcessivel="@($"Imprimir {l.Titulo} de {l.Paciente}")" data-acao="imprimir-emitido">Imprimir</Botao>
@@ -128,6 +132,7 @@ else
 
     private DateOnly? _de, _ate;
     private TipoNaCentral? _tipo;
+    private int FiltrosLigados => (_tipo is null ? 0 : 1) + (_profissional is null ? 0 : 1);
     private Guid? _profissional;
     private string? _paciente, _erroPeriodo, _rodape;
     private int _numero = 1;

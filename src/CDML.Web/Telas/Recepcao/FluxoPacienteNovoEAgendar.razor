@@ -10,6 +10,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
 @inject NavigationManager Nav
 @inject ILogger<FluxoPacienteNovoEAgendar> Log
 @inject IJSRuntime JS
@@ -23,7 +24,7 @@
 <FluxoGuiado Aberto="Aberto" Id="paciente-agendar" Titulo="@Titulo" Passo="_passo" Total="3" Contexto="@Contexto" Rodape="@RodapeDoPasso"
              RotuloPrincipal="@RotuloPrincipal" OnPrincipal="PrincipalAsync" OnVoltar="@(_agendamentoId is null ? EventCallback.Factory.Create(this, Voltar) : default)" OnFechar="FecharAsync"
              PrincipalDesabilitado="@(Faltando is not null)" MotivoDesabilitado="@Faltando" OndeFalta="@OndeFalta" Concluido="_concluido"
-             OnDesfazer="@(PodeDesfazer ? EventCallback.Factory.Create(this, DesfazerAsync) : default)" RotuloDesfazer="Desfazer: cancelar este horário">
+             OnDesfazer="@(PodeDesfazer ? EventCallback.Factory.Create(this, DesfazerAsync) : default)" RotuloDesfazer="@RotuloDoDesfazer">
     <Miniatura>@if (_paciente is null) {<Icone Nome="pessoa" />} else {@TitulosDoPopout.Iniciais(_paciente)}</Miniatura>
     <ChildContent>
         @if (_erro is { Ok: false } erro) {<Aviso Tipo="erro" data-recusa>@erro.FraseSemCampo</Aviso>}
@@ -184,7 +185,6 @@
     };
 
     /// <summary>Desfazer só o horário que não foi pago (o pago se desfaz pelo estorno, em Entradas e saídas).</summary>
-    private bool PodeDesfazer => _concluido && _agendamentoId is not null && !_recebido;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -932,16 +932,6 @@
         if (_recebido) itens.Add(new("Pagamento recebido", "o comprovante fica no Caixa do balcão"));
         else if (_concluido && Particular && _cobranca?.Pacote is null) itens.Add(new("A receber no dia", "a recepção cobra na chegada"));
         return itens;
-    }
-
-    private async Task DesfazerAsync()
-    {
-        if (_agendamentoId is not { } id) return;
-        var r = await Agenda.CancelarAsync(id, "Marcado por engano (desfeito no fluxo de agendar)");
-        if (!r.Ok) { _erro = r; return; }
-        Notificacoes.Sucesso($"Horário de {_paciente} cancelado.");
-        await OnAgendado.InvokeAsync();
-        await FecharAsync();
     }
 
     private async Task FecharAsync()

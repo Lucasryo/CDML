@@ -39,6 +39,33 @@ public sealed partial class ServicoDoAtendimento
             return await DesfazerAtendidoAsync(agendamentoId, MotivoDoAtendidoDesfeitoNoDia, ct).ConfigureAwait(false);
         }, ct);
 
+    /// <summary>v118 (M1, "errei, e agora?"): o motivo que a trilha guarda quando a recepção reativa o horário cancelado no próprio dia.</summary>
+    public const string MotivoDaReativacaoNoDia = "Cancelado por engano (reativado pela recepção no mesmo dia)";
+
+    public const string FraseDoCanceladoEmOutroDia = "Só se reativa pela recepção o horário cancelado hoje. O cancelado em outro dia vai pela correção do gerente.";
+
+    /// <summary>
+    /// v118 (M1, B2): a recepção reativa o horário que cancelou por engano, no mesmo dia, pago ou não. A regra é a da correção do gerente
+    /// (horário livre e sem bloqueio, dia que não passou; a conta e o "a devolver" voltam como estavam); o motivo fixo vai à trilha.
+    /// </summary>
+    public Task<Resultado<string>> ReativarNoDiaAsync(Guid agendamentoId, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.Agendar, async () =>
+        {
+            var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
+            if (a.Situacao == SituacaoDoAgendamento.Cancelado && (a.CanceladoEm is not { } em || DateOnly.FromDateTime(em.ToOffset(Agora.Offset).DateTime) != Hoje))
+            {
+                throw new RegraVioladaException(FraseDoCanceladoEmOutroDia, "situacao");
+            }
+
+            if (a.SemHorario)
+            {
+                throw new RegraVioladaException("O atendimento sem horário cancelado não se reativa: registre a chegada de novo.", "situacao");
+            }
+
+            // O horário de hoje que já passou volta também: o paciente cancelado por engano às 9h pode estar na sala às 9h20.
+            return await DesfazerCancelamentoAsync(agendamentoId, MotivoDaReativacaoNoDia, ct, horaDeHojeQuePassouVale: true).ConfigureAwait(false);
+        }, ct);
+
     private async Task<string> DesfazerAtendidoAsync(Guid agendamentoId, string motivo, CancellationToken ct)
     {
         var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
@@ -70,12 +97,12 @@ public sealed partial class ServicoDoAtendimento
             + (devolveu ? " A sessão do pacote voltou para o pacote." : null);
     }
 
-    private async Task<string> DesfazerCancelamentoAsync(Guid agendamentoId, string motivo, CancellationToken ct)
+    private async Task<string> DesfazerCancelamentoAsync(Guid agendamentoId, string motivo, CancellationToken ct, bool horaDeHojeQuePassouVale = false)
     {
         var a = await AgendamentoAsync(agendamentoId, ct).ConfigureAwait(false);
         if (a.Situacao == SituacaoDoAgendamento.Cancelado && a.Data >= Hoje) // o dia que passou tem a frase própria, no domínio
         {
-            await ExigirHorarioDeVoltaAsync(a, "O cancelamento não foi desfeito", "Marque outro horário para o paciente.", ct).ConfigureAwait(false);
+            await ExigirHorarioDeVoltaAsync(a, "O cancelamento não foi desfeito", "Marque outro horário para o paciente.", ct, horaDeHojeQuePassouVale).ConfigureAwait(false);
         }
 
         var em = a.CanceladoEm?.ToOffset(Agora.Offset);
@@ -120,7 +147,7 @@ public sealed partial class ServicoDoAtendimento
     /// no horário (diz quem), feriado, bloqueio da agenda e reserva do portal, expediente da clínica, horário que já passou e as travas
     /// do convênio. O que nasceu como encaixe volta como encaixe (não confere expediente nem sobreposição, como ao marcar).
     /// </summary>
-    private async Task ExigirHorarioDeVoltaAsync(Agendamento a, string recusa, string depois, CancellationToken ct)
+    private async Task ExigirHorarioDeVoltaAsync(Agendamento a, string recusa, string depois, CancellationToken ct, bool horaDeHojeQuePassouVale = false)
     {
         var p = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => x.Id == a.ProfissionalId).Select(x => new { x.Nome, x.Ativo }), ct).ConfigureAwait(false);
         if (p is null || !p.Ativo)
@@ -139,7 +166,8 @@ public sealed partial class ServicoDoAtendimento
         var agenda = await GradeDaClinica.DoProfissionalAsync(Dados, profissional, ct).ConfigureAwait(false);
         try
         {
-            RegrasDaAgenda.Conferir(new HorarioPedido(profissional, data, a.Inicio, a.DuracaoEmMinutos, a.Encaixe, a.Id), agenda, doDia, bloqueios, Feriado(data), AgoraNaClinica);
+            RegrasDaAgenda.Conferir(new HorarioPedido(profissional, data, a.Inicio, a.DuracaoEmMinutos, a.Encaixe, a.Id), agenda, doDia, bloqueios, Feriado(data),
+                horaDeHojeQuePassouVale ? Hoje.ToDateTime(TimeOnly.MinValue) : AgoraNaClinica);
             await TravasDoConvenio.ConferirAsync(Dados, a.PacienteId, a.ConvenioId, data, a.Tipo, a.TipoDeAtendimentoId, a.Id, ct).ConfigureAwait(false);
         }
         catch (RegraVioladaException e)

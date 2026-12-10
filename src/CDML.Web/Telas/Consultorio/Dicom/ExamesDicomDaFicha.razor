@@ -39,7 +39,6 @@
                 <li class="ficha-lista__item" data-exame-dicom="@x.Id" @key="x.Id">
                     <div class="ficha-lista__linha dicom-exame">
                         <Celula Sub="@($"{x.Modalidade}{(x.DataDoExame is { } d ? $" · {Formato.Data(d)}" : null)} · {Formato.Quantos(x.Imagens, "imagem", "imagens")} num PDF · {x.GuardadoPor}")">@x.Descricao</Celula>
-                        <span class="cresce"></span>
                         @if (x.NoPortal) {<Selo Texto="No portal" Tipo="sucesso" />}
                         <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"consultorio/dicom/exame/{x.Id}/folha")" data-acao="abrir-folha-dicom">Folha A4</Botao>
                         <Botao Tipo="texto" Compacto="true" Icone="baixar" Href="@($"consultorio/dicom/exame/{x.Id}.pdf")" data-acao="baixar-pdf-dicom">PDF</Botao>
@@ -54,7 +53,7 @@
     }
 </section>
 <Flutuante Aberto="_movendo is not null" OnFechar="FecharCorrecao" Id="dicom-mover" Tipo="modal modal--dialogo" Titulo="Mover para outro paciente"
-           Subtitulo="@($"{_movendo?.Descricao}: o PDF é refeito no nome do paciente certo e sai desta ficha. Sai do portal; quem moveu e o motivo ficam na trilha.")" data-dicom-mover>
+           Subtitulo="@($"{_movendo?.Descricao}: o PDF é refeito no nome do paciente certo e sai do portal.")" data-dicom-mover>
     <ChildContent>
         @if (_erro is { } em && _campo is not ("paciente" or "motivo")) {<Aviso Tipo="erro" data-dicom-erro>@em</Aviso>}
         <EscolhaDePaciente @bind-PacienteId="_destino" @bind-PacienteId:after="LimparErroDoPaciente" @bind-Nome="_destinoNome" Erro="@(_campo == "paciente" ? _erro : null)" />
@@ -65,7 +64,7 @@
         <Botao Tipo="principal" OnClick="MoverAsync" RotuloAoGravar="Movendo…" data-acao="confirmar-mover-dicom">Mover o exame</Botao></Rodape>
 </Flutuante>
 <Flutuante Aberto="_removendo is not null" OnFechar="FecharCorrecao" Id="dicom-remover" Tipo="modal modal--dialogo" Titulo="Remover o exame da ficha?"
-           Subtitulo="@($"{_removendo?.Descricao}: sai da ficha, da folha, do PDF e do portal. Quem removeu e o motivo ficam na trilha.")" data-dicom-remover>
+           Subtitulo="@($"{_removendo?.Descricao}: sai da ficha e do portal.")" data-dicom-remover>
     <ChildContent>
         @if (_erro is { } er && _campo != "motivo") {<Aviso Tipo="erro" data-dicom-erro>@er</Aviso>}
         <CampoTexto Rotulo="Motivo" Id="dr-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="200" Erro="@(_campo == "motivo" ? _erro : null)"

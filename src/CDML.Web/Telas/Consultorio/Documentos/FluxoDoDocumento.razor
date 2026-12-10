@@ -84,6 +84,9 @@
 
     [Parameter] public EventCallback OnFechar { get; set; }
 
+    /// <summary>v118 (M6): o tipo já escolhido por quem abriu ("Emitir receita" na aba vazia): o fluxo começa no Tipo, com ele marcado.</summary>
+    [Parameter] public string? TipoInicial { get; set; }
+
     // ── Os tipos ───────────────────────────────────────────────────────────────────────────────────────────────────────
     private static readonly IReadOnlyList<Opcao> Tipos =
     [
@@ -197,6 +200,7 @@
             (_pacienteId, _paciente) = (PacienteId ?? Rascunho?.PacienteId, Paciente);
             if (Rascunho is { } r) Aplicar(r);
             await LerModelosAsync();
+            if (Rascunho is null && TipoInicial is { } tipo && Tipos.Any(t => t.Valor == tipo)) await EscolherTipoAsync(tipo);
             if (_pacienteId is { } id) await LerDoPacienteAsync(id);
             _primeiro = _pacienteId is null ? 1 : 2;
             _passo = Rascunho is not null && _tipo is not null ? 3 : _primeiro;

@@ -31,6 +31,8 @@ internal sealed class MapeamentoDoPaciente : IEntityTypeConfiguration<Paciente>
         b.Property(p => p.CriadoPorNome).HasMaxLength(200).IsRequired();
         b.Property(p => p.AlteradoPorNome).HasMaxLength(200);
         b.Property(p => p.MescladoPorNome).HasMaxLength(200);
+        b.Property(p => p.MesclaPedidaPorNome).HasMaxLength(200); // v118 (M7): o pedido de mescla da recepção ao gerente
+        b.Property(p => p.MotivoDoPedidoDeMescla).HasMaxLength(300);
         b.HasIndex(p => p.MescladoNoId).HasFilter("\"MescladoNoId\" IS NOT NULL");
 
         // A busca e o aviso de cadastro repetido (mesmo nome e nascimento) procuram por aqui.

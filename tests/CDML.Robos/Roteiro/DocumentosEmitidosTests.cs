@@ -90,6 +90,24 @@ public sealed class DocumentosEmitidosTests(AmbienteDosRobos ambiente) : RoboBas
                 await Expect(p.Locator("[data-emitidos-estado=pronto]")).ToHaveCountAsync(1, new() { Timeout = 15_000 });
                 (await p.Locator("[data-acao=novo-documento]").CountAsync()).Should().Be(0, "a recepção não emite");
 
+                if (largura < 768)
+                {
+                    s.Passo("celular: período, tipo e profissional atrás de \"Filtros\"; Paciente e Buscar à vista");
+                    await Expect(p.Locator("#em-paciente")).ToBeVisibleAsync();
+                    await Expect(p.Locator("#em-de")).ToBeHiddenAsync();
+                    await Expect(p.Locator("#em-tipo")).ToBeHiddenAsync();
+                    await p.Locator("label[for=em-filtros-celular]").ClickAsync();
+                    await Expect(p.Locator("#em-de")).ToBeVisibleAsync();
+                    await Expect(p.Locator("#em-tipo")).ToBeVisibleAsync();
+                    await p.Locator("label[for=em-filtros-celular]").ClickAsync();
+                    await Expect(p.Locator("#em-de")).ToBeHiddenAsync();
+                }
+                else
+                {
+                    await Expect(p.Locator("#em-de")).ToBeVisibleAsync();
+                    await Expect(p.Locator("label[for=em-filtros-celular]")).ToBeHiddenAsync();
+                }
+
                 s.Passo($"busca \"{digitado}\" (sem acento)");
                 await p.Locator("#em-paciente").FillAsync(digitado);
                 await p.Locator("[data-acao=buscar-emitidos]").ClickAsync();
@@ -108,6 +126,12 @@ public sealed class DocumentosEmitidosTests(AmbienteDosRobos ambiente) : RoboBas
                 var folha = p.Locator("[data-folha-emitido] [data-documento-emitido]").First;
                 await Expect(folha).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 await Expect(folha).ToContainTextAsync(paciente);
+                // Captura só depois de o pop-out terminar de entrar (Design: a de antes saiu no meio da animação).
+                await p.WaitForFunctionAsync("() => document.getAnimations().every(a => a.playState !== 'running')", null, new() { Timeout = 10_000 });
+                var aberto = new List<string>(await TelaCortada.CortadoPelaJanelaAsync(p));
+                aberto.Should().BeEmpty($"em {largura} o pop-out com a folha não passa da janela");
+                var sobra = await p.EvaluateAsync<int>("() => { const f = document.querySelector('[data-folha-emitido]'); return f.scrollWidth - f.clientWidth; }");
+                sobra.Should().BeLessThanOrEqualTo(1, $"em {largura} a folha cabe sem rolar para o lado");
                 await CapturarAsync(p, $"emitidos-aberto-{largura}");
                 await p.Keyboard.PressAsync("Escape");
                 await Expect(p.Locator("[data-folha-emitido]")).ToHaveCountAsync(0, new() { Timeout = 10_000 });

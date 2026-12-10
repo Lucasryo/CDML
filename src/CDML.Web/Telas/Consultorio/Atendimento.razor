@@ -186,6 +186,8 @@ else
                     }
                     @* v115: "Abrir a sala" da teleconsulta. *@
                     @if (!a.Finalizado) {<CDML.Web.Telas.Consultorio.Teleconsulta.SalaDaTeleconsulta AgendamentoId="a.AgendamentoId" />}
+                    @* v118 (A7): ação rara, só para quem atendeu e com o atendimento finalizado. *@
+                    @if (a.PodeMarcarPacienteErrado) {<Botao Tipo="texto" Compacto="true" OnClick="AbrirPacienteErradoAsync" data-acao="paciente-errado">Lançado no paciente errado…</Botao>}
                 </div>
                 @if (_avisoDaCopia is { } avisoCopia) {<p class="t-12 suave" role="status" data-aviso-da-copia>@avisoCopia</p>}
                 @if (a.PodeEditar)
@@ -203,6 +205,10 @@ else
                 }
                 else
                 {
+                    @if (a.PacienteErrado is { } marca)
+                    {
+                        <Aviso Tipo="atencao" data-paciente-errado>Registro lançado no paciente errado · @Formato.DataHora(marca.Em) · @marca.Por. Motivo: @marca.Motivo. O texto saiu deste prontuário e fica lacrado na trilha.</Aviso>
+                    }
                     @if (a.Queixa is not null) {<p><span class="t-12 suave">Queixa · </span>@a.Queixa</p>}
                     @if (Sinais(a.Sinais) is { Length: > 0 } sv) {<p class="t-12 suave num" data-sinais>@sv</p>}
                     <p class="atendimento-evolucao-lida" data-evolucao-lida>@(a.Evolucao ?? "Sem evolução escrita.")</p>
@@ -212,7 +218,7 @@ else
                     {
                         <div class="atendimento-adendo" data-adendo><span class="t-12 suave">Adendo · @Formato.DataHora(ad.Em) · @ad.Autor</span><p>@ad.Texto</p></div>
                     }
-                    @if (a.Finalizado)
+                    @if (a.Finalizado && a.PacienteErrado is null)
                     {
                         <form class="pilha g-8" @onsubmit="AdendoAsync" @onsubmit:preventDefault data-form-adendo>
                             <Campo Rotulo="Adendo" Id="at-adendo" Opcional="true" Erro="@_rAdendo?.Erro("Texto")" Dica="Corrige ou completa sem apagar o que estava escrito; fica com o seu nome e a hora.">
@@ -271,7 +277,20 @@ else
                 }
                 else if (a.Prescricoes.Count == 0)
                 {
-                    <p class="t-12 suave">Nenhuma receita neste atendimento.</p>
+                    @* M6 (v118, errei-e-agora): esqueceu a receita e já finalizou. A aba vazia oferece a saída: a receita sai como
+                       documento do paciente (na ficha e no portal), com a data deste atendimento; o atendimento finalizado não muda. *@
+                    <div class="linha linha--quebra g-8" data-receita-vazia>
+                        <p class="t-12 suave cresce">Nenhuma receita neste atendimento.</p>
+                        @if (PodeEmitirReceitaDepois(a))
+                        {
+                            <Botao Compacto="true" Icone="arquivo" OnClick="() => _receitaDepois = true" data-acao="emitir-receita-depois">Emitir receita</Botao>
+                        }
+                    </div>
+                    @if (PodeEmitirReceitaDepois(a))
+                    {
+                        <CDML.Web.Telas.Consultorio.Documentos.FluxoDoDocumento Aberto="_receitaDepois" PacienteId="a.PacienteId" Paciente="@a.Paciente" AtendimentoId="a.Id"
+                                                                              TipoInicial="receita" OnFechar="() => _receitaDepois = false" />
+                    }
                 }
             </section>
 
@@ -367,6 +386,34 @@ else
         <ChildContent>
             @if (_linhaAberta) {<CDML.Web.Telas.Consultorio.Clinico.LinhaDoTempoDoPaciente PacienteId="pa.PacienteId" Historico="_historico" Id="at-ldt" DetalheNoLugar="true" />}
         </ChildContent>
+    </Flutuante>
+}
+
+@* v118 (A7): "Lançado no paciente errado". Diálogo de confirmação: o ato não tem volta. *@
+@if (_a is { PodeMarcarPacienteErrado: true } pe)
+{
+    <Flutuante Aberto="_pacienteErradoAberto" OnFechar="FecharPacienteErrado" Id="at-paciente-errado" Tipo="modal modal--dialogo" Titulo="Lançado no paciente errado?"
+               Subtitulo="@($"O registro sai do prontuário de {pe.Paciente} e fica lacrado na trilha, com o seu nome, a hora e o motivo.")" data-pop-paciente-errado>
+        <ChildContent>
+            <div class="pilha g-16">
+                <CampoTexto Rotulo="Motivo" Id="pe-motivo" Valor="@_motivoPacienteErrado" ValorChanged="v => _motivoPacienteErrado = v" Maximo="200" Erro="@_rPacienteErrado?.Erro("Motivo")"
+                            Dica="Ex.: abri a ficha do paciente anterior." />
+                @if (_destinosDaCopia is null) {<p class="t-12 suave" role="status">Lendo os seus atendimentos de hoje…</p>}
+                else if (_destinosDaCopia.Count == 0)
+                {
+                    <p class="t-12 suave" data-sem-destino>Não há outro atendimento seu no mesmo dia: o texto fica só lacrado, sem cópia. Para usar em outro paciente, escreva na evolução dele.</p>
+                }
+                else
+                {
+                    <CampoSelecao Rotulo="Copiar o texto para" Id="pe-destino" Opcoes="OpcoesDeDestino()" Valor="@_destinoPacienteErrado" ValorChanged="v => _destinoPacienteErrado = v"
+                                  Escolha="Escolha o paciente certo ou &quot;Não copiar&quot;" Erro="@(_destinoFaltando ?? _rPacienteErrado?.Erro("Destino"))"
+                                  Dica="Atendimento aberto recebe o texto na evolução; finalizado, como adendo." data-destino-da-copia />
+                }
+                <p class="t-12 suave" data-aviso-documentos>Receita, atestado ou pedido emitidos neste atendimento não mudam: cancele cada um em Documentos.</p>
+            </div>
+        </ChildContent>
+        <Rodape><Botao OnClick="FecharPacienteErrado">Voltar</Botao>
+            <Botao Tipo="perigo" OnClick="MarcarPacienteErradoAsync" RotuloAoGravar="Retirando…" data-acao="confirmar-paciente-errado" data-sem-volta>Retirar do prontuário</Botao></Rodape>
     </Flutuante>
 }
 
@@ -531,6 +578,7 @@ else
             try
             {
                 _linhaLigada = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.LinhaDoTempo);
+                _semAtendimentoLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.DocumentoSemAtendimento);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: recursos do O que mudou e da linha do tempo não lidos"); }
             if (_a is { } a)

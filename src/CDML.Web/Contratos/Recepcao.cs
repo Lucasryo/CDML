@@ -48,6 +48,9 @@ public interface IPacientesNaTela
 
     /// <summary>Campo: Motivo. Recusa com a frase do impedimento (CPFs diferentes, nascimento diferente, está na clínica).</summary>
     Task<ResultadoDaAcao> MesclarAsync(Guid ficaId, Guid saiId, string? motivo, CancellationToken ct = default);
+
+    /// <summary>v118 (M7): a recepção pede ao gerente a mescla com o duplicado. Campos: Motivo, Paciente.</summary>
+    Task<ResultadoDaAcao> PedirMesclaAsync(Guid ficaId, Guid saiId, string? motivo, CancellationToken ct = default);
 }
 
 /// <summary>A previsão da mescla (ou a recusa, com nada gravado).</summary>
@@ -166,7 +169,7 @@ public interface IAgendaNaTela
     /// <summary>Campos: Telefone, Carteirinha, Validade.</summary>
     Task<ResultadoDaAcao> RegistrarChegadaAsync(Guid agendamentoId, ConferenciaDaChegada conferencia, CancellationToken ct = default);
 
-    /// <summary>Desfaz a chegada registrada por engano (até 5 minutos, sem chamada). Campos: situacao, prazo.</summary>
+    /// <summary>Desfaz a chegada registrada por engano (no mesmo dia, sem chamada; v118, M2). Campos: situacao, prazo.</summary>
     Task<ResultadoDaAcao> DesfazerChegadaAsync(Guid agendamentoId, CancellationToken ct = default);
 
     Task<ResultadoDaAcao> IniciarAtendimentoAsync(Guid agendamentoId, CancellationToken ct = default);
@@ -183,6 +186,9 @@ public interface IAgendaNaTela
 
     /// <summary>v118 (A3): desfaz o atendido de hoje marcado por engano (a pessoa errada). Campo: situacao.</summary>
     Task<ResultadoDaAcao> DesfazerAtendidoNoDiaAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>v118 (M1, B2): reativa o horário cancelado hoje por engano, se ainda livre. Campos: situacao, horario, data.</summary>
+    Task<ResultadoDaAcao> ReativarNoDiaAsync(Guid agendamentoId, CancellationToken ct = default);
 
     /// <summary>v111: a correção do gerente (Recepcao.CorrigirAtendimento), com motivo. Campos: Motivo, Convenio. A mensagem diz o que foi feito.</summary>
     Task<ResultadoDaAcao> CorrigirAsync(CorrecaoDoGerente correcao, CancellationToken ct = default);

@@ -78,6 +78,9 @@ public sealed class PacientesSobreOMotor(IServicoDePacientes servico, IServicoDe
 
     public async Task<ResultadoDaAcao> MesclarAsync(Guid ficaId, Guid saiId, string? motivo, CancellationToken ct = default) =>
         DaRecepcao.Traduzir(await mescla.MesclarAsync(ficaId, saiId, motivo, ct), "Cadastros mesclados. O duplicado ficou desativado, com a trilha.", Campos, ficaId);
+
+    public async Task<ResultadoDaAcao> PedirMesclaAsync(Guid ficaId, Guid saiId, string? motivo, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await mescla.PedirAsync(ficaId, saiId, motivo, ct), "Mescla pedida ao gerente. Ele vê o pedido em “Precisa de você”.", Campos, ficaId);
 }
 
 /// <summary>A chamada, o painel, a prioridade, a chegada sem horário e as salas sobre IServicoDaFila: só tradução.</summary>
@@ -263,6 +266,12 @@ public sealed class AgendaSobreOMotor(IServicoDaAgenda agenda, IServicoDoAtendim
     {
         var r = await atendimento.DesfazerAtendidoNoDiaAsync(agendamentoId, ct);
         return DaRecepcao.Traduzir(r, r.Sucesso ? r.Valor ?? "Atendido desfeito." : string.Empty, Campos, agendamentoId);
+    }
+
+    public async Task<ResultadoDaAcao> ReativarNoDiaAsync(Guid agendamentoId, CancellationToken ct = default)
+    {
+        var r = await atendimento.ReativarNoDiaAsync(agendamentoId, ct);
+        return DaRecepcao.Traduzir(r, r.Sucesso ? r.Valor ?? "Horário reativado." : string.Empty, Campos, agendamentoId);
     }
 
     public async Task<ResultadoDaAcao> CorrigirAsync(CorrecaoDoGerente correcao, CancellationToken ct = default)

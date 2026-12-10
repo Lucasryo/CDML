@@ -215,6 +215,9 @@
 .dicom-miniatura__marca .icone { width: var(--esp-16); height: var(--esp-16); }
 .dicom-miniatura__legenda { font-size: var(--texto-12); line-height: var(--linha-16); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dicom-da-ficha + * { margin-top: var(--esp-24); }
+/* v118 (Design): o título e o "Guardado por" do exame não cortam; quebram a linha (o apoio diz quem pode corrigir). */
+.dicom-exame > .celula { flex: 1; max-width: none; }
+.dicom-exame > .celula > span { white-space: normal; overflow: visible; }
 @media (max-width: 767px) { .dicom-miniaturas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .dicom-miniatura { transition: none; } }
 /* A pergunta do passo Paciente ("Este exame é de FULANO (nasc. …). É X da clínica?"): o texto que decide, em destaque. */
@@ -260,4 +263,14 @@
   .emitidos-tabela .emitidos-tabela__acoes { flex: 1 1 100%; display: flex; flex-direction: row; justify-content: flex-end; gap: var(--esp-8); }
   .emitidos-tabela .emitidos-tabela__acoes .botao { min-height: var(--controle-48); }
   .emitidos-filtros__busca { flex: 1 1 100%; }
+  /* Sem quem emitiu (documento antigo), a célula não aparece no cartão: um "—" solto não diz nada. */
+  .emitidos-tabela td[data-sem-emissor="true"] { display: none; }
+}
+.emitidos-filtros > .campo:has(.campo-data) { max-width: var(--larg-200); }
+/* Celular: Paciente + Buscar em cima; "Filtros (n)" abre período, tipo e profissional logo abaixo (Design, v118). */
+@media (max-width: 767px) {
+  .emitidos-filtros .emitidos-filtros__busca { order: -1; }
+  .emitidos-filtros:has(> .filtros-celular__chave:not(:checked)) > .campo { display: none; }
+  .emitidos-filtros > .campo { flex: 1 1 100%; }
+  .emitidos-filtros > .campo:has(.campo-data) { max-width: none; }
 }

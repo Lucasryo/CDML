@@ -190,6 +190,39 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
             TimeSpan.FromSeconds(5));
     }
 
+    /// <summary>
+    /// B2 (v118, "errei, e agora?"): pago ao agendar, o fim do fluxo também tem o Desfazer, que pergunta e cancela o horário devolvendo
+    /// o pagamento. Prova do contrário: com o Desfazer só para o não pago (como era), o botão não existe aqui e o teste reprova.
+    /// </summary>
+    [Fact]
+    public async Task Pago_agora_o_Desfazer_pergunta_cancela_e_devolve_o_pagamento()
+    {
+        var perguntas = ResponderSimATudo();
+        var helena = (await Services.GetRequiredService<IPacientesNaTela>().BuscarAsync("Helena"))[0];
+        var t = AbrirOFluxo();
+        NaFila(t, () => t.Find("#ep-busca").Input("Helena"));
+        Esperar(t, () => t.FindAll($"[data-achado='{helena.PacienteId}']").Count == 1);
+        NaFila(t, () => t.Find($"[data-achado='{helena.PacienteId}']").Click());
+        Esperar(t, () => !t.Find($"{Fluxo} [data-acao=fluxo-principal]").Travado());
+        Principal(t);
+        QuandoComOProximoLivre(t);
+        Principal(t);
+        Esperar(t, () => t.FindAll($"{Fluxo} [data-receber-embutido] #aba-dinheiro").Count == 1);
+        NaFila(t, () => t.Find($"{Fluxo} [data-receber-embutido] #aba-dinheiro").Click());
+        Esperar(t, () => t.FindAll($"{Fluxo} [data-acao=receber]:not([disabled])").Count == 1);
+        NaFila(t, () => t.Find($"{Fluxo} [data-acao=receber]").Click());
+        Esperar(t, () => t.FindAll($"{Fluxo}[data-concluido=true]").Count == 1);
+
+        t.FindAll($"{Fluxo} [data-acao=fluxo-desfazer]").Should().ContainSingle("o horário pago também se desfaz");
+        t.Find($"{Fluxo} [data-acao=fluxo-desfazer]").TextContent.Trim().Should().Be("Desfazer: cancelar e devolver o pagamento");
+        NaFila(t, () => t.Find($"{Fluxo} [data-acao=fluxo-desfazer]").Click());
+
+        var avisos = Services.GetRequiredService<CDML.Web.Design.Notificacoes>();
+        Esperar(t, () => avisos.Itens.Any(n => n.Texto.Contains("cancelado", StringComparison.Ordinal)));
+        perguntas.Should().ContainSingle().Which.Should().StartWith("Cancelar o horário de").And.EndWith("e devolver o pagamento?");
+        avisos.Itens.Should().Contain(n => n.Texto.Contains("pagamento devolvido", StringComparison.Ordinal), string.Join(" | ", avisos.Itens.Select(n => n.Texto)));
+    }
+
     [Fact]
     public void Voltar_mantem_o_que_ja_foi_escolhido_e_Fechar_recomeca()
     {

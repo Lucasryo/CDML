@@ -54,6 +54,22 @@ internal static partial class Ajuda
 
     /// <summary>A Recepção do dia está no dia de hoje (sem o botão "Hoje", que só aparece em outro dia).</summary>
     /// <summary>
+    /// Abre o atendimento pelo Meu dia. M5 (v118): "Atender" quem ainda não chegou pergunta antes ("X ainda não chegou.
+    /// Atender assim mesmo?"); aqui o robô responde Sim quando a pergunta aparece e termina com a tela do atendimento aberta.
+    /// Espera o estado (a pergunta ou o endereço do atendimento), nunca o tempo.
+    /// </summary>
+    public static async Task AbrirAtendimentoAsync(IPage pagina, ILocator botao)
+    {
+        await botao.ClickAsync();
+        await pagina.WaitForFunctionAsync(
+            "() => location.pathname.includes('/consultorio/atendimento/') || !!document.querySelector('[data-flutuante=confirmacao] [data-sim]')",
+            null, new() { Timeout = 15_000 });
+        var sim = pagina.Locator("[data-flutuante=confirmacao] [data-sim]");
+        if (await sim.CountAsync() > 0) await sim.ClickAsync();
+        await pagina.WaitForURLAsync("**/consultorio/atendimento/**", new() { Timeout = 15_000 });
+    }
+
+    /// <summary>
     /// Espera o Meu dia terminar de ler (o marcador oculto <c>data-meu-dia-lido</c>, v97: só existe com a leitura pronta ou falha).
     /// Sem isso, o robô contava os botões de atender com a tela ainda carregando e concluía "sem paciente" (CI do #300, Kits em 1024).
     /// </summary>
