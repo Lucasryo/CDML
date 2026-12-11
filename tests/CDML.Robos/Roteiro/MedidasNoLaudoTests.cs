@@ -79,8 +79,11 @@ public sealed class MedidasNoLaudoTests(AmbienteDosRobos ambiente) : RoboBase(am
                 await p.EvaluateAsync("() => { window.print = () => { window.__imprimiu = true; }; }");
                 await proximo.ClickAsync();
                 await Expect(p).ToHaveURLAsync(new Regex("/consultorio/(imprimir/)?documento/"), new() { Timeout = 20_000 });
-                var folha = p.Locator("[data-documento=laudo]");
-                await Expect(folha).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                // A folha da página ("Laudo"), não a folha viva do pop-out ("laudo") nem a cópia dele que sai animada (licoes-do-ci, 103).
+                var folha = p.Locator("article.documento-clinico[data-documento=Laudo]");
+                await Expect(folha).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+                await Expect(p.Locator("[data-fluxo=novo-documento], [data-fantasma]")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
+                await Expect(folha).ToBeVisibleAsync();
                 await Expect(folha.Locator("[data-titulo-no-corpo]")).ToHaveTextAsync("ULTRASSONOGRAFIA DA TIREOIDE");
                 await Expect(folha.Locator(".doc-v8__texto").First).ToContainTextAsync(FraseDoLobo);
                 await Expect(folha.Locator("table, [data-medidas], [data-medida]")).ToHaveCountAsync(0);

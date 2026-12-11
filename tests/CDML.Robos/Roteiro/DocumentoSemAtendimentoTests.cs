@@ -58,12 +58,14 @@ public sealed class DocumentoSemAtendimentoTests(AmbienteDosRobos ambiente) : Ro
                 s.Passo("Emitir e imprimir");
                 await proximo.ClickAsync();
                 await p.WaitForURLAsync("**/consultorio/imprimir/documento/**");
-                await Expect(p.Locator("[data-documento=atestado]")).ToBeVisibleAsync();
-                await Expect(p.Locator("[data-documento=atestado] [data-paciente]")).ToHaveTextAsync(nome);
+                // Logo depois da troca de endereço a página velha ainda está montada, e a folha viva do pop-out também é
+                // [data-documento=atestado]: primeiro a página nova (o "Emitir outro" só existe nela), depois o pop-out e a cópia de
+                // saída fora (some em até 160 ms; D063), e só então a folha (licoes-do-ci, 103).
                 await Expect(p.Locator("[data-acao=emitir-outro]")).ToBeVisibleAsync();
-                // A cópia de saída do pop-out (camada de movimento) some em até 160 ms; nada do "Novo documento" fica sobre a folha (D063).
                 await Expect(p.Locator("[data-fantasma]")).ToHaveCountAsync(0);
                 await Expect(p.Locator("[data-fluxo=novo-documento]")).ToHaveCountAsync(0);
+                await Expect(p.Locator("[data-documento=atestado]")).ToBeVisibleAsync();
+                await Expect(p.Locator("[data-documento=atestado] [data-paciente]")).ToHaveTextAsync(nome);
                 await CapturarAsync(p, $"folha-sem-atendimento-{largura}");
             }, largura, altura, toque: largura < 1024);
         }
