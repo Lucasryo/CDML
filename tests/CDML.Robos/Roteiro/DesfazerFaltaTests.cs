@@ -35,7 +35,12 @@ public sealed class DesfazerFaltaTests(AmbienteDosRobos ambiente) : RoboBase(amb
             await Expect(desfazer).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await Expect(linha.Locator("[data-feito=Faltou]")).ToBeVisibleAsync();
             await Expect(desfazer).ToHaveTextAsync("Desfazer");
-            (await desfazer.EvaluateAsync<bool>("e => { const r = e.getBoundingClientRect(), c = e.closest('[data-slot]').getBoundingClientRect(); return r.width > 0 && r.left >= c.left - 1 && r.right <= c.right + 1 && r.right <= window.innerWidth; }"))
+            // Lição 102: medir uma vez logo depois de a confirmação fechar pega a linha ainda se acomodando (caiu 1 vez em 3 na
+            // máquina, em 1024). Espera a medida valer, até 5 s; se não valer, a conferência abaixo reprova com a frase.
+            const string Cabe = "e => { const r = e.getBoundingClientRect(), c = e.closest('[data-slot]').getBoundingClientRect(); return r.width > 0 && r.left >= c.left - 1 && r.right <= c.right + 1 && r.right <= window.innerWidth; }";
+            try { await p.WaitForFunctionAsync($"e => ({Cabe})(e)", await desfazer.ElementHandleAsync(), new() { Timeout = 5_000 }); }
+            catch (TimeoutException) { }
+            (await desfazer.EvaluateAsync<bool>(Cabe))
                 .Should().BeTrue("o Desfazer cabe na coluna da falta (lado a lado com o Faltou, passava da coluna em 1366)");
             (await p.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth + 1")).Should().BeTrue("nada passa da largura");
             await s.ConferirAsync($"falta com desfazer ({largura})");
