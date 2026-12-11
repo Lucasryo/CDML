@@ -220,8 +220,17 @@ public sealed partial class ConsultorioDaPrevia
                 Modelos().GroupBy(m => m.Uso).ToDictionary(g => g.Key, g => (g.FirstOrDefault(m => m.Meu) ?? g.First()).Id), EspecialidadeDaPrevia);
             var ultima = banco.Atendimentos.Values.Where(x => x.PacienteId == r.PacienteId && x.Id != r.Id)
                 .SelectMany(x => x.Prescricoes).OrderByDescending(p => p.EmitidaEm).FirstOrDefault();
+            // v119 (revisão da Qualidade): cada documento com a situação da central fictícia, como o motor (ConsultasDosDocumentos).
+            var clinico = sp.GetRequiredService<ClinicoDaPrevia>();
+            var corrige = sp.GetRequiredService<IDocumentosProfissionais>() as DocumentosProfissionaisDaPrevia;
             return new ExtrasDoAtendimento(r.Id,
-                banco.Documentos.Values.Where(d => d.Dados.AtendimentoId == r.Id).Select(d => d.Dados).OrderBy(d => d.EmitidoEm).ToList(),
+                banco.Documentos.Values.Where(d => d.Dados.AtendimentoId == r.Id).Select(d => d.Dados).OrderBy(d => d.EmitidoEm)
+                    .Select(d => d with
+                    {
+                        Cancelado = clinico.CanceladoNaPrevia(d.Id),
+                        SubstituidoPorNumero = clinico.SubstituidoNaPrevia(d.Id),
+                        Corrige = RotulosDosDocumentos.ParaCentral(d.Tipo) != TipoNaCentral.DeclaracaoDeComparecimento && corrige?.PodeCorrigirNaPrevia(d) == true,
+                    }).ToList(),
                 TextosAtivos(), modelos, sugerido,
                 banco.Fichas.Values.Where(f => f.AtendimentoId == r.Id).Select(f => f.Dados).ToList(), CidsDela(),
                 ultima is null ? null : new ReceitaAnterior(ultima.Id, ultima.Itens, ultima.Orientacoes, ultima.Profissional, ultima.EmitidaEm),

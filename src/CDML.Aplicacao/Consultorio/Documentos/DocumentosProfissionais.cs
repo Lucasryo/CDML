@@ -56,7 +56,8 @@ public sealed record TextoPreparado(string Texto, IReadOnlyList<CampoDaFicha> Fa
 /// que a emissão vai SUBSTITUIR (nulos no Duplicar).
 /// </summary>
 public sealed record RascunhoDoDocumento(Guid PacienteId, TipoNaCentral Tipo, string Titulo, string? Texto, string? Especialidade, string? Cid,
-    IReadOnlyList<string> Itens, int? Dias, Guid? AssinanteId, IReadOnlyList<MedidaDoLaudo>? Medidas = null, Guid? CorrigeId = null, string? CorrigeNumero = null);
+    IReadOnlyList<string> Itens, int? Dias, Guid? AssinanteId, IReadOnlyList<MedidaDoLaudo>? Medidas = null, Guid? CorrigeId = null, string? CorrigeNumero = null,
+    Guid? AtendimentoId = null);
 
 /// <summary>Um documento emitido em nome do profissional logado (o aviso do sino e a lista dele).</summary>
 public sealed record DocumentoEmMeuNome(Guid Id, string Numero, string Codigo, TipoNaCentral Tipo, string Titulo, string Paciente,
@@ -272,7 +273,9 @@ public sealed class DocumentosProfissionais(IDadosDoFinanceiro dados, IUsuarioAt
 
         RegistrarLeitura(d.PacienteId, OndeFoiLido.Documento, d.Id, $"Documento {d.Numero} aberto para corrigir");
         await Dados.SalvarAsync(ct).ConfigureAwait(false);
-        return rascunho with { AssinanteId = d.AssinanteId ?? eu ?? rascunho.AssinanteId, CorrigeId = d.Id, CorrigeNumero = d.Numero };
+        // O novo herda o atendimento do original e sai pelo mesmo caminho de emissão (revisão da Qualidade, 11/12): o laudo do atendimento
+        // corrigido pela Central continua no atendimento.
+        return rascunho with { AssinanteId = d.AssinanteId ?? eu ?? rascunho.AssinanteId, CorrigeId = d.Id, CorrigeNumero = d.Numero, AtendimentoId = d.AtendimentoId };
     }
 
     private async Task<RascunhoDoDocumento?> RascunhoAsync(DocumentoNaCentralDeDocumentos d, CancellationToken ct)

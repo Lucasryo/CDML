@@ -83,7 +83,7 @@ else
                             {
                                 <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@LinkDeImpressao(l)" RotuloAcessivel="@($"Imprimir {l.Titulo} de {l.Paciente}")" data-acao="imprimir-emitido">Imprimir</Botao>
                             }
-                            @if (l.Corrige && _corrigirLigado)
+                            @if (l.Corrige && _corrigirLigado && (l.AtendimentoId is not null || _semAtendimento))
                             {
                                 <Botao Tipo="texto" Compacto="true" Href="@LinkDeCorrecao(l)" RotuloAcessivel="@($"Corrigir {l.Titulo} de {l.Paciente}")" data-acao="corrigir-emitido">Corrigir</Botao>
                             }
@@ -148,7 +148,7 @@ else
     private bool _falhou, _falhouAFolha, _lendoAFolha;
     private DateTimeOffset? _falhouEm;
 
-    private bool _corrigirLigado = true;
+    private bool _corrigirLigado = true, _semAtendimento = true;
 
     /// <summary>v119: "Corrigir" abre o fluxo da correção em Consultório › Documentos (uma porta só para emitir).</summary>
     private static string LinkDeCorrecao(LinhaDeEmitido l) => $"consultorio/documentos?paciente={l.PacienteId}&corrigir={l.Id}";
@@ -157,7 +157,12 @@ else
     {
         _ate = Relogio.Hoje;
         _de = Relogio.Hoje.AddDays(-1); // padrão do dono: hoje e ontem
-        try { _corrigirLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoLaudo.CorrigirDocumento); }
+        try
+        {
+            _corrigirLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoLaudo.CorrigirDocumento);
+            // v119 (revisão da Qualidade): o documento sem atendimento só se corrige com o recurso "Documento sem atendimento", como o Duplicar.
+            _semAtendimento = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.DocumentoSemAtendimento);
+        }
 #pragma warning disable CA1031 // sem a leitura do recurso, o botão continua (o núcleo confere quem corrige)
         catch (Exception ex) { Log.LogWarning(ex, "Documentos emitidos: leitura do recurso Corrigir falhou"); }
 #pragma warning restore CA1031

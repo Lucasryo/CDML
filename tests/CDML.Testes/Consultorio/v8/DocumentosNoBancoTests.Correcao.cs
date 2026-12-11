@@ -124,4 +124,64 @@ public partial class DocumentosNoBancoTests
         (await a.Banco().Set<DocumentoNaCentralDeDocumentos>().CountAsync()).Should().Be(2);
         (await Pro(a).CorrigirAsync(antigo.Id)).Should().BeNull("o cancelado não mostra Corrigir");
     }
+
+    /// <summary>Um laudo emitido DENTRO do atendimento das 14h (o caminho do atendimento, EmitirAsync(atendimento)).</summary>
+    private static async Task<(Guid Atendimento, DocumentoNaCentralDeDocumentos Laudo)> LaudoDoAtendimentoAsync(Cenario c)
+    {
+        var atendimento = await AtendimentoAsync(c, 14);
+        var laudo = await Atos(c.A).EmitirAsync(atendimento, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "Rim direito sem alterações."));
+        laudo.Sucesso.Should().BeTrue(laudo.Mensagem);
+        return (atendimento, await c.A.Banco().Set<DocumentoNaCentralDeDocumentos>().AsNoTracking().SingleAsync(d => d.OrigemId == laudo.Valor!.Id));
+    }
+
+    [FatoComBanco]
+    public async Task Corrigir_na_lista_do_atendimento_so_o_valido_corrige_e_o_antigo_aparece_cancelado_com_o_numero_do_novo()
+    {
+        // Revisão da Qualidade (v119): a lista do atendimento mostrava "Corrigir" nos dois (o antigo, já cancelado, dava erro ao clicar).
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var (atendimento, antigo) = await LaudoDoAtendimentoAsync(c);
+
+        using (CorrecaoDoDocumento.Abrir(antigo.Id, null))
+        {
+            var feito = await Atos(a).EmitirAsync(atendimento, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "Rim direito sem alterações. Bexiga normal."));
+            feito.Sucesso.Should().BeTrue(feito.Mensagem);
+        }
+
+        var novo = await a.Banco().Set<DocumentoNaCentralDeDocumentos>().AsNoTracking().SingleAsync(d => d.Id != antigo.Id);
+        var lista = (await Leituras(a).ExtrasAsync(atendimento))!.Documentos;
+        lista.Should().HaveCount(2, "o cancelado continua na lista do atendimento, marcado");
+        lista.Where(d => d.Corrige).Should().ContainSingle("só o documento válido corrige").Which.Id.Should().Be(novo.OrigemId);
+        lista.Single(d => d.Id == antigo.OrigemId).Should().Match<DocumentoClinicoNaTela>(d => d.Cancelado && !d.Corrige && d.SubstituidoPorNumero == novo.Numero);
+        lista.Single(d => d.Id == novo.OrigemId).Cancelado.Should().BeFalse();
+
+        Colega(c);
+        (await Leituras(a).ExtrasAsync(atendimento))!.Documentos.Should().NotContain(d => d.Corrige, "o colega não corrige o que a Dra. Ana assinou");
+    }
+
+    [FatoComBanco]
+    public async Task Corrigir_um_laudo_do_atendimento_herda_o_atendimento_e_segue_nele()
+    {
+        // Revisão da Qualidade (v119): pela Central ou por Documentos emitidos, o novo saía sem atendimento e sumia do atendimento.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var (atendimento, antigo) = await LaudoDoAtendimentoAsync(c);
+
+        var rascunho = (await Pro(a).CorrigirAsync(antigo.Id))!;
+        rascunho.AtendimentoId.Should().Be(atendimento, "o novo sai pelo mesmo caminho do original: o atendimento");
+
+        // O que a tela faz com o rascunho: emite no atendimento sob a correção; o novo fica no atendimento e o antigo, cancelado.
+        using (CorrecaoDoDocumento.Abrir(rascunho.CorrigeId!.Value, null))
+        {
+            (await Atos(a).EmitirAsync(rascunho.AtendimentoId!.Value, new DocumentoInformado(TipoDeDocumentoClinico.Laudo, Texto: "Corrigido."))).Sucesso.Should().BeTrue();
+        }
+
+        var novo = await a.Banco().Set<DocumentoNaCentralDeDocumentos>().AsNoTracking().SingleAsync(d => d.Id != antigo.Id);
+        (novo.AtendimentoId, novo.CorrigeId).Should().Be(((Guid?)atendimento, (Guid?)antigo.Id));
+        (await Leituras(a).ExtrasAsync(atendimento))!.Documentos.Should().Contain(d => d.Id == novo.OrigemId);
+
+        // Em nome não vale no atendimento: só quem atendeu escreve nele, então o Master não abre a correção.
+        Master(c);
+        (await Pro(a).CorrigirAsync(novo.Id)).Should().BeNull("o documento do atendimento sai de novo pelo atendimento, que é da Dra. Ana");
+    }
 }

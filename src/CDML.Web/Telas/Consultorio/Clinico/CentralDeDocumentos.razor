@@ -79,7 +79,7 @@
                                         @if (d.Situacao == SituacaoNaCentral.Valido && _cancelando != d.Id)
                                         {
                                             <Botao Tipo="texto" Compacto="true" Icone="arquivo" OnClick="() => SegundaViaAsync(d)" RotuloAoGravar="Gerando…" data-acao="segunda-via">2ª via</Botao>
-                                            @if (AoCorrigir.HasDelegate && d.Corrige)
+                                            @if (AoCorrigir.HasDelegate && d.Corrige && (d.AtendimentoId is not null || CorrigeSemAtendimento))
                                             {
                                                 <Botao Tipo="texto" Compacto="true" OnClick="() => AoCorrigir.InvokeAsync(d.Id)" RotuloAoGravar="Abrindo…" data-acao="corrigir-documento"
                                                        aria-label="@($"Corrigir o nº {d.Numero}")">Corrigir</Botao>
@@ -132,6 +132,8 @@
     [Parameter] public EventCallback<Guid> AoDuplicar { get; set; }
     /// <summary>v119 "Corrigir": o fluxo abre no Texto com este documento; ao emitir, o novo ganha outro nº e este fica cancelado. Sem isso, não aparece.</summary>
     [Parameter] public EventCallback<Guid> AoCorrigir { get; set; }
+    /// <summary>v119: o documento sem atendimento só se corrige com o recurso "Documento sem atendimento" ligado (como o Duplicar).</summary>
+    [Parameter] public bool CorrigeSemAtendimento { get; set; } = true;
 
     /// <summary>"26/11/2026 14:10 · Dra. Lívia Moraes", ou, emitido em nome (Documentos profissionais): "… · por Ana Gestora, em nome de Dra. Lívia Moraes". A folha impressa não diz; a lista diz.</summary>
     private static string SubDoDocumento(DocumentoNaCentral d) =>

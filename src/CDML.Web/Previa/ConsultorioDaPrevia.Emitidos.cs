@@ -56,7 +56,8 @@ public sealed partial class ConsultorioDaPrevia
                 linhas.Add(new LinhaDeEmitido(d.Id, RotulosDosDocumentos.ParaCentral(d.Tipo), d.Titulo, d.NumeroNaCentral ?? d.Codigo, d.Id,
                     banco.Documentos.TryGetValue(d.Id, out var g) ? g.PacienteId : Guid.Empty, d.Paciente, d.Profissional, null, d.EmitidoEm,
                     clinico.CanceladoNaPrevia(d.Id) ? SituacaoNaCentral.Cancelado : SituacaoNaCentral.Valido, await ImprimeAsync(d, ct),
-                    Corrige: RotulosDosDocumentos.ParaCentral(d.Tipo) != TipoNaCentral.DeclaracaoDeComparecimento && corrige?.PodeCorrigirNaPrevia(d) == true));
+                    Corrige: RotulosDosDocumentos.ParaCentral(d.Tipo) != TipoNaCentral.DeclaracaoDeComparecimento && corrige?.PodeCorrigirNaPrevia(d) == true,
+                    AtendimentoId: d.AtendimentoId));
             }
 
             var profissionais = VeTodosOsEmitidos

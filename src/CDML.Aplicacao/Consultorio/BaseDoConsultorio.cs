@@ -199,7 +199,9 @@ public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual 
         }
 
         var assinou = d.AssinanteId is { } a ? profissionalId == a : d.EmitidoPorId == Usuario.Id;
-        var emite = profissionalId is not null ? assinou : Usuario.Pode(PermissoesDoConsultorio.EmitirEmNome);
+        // O documento do atendimento sai de novo pelo atendimento, e no atendimento só quem atendeu escreve (MeuAtendimentoAsync):
+        // ninguém o corrige em nome de outro.
+        var emite = profissionalId is not null ? assinou : d.AtendimentoId is null && Usuario.Pode(PermissoesDoConsultorio.EmitirEmNome);
         var cancela = d.EmitidoPorId == Usuario.Id || Usuario.Pode(PermissoesDoConsultorio.VerLeiturasDoProntuario) || (d.EmitidoEmNome && assinou);
         return emite && cancela;
     }

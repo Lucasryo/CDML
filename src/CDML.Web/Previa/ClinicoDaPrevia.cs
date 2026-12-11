@@ -22,6 +22,9 @@ public sealed class ClinicoDaPrevia
     /// <summary>v111: o documento (pelo id de origem) foi cancelado na central da prévia.</summary>
     public bool CanceladoNaPrevia(Guid origemId) => _documentos.TryGetValue(origemId, out var r) && r.Doc.Situacao == SituacaoNaCentral.Cancelado;
 
+    /// <summary>v119: o número do documento que substituiu este na correção, ou nulo.</summary>
+    public string? SubstituidoNaPrevia(Guid origemId) => _documentos.TryGetValue(origemId, out var r) ? r.Doc.SubstituidoPorNumero : null;
+
     /// <summary>v119: o número do documento na central da prévia ("2026/0003"), ou nulo antes de a central o numerar.</summary>
     public string? NumeroNaPrevia(Guid id) => _documentos.TryGetValue(id, out var r) ? r.Doc.Numero : null;
 

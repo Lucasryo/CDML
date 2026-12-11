@@ -25,7 +25,7 @@ internal sealed class DocumentosProfissionaisDaPrevia(IDocumentosProfissionais r
         if (!usuario.Pode(PermissoesDoConsultorio.Atender)) return null;
         if (DoColega(d) && !usuario.Pode(PermissoesDoConsultorio.EmitirEmNome)) return null;
         return new RascunhoDoDocumento(g.PacienteId, RotulosDosDocumentos.ParaCentral(d.Tipo), d.Titulo, d.Texto, d.Especialidade, d.Cid, d.Itens, null,
-            d.ProfissionalId, d.Medidas, documentoId, clinico.NumeroNaPrevia(documentoId));
+            d.ProfissionalId, d.Medidas, documentoId, clinico.NumeroNaPrevia(documentoId), d.AtendimentoId);
     }
 
     public bool PodeCorrigirNaPrevia(DocumentoClinicoNaTela d) =>

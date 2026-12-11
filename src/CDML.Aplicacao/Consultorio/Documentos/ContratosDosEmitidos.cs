@@ -32,7 +32,8 @@ public sealed record LinhaDeEmitido(
     DateTimeOffset EmitidoEm,
     SituacaoNaCentral Situacao,
     bool Imprime,
-    bool Corrige = false);
+    bool Corrige = false,
+    Guid? AtendimentoId = null);
 
 /// <summary>A página da aba, se a pessoa vê todos (aparece o filtro "Profissional") e os profissionais para esse filtro.</summary>
 public sealed record EmitidosNaTela(Pagina<LinhaDeEmitido> Pagina, bool VeTodos, IReadOnlyList<OpcaoDeLista> Profissionais);

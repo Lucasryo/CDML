@@ -142,6 +142,10 @@
     private bool _cidAutorizado, _aberto, _gravando, _lendoFicha, _falhaDaFicha, _zoomReal, _ditadoLigado = true, _medidasLigadas;
     private Guid? _corrigeId; // v119 "Corrigir": o documento que este substitui (nulo: documento novo)
     private string? _corrigeNumero, _motivoDaCorrecao;
+    // v119 (revisão da Qualidade): o atendimento do documento corrigido. O novo herda o atendimento do original e sai pelo mesmo
+    // caminho de emissão dele, de onde quer que o "Corrigir" tenha sido aberto (Central, Documentos emitidos ou o atendimento).
+    private Guid? _atendimentoDaCorrecao;
+    private Guid? AtendimentoDaEmissao => NoAtendimento && AtendimentoId is { } a ? a : _corrigeId is not null ? _atendimentoDaCorrecao : null;
     private MedidasDoFluxo _medidas = new(); // v111: as medidas do laudo (MedidasNoLaudo); na emissão, fica a que o texto traz
     private QuemAssina? _quem;
     private FichaNoDocumento? _ficha;
@@ -218,7 +222,7 @@
     {
         (_passo, _primeiro, _tipo, _texto, _titulo, _especialidade, _cid, _dias, _itens, _orientacoes, _exame, _indicacao) =
             (1, 1, null, null, null, null, null, "1", null, null, null, null);
-        (_corrigeId, _corrigeNumero, _motivoDaCorrecao) = (null, null, null);
+        (_corrigeId, _corrigeNumero, _motivoDaCorrecao, _atendimentoDaCorrecao) = (null, null, null, null);
         (_modeloId, _assinanteId, _cidAutorizado, _r, _quem, _ficha, _alertas, _zoomReal, _falhaDaFicha, _medidas) = (null, null, false, null, null, null, [], false, false, new MedidasDoFluxo());
     }
 
@@ -229,7 +233,7 @@
         _cidAutorizado = !string.IsNullOrWhiteSpace(r.Cid);
         if (_tipo is "laudo" or "termo") _titulo = r.Titulo;
         if (r.Dias is { } d) _dias = d.ToString(Formato.PtBr);
-        (_corrigeId, _corrigeNumero) = (r.CorrigeId, r.CorrigeNumero);
+        (_corrigeId, _corrigeNumero, _atendimentoDaCorrecao) = (r.CorrigeId, r.CorrigeNumero, r.AtendimentoId);
         if (r.Medidas is { Count: > 0 } medidas) _medidas.Medidas = medidas; // v119: o laudo corrigido volta com as medidas que tinha
         if (r.Itens.Count > 0)
         {
@@ -420,7 +424,7 @@
     private async Task EmitirAsync(bool confirmouAlergia)
     {
         if (_gravando || _tipo is not { } tipo || _pacienteId is not { } paciente) return;
-        if (AConferir(tipo) is { } aConferir && _conferir is not null && !await _conferir.PodeSeguirAsync(aConferir, NoAtendimento ? AtendimentoId : null, paciente, NomeDoTipo.ToLowerInvariant())) return;
+        if (AConferir(tipo) is { } aConferir && _conferir is not null && !await _conferir.PodeSeguirAsync(aConferir, AtendimentoDaEmissao, paciente, NomeDoTipo.ToLowerInvariant())) return;
         if (tipo == "receita" && !confirmouAlergia)
         {
             try { _alertas = await Clinico.AlertasDeAlergiaAsync(paciente, Linhas()); }
@@ -431,7 +435,7 @@
         var assinante = EscolheAssinante ? Assinante?.ProfissionalId : null;
         // v119: a correção grava junto com o documento novo (o antigo fica cancelado, apontando para ele); desistir não grava nada.
         using var correcao = _corrigeId is { } antigo ? CorrecaoDoDocumento.Abrir(antigo, _motivoDaCorrecao) : null;
-        if (NoAtendimento && AtendimentoId is { } atendimento) { await EmitirNoAtendimentoAsync(atendimento, tipo, confirmouAlergia); return; }
+        if (AtendimentoDaEmissao is { } atendimento) { await EmitirNoAtendimentoAsync(atendimento, tipo, confirmouAlergia); return; }
         _gravando = true;
         try
         {

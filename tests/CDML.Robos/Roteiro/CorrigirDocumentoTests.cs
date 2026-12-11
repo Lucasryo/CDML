@@ -104,6 +104,93 @@ public sealed class CorrigirDocumentoTests(AmbienteDosRobos ambiente) : RoboBase
         }, largura, altura);
     }
 
+    /// <summary>
+    /// Revisão da Qualidade (v119): o laudo emitido DENTRO do atendimento, corrigido pela central do paciente, sai de novo pelo atendimento
+    /// e segue nele. Na lista do atendimento ficam os dois: o novo válido, o antigo "Cancelado · Substituído pelo nº X", sem botões.
+    /// O paciente é um já em atendimento (o dos robôs de medidas e de cursor, que só digitam); o laudo tem marca própria.
+    /// </summary>
+    [FatoDoRoteiro]
+    public Task Medico_corrige_pela_central_um_laudo_do_atendimento_e_ele_segue_no_atendimento() =>
+        RodarAsync("Roteiro · Corrigir laudo do atendimento pela central", async s =>
+        {
+            var p = s.Pagina;
+            var titulo = $"Laudo do atendimento da correção {Guid.NewGuid().ToString("N")[..4]}";
+            const string Frase = "Bexiga sem alterações.";
+            try
+            {
+                await p.GotoAsync("/previa/ver-como?perfil=profissional");
+                await s.EsperarAsync();
+                await s.IrParaAsync("/");
+                await Menu.IrAsync(s, "Consultório", "Documentos");
+                var linhas = p.Locator("[data-pacientes-do-dia] [data-paciente]");
+                await Expect(linhas.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                var emAtendimento = linhas.Filter(new() { HasText = "Em atendimento" });
+                var paciente = await (await emAtendimento.CountAsync() > 0 ? emAtendimento.First : linhas.First).GetAttributeAsync("data-paciente")
+                    ?? throw new InvalidOperationException("a prévia tem pacientes da Dra. Lívia hoje");
+
+                s.Passo("o paciente › Laudo, encaminhamento… › Laudo › Emitir: o laudo DO ATENDIMENTO");
+                await AbrirOsDocumentosDoAtendimentoAsync(s, paciente);
+                var docs = p.Locator("[data-documentos-v8]");
+                await docs.Locator("[data-tipo-doc=Laudo]").ClickAsync();
+                await docs.Locator("#doc-titulo").FillAsync(titulo);
+                await docs.Locator("#doc-texto").FillAsync("Rins sem alterações (texto fictício do robô).");
+                await docs.Locator("[data-acao=emitir-documento]").ClickAsync();
+                await p.Locator("[data-sim]").ClickAsync(new() { Timeout = 15_000 });
+                await Expect(docs.Locator("[data-documento-emitido]").Filter(new() { HasText = titulo })).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+
+                s.Passo("a central do paciente › Corrigir: acrescenta a frase e emite");
+                var (linha, numeroAntigo) = await LinhaNaCentralAsync(s, paciente, titulo, 1);
+                var janela = await AbrirACorrecaoAsync(p, linha, numeroAntigo);
+                await janela.Locator("#nd-texto").FillAsync($"Rins sem alterações (texto fictício do robô). {Frase}");
+                var folha = await EmitirAsync(s, janela);
+                await Expect(folha.Locator(".doc-v8__texto").First).ToContainTextAsync(Frase);
+
+                s.Passo("a central: o novo corrige o antigo");
+                await LinhaNaCentralAsync(s, paciente, titulo, 2);
+                var central = p.Locator("[data-central-de-documentos] tr[data-documento-central]").Filter(new() { HasText = titulo });
+                var novo = central.Filter(new() { HasNot = p.Locator("td.num", new() { HasTextRegex = new Regex($"^{Regex.Escape(numeroAntigo)}$") }) });
+                await Expect(novo).ToContainTextAsync($"corrige o nº {numeroAntigo}");
+                var numeroNovo = (await novo.Locator("td.num").InnerTextAsync()).Trim();
+
+                s.Passo("o atendimento: o novo segue nele; o antigo cancelado, substituído pelo novo, sem botões");
+                await p.Keyboard.PressAsync("Escape");
+                await AbrirOsDocumentosDoAtendimentoAsync(s, paciente);
+                var lista = p.Locator("[data-documentos-v8] [data-documento-emitido]").Filter(new() { HasText = titulo });
+                await Expect(lista).ToHaveCountAsync(2, new() { Timeout = 15_000 });
+                var cancelado = lista.Filter(new() { Has = p.Locator("[data-substituido-por]") });
+                await Expect(cancelado).ToHaveAttributeAsync("data-documento-cancelado", "sim");
+                await Expect(cancelado.Locator("[data-substituido-por]")).ToHaveTextAsync($"Substituído pelo nº {numeroNovo}");
+                await Expect(cancelado.Locator("button, a")).ToHaveCountAsync(0);
+                var valido = lista.Filter(new() { HasNot = p.Locator("[data-substituido-por]") });
+                // Aqui (Documentos) a correção é pela central: a lista do atendimento só reimprime o válido.
+                await Expect(valido).Not.ToHaveAttributeAsync("data-documento-cancelado", "sim");
+                await Expect(valido.Locator("[data-acao=imprimir-documento]")).ToHaveCountAsync(1);
+            }
+            finally
+            {
+                await p.GotoAsync("/previa/ver-como?perfil=master");
+                await s.EsperarAsync();
+            }
+        }, 1366, 800);
+
+    /// <summary>
+    /// Menu › Documentos › o paciente › "Laudo, encaminhamento, termo…": a lista do atendimento de hoje. Sem atendimento aberto, abre o de
+    /// hoje (o mesmo paciente que os robôs de medidas e de cursor atendem).
+    /// </summary>
+    private static async Task AbrirOsDocumentosDoAtendimentoAsync(Sessao s, string paciente)
+    {
+        var p = s.Pagina;
+        await s.IrParaAsync("/");
+        await Menu.IrAsync(s, "Consultório", "Documentos");
+        await p.Locator($"[data-pacientes-do-dia] [data-paciente=\"{paciente}\"]").First.ClickAsync();
+        var outros = p.Locator("[data-emitir] [data-tipo=outros]");
+        var abrir = p.Locator("[data-emitir] [data-acao=abrir-para-emitir]");
+        await Expect(outros.Or(abrir)).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        if (await abrir.IsVisibleAsync()) await abrir.ClickAsync();
+        await outros.ClickAsync(new() { Timeout = 15_000 });
+        await Expect(p.Locator("[data-documentos-v8]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+    }
+
     /// <summary>Avança até a Prévia e emite; devolve a folha emitida (a da página, não a folha viva do pop-out).</summary>
     private static async Task<ILocator> EmitirAsync(Sessao s, ILocator janela)
     {

@@ -161,7 +161,8 @@
 
                     <CentralDeDocumentos @ref="_central" PacienteId="p.PacienteId" Paciente="@p.Paciente" PodeCancelar="true" Id="dc" AoTrocarVia="v => _viaAberta = v"
                                          AoDuplicar="@(PodeEmitir && _semAtendimento ? EventCallback.Factory.Create<Guid>(this, DuplicarAsync) : default)"
-                                         AoCorrigir="@(PodeEmitir && _corrigirLigado ? EventCallback.Factory.Create<Guid>(this, CorrigirAsync) : default)" />
+                                         AoCorrigir="@(PodeEmitir && _corrigirLigado ? EventCallback.Factory.Create<Guid>(this, CorrigirAsync) : default)"
+                                         CorrigeSemAtendimento="_semAtendimento" />
                 </Detalhe>
             </TabelaExtrato>
         </div>
@@ -318,6 +319,9 @@
         {
             var rascunho = await Profissionais.CorrigirAsync(documentoId);
             if (rascunho is null) { Notificacoes.Erro("Este documento não pode ser corrigido por você. Quem emitiu, ou a gestão, corrige."); return; }
+            // v119 (revisão da Qualidade): o documento do atendimento sai de novo pelo atendimento (o fluxo usa o AtendimentoId do
+            // rascunho); o sem atendimento só com o recurso "Documento sem atendimento", como o Duplicar.
+            if (rascunho.AtendimentoId is null && !_semAtendimento) { Notificacoes.Erro("Documento sem atendimento está desligado nos Recursos. Peça à gestão para ligar e corrija de novo."); return; }
             _rascunho = rascunho;
             (_novoPara, _novo) = (null, true);
             (_escolhido, _atendimento, _extras, _tipo, _viaAberta) = (null, null, null, null, false);

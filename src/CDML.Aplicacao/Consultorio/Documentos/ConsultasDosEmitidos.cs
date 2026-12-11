@@ -69,7 +69,7 @@ public sealed class ConsultasDosEmitidos(IDadosDoFinanceiro dados, IUsuarioAtual
         var eu = (await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false))?.Id;
         var itens = pagina.Select(x => new LinhaDeEmitido(x.D.Id, x.D.Tipo, x.D.Titulo, x.D.Numero, x.D.OrigemId, x.D.PacienteId, x.Nome,
             autor(x.D.ProfissionalNome) ?? x.D.ProfissionalNome, x.D.EmitidoEmNome ? x.D.EmitidoPorNome : null, x.D.EmitidoEm, x.D.Situacao, Imprime(x.D, controlada),
-            PodeCorrigir(x.D, eu))).ToList();
+            PodeCorrigir(x.D, eu), x.D.AtendimentoId)).ToList();
         var profissionais = veTodos
             ? (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).OrderBy(p => p.Nome).Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false))
                 .Select(p => new OpcaoDeLista(p.Id, p.Nome)).ToList()
