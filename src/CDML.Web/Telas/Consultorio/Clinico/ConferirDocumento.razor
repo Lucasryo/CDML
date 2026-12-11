@@ -42,7 +42,12 @@
                     <dt>Paciente</dt><dd>@r.IniciaisDoPaciente <span class="t-12 suave">(só as iniciais)</span></dd>
                     @if (r.CanceladoEm is { } c) {<dt>Cancelado em</dt><dd class="num cor-erro">@Formato.Data(c)</dd>}
                 </dl>
-                @if (r.Situacao == SituacaoNaCentral.Cancelado)
+                @if (r.Situacao == SituacaoNaCentral.Cancelado && r.SubstituidoPorNumero is { } novo)
+                {
+                    @* v119 ("Corrigir"): quem confere o papel antigo sabe qual vale agora, sem ver o conteúdo clínico. *@
+                    <Aviso Tipo="erro" data-substituido-por="@novo">Cancelado, substituído pelo nº @novo. Peça ao paciente o documento novo: este não vale mais.</Aviso>
+                }
+                else if (r.Situacao == SituacaoNaCentral.Cancelado)
                 {
                     <Aviso Tipo="erro">Este documento foi cancelado pelo profissional ou pela gestão e não vale mais.</Aviso>
                 }

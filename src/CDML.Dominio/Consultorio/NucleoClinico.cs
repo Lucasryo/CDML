@@ -302,7 +302,48 @@ public sealed class DocumentoNaCentralDeDocumentos
     /// <summary>Quando o assinante viu o aviso "documentos emitidos em seu nome" (nulo: ainda não viu; o sino conta).</summary>
     public DateTimeOffset? VistoPeloAssinanteEm { get; private set; }
 
+    /// <summary>v119 (botão "Corrigir"): o documento que ESTE corrige. Nulo no documento emitido do zero.</summary>
+    public Guid? CorrigeId { get; private set; }
+
+    /// <summary>v119: o documento que substituiu ESTE (que ficou cancelado na mesma gravação). Nulo enquanto não foi corrigido.</summary>
+    public Guid? SubstituidoPorId { get; private set; }
+
     public SituacaoNaCentral Situacao => CanceladoEm is null ? SituacaoNaCentral.Valido : SituacaoNaCentral.Cancelado;
+
+    /// <summary>O motivo que a correção grava no documento antigo: "Corrigido: substituído pelo nº X", e o motivo da pessoa, se houver.</summary>
+    public static string MotivoDaCorrecao(string numeroNovo, string? motivo)
+    {
+        var extra = (motivo ?? string.Empty).Trim();
+        var texto = extra.Length == 0 ? $"Corrigido: substituído pelo nº {numeroNovo}." : $"Corrigido: substituído pelo nº {numeroNovo}. {extra}";
+        return texto.Length > MotivoMaximo ? texto[..MotivoMaximo] : texto;
+    }
+
+    /// <summary>
+    /// v119 (botão "Corrigir", dono): este documento é substituído por <paramref name="novo"/> na MESMA gravação. Fica cancelado com o
+    /// motivo "Corrigido: substituído pelo nº X" e os dois apontam um para o outro. Só o válido, do mesmo paciente e do mesmo tipo.
+    /// </summary>
+    public void SubstituirPor(DocumentoNaCentralDeDocumentos novo, string? motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(novo);
+        if (novo.Id == Id)
+        {
+            throw new RegraVioladaException("Um documento não corrige a si mesmo.", "corrige");
+        }
+
+        if (novo.PacienteId != PacienteId || novo.Tipo != Tipo)
+        {
+            throw new RegraVioladaException("A correção precisa ser do mesmo paciente e do mesmo tipo de documento.", "corrige");
+        }
+
+        if (Situacao == SituacaoNaCentral.Cancelado)
+        {
+            throw new RegraVioladaException("Este documento já foi cancelado: não há o que corrigir.", "situacao");
+        }
+
+        Cancelar(MotivoDaCorrecao(novo.Numero, motivo), autor, agora);
+        SubstituidoPorId = novo.Id;
+        novo.CorrigeId = Id;
+    }
 
     public static string Formatar(int ano, int sequencia) => $"{ano}/{sequencia:D4}";
 

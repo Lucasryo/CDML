@@ -19,7 +19,7 @@ public partial class FluxoDoDocumento
             : (_itens ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (string.IsNullOrWhiteSpace(_texto) && itens.Count == 0) return null;
         return new RascunhoDoDocumento(paciente, tipo, _titulo ?? string.Empty, _texto, _especialidade, _cid, itens,
-            int.TryParse(_dias, out var dias) ? dias : null, _assinanteId);
+            int.TryParse(_dias, out var dias) ? dias : null, _assinanteId, _medidas.Medidas.Count > 0 ? _medidas.Medidas : null, _corrigeId, _corrigeNumero);
     }
 
     /// <summary>O contrário do ChaveDe: a chave do tipo na tela para o tipo da Central.</summary>

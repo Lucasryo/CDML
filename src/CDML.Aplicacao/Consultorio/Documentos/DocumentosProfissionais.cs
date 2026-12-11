@@ -50,9 +50,13 @@ public sealed record FichaNoDocumento(Guid PacienteId, string Nome, IReadOnlyLis
 /// </summary>
 public sealed record TextoPreparado(string Texto, IReadOnlyList<CampoDaFicha> Faltando);
 
-/// <summary>Duplicar: o documento antigo como rascunho do fluxo. Nada é gravado; emitir passa pelas regras de hoje.</summary>
+/// <summary>
+/// Duplicar: o documento antigo como rascunho do fluxo. Nada é gravado; emitir passa pelas regras de hoje. v119 ("Corrigir"):
+/// <paramref name="Medidas"/> são as medidas guardadas do laudo; <paramref name="CorrigeId"/> e <paramref name="CorrigeNumero"/>, o documento
+/// que a emissão vai SUBSTITUIR (nulos no Duplicar).
+/// </summary>
 public sealed record RascunhoDoDocumento(Guid PacienteId, TipoNaCentral Tipo, string Titulo, string? Texto, string? Especialidade, string? Cid,
-    IReadOnlyList<string> Itens, int? Dias, Guid? AssinanteId);
+    IReadOnlyList<string> Itens, int? Dias, Guid? AssinanteId, IReadOnlyList<MedidaDoLaudo>? Medidas = null, Guid? CorrigeId = null, string? CorrigeNumero = null);
 
 /// <summary>Um documento emitido em nome do profissional logado (o aviso do sino e a lista dele).</summary>
 public sealed record DocumentoEmMeuNome(Guid Id, string Numero, string Codigo, TipoNaCentral Tipo, string Titulo, string Paciente,
@@ -70,6 +74,13 @@ public interface IDocumentosProfissionais
     Task<FichaNoDocumento?> FichaAsync(Guid pacienteId, Guid? atendimentoId, CancellationToken ct = default);
 
     Task<RascunhoDoDocumento?> DuplicarAsync(Guid documentoNaCentralId, CancellationToken ct = default);
+
+    /// <summary>
+    /// v119, "Corrigir": o documento válido como rascunho, com o mesmo assinante e as medidas do laudo, marcado para substituir o
+    /// antigo na emissão (<see cref="CorrecaoDoDocumento"/>). <paramref name="documentoId"/>: o id na central ou o da origem
+    /// (o laudo do atendimento). Nulo quando a pessoa não corrige este documento (<c>PodeCorrigir</c>) ou ele já foi cancelado.
+    /// </summary>
+    Task<RascunhoDoDocumento?> CorrigirAsync(Guid documentoId, CancellationToken ct = default);
 
     Task<IReadOnlyList<DocumentoEmMeuNome>> EmitidosEmMeuNomeAsync(bool soNaoVistos, CancellationToken ct = default);
 
@@ -249,6 +260,21 @@ public sealed class DocumentosProfissionais(IDadosDoFinanceiro dados, IUsuarioAt
         return eu is null ? rascunho : rascunho with { AssinanteId = eu.Value.Id };
     }
 
+    public async Task<RascunhoDoDocumento?> CorrigirAsync(Guid documentoId, CancellationToken ct = default)
+    {
+        var d = await Dados.PrimeiroAsync(Dados.Ler<DocumentoNaCentralDeDocumentos>().Where(x => x.Id == documentoId || x.OrigemId == documentoId)
+            .OrderBy(x => x.Id == documentoId ? 0 : 1), ct).ConfigureAwait(false);
+        var eu = d is null ? null : (await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false))?.Id;
+        if (d is null || !PodeCorrigir(d, eu) || await RascunhoAsync(d, ct).ConfigureAwait(false) is not { } rascunho)
+        {
+            return null;
+        }
+
+        RegistrarLeitura(d.PacienteId, OndeFoiLido.Documento, d.Id, $"Documento {d.Numero} aberto para corrigir");
+        await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        return rascunho with { AssinanteId = d.AssinanteId ?? eu ?? rascunho.AssinanteId, CorrigeId = d.Id, CorrigeNumero = d.Numero };
+    }
+
     private async Task<RascunhoDoDocumento?> RascunhoAsync(DocumentoNaCentralDeDocumentos d, CancellationToken ct)
     {
         switch (d.Tipo)
@@ -264,7 +290,8 @@ public sealed class DocumentosProfissionais(IDadosDoFinanceiro dados, IUsuarioAt
                 return e is null ? null : new RascunhoDoDocumento(d.PacienteId, d.Tipo, d.Titulo, e.Indicacao, null, null, [e.Exame], null, d.AssinanteId ?? e.ProfissionalId);
             case TipoNaCentral.Laudo or TipoNaCentral.Encaminhamento or TipoNaCentral.TermoDeConsentimento or TipoNaCentral.ReceitaDeControleEspecial:
                 var c = await Dados.PrimeiroAsync(Dados.Ler<DocumentoClinico>().Where(x => x.Id == d.OrigemId), ct).ConfigureAwait(false);
-                return c is null ? null : new RascunhoDoDocumento(d.PacienteId, d.Tipo, c.Titulo, c.Texto, c.Especialidade, c.Cid, c.Itens.ToList(), null, d.AssinanteId ?? c.ProfissionalId);
+                return c is null ? null : new RascunhoDoDocumento(d.PacienteId, d.Tipo, c.Titulo, c.Texto, c.Especialidade, c.Cid, c.Itens.ToList(), null, d.AssinanteId ?? c.ProfissionalId,
+                    c.Tipo == TipoDeDocumentoClinico.Laudo ? MedidasGuardadas.DoJson(c.Medidas) : null);
             default:
                 // A declaração de comparecimento sai da chegada e da saída do dia: não se duplica.
                 return null;

@@ -22,7 +22,7 @@ public sealed partial class ConsultorioDaPrevia
 
     /// <summary>O id do colega da prévia (dono dos modelos e kits compartilhados com a clínica).</summary>
     internal static Guid ColegaIdDaPrevia => ColegaDaPrevia;
-    private static readonly Guid ColegaDaPrevia = new("a3f1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
+    internal static readonly Guid ColegaDaPrevia = new("a3f1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
     private const string EspecialidadeDaPrevia = "Clínica geral";
 
     internal sealed record DocumentoGuardado(DocumentoClinicoNaTela Dados, Guid PacienteId);
@@ -140,6 +140,7 @@ public sealed partial class ConsultorioDaPrevia
         public async Task<DocumentoEmitido> EmitirSemAtendimentoAsync(Guid pacienteId, DocumentoInformado documento, Guid? assinanteId, CancellationToken ct = default)
         {
             if (Atende || assinanteId is null) return await EmitirSemAtendimentoAsync(pacienteId, documento, ct);
+            if (RecusaDaCorrecao() is { } recusa) return new DocumentoEmitido(recusa, null);
             if (!usuario.Pode(PermissoesDoConsultorio.EmitirEmNome) || !usuario.Pode(PermissoesDoConsultorio.Atender))
                 return new DocumentoEmitido(ResultadoDaAcao.Recusado("Emitir em nome de um profissional é do Master (ou de quem ele autorizar)."), null);
             if (documento.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial)
@@ -153,18 +154,20 @@ public sealed partial class ConsultorioDaPrevia
                     new Dictionary<string, string> { ["Paciente"] = "Escolha o paciente: busque pelo nome ou cadastre na hora." }), null);
             var r = banco.AbrirSemAtendimento(pacienteId, nome, assinante, relogio.Hoje, emNome: true);
             r.Idade = await recepcao.IdadeNaPreviaAsync(sp, pacienteId, ct);
-            var feito = await EmitirAsync(r.Id, documento, ct);
+            var feito = await EmitirNoAtendimentoAsync(r.Id, documento, ct);
             banco.FecharSemAtendimento(r, feito.Documento?.Id, relogio.Agora);
             if (feito.Documento is not { } d) return feito;
             var sem = d with { AtendimentoId = null };
             banco.Documentos[d.Id] = new DocumentoGuardado(sem, pacienteId);
             recepcao.RegistrarEmNomeNaPrevia(sp, RotulosDosDocumentos.ParaCentral(d.Tipo), d.Id, pacienteId, d.Titulo, assinanteId.Value, usuario.Nome);
+            AplicarCorrecao(sem, pacienteId);
             return new DocumentoEmitido(feito.Resultado, sem);
         }
 
         public async Task<DocumentoEmitido> EmitirSemAtendimentoAsync(Guid pacienteId, DocumentoInformado documento, CancellationToken ct = default)
         {
             if (!Atende) return new DocumentoEmitido(ResultadoDaAcao.Recusado("Só o profissional de saúde ligado a este usuário emite documento."), null);
+            if (RecusaDaCorrecao() is { } recusa) return new DocumentoEmitido(recusa, null);
             if (recepcao.NomeDoPaciente(sp, pacienteId) is not { } nome)
             {
                 return new DocumentoEmitido(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.",
@@ -174,12 +177,13 @@ public sealed partial class ConsultorioDaPrevia
             var minha = await agenda.MinhaAgendaAsync(relogio.Hoje, ct);
             var r = banco.AbrirSemAtendimento(pacienteId, nome, minha.Profissional ?? "Dra. Lívia Moraes", relogio.Hoje);
             r.Idade = await recepcao.IdadeNaPreviaAsync(sp, pacienteId, ct);
-            var feito = await EmitirAsync(r.Id, documento, ct);
+            var feito = await EmitirNoAtendimentoAsync(r.Id, documento, ct);
             banco.FecharSemAtendimento(r, feito.Documento?.Id, relogio.Agora);
             if (feito.Documento is not { } d) return feito;
             // Como no motor: o documento sem atendimento não aponta para atendimento nenhum.
             var sem = d with { AtendimentoId = null };
             banco.Documentos[d.Id] = new DocumentoGuardado(sem, pacienteId);
+            AplicarCorrecao(sem, pacienteId);
             return new DocumentoEmitido(feito.Resultado, sem);
         }
 
@@ -225,6 +229,33 @@ public sealed partial class ConsultorioDaPrevia
         }
 
         public async Task<DocumentoEmitido> EmitirAsync(Guid atendimentoId, DocumentoInformado documento, CancellationToken ct = default)
+        {
+            if (RecusaDaCorrecao() is { } recusa) return new DocumentoEmitido(recusa, null);
+            var feito = await EmitirNoAtendimentoAsync(atendimentoId, documento, ct);
+            if (feito.Documento is { } d && banco.Documentos.TryGetValue(d.Id, out var g)) AplicarCorrecao(d, g.PacienteId);
+            return feito;
+        }
+
+        /// <summary>
+        /// v119 ("Corrigir") na prévia: antes de emitir, o documento a corrigir precisa estar válido na central fictícia; nada é gravado
+        /// se não estiver. O motor faz o mesmo na gravação (BaseDoConsultorio.RegistrarNaCentralAsync).
+        /// </summary>
+        private ResultadoDaAcao? RecusaDaCorrecao() =>
+            CDML.Aplicacao.Consultorio.CorrecaoDoDocumento.EmCurso is { } c && sp.GetRequiredService<ClinicoDaPrevia>().FraseSeNaoCorrige(c.AntigoId) is { } frase
+                ? ResultadoDaAcao.Recusado(frase)
+                : null;
+
+        /// <summary>Depois de emitir sob a correção: o antigo fica cancelado e aponta para o novo, na central fictícia.</summary>
+        private void AplicarCorrecao(DocumentoClinicoNaTela d, Guid pacienteId)
+        {
+            if (CDML.Aplicacao.Consultorio.CorrecaoDoDocumento.EmCurso is not { } c) return;
+            var detalhe = d.Tipo == TipoDeDocumentoClinico.ReceitaDeControleEspecial ? string.Join(" · ", d.Itens) : d.Texto;
+            sp.GetRequiredService<ClinicoDaPrevia>().SubstituirNaPrevia(c.AntigoId, d.Id, RotulosDosDocumentos.ParaCentral(d.Tipo),
+                RotulosDosDocumentos.TituloNoHistorico(d.Tipo, d.Titulo, d.Itens.Count), detalhe, pacienteId, d.Paciente, d.Profissional, d.EmitidoEm, d.AtendimentoId,
+                c.Motivo, usuario.Nome, relogio.Agora);
+        }
+
+        private async Task<DocumentoEmitido> EmitirNoAtendimentoAsync(Guid atendimentoId, DocumentoInformado documento, CancellationToken ct)
         {
             if (!banco.Atendimentos.TryGetValue(atendimentoId, out var r) || (!Atende && !r.EmNome)) return new DocumentoEmitido(ResultadoDaAcao.Recusado("Atendimento não encontrado."), null);
             try

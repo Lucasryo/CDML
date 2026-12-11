@@ -22,6 +22,47 @@ public sealed class ClinicoDaPrevia
     /// <summary>v111: o documento (pelo id de origem) foi cancelado na central da prévia.</summary>
     public bool CanceladoNaPrevia(Guid origemId) => _documentos.TryGetValue(origemId, out var r) && r.Doc.Situacao == SituacaoNaCentral.Cancelado;
 
+    /// <summary>v119: o número do documento na central da prévia ("2026/0003"), ou nulo antes de a central o numerar.</summary>
+    public string? NumeroNaPrevia(Guid id) => _documentos.TryGetValue(id, out var r) ? r.Doc.Numero : null;
+
+    /// <summary>v119 ("Corrigir"): a frase da recusa quando o documento não está válido na central da prévia; nulo quando corrige.</summary>
+    public string? FraseSeNaoCorrige(Guid antigoId)
+    {
+        lock (_trava)
+        {
+            return !_documentos.TryGetValue(antigoId, out var r) ? "Não encontrei o documento a corrigir. Abra a Central de documentos do paciente e tente de novo."
+                : r.Doc.Situacao == SituacaoNaCentral.Cancelado ? "Este documento já foi cancelado: não há o que corrigir."
+                : r.Doc.Tipo == TipoNaCentral.DeclaracaoDeComparecimento ? "A declaração de comparecimento não se corrige: emita outra."
+                : null;
+        }
+    }
+
+    /// <summary>
+    /// v119 na prévia: registra o documento novo (com número) e, no mesmo passo, cancela o antigo com "Corrigido: substituído pelo nº X",
+    /// os dois apontando um para o outro. A mesma frase do motor (<see cref="CDML.Dominio.Consultorio.DocumentoNaCentralDeDocumentos.MotivoDaCorrecao"/>).
+    /// </summary>
+    public void SubstituirNaPrevia(Guid antigoId, Guid novoId, TipoNaCentral tipo, string titulo, string? detalhe, Guid pacienteId, string paciente, string profissional,
+        DateTimeOffset emitidoEm, Guid? atendimentoId, string? motivo, string autor, DateTimeOffset agora)
+    {
+        lock (_trava)
+        {
+            if (FraseSeNaoCorrige(antigoId) is not null || !_documentos.TryGetValue(antigoId, out var antigo)) return;
+            var numero = ++_ultimoNumero;
+            var novo = new DocumentoNaCentral(novoId, tipo, titulo, $"{emitidoEm:yyyy}/{numero:0000}", CodigoDaPrevia(novoId), pacienteId, paciente, profissional, emitidoEm,
+                SituacaoNaCentral.Valido, null, null, null, 0, novoId, atendimentoId, CorrigeNumero: antigo.Doc.Numero);
+            var conteudo = string.Join("\n", new[] { $"{RotulosDoClinico.Rotulo(tipo)} nº {novo.Numero}", titulo, detalhe }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            _documentos[novoId] = new Registro(novo, conteudo);
+            _documentos[antigoId] = antigo with
+            {
+                Doc = antigo.Doc with
+                {
+                    Situacao = SituacaoNaCentral.Cancelado, CanceladoEm = agora, CanceladoPor = autor, SubstituidoPorNumero = novo.Numero,
+                    MotivoDoCancelamento = CDML.Dominio.Consultorio.DocumentoNaCentralDeDocumentos.MotivoDaCorrecao(novo.Numero, motivo),
+                },
+            };
+        }
+    }
+
     private readonly ConcurrentDictionary<Guid, List<AlergiaOuProblemaNaTela>> _problemas = new();
     private readonly ConcurrentDictionary<Guid, Registro> _documentos = new();
     private readonly object _trava = new();
@@ -197,7 +238,10 @@ public sealed class ClinicoDaPrevia
                     banco._documentos[item.Id] = new Registro(doc, conteudo);
                 }
 
-                return banco._documentos.Values.Where(r => r.Doc.PacienteId == pacienteId).Select(r => r.Doc).OrderByDescending(d => d.EmitidoEm).ToList();
+                var docs = banco._documentos.Values.Where(r => r.Doc.PacienteId == pacienteId).Select(r => r.Doc).OrderByDescending(d => d.EmitidoEm).ToList();
+                // v119: o "Corrigir" só para quem atende (a prévia não tem central em banco; a regra fina é a do núcleo).
+                var corrige = usuario.Pode(PermissoesDoConsultorio.Atender);
+                return docs.Select(d => d with { Corrige = corrige && d.Situacao == SituacaoNaCentral.Valido && d.Tipo != TipoNaCentral.DeclaracaoDeComparecimento }).ToList();
             }
         }
 
@@ -282,7 +326,7 @@ public sealed class ClinicoDaPrevia
                 if (d is null) return Task.FromResult<ConferenciaDoDocumento?>(null);
                 var iniciais = string.Concat(d.Paciente.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(p => p.Length > 2).Select(p => $"{char.ToUpperInvariant(p[0])}."));
                 return Task.FromResult<ConferenciaDoDocumento?>(new ConferenciaDoDocumento(d.Tipo, d.Titulo, d.Numero, DateOnly.FromDateTime(d.EmitidoEm.Date), d.Profissional, iniciais,
-                    d.Situacao, d.CanceladoEm is { } x ? DateOnly.FromDateTime(x.Date) : null));
+                    d.Situacao, d.CanceladoEm is { } x ? DateOnly.FromDateTime(x.Date) : null, d.SubstituidoPorNumero));
             }
         }
 
