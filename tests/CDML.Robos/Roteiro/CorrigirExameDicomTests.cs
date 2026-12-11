@@ -115,13 +115,13 @@ public sealed class CorrigirExameDicomTests(AmbienteDosRobos ambiente) : RoboBas
         var p = s.Pagina;
         await Menu.IrAsync(s, "Recepção", "Pacientes");
         s.Passo($"a ficha de {paciente}, aba Arquivos");
+        // CI da v118 (lição 102): o "se a busca estiver à vista" respondia na hora, antes de a lista desenhar; sem busca, o
+        // paciente procurado podia estar na página 2 (lição 101). A busca sempre existe: espere por ela e pela linha filtrada.
         var busca = p.Locator("#pa-busca");
-        if (await busca.IsVisibleAsync())
-        {
-            await busca.FillAsync(paciente);
-            await busca.PressAsync("Tab");
-            await s.EsperarAsync();
-        }
+        await Expect(busca).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await busca.FillAsync(paciente);
+        await busca.PressAsync("Tab");
+        await s.EsperarAsync();
 
         await p.Locator("main tbody tr[data-linha]").Filter(new() { HasText = paciente }).First.ClickAsync();
         await p.Locator(".sobreposto [data-acao=abrir-ficha]").First.ClickAsync();

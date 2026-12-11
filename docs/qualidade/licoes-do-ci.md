@@ -651,3 +651,12 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (Q9, 07/12): particular pago, convênio com guia, assistência sem ANS: a linha mandava devolver tudo. A volta usava o caminho "com guia", que não mexe em conta já paga, e o "a devolver" da ida ficava.
 - Regra: se há dinheiro recebido e o destino é particular ou tabela, a conta é recalculada pelo preço novo, na prévia e no ato. Teste a cadeia de três passos, não só cada par.
 - Como provar: `FullyQualifiedName~VoltaDoConvenio`.
+
+## 102. Escolha que dispara leitura: a resposta velha não pode vencer, e o robô espera o campo mostrar o valor novo
+- O que aconteceu (CI da v118, PR #33 @ bc16880d): `CorrigirProfissionalOuPacienteTests.No_notebook` caiu com a prévia à vista e "Gravar a correção" travado. O robô troca o profissional até achar um que aceite o horário. Depois de uma recusa, ele escolheu o seguinte e leu na mesma hora o `[data-recusa]` velho, que o servidor ainda não tinha apagado; então escolheu de novo. Na tela, a prévia da primeira escolha voltou depois e apagou a da escolha de agora. A 390 e a 1366 passaram, mesmo rodando antes e depois; a 1024 caiu só pelo tempo. Não havia dado dividido: o robô não grava nada.
+- Regra:
+  - Na tela, a escolha que pede uma leitura ao servidor numera o pedido. Só a resposta do pedido mais novo é gravada no estado, e as leituras vão uma de cada vez (`SemaphoreSlim`), porque o mesmo DbContext não lê em paralelo.
+  - No robô, depois de escolher, espere o campo mostrar o valor escolhido (`data-valor`) antes de ler o resultado. Esse atributo vem no mesmo desenho que limpa o resultado velho.
+  - Do mesmo jeito, `if (await campo.IsVisibleAsync())` logo depois de abrir a tela responde antes do desenho: na rodada junto dos vizinhos, `CorrigirExameDicom` em 768 pulou a busca de pacientes e não achou a linha, que estava na página 2. Campo que sempre existe se espera com `Expect(...).ToBeVisibleAsync`, nunca com um `if`.
+  - Medida de layout (`getBoundingClientRect`) logo depois de um pop-out fechar também pega a tela ainda se acomodando (`DesfazerFalta` em 1024, 1 vez em 3). Espere a medida valer com `WaitForFunctionAsync` e um teto, e então confira com a frase.
+- Como provar: `FullyQualifiedName~CorrigirProfissionalOuPacienteTelaTests` (`A_previa_de_uma_escolha_anterior_que_volta_depois_nao_vale`). Ele cai se a conferência do pedido sair de `PreverAsync`. Depois, o robô `CorrigirProfissionalOuPaciente` nas larguras dele.

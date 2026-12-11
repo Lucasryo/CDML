@@ -33,6 +33,84 @@ public class CorrigirProfissionalOuPacienteTelaTests : ContextoDasTelas
             motor.CorrigirAsync(agendamentoId, profissionalId, pacienteId, motivo, ct);
     }
 
+    /// <summary>Segura a próxima prévia até o teste soltar (a resposta lenta de uma escolha anterior).</summary>
+    private sealed class PreviaQueDemora(ICorrecaoDoHorarioNaTela motor) : ICorrecaoDoHorarioNaTela
+    {
+        public static TaskCompletionSource? Portao { get; set; }
+
+        public Task<CorrecaoNaTela?> PrepararAsync(Guid agendamentoId, CancellationToken ct = default) => motor.PrepararAsync(agendamentoId, ct);
+
+        public async Task<CorrecaoNaResposta> PreverAsync(Guid agendamentoId, Guid? profissionalId, Guid? pacienteId, CancellationToken ct = default)
+        {
+            if (Portao is { } portao) { Portao = null; await portao.Task; }
+            return await motor.PreverAsync(agendamentoId, profissionalId, pacienteId, ct);
+        }
+
+        public Task<CorrecaoNaResposta> CorrigirAsync(Guid agendamentoId, Guid? profissionalId, Guid? pacienteId, string? motivo, CancellationToken ct = default) =>
+            motor.CorrigirAsync(agendamentoId, profissionalId, pacienteId, motivo, ct);
+    }
+
+    private const string Opcoes = "[data-escolha-popout='ch-profissional'] [role=option]:not([aria-disabled=true]):not([aria-selected=true])";
+
+    /// <summary>Abre a escolha do profissional e clica a opção, sem esperar a prévia voltar (a pessoa que clica depressa).</summary>
+    private static void Escolher(IRenderedFragment t, string valor)
+    {
+        NaFila(t, () => t.Find("[data-correcao-do-horario] #ch-profissional").Click());
+        Esperar(t, () => t.FindAll($"[data-escolha-popout='ch-profissional'] [data-opcao='{valor}']").Count == 1);
+        NaFila(t, () => _ = t.Find($"[data-escolha-popout='ch-profissional'] [data-opcao='{valor}']").ClickAsync(new()));
+    }
+
+    /// <summary>
+    /// CI da v118 (PR #33, robô No_notebook): a pessoa troca o profissional duas vezes antes de a primeira prévia voltar. A resposta
+    /// velha, que chega por último, não apaga a prévia da escolha de agora nem trava o Gravar. Prova do contrário: sem a conferência
+    /// do pedido mais novo em PreverAsync, a prévia que fica é a da primeira escolha e o teste reprova.
+    /// </summary>
+    [Fact]
+    public void A_previa_de_uma_escolha_anterior_que_volta_depois_nao_vale()
+    {
+        Services.AddScoped<ICorrecaoDoHorarioNaTela>(sp => new PreviaQueDemora(sp.GetRequiredService<RecepcaoDaPrevia>().CorrecaoDoHorario(sp)));
+        try
+        {
+            var t = AbrirACorrecao();
+            NaFila(t, () => t.Find("[data-correcao-do-horario] #ch-profissional").Click());
+            Esperar(t, () => t.FindAll(Opcoes).Count > 0);
+            var valores = t.FindAll(Opcoes).Select(o => (Valor: o.GetAttribute("data-opcao")!, Nome: o.QuerySelector(".campo-escolha__rotulo")!.TextContent.Trim())).ToList();
+            NaFila(t, () => t.Find("[data-escolha-fora]").Click());
+
+            // Acha uma escolha que a prévia aceita (a de agora) e outra qualquer (a velha).
+            (string Valor, string Nome)? agora = null;
+            foreach (var v in valores)
+            {
+                Escolher(t, v.Valor);
+                Esperar(t, () => t.FindAll("[data-previa-da-correcao], [data-recusa], [data-erro-campo]").Count > 0);
+                if (t.FindAll("[data-previa-da-correcao]").Count > 0) { agora = v; break; }
+            }
+
+            agora.Should().NotBeNull("a prévia precisa de um outro profissional que aceite o horário");
+            valores.Should().HaveCountGreaterThan(1, "a prova pede duas escolhas diferentes");
+            var velha = valores.First(v => v.Valor != agora!.Value.Valor);
+
+            var portao = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            PreviaQueDemora.Portao = portao;
+            Escolher(t, velha.Valor);        // a primeira escolha: a prévia fica presa
+            Escolher(t, agora!.Value.Valor);  // a escolha de agora, antes da primeira voltar
+            NaFila(t, () => portao.SetResult());
+
+            Esperar(t, () => t.FindAll("[data-previa-da-correcao] [data-profissional-para]").Count == 1);
+            t.WaitForAssertion(() =>
+            {
+                t.Find("#ch-profissional").GetAttribute("data-valor").Should().Be(agora.Value.Valor);
+                t.Find("[data-previa-da-correcao] [data-profissional-para]").TextContent.Should().Contain(agora.Value.Nome, "vale a prévia da escolha de agora");
+                t.Find("[data-acao=confirmar-correcao]").HasAttribute("disabled").Should().BeFalse("a prévia da escolha de agora destrava o Gravar");
+            }, TimeSpan.FromSeconds(5));
+            t.FindAll("[data-recusa]").Should().BeEmpty();
+        }
+        finally
+        {
+            PreviaQueDemora.Portao = null;
+        }
+    }
+
     /// <summary>
     /// Abre a correção na primeira linha agendada ou confirmada; com <paramref name="comConta"/>, a conta trava ao abrir (o desenho
     /// do bloqueio, revisão do Design); sem, nenhuma linha da prévia trava ao abrir.

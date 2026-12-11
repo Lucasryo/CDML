@@ -5,7 +5,7 @@ using static Microsoft.Playwright.Assertions;
 namespace CDML.Robos.Roteiro;
 
 /// <summary>
-/// v118 (A1, docs/decisoes/corrigir-profissional-ou-paciente.md). Na Recepção do dia, pelo menu real, em 1366, 1024 e 390, como
+/// v118 (A1, docs/decisoes/corrigir-profissional-ou-paciente.md). Na Recepção do dia, pelo menu real, em 1366, 1024, 768 e 390, como
 /// RECEPÇÃO (quem lançou, sem a correção do gerente): o detalhe de uma linha de hoje traz "Corrigir profissional ou paciente" (no
 /// celular, atrás de "Mais ações"). No reservado que só abre (particular com preço, já com a conta "A receber" no caixa) o pop-out
 /// abre sem aviso, sem prévia e com "Gravar a correção" travado; trocado o profissional, a prévia mostra o que a conta faz (a parte
@@ -16,6 +16,7 @@ public sealed class CorrigirProfissionalOuPacienteTests(AmbienteDosRobos ambient
 {
     [FatoDoRoteiro] public Task No_computador() => PassarAsync(1366, 768, false);
     [FatoDoRoteiro] public Task No_notebook() => PassarAsync(1024, 768, false);
+    [FatoDoRoteiro] public Task No_tablet() => PassarAsync(768, 1024, true);
     [FatoDoRoteiro] public Task No_celular() => PassarAsync(390, 844, true);
 
     private Task PassarAsync(int largura, int altura, bool toque) => RodarAsync($"Roteiro · corrigir profissional ou paciente ({largura})", async s =>
@@ -56,7 +57,12 @@ public sealed class CorrigirProfissionalOuPacienteTests(AmbienteDosRobos ambient
                 await popout.Locator("#ch-profissional").ClickAsync();
                 await Expect(opcoes.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 if (i >= await opcoes.CountAsync()) break;
+                var valor = await opcoes.Nth(i).GetAttributeAsync("data-opcao");
                 await opcoes.Nth(i).ClickAsync();
+                // CI da v118 (PR #33, No_notebook): sem esta espera, a recusa da escolha anterior ainda estava na tela, o laço seguia
+                // e escolhia de novo antes de a prévia voltar. O campo com o valor novo vem no mesmo desenho que limpa o resultado
+                // velho; só depois dele o resultado lido é o desta escolha.
+                await Expect(popout.Locator("#ch-profissional")).ToHaveAttributeAsync("data-valor", valor!, new() { Timeout = 15_000 });
                 await Expect(popout.Locator("[data-previa-da-correcao], [data-recusa], [data-erro-campo]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 achou = await previa.CountAsync() > 0;
             }

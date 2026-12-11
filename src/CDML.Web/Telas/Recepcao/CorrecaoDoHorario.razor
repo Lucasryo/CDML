@@ -75,6 +75,8 @@
     private string? _motivo;
     private PreviaDaCorrecao? _previa;
     private CorrecaoNaResposta? _resposta;
+    private int _pedidoDaPrevia;
+    private readonly SemaphoreSlim _umaPreviaPorVez = new(1, 1);
 
     /// <summary>O que a conta impede: sabido ao abrir ou, se só a mudança escolhida o revela, pela prévia (fora do resumo, no topo).</summary>
     private string? BloqueioDaConta => _tela?.BloqueioDaConta ?? _previa?.Conta.Bloqueio;
@@ -89,6 +91,7 @@
     {
         if (_aberto == AgendamentoId) return;
         _aberto = AgendamentoId;
+        _pedidoDaPrevia++;
         (_tela, _falhou, _profissionalId, _pacienteId, _paciente, _motivo, _previa, _resposta) = (null, false, null, null, null, null, null, null);
         if (AgendamentoId is not { } id) return;
         try
@@ -142,14 +145,30 @@
         await PreverAsync();
     }
 
-    /// <summary>A prévia sai a cada escolha; sem nada mudado (ou com o paciente ainda em busca), não há prévia nem Corrigir.</summary>
+    /// <summary>
+    /// A prévia sai a cada escolha; sem nada mudado (ou com o paciente ainda em busca), não há prévia nem Corrigir.
+    /// CI da v118 (PR #33): duas escolhas seguidas, antes da primeira prévia voltar, faziam a resposta velha chegar por último e
+    /// apagar a da escolha de agora (Gravar travado com o profissional novo à vista). Agora as prévias vão uma de cada vez (o mesmo
+    /// DbContext nunca lê em paralelo) e só a da escolha mais nova vale.
+    /// </summary>
     private async Task PreverAsync()
     {
+        var pedido = ++_pedidoDaPrevia;
         (_previa, _resposta) = (null, null);
         if (AgendamentoId is not { } id || _tela is not { } t || _pacienteId is null) return;
         if (_profissionalId == t.ProfissionalId && _pacienteId == t.PacienteId) return;
-        _resposta = await Servico.PreverAsync(id, Mudou(_profissionalId, t.ProfissionalId), Mudou(_pacienteId, t.PacienteId));
-        _previa = _resposta.Previa;
+        await _umaPreviaPorVez.WaitAsync();
+        try
+        {
+            if (pedido != _pedidoDaPrevia) return;
+            var resposta = await Servico.PreverAsync(id, Mudou(_profissionalId, t.ProfissionalId), Mudou(_pacienteId, t.PacienteId));
+            if (pedido != _pedidoDaPrevia) return;
+            (_resposta, _previa) = (resposta, resposta.Previa);
+        }
+        finally
+        {
+            _umaPreviaPorVez.Release();
+        }
     }
 
     private static Guid? Mudou(Guid? escolhido, Guid atual) => escolhido == atual ? null : escolhido;
