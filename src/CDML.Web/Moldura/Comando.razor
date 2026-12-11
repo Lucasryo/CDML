@@ -25,7 +25,7 @@
 @* v94 (lição 38): a caixa é o Flutuante livre, que prende o Tab e devolve o foco a quem abriu, como todo pop-out. *@
 <Flutuante Aberto="Aberto" OnFechar="FecharAsync" Livre="true" Titulo="Ir para ou fazer" Id="comando" Tipo="comando__caixa" ClasseDaCamada="comando" Movimento="paleta" OnTecla="TeclaAsync">
     <div class="comando__busca"><Icone Nome="busca" /><input type="text" aria-label="Digite o que procura" placeholder="@(BuscaPacientes ? "Paciente, tela ou ação…" : "Ir para uma tela ou fazer uma ação…")"
-        value="@_posto" @oninput="e => DigitarAsync(e.Value?.ToString())" data-foco /><kbd>Esc</kbd>@* D024: no celular a busca é tela cheia, sem Esc nem fora para tocar; o "Fechar" aparece só lá. *@<button type="button" class="comando__fechar botao botao--texto" @onclick="FecharAsync" data-acao="fechar-busca">Fechar</button></div>
+        @bind:get="_posto" @bind:set="DigitarAsync" @bind:event="oninput" data-foco /><kbd>Esc</kbd>@* D024: no celular a busca é tela cheia, sem Esc nem fora para tocar; o "Fechar" aparece só lá. *@<button type="button" class="comando__fechar botao botao--texto" @onclick="FecharAsync" data-acao="fechar-busca">Fechar</button></div>
     @* A região da agenda existe sempre (fora do @if): só o texto muda, e o leitor de tela lê cada troca. *@
     <p class="so-leitor" role="status" data-status-da-agenda>@FalaDaAgenda</p>
     <div class="comando__lista" role="listbox" aria-label="Resultados">

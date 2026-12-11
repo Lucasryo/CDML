@@ -160,7 +160,9 @@
                     }
 
                     <CentralDeDocumentos @ref="_central" PacienteId="p.PacienteId" Paciente="@p.Paciente" PodeCancelar="true" Id="dc" AoTrocarVia="v => _viaAberta = v"
-                                         AoDuplicar="@(PodeEmitir && _semAtendimento ? EventCallback.Factory.Create<Guid>(this, DuplicarAsync) : default)" />
+                                         AoDuplicar="@(PodeEmitir && _semAtendimento ? EventCallback.Factory.Create<Guid>(this, DuplicarAsync) : default)"
+                                         AoCorrigir="@(PodeEmitir && _corrigirLigado ? EventCallback.Factory.Create<Guid>(this, CorrigirAsync) : default)"
+                                         CorrigeSemAtendimento="_semAtendimento" />
                 </Detalhe>
             </TabelaExtrato>
         </div>
@@ -187,7 +189,7 @@
                                 }
                                 <BuscaDeMedicamento Id="dc-busca-med" AoEscolher="AcrescentarItem" />
                                 <Campo Rotulo="Medicamentos (um por linha)" Id="dc-itens" Erro="@(_itensMudou ? null : _r?.Erro("Itens"))">
-                                    <textarea class="entrada" id="dc-itens" rows="4" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; _alertas = []; }" data-campo-itens></textarea>
+                                    <AreaDeTexto class="entrada" id="dc-itens" Valor="@_itens" ValorChanged="v => { _itens = v; _itensMudou = true; _alertas = []; }" rows="4" data-campo-itens />
                                 </Campo>
                                 <CDML.Web.Telas.Consultorio.Clinico.AvisoDeNotificacao Itens="@_itens" />
                                 <CampoTexto Rotulo="Orientações" Id="dc-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
@@ -307,6 +309,30 @@
         }
     }
 
+    /// <summary>
+    /// v119 "Corrigir": o fluxo abre no Texto com o documento emitido (texto, medidas, quem assina). Só ao emitir o novo ganha número e o
+    /// antigo fica cancelado, apontando para ele; fechar sem emitir não grava nada. Quem decide se pode corrigir é o núcleo.
+    /// </summary>
+    private async Task CorrigirAsync(Guid documentoId)
+    {
+        try
+        {
+            var rascunho = await Profissionais.CorrigirAsync(documentoId);
+            if (rascunho is null) { Notificacoes.Erro("Este documento não pode ser corrigido por você. Quem emitiu, ou a gestão, corrige."); return; }
+            // v119 (revisão da Qualidade): o documento do atendimento sai de novo pelo atendimento (o fluxo usa o AtendimentoId do
+            // rascunho); o sem atendimento só com o recurso "Documento sem atendimento", como o Duplicar.
+            if (rascunho.AtendimentoId is null && !_semAtendimento) { Notificacoes.Erro("Documento sem atendimento está desligado nos Recursos. Peça à gestão para ligar e corrija de novo."); return; }
+            _rascunho = rascunho;
+            (_novoPara, _novo) = (null, true);
+            (_escolhido, _atendimento, _extras, _tipo, _viaAberta) = (null, null, null, null, false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Documentos: corrigir {Id} falhou", documentoId);
+            Notificacoes.Erro("O documento não foi lido para corrigir. Tente de novo.");
+        }
+    }
+
     /// <summary>Um pop-out por vez: o detalhe do paciente fecha e o "Novo documento" abre já com ele.</summary>
     private void AbrirNovo(LinhaDaFilaDoConsultorio? paciente)
     {
@@ -324,6 +350,9 @@
     /// <summary>O aviso do sino ("Documentos emitidos em seu nome") abre a lista no topo.</summary>
     [SupplyParameterFromQuery(Name = "emitidos-em-meu-nome")] public int? EmitidosNaUrl { get; set; }
 
+    /// <summary>v119: "Corrigir" na aba Documentos emitidos abre aqui o fluxo da correção.</summary>
+    [SupplyParameterFromQuery(Name = "corrigir")] public Guid? CorrigirNaUrl { get; set; }
+
     private readonly Leitura<FilaDoConsultorio> _leitura = new();
     private LinhaDaFilaDoConsultorio? _escolhido;
     private AtendimentoNaTela? _atendimento;
@@ -335,6 +364,7 @@
     private ResultadoDaAcao? _r;
 
     private bool _semAtendimento = true;
+    private bool _corrigirLigado = true;
 
     protected override async Task OnInitializedAsync()
     {
@@ -342,7 +372,12 @@
 #pragma warning disable CA1031 // sem a leitura do recurso, nada some: o botão continua
         catch (Exception ex) { Log.LogWarning(ex, "Documentos: leitura do recurso falhou"); }
 #pragma warning restore CA1031
+        try { _corrigirLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoLaudo.CorrigirDocumento); }
+#pragma warning disable CA1031 // sem a leitura do recurso, o botão continua (o núcleo confere quem corrige)
+        catch (Exception ex) { Log.LogWarning(ex, "Documentos: leitura do recurso Corrigir falhou"); }
+#pragma warning restore CA1031
         await CarregarAsync();
+        if (CorrigirNaUrl is { } corrigir && PodeEmitir && _corrigirLigado) { await CorrigirAsync(corrigir); return; }
         if (PacienteNaUrl is { } id && _leitura.Dado?.Linhas.FirstOrDefault(l => l.PacienteId == id) is { } l) await EscolherAsync(l);
     }
 

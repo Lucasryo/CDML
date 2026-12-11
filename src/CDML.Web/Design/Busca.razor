@@ -1,7 +1,7 @@
 @* Busca da lista. A tecla / põe o foco aqui (cdml.js). *@
 @inject IServiceProvider Servicos
 <span class="@(Larga ? "busca busca--larga" : "busca")"><label class="so-leitor" for="@Id">@Rotulo</label><Icone Nome="busca" /><input class="entrada entrada--compacta" type="search" id="@Id" data-busca
-    placeholder="@Rotulo" value="@Valor" @oninput="e => MudarAsync(e.Value?.ToString())" /><kbd>/</kbd></span>
+    placeholder="@Rotulo" @bind:get="Valor" @bind:set="MudarAsync" @bind:event="oninput" /><kbd>/</kbd></span>
 
 @code {
     [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;

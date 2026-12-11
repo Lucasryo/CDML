@@ -140,6 +140,12 @@
     private string? _paciente, _tipo, _texto, _titulo, _especialidade, _cid, _dias = "1", _itens, _orientacoes, _exame, _indicacao;
     private Guid? _modeloId, _assinanteId;
     private bool _cidAutorizado, _aberto, _gravando, _lendoFicha, _falhaDaFicha, _zoomReal, _ditadoLigado = true, _medidasLigadas;
+    private Guid? _corrigeId; // v119 "Corrigir": o documento que este substitui (nulo: documento novo)
+    private string? _corrigeNumero, _motivoDaCorrecao;
+    // v119 (revisão da Qualidade): o atendimento do documento corrigido. O novo herda o atendimento do original e sai pelo mesmo
+    // caminho de emissão dele, de onde quer que o "Corrigir" tenha sido aberto (Central, Documentos emitidos ou o atendimento).
+    private Guid? _atendimentoDaCorrecao;
+    private Guid? AtendimentoDaEmissao => NoAtendimento && AtendimentoId is { } a ? a : _corrigeId is not null ? _atendimentoDaCorrecao : null;
     private MedidasDoFluxo _medidas = new(); // v111: as medidas do laudo (MedidasNoLaudo); na emissão, fica a que o texto traz
     private QuemAssina? _quem;
     private FichaNoDocumento? _ficha;
@@ -153,7 +159,7 @@
     private List<(string Id, string Nome)> Passos =>
     [
         ("paciente", "Paciente"), ("tipo", "Tipo e modelo"), ("texto", "Texto"),
-        .. (EscolheAssinante ? new[] { ("assina", "Quem assina") } : []),
+        .. (EscolheAssinante && _corrigeId is null ? new[] { ("assina", "Quem assina") } : []), // v119: a correção sai com quem assinou
         ("previa", "Prévia"),
     ];
 
@@ -161,7 +167,9 @@
 
     private string Passo => Passos[Math.Clamp(_passo, 1, Passos.Count) - 1].Id;
 
-    private string Titulo => _tipo is null ? "Novo documento" : $"Novo documento: {NomeDoTipo.ToLowerInvariant()}";
+    private string Titulo => _corrigeId is not null && _tipo is not null
+        ? $"Corrigir {NomeDoTipo.ToLowerInvariant()}{(_corrigeNumero is { } n ? $" nº {n}" : null)}"
+        : _tipo is null ? "Novo documento" : $"Novo documento: {NomeDoTipo.ToLowerInvariant()}";
 
     private string Contexto => string.Join(" · ", new[] { Passos[Math.Clamp(_passo, 1, Passos.Count) - 1].Nome, _paciente }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
@@ -204,6 +212,7 @@
             if (_pacienteId is { } id) await LerDoPacienteAsync(id);
             _primeiro = _pacienteId is null ? 1 : 2;
             _passo = Rascunho is not null && _tipo is not null ? 3 : _primeiro;
+            if (_corrigeId is not null && _tipo is not null) _primeiro = 3; // v119: corrigir não troca o paciente nem o tipo
         }
 
         _aberto = Aberto;
@@ -213,6 +222,7 @@
     {
         (_passo, _primeiro, _tipo, _texto, _titulo, _especialidade, _cid, _dias, _itens, _orientacoes, _exame, _indicacao) =
             (1, 1, null, null, null, null, null, "1", null, null, null, null);
+        (_corrigeId, _corrigeNumero, _motivoDaCorrecao, _atendimentoDaCorrecao) = (null, null, null, null);
         (_modeloId, _assinanteId, _cidAutorizado, _r, _quem, _ficha, _alertas, _zoomReal, _falhaDaFicha, _medidas) = (null, null, false, null, null, null, [], false, false, new MedidasDoFluxo());
     }
 
@@ -223,6 +233,8 @@
         _cidAutorizado = !string.IsNullOrWhiteSpace(r.Cid);
         if (_tipo is "laudo" or "termo") _titulo = r.Titulo;
         if (r.Dias is { } d) _dias = d.ToString(Formato.PtBr);
+        (_corrigeId, _corrigeNumero, _atendimentoDaCorrecao) = (r.CorrigeId, r.CorrigeNumero, r.AtendimentoId);
+        if (r.Medidas is { Count: > 0 } medidas) _medidas.Medidas = medidas; // v119: o laudo corrigido volta com as medidas que tinha
         if (r.Itens.Count > 0)
         {
             if (_tipo == "exame") _exame = r.Itens[0];
@@ -412,7 +424,7 @@
     private async Task EmitirAsync(bool confirmouAlergia)
     {
         if (_gravando || _tipo is not { } tipo || _pacienteId is not { } paciente) return;
-        if (AConferir(tipo) is { } aConferir && _conferir is not null && !await _conferir.PodeSeguirAsync(aConferir, NoAtendimento ? AtendimentoId : null, paciente, NomeDoTipo.ToLowerInvariant())) return;
+        if (AConferir(tipo) is { } aConferir && _conferir is not null && !await _conferir.PodeSeguirAsync(aConferir, AtendimentoDaEmissao, paciente, NomeDoTipo.ToLowerInvariant())) return;
         if (tipo == "receita" && !confirmouAlergia)
         {
             try { _alertas = await Clinico.AlertasDeAlergiaAsync(paciente, Linhas()); }
@@ -421,7 +433,9 @@
         }
 
         var assinante = EscolheAssinante ? Assinante?.ProfissionalId : null;
-        if (NoAtendimento && AtendimentoId is { } atendimento) { await EmitirNoAtendimentoAsync(atendimento, tipo, confirmouAlergia); return; }
+        // v119: a correção grava junto com o documento novo (o antigo fica cancelado, apontando para ele); desistir não grava nada.
+        using var correcao = _corrigeId is { } antigo ? CorrecaoDoDocumento.Abrir(antigo, _motivoDaCorrecao) : null;
+        if (AtendimentoDaEmissao is { } atendimento) { await EmitirNoAtendimentoAsync(atendimento, tipo, confirmouAlergia); return; }
         _gravando = true;
         try
         {
@@ -594,20 +608,26 @@
 
     private RenderFragment PassoTexto => __builder =>
     {
+        @if (_corrigeId is not null)
+        {
+            <Aviso Tipo="info" Compacto="true" data-aviso-correcao>Ao emitir, este sai com um número novo e o nº @_corrigeNumero fica cancelado, apontando para ele. Fechar sem emitir não muda nada.</Aviso>
+            <CampoTexto Rotulo="Motivo da correção" Id="nd-motivo-correcao" @bind-Valor="_motivoDaCorrecao" Opcional="true" Maximo="200"
+                        Exemplo="Medida do lobo direito trocada" Dica="Vai junto do cancelamento do documento antigo." data-campo-motivo-correcao />
+        }
         @switch (_tipo)
         {
             case "receita":
                 <AlertaDeAlergiaNaReceita Alertas="_alertas" AoConfirmar="() => EmitirAsync(true)" AoRevisar="() => _alertas = []" />
                 <BuscaDeMedicamento Id="nd-busca-med" AoEscolher="AcrescentarItem" />
                 <Campo Rotulo="Medicamentos (um por linha)" Id="nd-itens" Erro="@_r?.Erro("Itens")">
-                    <textarea class="entrada" id="nd-itens" rows="5" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _alertas = []; }" data-campo-itens-novo></textarea>
+                    <AreaDeTexto class="entrada" id="nd-itens" Valor="@_itens" ValorChanged="v => { _itens = v; _alertas = []; }" rows="5" data-campo-itens-novo />
                 </Campo>
                 <AvisoDeNotificacao Itens="@_itens" />
                 <CampoTexto Rotulo="Orientações" Id="nd-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
                 break;
             case "controle":
                 <Campo Rotulo="Medicamentos (um por linha, com a quantidade por extenso)" Id="nd-itens" Erro="@_r?.Erro("Itens")" Dica="Sai em duas vias (farmácia e paciente). Só quem assina emite.">
-                    <textarea class="entrada" id="nd-itens" rows="5" value="@_itens" @oninput="e => _itens = e.Value?.ToString()" data-campo-controle-novo></textarea>
+                    <AreaDeTexto class="entrada" id="nd-itens" @bind-Valor="_itens" rows="5" data-campo-controle-novo />
                 </Campo>
                 break;
             case "exame":
@@ -629,7 +649,7 @@
                 }
                 <Campo Rotulo="@(_tipo switch { "encaminhamento" => "Motivo", "atestado" => "Observação", _ => "Texto" })" Id="@IdDoTexto" Erro="@_r?.Erro("Texto")"
                        Opcional="@(_tipo == "atestado")">
-                    <textarea class="entrada doc-editor" id="@IdDoTexto" rows="@(_tipo == "atestado" ? 3 : 9)" value="@_texto" @oninput="e => _texto = e.Value?.ToString()" data-campo-texto-novo></textarea>
+                    <AreaDeTexto class="entrada doc-editor" id="@IdDoTexto" @bind-Valor="_texto" rows="@(_tipo == "atestado" ? 3 : 9)" data-campo-texto-novo />
                 </Campo>
                 @AvisoDoQueFalta
                 <BotaoDeDitado Alvo="@IdDoTexto" Ligado="_ditadoLigado" />

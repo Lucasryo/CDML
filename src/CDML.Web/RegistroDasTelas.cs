@@ -363,7 +363,9 @@ public static class RegistroDasTelas
         servicos.AddScoped<CDML.Aplicacao.Recepcao.Apoio.IServicoDoMelhorHorario>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().MelhorHorario(sp));
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Recepcao.AFazer.IServicoDoAFazer>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().AFazer(sp)));   // v115
         // Documentos profissionais (dono, 26/11/2026): o serviço de verdade sobre os dados fictícios; o Master emite em nome da Dra. Lívia.
-        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IDocumentosProfissionais>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().DocumentosProfissionais(sp)));
+        servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IDocumentosProfissionais>(sp => new DocumentosProfissionaisDaPrevia(
+            sp.GetRequiredService<RecepcaoDaPrevia>().DocumentosProfissionais(sp), sp.GetRequiredService<ConsultorioDaPrevia>(), sp.GetRequiredService<ClinicoDaPrevia>(),
+            sp.GetRequiredService<CDML.Aplicacao.Portas.IUsuarioAtual>(), () => sp.GetRequiredService<IClinicoNaTela>()))); // v119: o "Corrigir" sobre os documentos da prévia
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.IMedidasDosLaudos>(sp => sp.GetRequiredService<ConsultorioDaPrevia>().MedidasDosLaudos(sp))); // v111
         // Rodada v84: o exame DICOM na prévia, o serviço de verdade sobre os dados e os arquivos da prévia.
         servicos.Replace(ServiceDescriptor.Scoped<CDML.Aplicacao.Consultorio.Dicom.IServicoDeExamesDicom>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().ExamesDicom(sp)));

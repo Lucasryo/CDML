@@ -22,7 +22,7 @@
         <legend class="so-leitor">Registrar recebimento</legend>
         <span>Recebi</span>
         <label class="so-leitor" for="r-valor">Valor</label>
-        <input id="r-valor" class="@CampoFrase("Valor", valor is > 0)" inputmode="decimal" value="@_valorTexto" @oninput="e => _valorTexto = e.Value?.ToString()" data-foco
+        <input id="r-valor" class="@CampoFrase("Valor", valor is > 0)" inputmode="decimal" @bind="_valorTexto" @bind:event="oninput" data-foco
                aria-invalid="@(_resultado?.Erro("Valor") is not null ? "true" : null)" disabled="@(t is null)" />
         <span>de</span>
         <span data-devedor-na-frase>@(_titulo is null ? "quem pagou" : PrimeiroNome(_titulo.Devedor))</span>

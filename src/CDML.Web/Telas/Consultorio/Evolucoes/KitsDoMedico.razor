@@ -66,14 +66,14 @@ else
                 <CampoTexto Rotulo="CIDs" Id="kit-cids" @bind-Valor="f.Cids" Opcional="true" Exemplo="I10, I11.9" Dica="Separe por vírgula. A busca do atendimento acha pelo CID." Erro="@_r?.Erro("Cids")" />
             </div>
             <Campo Rotulo="Texto da evolução" Id="kit-texto" Opcional="true" Erro="@_r?.Erro("TextoDaEvolucao")" Dica="Com os campos a preencher (ex.: PA: ___ mmHg).">
-                <textarea class="entrada atendimento-texto" id="kit-texto" rows="4" value="@f.Texto" @oninput="e => f.Texto = e.Value?.ToString()" data-kit-texto></textarea>
+                <AreaDeTexto class="entrada atendimento-texto" id="kit-texto" @bind-Valor="f.Texto" rows="4" data-kit-texto />
             </Campo>
             <div class="grade grade--2">
                 <Campo Rotulo="Receita (um item por linha)" Id="kit-itens" Opcional="true" Erro="@_r?.Erro("ItensDaReceita")" Dica="Medicamento, dose, como tomar e por quantos dias.">
-                    <textarea class="entrada" id="kit-itens" rows="4" value="@f.Itens" @oninput="e => f.Itens = e.Value?.ToString()" data-kit-itens></textarea>
+                    <AreaDeTexto class="entrada" id="kit-itens" @bind-Valor="f.Itens" rows="4" data-kit-itens />
                 </Campo>
                 <Campo Rotulo="Exames (um por linha)" Id="kit-exames" Opcional="true" Erro="@_r?.Erro("Exames")">
-                    <textarea class="entrada" id="kit-exames" rows="4" value="@f.Exames" @oninput="e => f.Exames = e.Value?.ToString()" data-kit-exames></textarea>
+                    <AreaDeTexto class="entrada" id="kit-exames" @bind-Valor="f.Exames" rows="4" data-kit-exames />
                 </Campo>
                 <CampoTexto Rotulo="Orientações" Id="kit-orientacoes" @bind-Valor="f.Orientacoes" Opcional="true" Erro="@_r?.Erro("Orientacoes")" />
                 <CampoTexto Rotulo="Retorno em quantos dias" Id="kit-retorno" Numerico="true" Maximo="3" @bind-Valor="f.Retorno" Opcional="true" Erro="@_r?.Erro("RetornoEmDias")" />

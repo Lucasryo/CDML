@@ -4,7 +4,7 @@
 
 <div class="clinico-busca" data-busca-medicamento>
     <label class="campo__rotulo" for="@Id">Buscar na base</label>
-    <input class="entrada" id="@Id" type="search" autocomplete="off" value="@_termo" @oninput="BuscarAsync" placeholder="Nome ou princípio ativo"
+    <input class="entrada" id="@Id" type="search" autocomplete="off" @bind:get="_termo" @bind:set="BuscarAsync" @bind:event="oninput" placeholder="Nome ou princípio ativo"
            aria-controls="@($"{Id}-resultados")" aria-describedby="@($"{Id}-dica")" data-campo-busca-medicamento />
     <span id="@($"{Id}-dica")" class="t-12 suave">Não achou? Escreva livre nos medicamentos.</span>
     @if (_resultados.Count > 0)
@@ -35,9 +35,9 @@
     private IReadOnlyList<MedicamentoNaBusca> _resultados = [];
     private bool _buscando;
 
-    private async Task BuscarAsync(ChangeEventArgs e)
+    private async Task BuscarAsync(string? termo)
     {
-        _termo = e.Value?.ToString() ?? string.Empty;
+        _termo = termo ?? string.Empty;
         if (_termo.Trim().Length < 2) { _resultados = []; return; }
         _buscando = true;
         try { _resultados = await Clinico.BuscarMedicamentosAsync(_termo); }

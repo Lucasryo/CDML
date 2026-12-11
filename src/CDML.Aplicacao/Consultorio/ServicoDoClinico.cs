@@ -227,7 +227,14 @@ public sealed class ConsultasDoClinico(IDadosDoFinanceiro dados, IUsuarioAtual u
             .ConfigureAwait(false);
         var (paciente, _) = await PacienteAsync(pacienteId, ct).ConfigureAwait(false);
         var autor = await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false);
-        return lista.Select(d => NaTela(d, paciente, autor)).ToList();
+        var numeros = lista.ToDictionary(d => d.Id, d => d.Numero);
+        var eu = (await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false))?.Id;
+        return lista.Select(d => NaTela(d, paciente, autor) with
+        {
+            Corrige = PodeCorrigir(d, eu),
+            CorrigeNumero = d.CorrigeId is { } c ? numeros.GetValueOrDefault(c) : null,
+            SubstituidoPorNumero = d.SubstituidoPorId is { } s ? numeros.GetValueOrDefault(s) : null,
+        }).ToList();
     }
 
     public async Task<ConferenciaDoDocumento?> ConferirAsync(string? codigo, CancellationToken ct = default)
@@ -245,8 +252,12 @@ public sealed class ConsultasDoClinico(IDadosDoFinanceiro dados, IUsuarioAtual u
 
         var nome = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(x => x.Id == d.PacienteId).Select(x => x.Nome), ct).ConfigureAwait(false) ?? string.Empty;
         var autor = await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false);
+        var substituto = d.SubstituidoPorId is { } s
+            ? await Dados.PrimeiroAsync(Dados.Ler<DocumentoNaCentralDeDocumentos>().Where(x => x.Id == s).Select(x => new { x.Ano, x.Sequencia }), ct).ConfigureAwait(false)
+            : null;
         return new ConferenciaDoDocumento(d.Tipo, d.Titulo, d.Numero, DateOnly.FromDateTime(d.EmitidoEm.DateTime), autor(d.ProfissionalNome)!,
-            DocumentoNaCentralDeDocumentos.Iniciais(nome), d.Situacao, d.CanceladoEm is { } x ? DateOnly.FromDateTime(x.DateTime) : null);
+            DocumentoNaCentralDeDocumentos.Iniciais(nome), d.Situacao, d.CanceladoEm is { } x ? DateOnly.FromDateTime(x.DateTime) : null,
+            substituto is null ? null : DocumentoNaCentralDeDocumentos.Formatar(substituto.Ano, substituto.Sequencia));
     }
 
     public async Task<IReadOnlyList<LeituraDoProntuarioNaTela>> LeiturasAsync(FiltroDeLeituras filtro, CancellationToken ct = default)

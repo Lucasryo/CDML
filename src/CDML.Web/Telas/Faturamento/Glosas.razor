@@ -453,9 +453,8 @@
         {
             <div class="campo@(_resultado?.Erro("Justificativa") is not null ? " campo--erro" : "")">
                 <label class="rotulo" for="rec-justificativa">Justificativa</label>
-                <textarea class="entrada" id="rec-justificativa" rows="6" maxlength="@RecursoDeGlosa.MaximoDaJustificativa" value="@_justificativa" data-foco
-                          aria-describedby="rec-justificativa-dica@(_resultado?.Erro("Justificativa") is not null ? " rec-justificativa-erro" : "")"
-                          @oninput="e => _justificativa = e.Value?.ToString()"></textarea>
+                <AreaDeTexto class="entrada" id="rec-justificativa" @bind-Valor="_justificativa" rows="6" maxlength="@RecursoDeGlosa.MaximoDaJustificativa" data-foco
+                          aria-describedby="@("rec-justificativa-dica" + (_resultado?.Erro("Justificativa") is not null ? " rec-justificativa-erro" : ""))" />
                 @if (_resultado?.Erro("Justificativa") is { } ej) {<p class="erro-msg" id="rec-justificativa-erro"><Icone Nome="erro" /><span>@ej</span></p>}
                 <p class="dica" id="rec-justificativa-dica" data-contador>@($"{(_justificativa ?? string.Empty).Length} de {RecursoDeGlosa.MaximoDaJustificativa} caracteres. Copie no portal do convênio: o sistema não envia.")</p>
             </div>

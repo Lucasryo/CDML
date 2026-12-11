@@ -58,7 +58,8 @@ public class ManualVisualTests : ContextoDasTelas
     public void Todo_componente_do_Design_esta_no_manual_ou_nas_telas()
     {
         var pasta = Path.Combine(Raiz, "src", "CDML.Web", "Design");
-        var componentes = Directory.GetFiles(pasta, "*.razor").Select(Path.GetFileNameWithoutExtension).ToHashSet();
+        // As subpastas do Design (Escrita, Pix…) contam também: o componente que mudou de pasta segue no manual (v119).
+        var componentes = Directory.GetFiles(pasta, "*.razor", SearchOption.AllDirectories).Select(Path.GetFileNameWithoutExtension).ToHashSet();
         var documentados = ManualVivo.Mostrados.Concat(ManualVivo.NasTelas.Keys).ToList();
         documentados.Should().OnlyHaveUniqueItems("um componente fica num lugar só");
         componentes.Except(documentados).Should().BeEmpty("componente novo entra no manual (Mostrados) ou em NasTelas, com o porquê");

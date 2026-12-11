@@ -60,7 +60,7 @@ else
             <CampoTexto Rotulo="Atalho" Id="atalho-nome" @bind-Valor="f.Atalho" Maximo="@AtalhoDeTexto.AtalhoMaximo" Exemplo=";normal" Classe="larg-campo-curto"
                         Dica="Começa com ponto e vírgula; só letras, números e hífen, sem espaço." Erro="@_r?.Erro("Atalho")" data-foco />
             <Campo Rotulo="Texto" Id="atalho-texto" Erro="@_r?.Erro("Texto")" Dica="@($"{(f.Texto ?? string.Empty).Length} de {AtalhoDeTexto.TextoMaximo} letras.")">
-                <textarea class="entrada atendimento-texto" id="atalho-texto" rows="6" maxlength="@AtalhoDeTexto.TextoMaximo" value="@f.Texto" @oninput="e => f.Texto = e.Value?.ToString()" data-atalho-texto></textarea>
+                <AreaDeTexto class="entrada atendimento-texto" id="atalho-texto" @bind-Valor="f.Texto" rows="6" maxlength="@AtalhoDeTexto.TextoMaximo" data-atalho-texto />
             </Campo>
         }
     </ChildContent>

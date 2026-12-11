@@ -41,7 +41,26 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
             var prof = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == at.ProfissionalId), ct).ConfigureAwait(false);
             var autor = await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false);
             var cabecalho = await FichaDoDocumento.CabecalhoAsync(Dados, at.PacienteId, Hoje, ct).ConfigureAwait(false);
-            documentos.AddRange(docs.Select(d => NaTela(d, paciente, idade, cpf, prof, config, autor) with { DadosDoPaciente = cabecalho }));
+            // v119 (revisão da Qualidade): cada documento com a situação na central. O cancelado pela correção fica na lista, marcado
+            // "substituído pelo nº X" e sem Corrigir; o "Corrigir" é o mesmo PodeCorrigir da Central e de Documentos emitidos.
+            var origens = docs.Select(d => d.Id).ToList();
+            var centrais = await Dados.ListarAsync(Dados.Ler<DocumentoNaCentralDeDocumentos>().Where(x => origens.Contains(x.OrigemId)), ct).ConfigureAwait(false);
+            var substitutos = centrais.Where(x => x.SubstituidoPorId is not null).Select(x => x.SubstituidoPorId!.Value).ToList();
+            Dictionary<Guid, string> numeros = substitutos.Count == 0 ? []
+                : (await Dados.ListarAsync(Dados.Ler<DocumentoNaCentralDeDocumentos>().Where(x => substitutos.Contains(x.Id)), ct)
+                    .ConfigureAwait(false)).ToDictionary(x => x.Id, x => x.Numero);
+            var naCentral = centrais.ToDictionary(x => x.OrigemId);
+            documentos.AddRange(docs.Select(d =>
+            {
+                var c = naCentral.GetValueOrDefault(d.Id);
+                return NaTela(d, paciente, idade, cpf, prof, config, autor) with
+                {
+                    DadosDoPaciente = cabecalho,
+                    Corrige = c is not null && PodeCorrigir(c, eu),
+                    Cancelado = c?.Situacao == SituacaoNaCentral.Cancelado,
+                    SubstituidoPorNumero = c?.SubstituidoPorId is { } s ? numeros.GetValueOrDefault(s) : null,
+                };
+            }));
         }
 
         var fichas = await Dados.ListarAsync(Dados.Ler<FichaPreenchida>().Where(f => f.AtendimentoId == at.Id), ct).ConfigureAwait(false);

@@ -176,7 +176,62 @@ public abstract class BaseDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtual 
             registro.Assinar(o.ProfissionalId, null);
         }
 
+        if (CorrecaoDoDocumento.EmCurso is { } correcao)
+        {
+            await SubstituirAsync(correcao, registro, ct).ConfigureAwait(false);
+        }
+
         return registro;
+    }
+
+    /// <summary>
+    /// v119, quem CORRIGE um documento (a regra num lugar só: o botão, o rascunho e a gravação): quem atende e pode emitir de novo com o
+    /// mesmo assinante (a regra do Duplicar: o profissional, o que ele assinou; o Master, em nome) E pode cancelar o antigo (a regra de
+    /// hoje: quem emitiu, a gestão, ou o profissional em cujo nome foi emitido). Só o válido; a declaração de comparecimento não se
+    /// corrige (sai da chegada e da saída do dia). <paramref name="profissionalId"/>: o profissional ligado ao usuário, se houver.
+    /// </summary>
+    protected bool PodeCorrigir(DocumentoNaCentralDeDocumentos d, Guid? profissionalId)
+    {
+        ArgumentNullException.ThrowIfNull(d);
+        if (!Usuario.Pode(PermissoesDoConsultorio.Atender) || d.Situacao != SituacaoNaCentral.Valido || d.Tipo == TipoNaCentral.DeclaracaoDeComparecimento)
+        {
+            return false;
+        }
+
+        var assinou = d.AssinanteId is { } a ? profissionalId == a : d.EmitidoPorId == Usuario.Id;
+        // O documento do atendimento sai de novo pelo atendimento, e no atendimento só quem atendeu escreve (MeuAtendimentoAsync):
+        // ninguém o corrige em nome de outro.
+        var emite = profissionalId is not null ? assinou : d.AtendimentoId is null && Usuario.Pode(PermissoesDoConsultorio.EmitirEmNome);
+        var cancela = d.EmitidoPorId == Usuario.Id || Usuario.Pode(PermissoesDoConsultorio.VerLeiturasDoProntuario) || (d.EmitidoEmNome && assinou);
+        return emite && cancela;
+    }
+
+    /// <summary>
+    /// v119, o botão "Corrigir": o documento antigo fica cancelado e aponta para o novo, na MESMA gravação (quem chama salva uma vez só).
+    /// Corrige quem pode emitir de novo com o mesmo assinante (a regra do Duplicar) E pode cancelar o antigo (a regra de hoje: quem
+    /// emitiu, a gestão, ou o profissional em cujo nome foi emitido). Recusa sobe como regra: nada é gravado.
+    /// </summary>
+    private async Task SubstituirAsync(CorrecaoDoDocumento.Pedido correcao, DocumentoNaCentralDeDocumentos novo, CancellationToken ct)
+    {
+        var antigo = await ObterAsync(Dados.Consultar<DocumentoNaCentralDeDocumentos>().Where(x => x.Id == correcao.AntigoId),
+            "O documento a corrigir não foi encontrado: recarregue a tela.", "corrige", ct).ConfigureAwait(false);
+        var eu = await ProfissionalDoUsuarioAsync(ct).ConfigureAwait(false);
+        if (!PodeCorrigir(antigo, eu?.Id))
+        {
+            throw new SemPermissaoException("Só quem pode emitir e cancelar este documento o corrige.");
+        }
+
+        if (novo.AssinanteId != antigo.AssinanteId && antigo.AssinanteId is not null)
+        {
+            throw new Dominio.Financeiro.RegraVioladaException("A correção sai com o mesmo profissional que assinou o documento.", "assinante");
+        }
+
+        antigo.SubstituirPor(novo, correcao.Motivo, AutorClinico, Agora);
+        var rotulo = RotulosDosDocumentos.Rotulo(novo.Tipo);
+        Auditar("consultorio.documento-corrigido", nameof(DocumentoNaCentralDeDocumentos), antigo.Id,
+            $"{rotulo} nº {antigo.Numero} ({antigo.Codigo}) substituído pelo nº {novo.Numero}", antigo.MotivoDoCancelamento);
+        Auditar("consultorio.documento-correcao", nameof(DocumentoNaCentralDeDocumentos), novo.Id,
+            $"{rotulo} nº {novo.Numero} ({novo.Codigo}) corrige o nº {antigo.Numero}", correcao.Motivo);
     }
 
     /// <summary>

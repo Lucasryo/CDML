@@ -16,7 +16,7 @@
         else
         {
             <Campo Rotulo="O que aconteceu?" Id="rp-texto" Opcional="true" Dica="Sem nome, CPF ou dado de paciente.">
-                <textarea class="entrada" id="rp-texto" rows="3" maxlength="@RelatosDeProblema.MaximoDoComentario" value="@_comentario" @oninput="e => _comentario = e.Value?.ToString()" data-relato-texto></textarea>
+                <AreaDeTexto class="entrada" id="rp-texto" @bind-Valor="_comentario" rows="3" maxlength="@RelatosDeProblema.MaximoDoComentario" data-relato-texto />
             </Campo>
             <div class="pilha g-8">
                 <p class="t-12 suave">Vai junto: a tela, os seus últimos cliques e este desenho da tela, sem nenhum texto.</p>

@@ -49,7 +49,10 @@ public sealed record DocumentoClinicoNaTela(
     string? CodigoDeConferencia = null,
     IReadOnlyList<CampoDaFicha>? DadosDoPaciente = null,
     Guid? ProfissionalId = null,
-    IReadOnlyList<MedidaDoLaudo>? Medidas = null);
+    IReadOnlyList<MedidaDoLaudo>? Medidas = null,
+    bool Corrige = false,
+    bool Cancelado = false,
+    string? SubstituidoPorNumero = null);
 
 /// <summary>
 /// A clínica no rodapé de todo documento impresso do consultório: nome, endereço, telefone e CNPJ, da configuração (Configuração ›

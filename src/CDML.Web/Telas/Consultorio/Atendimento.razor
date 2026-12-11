@@ -199,8 +199,8 @@ else
                     </div>
                     @* v116 (dono): a caixa do texto ocupa toda a altura que sobra na aba (a página não rola em 1024 e acima). *@
                     <Campo Rotulo="Evolução" Id="at-texto" Erro="@ErroDaEvolucao" Classe="atendimento-evolucao__campo">
-                        <textarea class="entrada atendimento-texto" id="at-texto" rows="16" data-cresce value="@_ev.Texto" @oninput="e => Mudou(() => _ev.Texto = e.Value?.ToString())"
-                                  aria-invalid="@(ErroDaEvolucao is not null ? "true" : null)" @ref="_campoDaEvolucao" data-campo-evolucao></textarea>
+                        <AreaDeTexto class="entrada atendimento-texto" id="at-texto" Valor="@_ev.Texto" ValorChanged="v => Mudou(() => _ev.Texto = v)" rows="16" data-cresce
+                                  aria-invalid="@(ErroDaEvolucao is not null ? "true" : null)" @ref="_campoDaEvolucao" data-campo-evolucao />
                     </Campo>
                 }
                 else
@@ -222,7 +222,7 @@ else
                     {
                         <form class="pilha g-8" @onsubmit="AdendoAsync" @onsubmit:preventDefault data-form-adendo>
                             <Campo Rotulo="Adendo" Id="at-adendo" Opcional="true" Erro="@_rAdendo?.Erro("Texto")" Dica="Corrige ou completa sem apagar o que estava escrito; fica com o seu nome e a hora.">
-                                <textarea class="entrada" id="at-adendo" rows="6" value="@_adendo" @oninput="e => _adendo = e.Value?.ToString()"></textarea>
+                                <AreaDeTexto class="entrada" id="at-adendo" @bind-Valor="_adendo" rows="6" />
                             </Campo>
                             <BotaoDeDitado Alvo="at-adendo" Ligado="_ditadoLigado" /><CDML.Web.Telas.Consultorio.Escrita.AtalhosNoCampo Alvos="at-adendo" />
                             <div><Botao Enviar="true" RotuloAoGravar="Gravando…" data-acao="adendo">Gravar adendo</Botao></div>
@@ -256,11 +256,11 @@ else
                 {
                     <CDML.Web.Telas.Consultorio.Clinico.BuscaDeMedicamento Id="at-busca-med" AoEscolher="AcrescentarItem" />
                     <Campo Rotulo="Medicamentos (um por linha)" Id="at-itens" Erro="@(_itensMudou ? null : _rReceita?.Erro("Itens"))" Opcional="@(a.Prescricoes.Count > 0)">
-                        <textarea class="entrada" id="at-itens" @ref="_campoDosItens" rows="8" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _itensMudou = true; _alertas = []; }" placeholder="Medicamento, dose, como tomar e por quantos dias" data-campo-itens></textarea>
+                        <AreaDeTexto class="entrada" id="at-itens" Valor="@_itens" ValorChanged="v => { _itens = v; _itensMudou = true; _alertas = []; }" @ref="_campoDosItens" rows="8" placeholder="Medicamento, dose, como tomar e por quantos dias" data-campo-itens />
                     </Campo>
                     <CDML.Web.Telas.Consultorio.Clinico.AvisoDeNotificacao Itens="@_itens" />
                     <Campo Rotulo="Orientações" Id="at-orientacoes" Opcional="true">
-                        <textarea class="entrada" id="at-orientacoes" rows="6" value="@_orientacoes" @oninput="e => _orientacoes = e.Value?.ToString()"></textarea>
+                        <AreaDeTexto class="entrada" id="at-orientacoes" @bind-Valor="_orientacoes" rows="6" />
                     </Campo>
                     @* C38: o aviso vale para o texto conferido; mudar a receita apaga o aviso (o "Emitir mesmo assim" nunca emite um texto que não foi conferido). *@
                     <CDML.Web.Telas.Consultorio.Clinico.AlertaDeAlergiaNaReceita Alertas="_alertas" AoConfirmar="() => PrescreverAsync(true)" AoRevisar="() => _alertas = []" />
@@ -659,7 +659,7 @@ else
         if (_rEvolucao.Ok) { _sinaisGravados = informada.Sinais; _pendente = false; _salvoEm = Relogio.Agora; _rEvolucao = null; _a = a with { Evolucao = Vazio(_ev.Texto), EvolucaoAlteradaEm = _salvoEm }; }
     }
 
-    private ElementReference _campoDaEvolucao;
+    private AreaDeTexto? _campoDaEvolucao;
 
     /// <summary>O erro do campo Evolução: o do salvamento ("Texto") ou o da finalização ("evolucao", do domínio).</summary>
     private string? ErroDaEvolucao => _rEvolucao?.Erro("Texto") ?? _rEvolucao?.Erro("evolucao") ?? _rEvolucao?.Erro("Evolucao");
@@ -679,7 +679,7 @@ else
             if (ErroDaEvolucao is not null)
             {
                 StateHasChanged();
-                try { await _campoDaEvolucao.FocusAsync(); }
+                try { if (_campoDaEvolucao is not null) await _campoDaEvolucao.FocarAsync(); }
                 catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException) { }
             }
 

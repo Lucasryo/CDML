@@ -16,7 +16,8 @@ public sealed record FiltroDeEmitidos(
 /// <summary>
 /// Uma linha da aba: o que a lista mostra, sem conteúdo clínico (só o título que vai no papel). <paramref name="EmitidoPor"/> vem
 /// quando alguém emitiu em nome de quem assina. <paramref name="Imprime"/>: válido e, na receita de controle especial, só quem lê o
-/// prontuário (a 2ª via de controlada é do médico).
+/// prontuário (a 2ª via de controlada é do médico). <paramref name="Corrige"/> (v119): a pessoa pode corrigir este documento (a regra de
+/// <c>BaseDoConsultorio.PodeCorrigir</c>); a tela mostra "Corrigir" só então.
 /// </summary>
 public sealed record LinhaDeEmitido(
     Guid Id,
@@ -30,7 +31,9 @@ public sealed record LinhaDeEmitido(
     string? EmitidoPor,
     DateTimeOffset EmitidoEm,
     SituacaoNaCentral Situacao,
-    bool Imprime);
+    bool Imprime,
+    bool Corrige = false,
+    Guid? AtendimentoId = null);
 
 /// <summary>A página da aba, se a pessoa vê todos (aparece o filtro "Profissional") e os profissionais para esse filtro.</summary>
 public sealed record EmitidosNaTela(Pagina<LinhaDeEmitido> Pagina, bool VeTodos, IReadOnlyList<OpcaoDeLista> Profissionais);

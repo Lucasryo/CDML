@@ -10,8 +10,7 @@
     {
         <label class="escolha-lista__busca">
             <span class="so-leitor">@RotuloDaBusca</span><Icone Nome="busca" />
-            <input class="entrada" type="search" id="@($"{Id}-busca")" placeholder="@RotuloDaBusca" value="@_busca" autocomplete="off"
-                   @oninput="e => _busca = e.Value?.ToString() ?? string.Empty" data-busca-da-lista />
+            <input class="entrada" type="search" id="@($"{Id}-busca")" placeholder="@RotuloDaBusca" @bind:get="_busca" @bind:set="v => _busca = v ?? string.Empty" @bind:event="oninput" autocomplete="off" data-busca-da-lista />
         </label>
     }
     @{ var visiveis = Visiveis(); }
