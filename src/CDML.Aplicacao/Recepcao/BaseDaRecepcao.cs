@@ -243,6 +243,7 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
                 {
                     TabelaDoConvenioId = a.TabelaDoConvenioId,
                     SemPacote = a.SemPacote,
+                    CanceladoEm = a.CanceladoEm,
                     Pacote = pacotes.GetValueOrDefault(a.Id)?.Frase,
                     PacoteAcabando = pacotes.GetValueOrDefault(a.Id) is { } cobertura && (cobertura.Acabando || cobertura.Vencendo),
                     FormaPaga = formas.GetValueOrDefault(a.Id),

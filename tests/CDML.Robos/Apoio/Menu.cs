@@ -35,6 +35,7 @@ public static class Menu
         ["Conversas"] = ("Recepção", "Contato com pacientes", "recepcao/conversas"),
         ["Pacientes para voltar"] = ("Recepção", "Contato com pacientes", "recepcao/retencao"),
         ["Minha agenda"] = ("Consultório", "Meu dia", "minha-agenda"),
+        ["Documentos emitidos"] = ("Consultório", "Documentos", "consultorio/documentos/emitidos"),
         ["Conferir documento"] = ("Consultório", "Documentos", "consultorio/conferir"),
         ["Notas fiscais"] = ("Financeiro", "Contas a receber", "notas-fiscais"),
         ["Contas recorrentes"] = ("Financeiro", "Contas a pagar", "recorrentes"),

@@ -1378,6 +1378,20 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<DateTimeOffset?>("IniciadoEm")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("MotivoDoPacienteErrado")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("PacienteErradoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PacienteErradoPorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PacienteErradoPorNome")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<Guid>("PacienteId")
                         .HasColumnType("uuid");
 
@@ -1778,6 +1792,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
+                    b.Property<string>("MotivoDaRemocao")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<bool>("NoPortal")
                         .HasColumnType("boolean");
 
@@ -1794,6 +1812,16 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<Guid>("PacienteId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("RemovidoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RemovidoPorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RemovidoPorNome")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.HasKey("Id");
 
@@ -2480,6 +2508,48 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.HasIndex("AgendamentoId", "Ativo");
 
                     b.ToTable("ProcedimentosNosAtendimentos", "cdml");
+                });
+
+            modelBuilder.Entity("CDML.Dominio.Consultorio.RegistroRetiradoDoProntuario", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AtendimentoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Conteudo")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("CopiadoParaAtendimentoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("Em")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("PacienteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PorNome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtendimentoId");
+
+                    b.ToTable("RegistrosRetiradosDoProntuario", "cdml");
                 });
 
             modelBuilder.Entity("CDML.Dominio.Consultorio.ResultadoDeExame", b =>
@@ -7849,6 +7919,7 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .HasColumnType("uuid");
 
                     b.Property<int>("Situacao")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer");
 
                     b.Property<string>("Telefone")
@@ -7893,6 +7964,16 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<DateOnly?>("DataDeNascimento")
                         .HasColumnType("date");
 
+                    b.Property<Guid?>("MesclaPedidaComId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("MesclaPedidaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MesclaPedidaPorNome")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<DateTimeOffset?>("MescladoEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -7902,6 +7983,10 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<string>("MescladoPorNome")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("MotivoDoPedidoDeMescla")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
 
                     b.Property<string>("NomeSocial")
                         .HasMaxLength(200)
@@ -9981,6 +10066,15 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.HasOne("CDML.Dominio.Recepcao.PrecoDoParticular", null)
                         .WithMany()
                         .HasForeignKey("PrecoDoParticularId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CDML.Dominio.Consultorio.RegistroRetiradoDoProntuario", b =>
+                {
+                    b.HasOne("CDML.Dominio.Consultorio.AtendimentoClinico", null)
+                        .WithMany()
+                        .HasForeignKey("AtendimentoId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

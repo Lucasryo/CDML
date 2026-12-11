@@ -27,9 +27,6 @@ public static class TiposDePendencia
     /// <summary>Linhas do extrato sem par → conciliação.</summary>
     public const string Conciliar = "conciliar";
 
-    /// <summary>Caixa aberto desde um dia anterior → caixa (ReferenciaId = sessão).</summary>
-    public const string CaixaAberto = "caixa-aberto";
-
     /// <summary>Mês anterior ainda aberto → fechamento do mês.</summary>
     public const string FecharMes = "fechar-mes";
 
@@ -51,14 +48,17 @@ public static class TiposDePendencia
     /// <summary>v117 (TOP5 item 3): contas a pagar que vencem em até 3 dias → Contas a pagar (A vencer).</summary>
     public const string PagarVencendo = "pagar-vencendo";
 
+    /// <summary>v118 (M7): cadastros duplicados que a recepção pediu para mesclar → Pacientes (quem tem Recepcao.MesclarPacientes).</summary>
+    public const string MesclasPedidas = "mesclas-pedidas";
+
     /// <summary>Só no próximo passo: nenhuma conta financeira cadastrada → cadastro de contas.</summary>
     public const string CadastrarContas = "cadastrar-contas";
 
     /// <summary>Só no próximo passo: plano de contas vazio → criar o plano inicial.</summary>
     public const string CriarPlanoDeContas = "criar-plano-de-contas";
 
-    public static IReadOnlyList<string> Todos { get; } = [ReceberVencidas, PagarVencidas, Aprovar, Conciliar, CaixaAberto, FecharMes, ConfigurarPix, CadastrarContas, CriarPlanoDeContas, GlosasComPrazo, RepassesAFechar,
-        AtendidosSemConta, DevolverAPacientes, PagarVencendo];
+    public static IReadOnlyList<string> Todos { get; } = [ReceberVencidas, PagarVencidas, Aprovar, Conciliar, FecharMes, ConfigurarPix, CadastrarContas, CriarPlanoDeContas, GlosasComPrazo, RepassesAFechar,
+        AtendidosSemConta, DevolverAPacientes, PagarVencendo, MesclasPedidas];
 }
 
 /// <summary>O próximo passo do painel: frase, botão e a chave que a tela usa para montar o destino.</summary>

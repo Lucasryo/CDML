@@ -273,9 +273,6 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
     {
         var hoje = Hoje;
         var lista = new List<Pendencia>();
-        var caixas = await Dados.ListarAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.FechadaEm == null && s.DataDeAbertura < hoje).Select(s => new { s.Id, s.OperadorNome, s.DataDeAbertura }), ct).ConfigureAwait(false);
-        lista.AddRange(caixas.Select(c => new Pendencia(TiposDePendencia.CaixaAberto, "Caixa", $"Caixa de {c.OperadorNome} aberto desde {c.DataDeAbertura:dd/MM}: feche com a contagem.", null, c.DataDeAbertura, "Fechar caixa", c.Id,
-            1, "Caixa de dia anterior aberto", $"Aberto por {c.OperadorNome} em {c.DataDeAbertura:dd/MM}")));
         if (pagarVencido.Quantidade > 0)
         {
             lista.Add(new Pendencia(TiposDePendencia.PagarVencidas, "Vencidas", $"{Plural.Contagem(pagarVencido.Quantidade, "conta a pagar vencida", "contas a pagar vencidas")}{Plural.Palavra(pagarVencido.Quantidade, " em", ", a mais antiga em")} {pagarVencido.MaisAntigo:dd/MM}.", pagarVencido.Valor, pagarVencido.MaisAntigo, "Pagar", null,

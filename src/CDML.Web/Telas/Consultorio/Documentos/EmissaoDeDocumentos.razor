@@ -98,6 +98,23 @@
                                 <Acao>@if (EmNome && _semAtendimento) {<Botao Tipo="principal" Compacto="true" Icone="arquivo" OnClick="() => AbrirNovo(p)" Classe="botao--quebra" data-acao="emitir-em-nome">Emitir em nome de @(p.Profissional ?? "quem assina")</Botao>}</Acao>
                             </Aviso>
                         }
+                        else if (_atendimentoFalhou)
+                        {
+                            @* D2 (v118, errei-e-agora): a leitura do atendimento falhou. Antes caía em "ainda não está em atendimento" e o
+                               "Abrir o atendimento" tentava reabrir um atendimento já finalizado ("Corrija o campo marcado", sem campo). *@
+                            <Aviso Tipo="erro" data-atendimento-nao-lido>
+                                <ChildContent>O atendimento de hoje de @p.Paciente não foi lido. Nada foi alterado.</ChildContent>
+                                <Acao><Botao Tipo="texto" Compacto="true" OnClick="() => LerAtendimentoAsync(p.AtendimentoId)" RotuloAoGravar="Lendo…" data-acao="ler-atendimento-de-novo">Tentar de novo</Botao></Acao>
+                            </Aviso>
+                        }
+                        else if (_atendimento is null && p.Situacao == SituacaoDoAtendimentoClinico.Finalizado)
+                        {
+                            @* D2: finalizado e sem leitura do prontuário. Não se reabre atendimento finalizado: o documento sai sem atendimento. *@
+                            <Aviso Tipo="atencao" data-atendimento-finalizado>
+                                <ChildContent>O atendimento de hoje de @p.Paciente já foi finalizado.@(_semAtendimento ? " Emita sem atendimento: o documento fica na ficha." : null)</ChildContent>
+                                <Acao>@if (_semAtendimento) {<Botao Tipo="principal" Compacto="true" Icone="arquivo" OnClick="() => AbrirNovo(p)" Desabilitado="@(!PodeEmitir)" data-acao="novo-documento-do-paciente">Emitir sem atendimento</Botao>}</Acao>
+                            </Aviso>
+                        }
                         else if (_atendimento is null)
                         {
                             @* Dono, 20/11/2026: o documento sai sem abrir atendimento (fica na ficha e no portal). Abrir o atendimento continua possível. *@
@@ -346,17 +363,24 @@
         }
     }
 
+    private bool _atendimentoFalhou;
+
     private async Task LerAtendimentoAsync(Guid? atendimentoId)
     {
         _atendimento = null;
         _extras = null;
+        _atendimentoFalhou = false;
         if (atendimentoId is not { } id) return;
         try
         {
             _atendimento = await Servico.AtendimentoAsync(id);
             _extras = _atendimento is null ? null : await Documentos.ExtrasAsync(id);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Documentos: atendimento {Id} não lido", id); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _atendimentoFalhou = true;
+            Log.LogWarning(ex, "Documentos: atendimento {Id} não lido", id);
+        }
     }
 
     /// <summary>Abre o atendimento de hoje do paciente (o mesmo "Atender" do Meu dia): é lá que o documento fica no prontuário.</summary>
@@ -364,7 +388,8 @@
     {
         if (_escolhido is not { } l) return;
         var r = await Servico.IniciarAsync(l.AgendamentoId);
-        if (!r.Ok || r.Id is not { } id) { Notificacoes.Erro(r.Mensagem); return; }
+        // D2: a recusa diz o motivo (o campo marcado não existe nesta tela).
+        if (!r.Ok || r.Id is not { } id) { Notificacoes.Erro(r.FraseSemCampo); await CarregarAsync(); return; }
         Notificacoes.Sucesso("Atendimento aberto: emita o documento.");
         await CarregarAsync();
         _escolhido = _leitura.Dado?.Linhas.FirstOrDefault(x => x.AgendamentoId == l.AgendamentoId) ?? l;

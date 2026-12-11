@@ -55,10 +55,10 @@ public class CorrecoesDoGerenteNoBancoTests
         await using var a = c.A;
         var ag = await T.MarcarAsync(c, T.Hoje, 11, 0, c.Com);
         await ChegarAsync(c, ag);
-        a.Relogio.Hora = new TimeOnly(10, 30);
+        a.Relogio.Hoje = T.Hoje.AddDays(1); // M2 (v118): a recepção desfaz no mesmo dia da chegada; no outro, só o gerente
         var servico = a.Servico<IServicoDoAtendimento>();
 
-        (await servico.DesfazerChegadaAsync(ag)).Campo.Should().Be("prazo", "a recepção só desfaz em 5 minutos");
+        (await servico.DesfazerChegadaAsync(ag)).Campo.Should().Be("prazo", "a recepção só desfaz no dia da chegada");
         var semPermissao = await servico.CorrigirAsync(new CorrecaoDoGerente(TipoDeCorrecao.DesfazerChegada, ag, Motivo));
         (semPermissao.Sucesso, semPermissao.Motivo).Should().Be((false, MotivoDaFalha.SemPermissao), "a recepção não tem Recepcao.CorrigirSituacao");
 

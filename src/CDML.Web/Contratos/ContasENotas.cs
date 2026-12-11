@@ -14,13 +14,23 @@ public interface IContasSimplesNaTela
 
     Task<SugestaoDaConta> SugerirAsync(NaturezaDoTitulo natureza, Guid? quemId, CancellationToken ct = default);
 
+    /// <summary>A conta a pagar com o mesmo fornecedor, valor e vencimento; nulo se não há.</summary>
+    Task<ContaParecida?> ParecidaAsync(Guid quemId, decimal valor, DateOnly vencimento, CancellationToken ct = default);
+
     /// <summary>Id = o título criado.</summary>
     Task<ResultadoDaAcao> CriarAsync(ContaNova conta, CancellationToken ct = default);
 
-    /// <summary>Id = o movimento (para o Desfazer). No receber, <paramref name="formaId"/> é obrigatória (a tela pergunta "Como pagou?").</summary>
-    Task<ResultadoDaAcao> PagarAsync(Guid parcelaId, Guid chave, Guid? formaId = null, CancellationToken ct = default);
+    /// <summary>Id = o movimento (para o Desfazer). No receber, <paramref name="formaId"/> é obrigatória (a tela pergunta "Como pagou?").
+    /// Sem <paramref name="data"/> vale hoje; sem <paramref name="valor"/>, o saldo.</summary>
+    Task<ResultadoDaAcao> PagarAsync(Guid parcelaId, Guid chave, Guid? formaId = null, DateOnly? data = null, decimal? valor = null, CancellationToken ct = default);
 
-    Task<ResultadoDaAcao> DesfazerAsync(Guid movimentoId, CancellationToken ct = default);
+    /// <summary>No recebimento o motivo é obrigatório.</summary>
+    Task<ResultadoDaAcao> DesfazerAsync(Guid movimentoId, string? motivo = null, CancellationToken ct = default);
+
+    /// <summary>As formas para onde o recebimento pode ir, ou a frase que diz por que não pode.</summary>
+    Task<TrocaNaConta> FormasParaTrocarAsync(Guid movimentoId, CancellationToken ct = default);
+
+    Task<ResultadoDaAcao> TrocarFormaAsync(Guid movimentoId, Guid? formaId, string? motivo, CancellationToken ct = default);
 }
 
 public sealed record PreviaDasNotasNaTela(ResultadoDaAcao Resultado, CDML.Aplicacao.Financeiro.Notas.PreviaDaImportacao? Previa);

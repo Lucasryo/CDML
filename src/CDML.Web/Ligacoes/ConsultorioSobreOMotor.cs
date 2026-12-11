@@ -66,6 +66,16 @@ public sealed class ConsultorioSobreOMotor(IServicoDoConsultorio servico, IConsu
         return Acao(r, "Adendo gravado", r.Sucesso ? r.Valor : null);
     }
 
+    public async Task<IReadOnlyList<DestinoDaCopia>> DestinosDaCopiaAsync(Guid atendimentoId, CancellationToken ct = default)
+    {
+        var r = await servico.DestinosDaCopiaAsync(atendimentoId, ct);
+        return r.Sucesso ? r.Valor! : [];
+    }
+
+    public async Task<ResultadoDaAcao> MarcarNoPacienteErradoAsync(Guid atendimentoId, string? motivo, Guid? copiarPara, CancellationToken ct = default) =>
+        Acao(await servico.MarcarNoPacienteErradoAsync(atendimentoId, motivo, copiarPara, ct),
+            copiarPara is null ? "Registro retirado deste prontuário" : "Registro retirado deste prontuário e copiado para o paciente certo");
+
     public async Task<ResultadoDaAcao> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, bool confirmouAlergia = false, CancellationToken ct = default)
     {
         var r = await servico.PrescreverAsync(atendimentoId, itens, orientacoes, confirmouAlergia, ct);

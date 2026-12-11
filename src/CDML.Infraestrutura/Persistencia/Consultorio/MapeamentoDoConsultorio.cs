@@ -29,6 +29,10 @@ internal sealed class MapeamentoDoAtendimentoClinico : IEntityTypeConfiguration<
         b.Property(a => a.Evolucao).HasMaxLength(AtendimentoClinico.EvolucaoMaxima);
         b.Property(a => a.Cid).HasMaxLength(5);
         b.Property(a => a.ImportadoDe).HasMaxLength(AtendimentoClinico.SistemaDeOrigemMaximo);
+        // v118 (A7, registro no paciente errado): colunas novas (aditivas, anuláveis), geradas na integração.
+        b.Property(a => a.PacienteErradoPorNome).HasMaxLength(200);
+        b.Property(a => a.MotivoDoPacienteErrado).HasMaxLength(AtendimentoClinico.MotivoDoPacienteErradoMaximo);
+        b.Ignore(a => a.NoPacienteErrado);
         b.Property(a => a.Temperatura).HasPrecision(4, 1);
         b.Property(a => a.Peso).HasPrecision(5, 1);
         b.HasIndex(a => a.AgendamentoId).IsUnique();
@@ -103,6 +107,22 @@ internal sealed class MapeamentoDoAdendoDaEvolucao : IEntityTypeConfiguration<Ad
         b.Property(a => a.Texto).HasMaxLength(AdendoDaEvolucao.TextoMaximo).IsRequired();
         b.Property(a => a.AutorNome).HasMaxLength(200).IsRequired();
         b.HasIndex(a => a.AtendimentoId);
+        Convencoes.AplicarPadroes(b);
+    }
+}
+
+/// <summary>v118 (A7): o registro lançado no paciente errado, lacrado. Tabela nova (aditiva), gerada na integração.</summary>
+internal sealed class MapeamentoDoRegistroRetiradoDoProntuario : IEntityTypeConfiguration<RegistroRetiradoDoProntuario>
+{
+    public void Configure(EntityTypeBuilder<RegistroRetiradoDoProntuario> b)
+    {
+        b.ToTable("RegistrosRetiradosDoProntuario");
+        b.HasKey(r => r.Id);
+        b.HasOne<AtendimentoClinico>().WithMany().HasForeignKey(r => r.AtendimentoId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(r => r.Conteudo).IsRequired();
+        b.Property(r => r.Motivo).HasMaxLength(AtendimentoClinico.MotivoDoPacienteErradoMaximo).IsRequired();
+        b.Property(r => r.PorNome).HasMaxLength(200).IsRequired();
+        b.HasIndex(r => r.AtendimentoId);
         Convencoes.AplicarPadroes(b);
     }
 }

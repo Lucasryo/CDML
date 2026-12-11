@@ -17,6 +17,9 @@ public partial class RecepcaoDoDia
     {
         if (a.Situacao is SituacaoDoAgendamento.Cancelado or SituacaoDoAgendamento.Faltou) yield break;
         if (Usuario.Pode(P.Agendar)) yield return new("trocar-atendimento", "Trocar atendimento", "texto", Cb(() => AbrirTrocaAsync(a, soValor: false)));
+        // v118 (A1): o horário de HOJE lançado com o profissional ou o paciente errado se corrige no lugar (o de outro dia é da correção do gerente).
+        if (Usuario.Pode(P.CorrigirProfissionalOuPaciente) && a.Data == Relogio.Hoje)
+            yield return new("corrigir-profissional-ou-paciente", "Corrigir profissional ou paciente", "texto", Cb(() => AbrirCorrecaoDoHorarioAsync(a)));
         if (Usuario.Pode(P.Agendar) && TrocaDeFormaNaTela.Cabe(a)) yield return new(TrocaDeFormaNaTela.Chave, TrocaDeFormaNaTela.Acao, "texto", Cb(() => AbrirFormaAsync(a)));
         // v117 (dono, 07/12/2026): quem não pode mudar o valor vê o botão travado, com o porquê, e não um botão que sumiu.
         if (a.Particular) yield return new("ajustar-valor", "Ajustar valor", "texto", Cb(() => AbrirTrocaAsync(a, soValor: true)), Motivo: Usuario.Pode(P.AjustarValorDoAtendimento) ? null : TrocaDoAtendimento.SoOGerenteMudaOValor);
@@ -52,6 +55,15 @@ public partial class RecepcaoDoDia
     }
 
     private Task TrocaFeitaAsync() => CarregarAsync();
+
+    // v118 (A1): o pop-out CorrecaoDoHorario (profissional ou paciente errado), também daqui.
+    private Guid? _corrigindoHorario;
+
+    private async Task AbrirCorrecaoDoHorarioAsync(AgendamentoNaTela a)
+    {
+        await SelecionarAsync(null);
+        _corrigindoHorario = a.AgendamentoId;
+    }
 
     // v117 (Chefe, LQ2): "Não usar o pacote" / "Usar o pacote de novo", ação própria da linha (era de dentro do Ajustar valor).
     private AgendamentoNaTela? _pacoteDoAtendimento;

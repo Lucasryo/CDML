@@ -158,7 +158,7 @@ public sealed class EvolucoesDaPrevia(ConsultorioDaPrevia banco)
         private async Task<List<EvolucaoAnterior>> EvolucoesAsync(Guid pacienteId, string? eu, CancellationToken ct)
         {
             var lista = new List<EvolucaoAnterior>();
-            foreach (var r in banco.Atendimentos.Values.Where(r => r.PacienteId == pacienteId && !r.SemAtendimento && r.Situacao == SituacaoDoAtendimentoClinico.Finalizado))
+            foreach (var r in banco.Atendimentos.Values.Where(r => r.PacienteId == pacienteId && !r.SemAtendimento && r.Situacao == SituacaoDoAtendimentoClinico.Finalizado && r.PacienteErrado is null))
             {
                 FichaPreenchidaNaTela? ficha = null;
                 try { ficha = (await documentos.ExtrasAsync(r.Id, ct))?.Fichas.FirstOrDefault(f => f.Uso == UsoDoModeloDeFicha.Evolucao); }

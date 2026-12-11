@@ -133,7 +133,8 @@ public sealed class ConciliacaoSobreOMotor(IServicoDeConciliacao conciliacao, IS
             if (l.Situacao == SituacaoDaLinhaDoExtrato.Conciliada)
             {
                 var m = l.Conciliados.Count > 0 ? l.Conciliados[0] : null;
-                pares.Add(new(l.LinhaId, extrato, m is null ? null : new(m.MovimentoId, m.Descricao, m.Valor, m.Contraparte ?? string.Empty), EstadoDoPar.Conciliado, regra));
+                pares.Add(new(l.LinhaId, extrato, m is null ? null : new(m.MovimentoId, m.Descricao, m.Valor, m.Contraparte ?? string.Empty), EstadoDoPar.Conciliado, regra,
+                    AoDesfazer: l.Lancado is { } feito ? FraseDoDesfazer.Para(feito.Criou, feito.Descricao, l.Valor > 0) : null));
             }
             else if (l.MelhorSugestao is { } s)
             {
@@ -142,7 +143,8 @@ public sealed class ConciliacaoSobreOMotor(IServicoDeConciliacao conciliacao, IS
             }
             else
             {
-                pares.Add(new(l.LinhaId, extrato, null, EstadoDoPar.SemPar, regra));
+                pares.Add(new(l.LinhaId, extrato, null, EstadoDoPar.SemPar, regra,
+                    l.ContasAbertas?.Select(c => new ContaAbertaNaTela(c.ParcelaId, c.Contraparte is null ? c.Descricao : $"{c.Descricao} · {c.Contraparte}", c.Vencimento)).ToList()));
             }
         }
         return new(v.ContaFinanceiraId, v.Conta, v.TotalDeLinhas, v.Conciliadas, v.Sugeridas, v.SemPar, v.SaldoNoExtrato ?? 0, v.ExtratoFim, v.SaldoPeloSistema,
@@ -198,6 +200,16 @@ public sealed class ConciliacaoSobreOMotor(IServicoDeConciliacao conciliacao, IS
         if (categoriaId is null) return ResultadoDaAcao.Recusado("Nada foi lançado.", new Dictionary<string, string> { ["CategoriaId"] = "Escolha a categoria." });
         var r = await conciliacao.LancarAPartirDaLinhaAsync(new LancamentoDaLinha(parId, ComoLancarALinha.AVista, CategoriaId: categoriaId, Descricao: descricao), ct);
         return Traducao.Acao(r, "Lançamento criado e conciliado. A regra fica aprendida para as próximas linhas iguais.");
+    }
+
+    public async Task<ResultadoDaAcao> PagarContaComALinhaAsync(Guid parId, Guid parcelaId, CancellationToken ct = default)
+        => Traducao.Acao(await conciliacao.LancarAPartirDaLinhaAsync(new LancamentoDaLinha(parId, ComoLancarALinha.BaixarParcela, ParcelaId: parcelaId), ct),
+            "Conta baixada com a linha do extrato. Nenhuma conta nova foi criada.");
+
+    public async Task<ResultadoDaAcao> DesfazerOLancamentoAsync(Guid parId, string? motivo, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(motivo)) return ResultadoDaAcao.Recusado("Nada foi desfeito.", new Dictionary<string, string> { ["Motivo"] = "Escreva o motivo: ele fica na trilha." });
+        return Traducao.Acao(await conciliacao.DesfazerOLancamentoAsync(parId, motivo.Trim(), ct), "Desfeito. A linha voltou para Sem par.");
     }
 }
 

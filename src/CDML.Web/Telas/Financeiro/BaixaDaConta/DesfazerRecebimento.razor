@@ -1,0 +1,44 @@
+@namespace CDML.Web.Telas.Financeiro
+@inject IContasSimplesNaTela Contas
+@* v118 (M4 do teste de leigo): desfazer um recebimento pede o porquê, que fica na trilha com o nome de quem desfez. *@
+
+<Flutuante Aberto="Pedido is not null" OnFechar="OnVoltar" Id="desfazer-recebimento" Tipo="modal modal--dialogo" Titulo="Desfazer o recebimento?"
+           Subtitulo="@(Pedido is { } p ? $"{p.Quem}: a conta volta para em aberto." : null)">
+    <ChildContent>
+        @if (Pedido is not null)
+        {
+            @if (_r is { Ok: false } r && r.Erro("Motivo") is null) {<Aviso Tipo="erro">@(r.Erros.Values.FirstOrDefault() ?? r.Mensagem)</Aviso>}
+            <CampoTexto Rotulo="Motivo" Id="dr-motivo" Valor="@_motivo" ValorChanged="v => { _motivo = v; _r = null; }" Erro="@_r?.Erro("Motivo")" Dica="Fica na trilha, com o seu nome." data-foco />
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="OnVoltar">Voltar</Botao>
+        <Botao Tipo="perigo" OnClick="DesfazerAsync" RotuloAoGravar="Desfazendo…" data-acao="confirmar-desfazer">Desfazer o recebimento</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>O recebimento a desfazer; nulo, fechado.</summary>
+    [Parameter] public RecebimentoADesfazer? Pedido { get; set; }
+    [Parameter] public EventCallback OnVoltar { get; set; }
+    [Parameter] public EventCallback OnFeito { get; set; }
+
+    private Guid? _aberto;
+    private string? _motivo;
+    private ResultadoDaAcao? _r;
+
+    protected override void OnParametersSet()
+    {
+        if (Pedido?.MovimentoId == _aberto) return;
+        (_aberto, _motivo, _r) = (Pedido?.MovimentoId, null, null);
+    }
+
+    private async Task DesfazerAsync()
+    {
+        if (Pedido is not { } p) return;
+        _r = await Contas.DesfazerAsync(p.MovimentoId, _motivo);
+        if (_r.Ok) await OnFeito.InvokeAsync();
+    }
+
+    public sealed record RecebimentoADesfazer(Guid MovimentoId, string Quem);
+}

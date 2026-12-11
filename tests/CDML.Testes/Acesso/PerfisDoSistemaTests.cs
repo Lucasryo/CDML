@@ -30,7 +30,7 @@ public class PerfisDoSistemaTests
         // ClassificacaoDasPermissoes, e esta lista muda junto, no mesmo PR.
         Catalogo.Todas.Where(p => ClassificacaoDasPermissoes.EhAdministracao(p.Codigo)).Select(p => p.Codigo)
             .Should().BeEquivalentTo("Acessos.Gerenciar", "Acessos.VerHistorico", "Acessos.Recursos", "Integracoes.Configurar",
-                "Consultorio.EmitirEmNome", "Gestao.VerSituacao");
+                "Consultorio.EmitirEmNome", "Consultorio.CorrigirExamesDeImagem", "Gestao.VerSituacao");
         Catalogo.Todas.Where(p => ClassificacaoDasPermissoes.SoDoMaster(p.Codigo)).Select(p => p.Codigo)
             .Should().BeEquivalentTo("Acessos.Gerenciar", "Acessos.VerHistorico", "Acessos.Recursos");
         ClassificacaoDasPermissoes.ConfiguracaoSensivel.Should().OnlyContain(c => Catalogo.Existe(c), "a lista não pode citar permissão que não existe");
@@ -77,7 +77,8 @@ public class PerfisDoSistemaTests
         string[] dinheiro = ["Financeiro.", "Faturamento.", "Cobranca.", "Analise.", "Cadastros.", "Particular."];
         foreach (var partida in new[] { PerfilDePartida.Recepcao, PerfilDePartida.Profissional })
             PerfisDoSistema.PermissoesDePartida(partida, Catalogo).Where(c => dinheiro.Any(d => c.StartsWith(d, StringComparison.Ordinal)))
-                .Should().BeEmpty($"{partida} não recebe permissão de finanças (decisão do dono, 15/11/2026; o balcão é permissão da própria recepção)");
+                .Should().BeEquivalentTo(partida == PerfilDePartida.Recepcao ? ["Financeiro.CorrigirFormaDePagamento"] : Array.Empty<string>(),
+                    $"{partida} não recebe permissão de finanças (dono, 15/11/2026; o balcão é permissão da própria recepção). Única exceção, só da Recepção: corrigir a forma do que recebeu (dono, 10/12/2026), que não abre saldo nem relatório");
         PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Profissional, Catalogo).Where(c => c is not ("Recepcao.VerPropriaAgenda" or "Recepcao.Chamar"))
             .Should().NotContain(c => c.StartsWith("Recepcao.", StringComparison.Ordinal), "o profissional vê só a própria agenda (e chama os próprios pacientes), não a recepção");
         PerfisDoSistema.PermissoesDePartida(PerfilDePartida.PainelDeChamada, Catalogo).Should().Equal(["Recepcao.VerPainel"], "a TV da sala de espera só abre o painel");

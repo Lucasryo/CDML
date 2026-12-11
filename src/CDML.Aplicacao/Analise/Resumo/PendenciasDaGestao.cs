@@ -94,6 +94,20 @@ public static class RegrasDosAlertasDoDinheiro
     }
 }
 
+/// <summary>v118 (M7): a mescla que a recepção pediu ao gerente vira linha do "Precisa de você" de quem mescla.</summary>
+public static class RegrasDosPedidosDeMescla
+{
+    /// <summary>Os pedidos em aberto (o cadastro que fica de cada um, o mais antigo primeiro). Nenhum: nulo. A linha leva ao mais antigo; mesclado, vem o seguinte.</summary>
+    public static Pendencia? DePedidos(IReadOnlyList<(Guid PacienteId, DateTimeOffset Em)> pedidos)
+    {
+        ArgumentNullException.ThrowIfNull(pedidos);
+        if (pedidos.Count == 0) return null;
+        var n = pedidos.Count;
+        return new Pendencia(TiposDePendencia.MesclasPedidas, "Pacientes", $"{Plural.Contagem(n, "cadastro duplicado", "cadastros duplicados")} para mesclar, a pedido da recepção.",
+            null, null, "Conferir", pedidos[0].PacienteId, n, Plural.Palavra(n, "Mescla pedida", "Mesclas pedidas"), "a recepção achou a mesma pessoa duas vezes");
+    }
+}
+
 /// <summary>As pendências de fora do financeiro que entram em "Precisa de você" (<see cref="RegrasDasPendenciasDaGestao"/>).</summary>
 public interface IPendenciasDaGestao
 {
@@ -129,6 +143,16 @@ public sealed class ServicoDasPendenciasDaGestao(IUsuarioAtual usuario, IRelogio
             && RegrasDasPendenciasDaGestao.DeRepasses(await repasses.ResumirAsync(anterior.Year, anterior.Month, ct).ConfigureAwait(false)) is { } repasse)
         {
             lista.Add(repasse);
+        }
+
+        // v118 (M7): os pedidos de mescla da recepção, para quem mescla (uma consulta pequena: só os pedidos em aberto).
+        if (dados is not null && usuario.Pode(PermissoesDaRecepcao.MesclarPacientes))
+        {
+            var pedidos = await dados.ListarAsync(dados.Ler<CDML.Dominio.Recepcao.Paciente>()
+                .Where(p => p.MesclaPedidaEm != null && p.MescladoNoId == null)
+                .OrderBy(p => p.MesclaPedidaEm).ThenBy(p => p.Id)
+                .Select(p => new { p.Id, Em = p.MesclaPedidaEm!.Value }), ct).ConfigureAwait(false);
+            if (RegrasDosPedidosDeMescla.DePedidos(pedidos.Select(p => (p.Id, p.Em)).ToList()) is { } mesclas) lista.Add(mesclas);
         }
 
         // v117 (TOP5 item 3): os alertas do dinheiro, para quem vê o financeiro, em sequência (nunca em paralelo no mesmo contexto).

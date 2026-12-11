@@ -100,6 +100,7 @@ public class ConsultorioTelaTests : ContextoDasTelas
     [Fact]
     public void Atender_abre_a_tela_do_atendimento()
     {
+        ResponderSimATudo(); // M5: se a vez ainda não chegou, o Atender pergunta antes
         var t = Abrir<MeuDia>(x => x.FindAll("[data-acao=atender-proximo]").Count > 0);
         NaFila(t, () => t.Find("[data-acao=atender-proximo]").Click());
         t.WaitForAssertion(() => Nav.Uri.Should().Contain("/consultorio/atendimento/"), TimeSpan.FromSeconds(5));

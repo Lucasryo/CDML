@@ -17,7 +17,8 @@ public sealed partial class RecepcaoDaPrevia
     {
         var (dados, usuario, relogio) = Partes(sp);
         var motor = new ContasSimplesSobreOMotor(new ServicoDasContasSimples(dados, usuario, relogio, new ServicoDeTitulos(dados, usuario, relogio, _calendario),
-            new ServicoDeMovimentos(dados, usuario, relogio, _calendario)));
+            new ServicoDeMovimentos(dados, usuario, relogio, _calendario),
+            new CDML.Aplicacao.Recepcao.ServicoDoBalcao(dados, usuario, relogio, _calendario, Pix(sp))));
         return new ContasSimplesDaPrevia(motor, dados, sp.GetRequiredService<BancoDaPrevia>(), relogio);
     }
 
@@ -113,6 +114,9 @@ public sealed partial class RecepcaoDaPrevia
         public Task<SugestaoDaConta> SugerirAsync(NaturezaDoTitulo natureza, Guid? quemId, CancellationToken ct = default) =>
             motor.SugerirAsync(natureza, quemId is { } q ? QuemNoMotor(q) : null, ct);
 
+        public Task<ContaParecida?> ParecidaAsync(Guid quemId, decimal valor, DateOnly vencimento, CancellationToken ct = default) =>
+            motor.ParecidaAsync(QuemNoMotor(quemId), valor, vencimento, ct);
+
         public Task<ResultadoDaAcao> CriarAsync(ContaNova conta, CancellationToken ct = default)
         {
             ArgumentNullException.ThrowIfNull(conta);
@@ -120,9 +124,15 @@ public sealed partial class RecepcaoDaPrevia
             return motor.CriarAsync(conta with { QuemId = QuemNoMotor(conta.QuemId), CategoriaId = categoria }, ct);
         }
 
-        public Task<ResultadoDaAcao> PagarAsync(Guid parcelaId, Guid chave, Guid? formaId = null, CancellationToken ct = default) => motor.PagarAsync(parcelaId, chave, formaId, ct);
+        public Task<ResultadoDaAcao> PagarAsync(Guid parcelaId, Guid chave, Guid? formaId = null, DateOnly? data = null, decimal? valor = null, CancellationToken ct = default) =>
+            motor.PagarAsync(parcelaId, chave, formaId, data, valor, ct);
 
-        public Task<ResultadoDaAcao> DesfazerAsync(Guid movimentoId, CancellationToken ct = default) => motor.DesfazerAsync(movimentoId, ct);
+        public Task<ResultadoDaAcao> DesfazerAsync(Guid movimentoId, string? motivo = null, CancellationToken ct = default) => motor.DesfazerAsync(movimentoId, motivo, ct);
+
+        public Task<TrocaNaConta> FormasParaTrocarAsync(Guid movimentoId, CancellationToken ct = default) => motor.FormasParaTrocarAsync(movimentoId, ct);
+
+        public Task<ResultadoDaAcao> TrocarFormaAsync(Guid movimentoId, Guid? formaId, string? motivo, CancellationToken ct = default) =>
+            motor.TrocarFormaAsync(movimentoId, formaId, motivo, ct);
 
         private Guid QuemNoMotor(Guid quemId)
         {

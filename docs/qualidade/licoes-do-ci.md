@@ -646,3 +646,40 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (CI da v117, 07/12): `LeiturasDaClinicaNoBancoTests` passou num CI e caiu no seguinte ("Expected deNovo.Comandos to be 0, but found 1"). A versão de `LeiturasDaClinica` é estática, do processo: outro teste gravando em paralelo venceu o retrato no meio.
 - Regra: teste que conta algo estático do processo (versão, cache, contador) usa `[Collection(SemParalelo.Nome)]`, que roda depois dos outros, sem paralelo.
 - Como provar: `FullyQualifiedName~LeiturasDaClinica`.
+
+## 100. Troca de forma: quem VOLTA de um estado intermediário passa pelo mesmo acerto de quem troca direto
+- O que aconteceu (Q9, 07/12): particular pago, convênio com guia, assistência sem ANS: a linha mandava devolver tudo. A volta usava o caminho "com guia", que não mexe em conta já paga, e o "a devolver" da ida ficava.
+- Regra: se há dinheiro recebido e o destino é particular ou tabela, a conta é recalculada pelo preço novo, na prévia e no ato. Teste a cadeia de três passos, não só cada par.
+- Como provar: `FullyQualifiedName~VoltaDoConvenio`.
+
+## 101. Lista de 10 por página: o robô folheia até a linha, não espera que ela esteja na primeira
+- O que aconteceu (CI da v118, 11/12): 8 falhas em `DevolverParte` e `TrocarFormaNaConta`, perto da meia-noite, com a tela certa. Não era a hora: as listas mostram a mais nova primeiro, 10 por página, e os robôs de antes (o `DesfazerDevolucao`, novo, põe 8 linhas em Entradas e saídas; os que recebem enchem Recebidas) empurraram a linha antiga para a página 2. Sozinhos, os dois passavam.
+- Regra: linha que não é a que o robô acabou de criar se procura com `Ajuda.NasPaginasAsync`; antes de folhear, feche o detalhe aberto (o ajudante fecha o aviso do canto, que cobre os botões da página). Robô novo que grava numa lista roda junto dos que leem a mesma lista.
+- Como provar: `DesfazerDevolucaoTests|DevolverParteTests` no mesmo processo; para Contas a receber, rode `TrocarFormaNaContaTests` com `Paginacao.TamanhoPadrao = 3` (só na máquina, sem commit): sem o ajudante os 4 caem.
+
+## 102. Escolha que dispara leitura: a resposta velha não pode vencer, e o robô espera o campo mostrar o valor novo
+- O que aconteceu (CI da v118, PR #33 @ bc16880d): `CorrigirProfissionalOuPacienteTests.No_notebook` caiu com a prévia à vista e "Gravar a correção" travado. O robô troca o profissional até achar um que aceite o horário. Depois de uma recusa, ele escolheu o seguinte e leu na mesma hora o `[data-recusa]` velho, que o servidor ainda não tinha apagado; então escolheu de novo. Na tela, a prévia da primeira escolha voltou depois e apagou a da escolha de agora. A 390 e a 1366 passaram, mesmo rodando antes e depois; a 1024 caiu só pelo tempo. Não havia dado dividido: o robô não grava nada.
+- Regra:
+  - Na tela, a escolha que pede uma leitura ao servidor numera o pedido. Só a resposta do pedido mais novo é gravada no estado, e as leituras vão uma de cada vez (`SemaphoreSlim`), porque o mesmo DbContext não lê em paralelo.
+  - No robô, depois de escolher, espere o campo mostrar o valor escolhido (`data-valor`) antes de ler o resultado. Esse atributo vem no mesmo desenho que limpa o resultado velho.
+  - Do mesmo jeito, `if (await campo.IsVisibleAsync())` logo depois de abrir a tela responde antes do desenho: na rodada junto dos vizinhos, `CorrigirExameDicom` em 768 pulou a busca de pacientes e não achou a linha, que estava na página 2. Campo que sempre existe se espera com `Expect(...).ToBeVisibleAsync`, nunca com um `if`.
+  - Medida de layout (`getBoundingClientRect`) logo depois de um pop-out fechar também pega a tela ainda se acomodando (`DesfazerFalta` em 1024, 1 vez em 3). Espere a medida valer com `WaitForFunctionAsync` e um teto, e então confira com a frase.
+- Como provar: `FullyQualifiedName~CorrigirProfissionalOuPacienteTelaTests` (`A_previa_de_uma_escolha_anterior_que_volta_depois_nao_vale`). Ele cai se a conferência do pedido sair de `PreverAsync`. Depois, o robô `CorrigirProfissionalOuPaciente` nas larguras dele.
+
+## 103. Depois de "Emitir", a folha do pop-out ainda está na página: o robô mede a folha impressa, não a do fluxo
+- O que aconteceu (CI da v118, PR #33 @ 458ba547): `LaudoEAssinaturaTests.Medico_emite_o_laudo_do_modelo_em_768` caiu com "Element is not attached to the DOM" ao rolar até a assinatura. O robô procurava `[data-documento=laudo]` e `article.documento-clinico [data-assinatura-imagem]`.First. Só que a folha impressa é `data-documento="Laudo"` (o tipo gravado); a minúscula é a folha viva do pop-out "Novo documento". Logo depois da troca de endereço a página velha ainda está montada, e em seguida o pop-out sai numa cópia animada (`data-fantasma`). O robô media o texto e a assinatura do pop-out; quando a cópia saiu no meio da rolagem, a imagem sumiu. Nas outras larguras a cópia só saiu depois da medida. A ida ao "/" no rastro é o `finally` do robô (`ver-como` leva ao Início), não a tela. Nenhuma tela tinha defeito: nem o `?imprimir=1` dos Emitidos (é outra página) nem o tipo inicial do fluxo (M6).
+- Regra:
+  - Depois de uma ação que troca de página saindo de um pop-out, espere primeiro um elemento que só a página nova tem. Depois espere o pop-out e a cópia de saída sumirem (`[data-fluxo=…], [data-fantasma]` com contagem 0) e só então meça. Esperar a cópia sumir logo depois da troca de endereço passa cedo demais: ela ainda nem nasceu.
+  - O seletor da folha diz de quem é a folha (`article.documento-clinico[data-documento=Laudo]`), e o que está dentro dela se procura a partir dela (`folha.Locator(...)`), nunca com `.First` na página toda.
+  - O mesmo vale para `MedidasNoLaudo` e `DocumentoSemAtendimento`, que tinham a mesma espera.
+- Como provar: tire a assinatura da folha impressa só na máquina, sem commit (`AssinanteId="(Guid?)null"` em `ImpressaoDoDocumento.razor`). O robô velho cai nas 4 larguras com o mesmo "Element is not attached to the DOM" do CI, porque media a assinatura do pop-out. O novo cai com "expected to be attached" na folha impressa, que é a frase certa. Sem a mudança, os dois passam.
+
+## 104. "Página 1 de 1": a medida é feita na TELA, então a folha da tela tem as medidas do papel
+- O que aconteceu (CI da v118, 5º run): `recibo-anual-ir: uma página só com "Página 1 de 1"`. O `cdml-folha.js` decide a numeração medindo a folha na tela, mas a compactação do recibo do IR e a altura da linha (40 px da `.tabela--compacta` na tela) só mudavam em `@media print`, e o zoom do celular fazia a folha medir uns 4% a mais. Perto de uma página, a tela contava 2 e o PDF saía com 1.
+- Por que só às vezes: o robô abria o recibo de "um dos 8 primeiros pacientes", e a ordem muda a cada prévia (ora sem recibo e sem prova, ora um recibo de outro tamanho).
+- Regra:
+  - Regra de CSS que muda ALTURA dentro de `.declaracao` ou `.recibo-ir` vale na tela e no papel; em `@media print` fica só o que tira moldura, cor e margem.
+  - Medida de folha sem zoom e na largura da A4.
+  - Regra de "quantas páginas" se prova na borda: acrescente linhas até passar para a 2ª folha e confira cada tamanho (no computador e no celular), sem depender do dado do dia.
+  - Robô escolhe o paciente das sementes pela busca, nunca "um dos primeiros da lista"; não achar a folha é falha, não aviso no console.
+- Como provar: `FullyQualifiedName~Recibo_anual_na_borda|FullyQualifiedName~Folhas_da_recepcao`; com o `impressao-a4.css` e o `cdml-folha.js` antigos os dois caem.

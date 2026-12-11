@@ -155,6 +155,7 @@ public static class MenuDoSistema
         ["configuracao/importar"] = ["importar", "planilha", "exportar", "integrações", "whatsapp", "e-mail"],
         ["consultorio/documentos"] = ["receita", "receituário", "atestado", "declaração", "pedido de exame", "laudo", "encaminhamento", "novo documento", "controle especial",
             "conferir documento", "código de conferência"],
+        ["consultorio/documentos/emitidos"] = ["documentos emitidos", "imprimir laudo", "imprimir receita", "imprimir atestado", "reimprimir documento"],   // v118
         ["fluxo"] = ["previsão de caixa", "resultado", "dre"],
         ["fechamento"] = ["fechar o mês", "dmed", "contador"],
         ["recepcao/pacientes"] = ["ficha", "cadastro de paciente", "novo paciente", "prontuário"],

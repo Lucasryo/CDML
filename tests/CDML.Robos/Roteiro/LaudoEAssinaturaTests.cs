@@ -164,7 +164,13 @@ public sealed partial class LaudoEAssinaturaTests(AmbienteDosRobos ambiente) : R
                 await conferir.Locator("[data-acao=seguir-assim]").ClickAsync();
                 // A tela navega sem recarregar (Blazor): o "Load" não vem de novo. Confere o endereço, não o evento.
                 await Expect(p).ToHaveURLAsync(new Regex("/consultorio/(imprimir/)?documento/"), new() { Timeout = 20_000 });
-                var folha = p.Locator("[data-documento=laudo]");
+                // CI da v118 (PR #33, 768): "[data-documento=laudo]" (minúsculo) é a folha viva do pop-out do fluxo. Logo depois da troca
+                // de endereço a página velha ainda está montada, e depois o pop-out sai numa cópia animada (data-fantasma): o robô media
+                // a folha do pop-out e a assinatura dela, que sumia no meio da rolagem. A folha impressa é a da página ("Laudo", o tipo
+                // gravado), e só se mede quando ela chegou e o pop-out e a cópia de saída já saíram (como em DocumentoSemAtendimentoTests).
+                var folha = p.Locator("article.documento-clinico[data-documento=Laudo]");
+                await Expect(folha).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+                await Expect(p.Locator("[data-fluxo=novo-documento], [data-fantasma]")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
                 await Expect(folha).ToBeVisibleAsync();
                 // A folha assentada antes de medir: sem esqueleto, com a assinatura lida e a impressão automática já chamada.
                 await Expect(p.Locator("main [data-estado=carregando], [data-assinatura-lendo]")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
@@ -175,14 +181,14 @@ public sealed partial class LaudoEAssinaturaTests(AmbienteDosRobos ambiente) : R
                 await Expect(texto).ToContainTextAsync("x  x  mm", new() { UseInnerText = true });
                 if (await texto.EvaluateAsync<string>("e => getComputedStyle(e).whiteSpace") is var quebras && quebras != "pre-wrap") falhas.Add($"o texto do laudo não guarda as quebras (pre-wrap): {quebras} em {await texto.EvaluateAsync<string>("e => e.tagName + '.' + e.className + ' @ ' + location.pathname + ' · ' + [...document.styleSheets].map(f => (f.href || '').split('/').pop()).filter(n => n.includes('documentos')).join(',')")}");
                 if (await texto.EvaluateAsync<bool>("e => e.scrollWidth > e.clientWidth + 1")) falhas.Add("o texto do laudo passa da folha");
-                var imagem = p.Locator("article.documento-clinico [data-assinatura-imagem]").First;
+                var imagem = folha.Locator("[data-assinatura-imagem]");
                 await Expect(imagem).ToBeAttachedAsync(new() { Timeout = 15_000 });
                 await imagem.ScrollIntoViewIfNeededAsync();
                 await Expect(imagem).ToHaveAttributeAsync("src", new Regex("^data:image/png;base64,"));
                 await FecharAvisosAsync(p);
                 await ConferirAsync(s, robo, largura, falhas, "laudo-folha");
                 if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } pastaDaFolha)
-                    await p.Locator("article.documento-clinico").First.ScreenshotAsync(new() { Path = Path.Combine(pastaDaFolha, $"v107-laudo-folha-inteira-{largura}.png") });
+                    await folha.ScreenshotAsync(new() { Path = Path.Combine(pastaDaFolha, $"v107-laudo-folha-inteira-{largura}.png") });
 
                 s.Passo("Imprimir: espera a assinatura e chama o diálogo");
                 await p.Locator("[data-acao=imprimir]").First.ClickAsync();

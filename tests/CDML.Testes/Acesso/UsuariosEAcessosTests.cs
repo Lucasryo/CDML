@@ -56,8 +56,8 @@ public class UsuariosEAcessosTests
         perfis.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().BeEquivalentTo(PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Recepcao, ambiente.Catalogo),
             "a Recepção que nasce numa instalação que já existe vem com as permissões da recepção");
         perfis.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().OnlyContain(c => c.StartsWith("Recepcao.", StringComparison.Ordinal) || c.StartsWith("Recados.", StringComparison.Ordinal) || c.StartsWith("Treinamento.", StringComparison.Ordinal)
-            || c == "Consultorio.VerEImprimirEvolucoes" || c == "Consultorio.Anexar",
-            "nenhuma noção de finanças; os recados internos e o treinamento são de toda a equipe; ver e imprimir as evoluções (22/11/2026) e anexar os exames trazidos (v100, 01/12/2026) são decisões do dono");
+            || c == "Consultorio.VerEImprimirEvolucoes" || c == "Consultorio.VerEImprimirDocumentos" || c == "Consultorio.Anexar" || c == Fin.CorrigirFormaDePagamento,
+            "nenhuma noção de finanças além de corrigir a forma do que recebeu (dono, 10/12/2026); os recados internos e o treinamento são de toda a equipe; ver e imprimir as evoluções (22/11/2026), anexar os exames trazidos (v100, 01/12/2026) e ver e imprimir os documentos emitidos (v118) são decisões do dono");
         var trilha = await ambiente.TrilhaAsync();
         trilha.Should().ContainSingle(t => t.Tipo == TipoDeEventoDeAcesso.PerfilAlterado && t.Detalhe.Contains("passa a se chamar Master"), "a renomeação acontece uma vez");
         trilha.Should().ContainSingle(t => t.Tipo == TipoDeEventoDeAcesso.PerfilAlterado && t.Detalhe.Contains("Perfis de partida criados: Gerente, Recepção, Profissional"));
@@ -323,8 +323,10 @@ public class UsuariosEAcessosTests
             gerente.DefinirPermissoes(gerente.Permissoes.Except(novas.Append(Fin.Estornar)));
             var financeiro = perfis.Single(p => p.Partida == PerfilDePartida.Financeiro);
             financeiro.DefinirPermissoes(financeiro.Permissoes.Except(novas).Append(Fin.Estornar));
+            var recepcao = perfis.Single(p => p.Partida == PerfilDePartida.Recepcao);
+            recepcao.DefinirPermissoes(recepcao.Permissoes.Except(novas));
             await b.SaveChangesAsync();
-            return await b.Database.ExecuteSqlRawAsync("DELETE FROM cdml.acesso_permissoes_conhecidas WHERE \"Codigo\" IN ('Financeiro.CancelarDocumentos', 'Financeiro.DevolverAoPaciente', 'Financeiro.CorrigirFormaDePagamento')");
+            return await b.Database.ExecuteSqlRawAsync("DELETE FROM cdml.acesso_permissoes_conhecidas WHERE \"Codigo\" IN ('Financeiro.CancelarDocumentos', 'Financeiro.DevolverAoPaciente', 'Financeiro.CorrigirFormaDePagamento', 'Ajuste.2026-12-10.RecepcaoCorrigeAForma')");
         });
 
         await PrepararAsync(ambiente);
@@ -333,7 +335,9 @@ public class UsuariosEAcessosTests
         var depois = await ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().ToListAsync());
         depois.Single(p => p.Partida == PerfilDePartida.Financeiro).Permissoes.Should().Contain(novas);
         depois.Single(p => p.Partida == PerfilDePartida.Gerente).Permissoes.Should().NotContain(novas.Append(Fin.Estornar));
-        depois.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().NotContain(novas);
+        // v118 (dono, 10/12/2026): a Recepção corrige a forma, mesmo em quem vem direto de antes da separação; cancelar e devolver, não.
+        depois.Single(p => p.Partida == PerfilDePartida.Recepcao).Permissoes.Should().Contain(Fin.CorrigirFormaDePagamento)
+            .And.NotContain([Fin.CancelarDocumentos, Fin.DevolverAoPaciente, Fin.Estornar]);
     }
 
     /// <summary>Uma instalação de antes de 15/11/2026: com o perfil de partida Faturamento (número 2) e o Financeiro sem as guias.</summary>
@@ -435,6 +439,38 @@ public class UsuariosEAcessosTests
         await PrepararAsync(ambiente);
         (await ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().SingleAsync(p => p.Partida == PerfilDePartida.Recepcao))).Permissoes.Should().Contain(anexar);
         (await ambiente.TrilhaAsync()).Should().ContainSingle(t => t.Detalhe.Contains("A recepção anexa os exames"));
+    }
+
+    /// <summary>
+    /// v118 (dono, 10/12/2026): "a recepção também corrige sozinha". O perfil Recepção que já existe ganha só essa permissão, uma
+    /// vez, sem perder nada (nem o que o Master pôs à mão); se o Master a tirar depois, continua tirada.
+    /// </summary>
+    [FatoComPostgres]
+    public async Task A_Recepcao_de_quem_ja_usa_passa_a_corrigir_a_forma_uma_vez()
+    {
+        await using var ambiente = await AmbienteDeAcesso.CriarAsync();
+        await ambiente.GestorProntoAsync();
+        var chave = PerfisDoSistema.Ajustes.Single(a => a.Permissao == Fin.CorrigirFormaDePagamento && a.Partida == PerfilDePartida.Recepcao).Chave;
+        Task<Perfil> Recepcao() => ambiente.LerAsync(b => b.Set<Perfil>().AsNoTracking().SingleAsync(p => p.Partida == PerfilDePartida.Recepcao));
+        Task<int> Definir(Func<IReadOnlyList<string>, IEnumerable<string>> como) => ambiente.LerAsync(async b =>
+        {
+            var recepcao = await b.Set<Perfil>().SingleAsync(p => p.Partida == PerfilDePartida.Recepcao);
+            recepcao.DefinirPermissoes(como([.. recepcao.Permissoes]));
+            return await b.SaveChangesAsync();
+        });
+        (await Recepcao()).Permissoes.Should().Contain(Fin.CorrigirFormaDePagamento, "a instalação nova já nasce assim");
+        // Como na instalação em uso: a permissão já é conhecida, a Recepção não a tem e o Master deu uma outra à mão.
+        await Definir(p => p.Where(c => c != Fin.CorrigirFormaDePagamento).Append(Fin.Ver));
+        await ambiente.LerAsync(b => b.Database.ExecuteSqlRawAsync("DELETE FROM cdml.acesso_permissoes_conhecidas WHERE \"Codigo\" = {0}", chave));
+        var antes = (await Recepcao()).Permissoes.ToList();
+
+        await PrepararAsync(ambiente);
+        (await Recepcao()).Permissoes.Should().BeEquivalentTo(antes.Append(Fin.CorrigirFormaDePagamento));
+        (await ambiente.TrilhaAsync()).Should().ContainSingle(t => t.Detalhe.Contains("A recepção corrige a forma"));
+
+        await Definir(p => p.Where(c => c != Fin.CorrigirFormaDePagamento));
+        await PrepararAsync(ambiente);
+        (await Recepcao()).Permissoes.Should().NotContain(Fin.CorrigirFormaDePagamento);
     }
 
     [FatoComPostgres]

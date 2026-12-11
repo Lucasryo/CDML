@@ -120,13 +120,18 @@ public class ContasSimplesTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Pagar_em_1_clique_tira_a_conta_de_A_vencer_e_oferece_Desfazer_que_a_devolve()
+    public void Pagar_confirma_a_data_de_hoje_tira_a_conta_de_A_vencer_e_oferece_Desfazer_que_a_devolve()
     {
         var t = Abrir<ContasAPagar>("pagar");
         var antes = t.FindAll("tr[data-linha]").Count;
         antes.Should().BeGreaterThan(0, "a prévia tem contas a vencer");
         var quem = t.FindAll("tr[data-linha]")[0].GetAttribute("data-conta");
-        NaFila(t, () => t.FindAll("[data-acao=pagar-1-clique]")[0].Click());
+        NaFila(t, () => t.FindAll("[data-acao=pagar-na-linha]")[0].Click());
+        // v118 (M3): antes de gravar, a data do pagamento, com hoje já marcado.
+        Esperar(t, () => t.FindAll("[data-confirmar-baixa] #cb-data").Count == 1);
+        t.Find("#cb-data").GetAttribute("value").Should().Be(Services.GetRequiredService<CDML.Aplicacao.Portas.IRelogio>().Hoje.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture), "hoje já vem marcado");
+        t.FindAll("[data-pago-agora]").Should().BeEmpty("nada foi pago antes de confirmar");
+        NaFila(t, () => t.Find("[data-acao=confirmar-pagamento]").Click());
         Esperar(t, () => t.FindAll("[data-pago-agora]").Count == 1);
         t.Find("[data-pago-agora]").TextContent.Should().Contain(quem!);
         t.FindAll("tr[data-linha]").Count.Should().Be(antes - 1);
@@ -147,7 +152,7 @@ public class ContasSimplesTelaTests : ContextoDasTelas
 
         var r = Abrir<ContasAReceber>("receber");
         r.FindAll("tr[data-linha] [data-acao=recibo]").Should().BeEmpty("em aberto não há recibo de quitação na linha; o de cobrança com PIX fica no detalhe");
-        NaFila(r, () => r.FindAll("[data-acao=pagar-1-clique]")[0].Click());
+        NaFila(r, () => r.FindAll("[data-acao=pagar-na-linha]")[0].Click());
         // TOP5 item 5 (v117): o receber pergunta "Como pagou?" antes de gravar (a forma nunca é adivinhada).
         Esperar(r, () => r.FindAll("[data-formas-do-receber] [data-forma]").Count > 0);
         r.FindAll("[data-pago-agora]").Should().BeEmpty("nada foi recebido antes de escolher a forma");
@@ -155,6 +160,30 @@ public class ContasSimplesTelaTests : ContextoDasTelas
         Esperar(r, () => r.FindAll("[data-pago-agora] [data-acao=recibo-do-recebido]").Count == 1);
         NaFila(r, () => r.Find("[data-acao=recibo-do-recebido]").Click());
         Esperar(r, () => r.FindAll("[data-recibo-formal]").Count == 1);
+    }
+
+    /// <summary>v118 (M4): parte do valor, e o desfazer do recebimento só com motivo.</summary>
+    [Fact]
+    public void Receber_uma_parte_deixa_o_resto_em_aberto_e_desfazer_pede_o_motivo()
+    {
+        var t = Abrir<ContasAReceber>("receber");
+        var antes = t.FindAll("tr[data-linha]").Count;
+        NaFila(t, () => t.FindAll("[data-acao=pagar-na-linha]")[0].Click());
+        Esperar(t, () => t.FindAll("#cb-valor").Count == 1);
+        t.Find("#cb-valor").GetAttribute("value").Should().NotBeNullOrEmpty("o saldo já vem preenchido");
+        NaFila(t, () => t.Find("#cb-valor").Change("1,00"));
+        NaFila(t, () => t.FindAll("[data-formas-do-receber] [data-forma]")[0].Click());
+        Esperar(t, () => t.FindAll("[data-pago-agora]").Count == 1);
+        t.Find("[data-pago-agora]").TextContent.Should().Contain("Faltam");
+        t.FindAll("tr[data-linha]").Count.Should().Be(antes, "recebida só uma parte, a conta continua em aberto");
+
+        NaFila(t, () => t.Find("[data-acao=desfazer-pagamento]").Click());
+        Esperar(t, () => t.FindAll("#dr-motivo").Count == 1);
+        NaFila(t, () => t.Find("[data-acao=confirmar-desfazer]").Click());
+        Esperar(t, () => t.Markup.Contains("Escreva por que"));
+        NaFila(t, () => t.Find("#dr-motivo").Input("Cliquei na conta errada"));
+        NaFila(t, () => t.Find("[data-acao=confirmar-desfazer]").Click());
+        Esperar(t, () => t.FindAll("#dr-motivo").Count == 0 && t.FindAll("[data-pago-agora]").Count == 0);
     }
 
     /// <summary>v116: a prévia tem recebidas com devolução de parte. A linha segue sendo o recebimento: mostra o devolvido, abre o recibo e não oferece o Desfazer.</summary>
@@ -172,7 +201,7 @@ public class ContasSimplesTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("tr[data-linha] [data-devolvido]").Count > 0);
         var linha = t.FindAll("tr[data-linha]").First(l => l.QuerySelector("[data-devolvido]") is not null);
         linha.TextContent.Should().Contain("devolvido");
-        linha.QuerySelector("[data-acao=desfazer-na-linha]").Should().BeNull("depois da devolução o Desfazer de 1 clique não vale");
+        linha.QuerySelector("[data-acao=desfazer-na-linha]").Should().BeNull("depois da devolução o Desfazer não vale");
         NaFila(t, () => linha.QuerySelector("[data-acao=recibo]")!.Click());
         Esperar(t, () => t.FindAll("[data-recibo-formal]").Count == 1);
     }

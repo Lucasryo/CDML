@@ -56,46 +56,52 @@ public sealed class ServicoDeMovimentos(IDadosDoFinanceiro dados, IUsuarioAtual 
         ExecutarAsync(PermissoesDoFinanceiro.Estornar, async () =>
         {
             var original = await ObterAsync(Dados.Consultar<Movimento>().Where(m => m.Id == movimentoId), "Movimento não encontrado.", null, ct).ConfigureAwait(false);
-            var dia = data ?? Hoje;
-            var pernas = new List<Movimento> { original };
-            if (original.TransferenciaId is { } transferencia)
-            {
-                pernas = await Dados.ListarAsync(Dados.Consultar<Movimento>().Where(m => m.TransferenciaId == transferencia && m.EstornoDeId == null), ct).ConfigureAwait(false);
-            }
-
-            Movimento? principal = null;
-            foreach (var perna in pernas)
-            {
-                var (_, sessao) = await PrepararMovimentoAsync(perna.ContaFinanceiraId, dia, ct).ConfigureAwait(false);
-                Movimento estorno;
-                if (perna.TituloId is { } tituloId)
-                {
-                    // v106: a forma de um comprovante do balcão que já teve parte devolvida não se estorna inteira (devolveria mais que entrou).
-                    if (await Dados.ExisteAsync(Dados.Ler<CDML.Dominio.Recepcao.RecebimentoNoBalcao>().Where(r => r.Partes.Any(x => x.MovimentoId == perna.Id)
-                            && Dados.Ler<CDML.Dominio.Recepcao.DevolucaoNoBalcao>().Any(d => d.RecebimentoId == r.Id)), ct).ConfigureAwait(false))
-                    {
-                        throw new RegraVioladaException(CDML.Aplicacao.Recepcao.ServicoDoBalcao.JaTeveParteDevolvida, "movimento");
-                    }
-
-                    var titulo = await ObterAsync(Dados.Consultar<Titulo>().Where(t => t.Id == tituloId), "Conta do movimento não encontrada.", null, ct).ConfigureAwait(false);
-                    estorno = titulo.EstornarBaixa(perna, motivo, dia, sessao, Autor, Agora);
-                }
-                else
-                {
-                    estorno = perna.Estornar(motivo, dia, sessao, Autor, Agora);
-                }
-
-                Dados.Adicionar(estorno);
-                if (perna.Id == original.Id)
-                {
-                    principal = estorno;
-                }
-            }
-
-            Auditar("movimento.estornado", nameof(Movimento), original.Id, $"Estorno de {Moeda(Math.Abs(original.Valor))} em {dia:dd/MM/yyyy}: {original.Descricao}", motivo);
+            var estorno = await PrepararEstornoAsync(original, motivo, data ?? Hoje, ct).ConfigureAwait(false);
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
-            return principal!.Id;
+            return estorno.Id;
         }, ct);
+
+    /// <summary>O estorno sem salvar: quem chama grava junto com o resto do ato (e já conferiu a permissão).</summary>
+    internal async Task<Movimento> PrepararEstornoAsync(Movimento original, string motivo, DateOnly dia, CancellationToken ct)
+    {
+        var pernas = new List<Movimento> { original };
+        if (original.TransferenciaId is { } transferencia)
+        {
+            pernas = await Dados.ListarAsync(Dados.Consultar<Movimento>().Where(m => m.TransferenciaId == transferencia && m.EstornoDeId == null), ct).ConfigureAwait(false);
+        }
+
+        Movimento? principal = null;
+        foreach (var perna in pernas)
+        {
+            var (_, sessao) = await PrepararMovimentoAsync(perna.ContaFinanceiraId, dia, ct).ConfigureAwait(false);
+            Movimento estorno;
+            if (perna.TituloId is { } tituloId)
+            {
+                // v106: a forma de um comprovante do balcão que já teve parte devolvida não se estorna inteira (devolveria mais que entrou).
+                if (await Dados.ExisteAsync(Dados.Ler<CDML.Dominio.Recepcao.RecebimentoNoBalcao>().Where(r => r.Partes.Any(x => x.MovimentoId == perna.Id)
+                        && Dados.Ler<CDML.Dominio.Recepcao.DevolucaoNoBalcao>().Where(d => d.RecebimentoId == r.Id).Sum(d => (decimal?)d.Valor) > 0), ct).ConfigureAwait(false))
+                {
+                    throw new RegraVioladaException(CDML.Aplicacao.Recepcao.ServicoDoBalcao.JaTeveParteDevolvida, "movimento");
+                }
+
+                var titulo = await ObterAsync(Dados.Consultar<Titulo>().Where(t => t.Id == tituloId), "Conta do movimento não encontrada.", null, ct).ConfigureAwait(false);
+                estorno = titulo.EstornarBaixa(perna, motivo, dia, sessao, Autor, Agora);
+            }
+            else
+            {
+                estorno = perna.Estornar(motivo, dia, sessao, Autor, Agora);
+            }
+
+            Dados.Adicionar(estorno);
+            if (perna.Id == original.Id)
+            {
+                principal = estorno;
+            }
+        }
+
+        Auditar("movimento.estornado", nameof(Movimento), original.Id, $"Estorno de {Moeda(Math.Abs(original.Valor))} em {dia:dd/MM/yyyy}: {original.Descricao}", motivo);
+        return principal!;
+    }
 
     public Task<Resultado<Guid>> TransferirAsync(TransferenciaInformada transferencia, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoFinanceiro.Pagar, async () =>

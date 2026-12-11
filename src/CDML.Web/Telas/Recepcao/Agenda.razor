@@ -736,6 +736,11 @@
                     <li data-cancelado="@a.AgendamentoId">
                         <Celula Sub="@($"{RotulosDaRecepcao.DiaDaSemana(a.Data)} · {RotulosDaRecepcao.Hora(a.Inicio)} com {a.Profissional}")"><span class="forte">@a.Paciente</span></Celula>
                         <span class="t-12 suave">@(a.MotivoDoCancelamento is { } m ? $"{m} · por {a.CanceladoPor}" : "Cancelado")</span>
+                        @if (ReativarNaTela.Pode(a, Relogio.Agora, Usuario.Pode(P.Agendar)))
+                        {
+                            @* v118 (M1): cancelado hoje por engano, reativa se o horário continua livre *@
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => ReativarComPerguntaAsync(a)" RotuloAoGravar="Reativando…" data-acao="reativar">@ReativarNaTela.Acao</Botao>
+                        }
                     </li>
                 }
             </ul>
@@ -1180,34 +1185,15 @@
             ? await Marcacao.CancelarSerieAsync(serie, _motivo)
             : await Servico.CancelarAsync(a.AgendamentoId, _motivo);
         if (!_rCancelar.Ok) return;
-        Notificacoes.Sucesso($"{_rCancelar.Mensagem} {a.Paciente}.");
+        // v118 (M1, B2): o horário cancelado por engano (pago ou não) volta pelo Desfazer do aviso; a série, não (são vários horários).
+        var desfazer = _cancelarSerie ? null : (Func<Task>)(() => ReativarAsync(a));
+        Notificacoes.Sucesso($"{_rCancelar.Mensagem} {a.Paciente}.", desfazer);
         _cancelando = null;
         await RecarregarAsync();
         await MostrarVagaAbertaAsync(new VagaPedida(a.ProfissionalId, a.Data, a.Inicio));
     }
 
     private bool PodeEstornar => Usuario.Pode(CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro.DevolverAoPaciente);
-
-    /// <summary>Cancela o horário e devolve o pagamento (financeiro) ou pede o estorno (recepção), com o mesmo motivo.</summary>
-    private async Task CancelarEEstornarAsync()
-    {
-        if (_cancelando is not { RecebimentoId: { } recebimento } a) return;
-        if (string.IsNullOrWhiteSpace(_motivo))
-        {
-            _rCancelar = ResultadoDaAcao.Recusado("Nada foi cancelado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo: ele vai para o cancelamento e para a devolução." });
-            return;
-        }
-
-        var balcao = (IBalcaoNaTela?)Servicos.GetService(typeof(IBalcaoNaTela));   // antes do await (CI ac37419d)
-        _rCancelar = await Servico.CancelarAsync(a.AgendamentoId, _motivo);
-        if (!_rCancelar.Ok) return;
-        var estorno = balcao is null ? null : PodeEstornar ? await balcao.EstornarAsync(recebimento, _motivo) : await balcao.PedirEstornoAsync(recebimento, _motivo);
-        if (estorno is { Ok: true }) Notificacoes.Sucesso($"Horário de {a.Paciente} cancelado; {(PodeEstornar ? "pagamento devolvido" : "devolução pedida ao financeiro")}.");
-        else Notificacoes.Erro($"Horário de {a.Paciente} cancelado, mas a devolução não foi feita: {estorno?.Mensagem ?? "tente pelo Caixa"}");
-        _cancelando = null;
-        await RecarregarAsync();
-        await MostrarVagaAbertaAsync(new VagaPedida(a.ProfissionalId, a.Data, a.Inicio));
-    }
 
     /// <summary>Quando um horário vaga, mostra quem da lista combina com ele (se alguém combina).</summary>
     private async Task MostrarVagaAbertaAsync(VagaPedida vaga)

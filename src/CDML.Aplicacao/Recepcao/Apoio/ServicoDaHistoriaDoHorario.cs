@@ -34,20 +34,28 @@ public sealed class ServicoDaHistoriaDoHorario(IDadosDoFinanceiro dados, IUsuari
         if (!await RecursoNoMotor.LigadoAsync(recursos, RecursosDaRecepcaoAgora.HistoriaDoHorario, ct).ConfigureAwait(false)) return [];
 
         var veDinheiro = Usuario.Pode(PermissoesDoFinanceiro.Ver);
+        // M2 (v118, "errei, e agora?"): quem recebe no balcão vê, na história, o recebimento que ele mesmo faz (e o estorno), com o valor e a
+        // forma; as contas (lançada, ajustada, cancelada) continuam só para quem vê o financeiro.
+        var veRecebimento = veDinheiro || Usuario.Pode(PermissoesDaRecepcao.ReceberNoBalcao);
         var doHorario = nameof(Agendamento);
+        var doRecebimento = nameof(RecebimentoNoBalcao);
         var trilha = Dados.Ler<RegistroDeAuditoria>();
         IQueryable<RegistroDeAuditoria> consulta;
         if (veDinheiro)
         {
             // O dinheiro do horário fica em outros registros: os recebimentos do balcão e as contas do atendimento e do extra.
-            var recebimentos = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == agendamentoId).Select(r => (Guid?)r.Id), ct).ConfigureAwait(false);
+            var recebimentos = await RecebimentosAsync(agendamentoId, ct).ConfigureAwait(false);
             string[] chaves = [ServicoDoBalcao.ChaveDoAtendimento(agendamentoId), ServicoDoBalcao.ChaveDoExtra(agendamentoId)];
             var contas = await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => t.ChaveDeOrigem != null && chaves.Contains(t.ChaveDeOrigem)).Select(t => (Guid?)t.Id), ct).ConfigureAwait(false);
-            var doRecebimento = nameof(RecebimentoNoBalcao);
             var daConta = nameof(Titulo);
             consulta = trilha.Where(r => (r.Entidade == doHorario && r.EntidadeId == agendamentoId)
                 || (r.Entidade == doRecebimento && recebimentos.Contains(r.EntidadeId))
                 || (r.Entidade == daConta && contas.Contains(r.EntidadeId)));
+        }
+        else if (veRecebimento)
+        {
+            var recebimentos = await RecebimentosAsync(agendamentoId, ct).ConfigureAwait(false);
+            consulta = trilha.Where(r => (r.Entidade == doHorario && r.EntidadeId == agendamentoId) || (r.Entidade == doRecebimento && recebimentos.Contains(r.EntidadeId)));
         }
         else
         {
@@ -61,12 +69,16 @@ public sealed class ServicoDaHistoriaDoHorario(IDadosDoFinanceiro dados, IUsuari
         var passos = new List<PassoDaHistoria>(linhas.Count);
         foreach (var l in linhas)
         {
-            var frase = FrasesDaHistoria.Traduzir(l.Acao, l.Resumo, veDinheiro);
+            var doBalcao = l.Entidade == doRecebimento;
+            var frase = FrasesDaHistoria.Traduzir(l.Acao, l.Resumo, veDinheiro || doBalcao);
             // A conta que nasce gravada no próprio horário (o ajuste de valor antes de a conta existir) também é dinheiro.
-            if (frase.Dinheiro && !veDinheiro) continue;
+            if (frase.Dinheiro && !veDinheiro && !doBalcao) continue;
             passos.Add(new PassoDaHistoria(l.Momento, l.UsuarioNome, frase.Texto, FrasesDaHistoria.MostraOMotivo(l.Acao) ? l.Motivo : null, frase.Dinheiro, l.Acao));
         }
 
         return passos;
     }
+
+    private Task<List<Guid?>> RecebimentosAsync(Guid agendamentoId, CancellationToken ct) =>
+        Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.AgendamentoId == agendamentoId).Select(r => (Guid?)r.Id), ct);
 }

@@ -73,16 +73,20 @@ public sealed partial class ServicoDoAtendimento
         var troca = new ServicoDaTrocaDeAtendimento(Dados, Usuario, Relogio, Calendario);
         var nomeDaTabela = tabelaNova is null ? "A tabela do particular" : para;
         // O acerto do Financeiro, sem gravar: diz se falta o valor (tabela sem preço) e o que acontece com o repasse já fechado.
-        var acerto = soATabela ? pacote is not null ? null : await troca.AcertarATabelaAsync(a, tabelaNova, nomeDaTabela, porque, valorInformado, gravar: false, ct).ConfigureAwait(false)
+        // v118 (Q9): quem volta do convênio com guia já tendo pago acerta a conta pela tabela nova, como a troca de tabela do particular
+        // (sem isso a conta ficava com o "devolver tudo" da ida para o convênio).
+        var voltaComDinheiro = !eraParticular && ficaParticular && conta.Pago > 0m && pacote is null;
+        var peloAcertoDaTabela = soATabela || voltaComDinheiro;
+        var acerto = peloAcertoDaTabela ? pacote is not null ? null : await troca.AcertarATabelaAsync(a, tabelaNova, nomeDaTabela, porque, valorInformado, gravar: false, ct).ConfigureAwait(false)
             : eraParticular ? await troca.AcertarParaConvenioAsync(a, porque, gravar: false, ct).ConfigureAwait(false)
             : null;
-        var pedeValor = soATabela && precoNovo is null && pacote is null;
+        var pedeValor = peloAcertoDaTabela && precoNovo is null && pacote is null;
         if (precoNovo is { } comItens) precoNovo = comItens + (acerto?.NaConsulta ?? 0m);
         var previa = Previa(conta, new Destino(de, para, ficaParticular, precoNovo ?? (pedeValor ? valorInformado : null), pacote, pedeValor ? nomeDaTabela : null));
         if (acerto?.AvisoDoRepasse is { } repasse) previa = previa with { Aviso = previa.Aviso is null ? repasse : $"{previa.Aviso} {repasse}" };
         // v114: os procedimentos e o extra seguem a tabela nova (o extra é sempre particular: indo para a operadora, a do particular).
         // Pelo acerto da consulta eles já vêm; coberto por pacote ou envolvendo operadora, saem sozinhos aqui.
-        var (itens, doExtra) = soATabela && acerto is not null ? (acerto.Itens ?? [], acerto.DoExtra)
+        var (itens, doExtra) = peloAcertoDaTabela && acerto is not null ? (acerto.Itens ?? [], acerto.DoExtra)
             : await troca.AcertarOsItensAsync(a, tabelaNova, nomeDaTabela, porque, gravar: false, ct).ConfigureAwait(false);
         if (doExtra is not null) previa = previa with { Aviso = previa.Aviso is null ? doExtra : $"{previa.Aviso} {doExtra}" };
         if (itens.Count > 0) previa = previa with { Itens = itens };
@@ -118,10 +122,12 @@ public sealed partial class ServicoDoAtendimento
             var como = eraParticular ? "de particular para convênio" : ficaParticular ? "de convênio para particular" : "de um convênio para outro";
             Auditar(antesDaChegada ? AcaoDaFormaAntesDaChegada : AcaoDaFormaDepoisDaChegada, nameof(Agendamento), a.Id,
                 $"{Quando(antesDaChegada)}, o atendimento de {a.Data:dd/MM/yyyy} às {a.Inicio:HH\\:mm} passou {como} ({de} → {para})", porque);
-            feito = await TrocarComGuiaAsync(a, antesDaChegada, ficaParticular, porque, (troca, conta), ct).ConfigureAwait(false);
+            feito = voltaComDinheiro
+                ? $"Passou para {(tabelaNova is null ? "particular" : $"a tabela de {para}")}. {DoAcerto(await troca.AcertarATabelaAsync(a, tabelaNova, nomeDaTabela, porque, valorInformado, gravar: true, ct).ConfigureAwait(false))}"
+                : await TrocarComGuiaAsync(a, antesDaChegada, ficaParticular, porque, (troca, conta), ct).ConfigureAwait(false);
         }
 
-        if (!(soATabela && pacote is null))
+        if (!(peloAcertoDaTabela && pacote is null))
         {
             var (_, frase) = await troca.AcertarOsItensAsync(a, tabelaNova, nomeDaTabela, porque, gravar: true, ct).ConfigureAwait(false);
             if (frase is not null) feito = $"{feito} {frase}";

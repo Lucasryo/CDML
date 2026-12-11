@@ -94,6 +94,12 @@ public sealed record SinaisVitais(
 /// <summary>A evolução como o profissional escreve (rascunho; grava quantas vezes quiser até finalizar).</summary>
 public sealed record EvolucaoInformada(string? Queixa, string? Anamnese, SinaisVitais? Sinais, string? Texto, string? Cid);
 
+/// <summary>v118 (A7): um atendimento do mesmo profissional e dia que pode receber a cópia do registro lançado no paciente errado.</summary>
+public sealed record DestinoDaCopia(Guid AtendimentoId, string Paciente, TimeOnly Hora, bool Aberto);
+
+/// <summary>v118 (A7): a marca do registro lançado no paciente errado, como a tela mostra (o texto já saiu deste prontuário).</summary>
+public sealed record MarcaDePacienteErrado(DateTimeOffset Em, string Por, string Motivo);
+
 /// <summary>Um adendo a uma evolução finalizada: a correção que não apaga o que estava escrito.</summary>
 public sealed record AdendoNaTela(Guid Id, string Texto, string Autor, DateTimeOffset Em);
 
@@ -203,8 +209,12 @@ public sealed record AtendimentoNaTela(
     IReadOnlyList<AchadoPorRegiaoNaTela>? Achados = null,
     bool PodeAdendar = false,
     CDML.Dominio.Recepcao.SexoDoPaciente Sexo = CDML.Dominio.Recepcao.SexoDoPaciente.NaoInformado,
-    Guid? ProfissionalId = null)
+    Guid? ProfissionalId = null,
+    MarcaDePacienteErrado? PacienteErrado = null)
 {
+    /// <summary>v118 (A7): quem atendeu marca o finalizado feito aqui como lançado no paciente errado (uma vez).</summary>
+    public bool PodeMarcarPacienteErrado => PodeAdendar && PacienteErrado is null;
+
     /// <summary>
     /// O exame físico por região (mapa do corpo), na ordem do corpo: o assinado e, depois dele, cada adendo (Adendo = true),
     /// na ordem em que foram gravados. Nada se apaga. Vazio quando nada foi avaliado.
@@ -304,6 +314,19 @@ public interface IServicoDoConsultorio
 
     /// <summary>Acrescenta um adendo à evolução finalizada (quem e quando ficam gravados).</summary>
     Task<Resultado<Guid>> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default);
+
+    /// <summary>
+    /// v118 (A7): para onde copiar o registro lançado no paciente errado: os outros atendimentos do MESMO profissional no mesmo dia
+    /// (abertos recebem no fim da evolução; finalizados, como adendo).
+    /// </summary>
+    Task<Resultado<IReadOnlyList<DestinoDaCopia>>> DestinosDaCopiaAsync(Guid atendimentoId, CancellationToken ct = default);
+
+    /// <summary>
+    /// v118 (A7): "Lançado no paciente errado". Só quem atendeu, no finalizado feito aqui, com motivo. O conteúdo é lacrado
+    /// (nada se apaga), sai do prontuário deste paciente e, com <paramref name="copiarPara"/>, vai ao paciente certo. Tudo num
+    /// salvamento, com trilha (sem o texto clínico).
+    /// </summary>
+    Task<Resultado> MarcarNoPacienteErradoAsync(Guid atendimentoId, string? motivo, Guid? copiarPara, CancellationToken ct = default);
 
     Task<Resultado<Guid>> PrescreverAsync(Guid atendimentoId, IReadOnlyList<string>? itens, string? orientacoes, CancellationToken ct = default);
 

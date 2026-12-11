@@ -70,11 +70,15 @@ public class ComandoComServidorLentoTests : ContextoDasTelas
     [Fact]
     public void Na_recepcao_o_nada_encontrado_so_sugere_o_que_ela_acha()
     {
-        // v115 (robô do CI): a recepção não abre Documentos; "receita" não acha nada para ela e não pode ser o exemplo do vazio.
+        // v115 (robô do CI): a recepção não abre Documentos; "receita" não pode ser o exemplo do vazio dela.
         Services.GetRequiredService<CDML.Web.Previa.VerComoNaPrevia>().Escolher(CDML.Web.Previa.UsuarioDaPrevia.IdFixo, "recepcao").Should().BeTrue();
         var c = RenderComponent<Comando>(p => p.Add(x => x.Aberto, true));
         Esperar(c, () => c.FindAll("[data-comando-item=Pergunte]").Count > 0);
+        // v118: ela imprime os emitidos, então "receita" a leva a Documentos emitidos ("imprimir receita"), nunca a Documentos.
         NaFila(c, () => c.Find(".comando__busca input").Input("receita"));
+        Esperar(c, () => c.FindAll("[data-comando-item='Ir para']").Count > 0);
+        c.FindAll("[data-comando-item='Ir para']").Select(i => i.GetAttribute("href")).Should().Equal("consultorio/documentos/emitidos");
+        NaFila(c, () => c.Find(".comando__busca input").Input("encaminhamento"));
         Esperar(c, () => c.FindAll("[data-comando-vazio]").Count == 1);
         c.Find("[data-comando-exemplos]").TextContent.Should().NotContain("receita").And.Contain("agendar").And.Contain("marcar Ana amanhã 14h");
         NaFila(c, () => c.Find(".comando__busca input").Input("chegada"));

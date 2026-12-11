@@ -202,6 +202,13 @@ public sealed partial class RecepcaoDaPrevia
         return new TrocaDeAtendimentoSobreOMotor(new ServicoDaTrocaDeAtendimento(dados, usuario, relogio, _calendario));
     }
 
+    /// <summary>v118 (A1): corrigir o profissional ou o paciente do horário, na prévia: o motor de verdade sobre os dados fictícios.</summary>
+    public ICorrecaoDoHorarioNaTela CorrecaoDoHorario(IServiceProvider sp)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        return new CorrecaoDoHorarioSobreOMotor(new ServicoDaCorrecaoDoHorario(dados, usuario, relogio, _calendario, new CDML.Aplicacao.Financeiro.ContaNaCorrecaoDoAtendimento(dados, usuario, relogio)));
+    }
+
     /// <summary>v109: acrescentar procedimento na recepção, na prévia: o motor de verdade sobre os dados fictícios.</summary>
     public IProcedimentosNoBalcaoNaTela ProcedimentosNoBalcao(IServiceProvider sp)
     {

@@ -1,0 +1,78 @@
+@namespace CDML.Web.Telas.Financeiro
+@using CDML.Aplicacao.Financeiro.Contas
+@inject IContasSimplesNaTela Contas
+@inject Notificacoes Notificacoes
+@inject ILogger<TrocarFormaDaConta> Log
+@* v118: "Trocar a forma" no detalhe da conta recebida, NO LUGAR do detalhe (nunca pop-out sobre pop-out). Dois campos: a forma certa
+   e o motivo. Quem decide se pode é o motor; quando não pode, a tela mostra a frase dele e nenhum campo. *@
+
+<VistaNoLugar Id="trocar-forma-da-conta" Titulo="Trocar a forma de pagamento" Subtitulo="@Apoio" RotuloDoVoltar="Voltar à conta" OnVoltar="OnVoltar"
+              Rodape="@PeDaVista">
+    @if (_falhou)
+    {
+        <Aviso Tipo="erro">As formas não foram lidas. Nada mudou: volte à conta e tente de novo.</Aviso>
+    }
+    else if (_troca is null)
+    {
+        <Esqueleto Tamanho="longo" />
+    }
+    else if (_troca.Recusa is { } recusa)
+    {
+        <Aviso Tipo="atencao" data-recusa-da-troca>@recusa</Aviso>
+    }
+    else
+    {
+        <div class="pilha g-16">
+            @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
+            <CampoSelecao Rotulo="A forma certa" Id="tfc-forma" Opcoes="Opcoes" Valor="@_forma" ValorChanged="v => _forma = v" Escolha="Escolha a forma" Erro="@_r?.Erro("Forma")" />
+            <CampoTexto Rotulo="Motivo" Id="tfc-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_r?.Erro("Motivo")" Dica="Fica na trilha, com o seu nome." />
+        </div>
+    }
+</VistaNoLugar>
+
+@code {
+    [Parameter, EditorRequired] public Guid MovimentoId { get; set; }
+    [Parameter] public EventCallback OnVoltar { get; set; }
+    [Parameter] public EventCallback OnTrocada { get; set; }
+    [Parameter] public bool PodeDevolver { get; set; }
+    [Parameter] public EventCallback OnDevolver { get; set; }
+
+    private TrocaNaConta? _troca;
+    private bool _falhou;
+    private string? _forma, _motivo;
+    private ResultadoDaAcao? _r;
+
+    private string? Apoio => _troca is { } t && t.Valor > 0
+        ? $"{Formato.Dinheiro(t.Valor)} · está como {t.Atual}{(t.Recusa is null ? " · o valor não muda" : "")}"
+        : null;
+
+    private RenderFragment? PeDaVista => _troca switch
+    {
+        { Recusa: null } => Pe,
+        { PedeDevolucao: true } when PodeDevolver => PeDaDevolucao,
+        _ => null,
+    };
+
+    private IReadOnlyList<Opcao> Opcoes => _troca?.Opcoes.Select(o => new Opcao(o.Id.ToString(), o.Nome)).ToList() ?? [];
+
+    private RenderFragment Pe =>
+        @<Botao Tipo="principal" OnClick="TrocarAsync" RotuloAoGravar="Trocando…" data-acao="confirmar-trocar-forma">Trocar a forma</Botao>;
+
+    // Ação sem volta: confirma no diálogo por cima (regra do dono), aberto por quem hospeda a vista.
+    private RenderFragment PeDaDevolucao =>
+        @<Botao Tipo="perigo-contorno" OnClick="() => OnDevolver.InvokeAsync()" data-acao="devolver-pela-troca">Devolver o recebimento</Botao>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _troca = await Contas.FormasParaTrocarAsync(MovimentoId); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogError(ex, "Contas: formas para trocar não lidas"); _falhou = true; }
+    }
+
+    private async Task TrocarAsync()
+    {
+        _r = await Contas.TrocarFormaAsync(MovimentoId, Guid.TryParse(_forma, out var f) ? f : null, _motivo);
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        await OnTrocada.InvokeAsync();
+    }
+}

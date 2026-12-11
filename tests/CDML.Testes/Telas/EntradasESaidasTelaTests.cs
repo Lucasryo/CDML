@@ -72,6 +72,9 @@ public class EntradasESaidasTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=devolver-parte]").Click());
         Esperar(t, () => t.FindAll("#dp-valor").Count == 1);
         t.Find("[data-flutuante=devolver-parte] [data-resumo-acao]").TextContent.Should().Contain("Fica valendo");
+        (t.Find("#dp-valor").GetAttribute("value") ?? string.Empty).Should().BeEmpty("v118 (LQ9): o valor se digita; cheio já escrito vira devolução inteira sem querer");
+        NaFila(t, () => t.Find("[data-acao=confirmar-devolver-parte]").Click());
+        Esperar(t, () => t.FindAll("#dp-valor-erro").Count == 1);
 
         NaFila(t, () => t.Find("#dp-valor").Change("10,00"));
         NaFila(t, () => t.Find("[data-acao=confirmar-devolver-parte]").Click());

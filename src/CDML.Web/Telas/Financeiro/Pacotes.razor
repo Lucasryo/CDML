@@ -83,7 +83,8 @@
                     @foreach (var p in lista)
                     {
                         <CartaoDoPacote P="p" OnDevolver="@(PodeDevolver ? EventCallback.Factory.Create<SessaoDoPacote>(this, AbrirDevolucao) : default)"
-                                        OnCancelar="@(PodeCancelar && (PodeEstornar || p.PedidoDeCancelamento is null) ? EventCallback.Factory.Create<PacoteDoPacienteNaTela>(this, p => _cancelando = p) : default)" RotuloDoCancelar="@RotuloDoCancelar" />
+                                        OnCancelar="@(PodeCancelar && (PodeEstornar || p.PedidoDeCancelamento is null) ? EventCallback.Factory.Create<PacoteDoPacienteNaTela>(this, p => _cancelando = p) : default)" RotuloDoCancelar="@RotuloDoCancelar"
+                                        OnTransferir="@(PodeEstornar ? EventCallback.Factory.Create<PacoteDoPacienteNaTela>(this, p => _transferindo = p) : default)" />
                     }
                 </div>
                 break;
@@ -138,6 +139,7 @@
 </section>
 
 <CancelarPacote Pacote="_cancelando" OnFechar="() => _cancelando = null" OnFeito="CanceladoAsync" />
+<TransferirPacote Pacote="_transferindo" De="@(_paciente?.Nome ?? "paciente")" OnFechar="() => _transferindo = null" OnFeito="TransferidoAsync" />
 
 @* Vender: o fluxo guiado (a chegada da Recepção do dia continua com o VenderPacote, no lugar do check-in). *@
 @if (_paciente is { } pv)
@@ -205,7 +207,7 @@
     private bool PodeEstornar => Usuario.Pode(F.DevolverAoPaciente) || Usuario.Pode(F.CancelarDocumentos);
     private bool PodeCancelar => PodeEstornar || Usuario.Pode(R.ReceberNoBalcao);
     private string RotuloDoCancelar => PodeEstornar ? "Cancelar pacote" : "Pedir cancelamento";
-    private PacoteDoPacienteNaTela? _cancelando;
+    private PacoteDoPacienteNaTela? _cancelando, _transferindo;
     private IReadOnlyList<PacoteComPedidoDeCancelamento> _pedidos = [];
 
     private async Task CarregarPedidosAsync()
@@ -219,6 +221,15 @@
     {
         await EscolherAsync(new PacienteNaLista(pd.PacienteId, pd.Paciente, pd.Paciente, null, null, null, null, null, false));
         _cancelando = _doPaciente.Dado?.FirstOrDefault(p => p.Id == pd.PacoteId);
+    }
+
+    /// <summary>Depois de transferir, a tela mostra o paciente que ficou com o pacote.</summary>
+    private async Task TransferidoAsync((Guid Id, string Nome) para)
+    {
+        _transferindo = null;
+        _nomeEscolhido = para.Nome;
+        await EscolhidoNaBuscaAsync(para.Id);
+        await CarregarPedidosAsync();
     }
 
     private async Task CanceladoAsync()

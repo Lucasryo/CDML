@@ -42,8 +42,8 @@ public static class PermissoesDoFinanceiro
         Descricao = "Devolver tudo ou parte no balcão, cancelar pacote com devolução e lançar a saída ligada a um atendimento.")]
     public const string DevolverAoPaciente = "Financeiro.DevolverAoPaciente";
 
-    [Permissao("Contas a receber e a pagar", "corrigir a forma de pagamento", HerdaDe = Estornar,
-        Descricao = "Trocar a forma de um recebimento do balcão sem devolver nem receber de novo.")]
+    [Permissao("Contas a receber e a pagar", "corrigir a forma de pagamento", HerdaDe = Estornar, PerfisDePartida = PerfilDePartida.Recepcao,
+        Descricao = "Trocar a forma ou a divisão de um recebimento do balcão sem devolver nem receber de novo.")]
     public const string CorrigirFormaDePagamento = "Financeiro.CorrigirFormaDePagamento";
 
     /// <summary>Aprovar ou recusar pagamento acima da alçada.</summary>

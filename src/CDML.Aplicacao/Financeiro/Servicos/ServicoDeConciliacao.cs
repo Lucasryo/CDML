@@ -11,7 +11,7 @@ namespace CDML.Aplicacao.Financeiro.Servicos;
 /// duplicidade) × movimentos; o sistema sugere, a pessoa confirma; regras aprendidas preenchem a
 /// classificação de linhas parecidas; o que sobra dos dois lados explica a diferença.
 /// </summary>
-public sealed class ServicoDeConciliacao(
+public sealed partial class ServicoDeConciliacao(
     IDadosDoFinanceiro dados,
     IUsuarioAtual usuario,
     IRelogio relogio,
@@ -511,6 +511,8 @@ public sealed class ServicoDeConciliacao(
         var regras = await Dados.ListarAsync(Dados.Ler<RegraDeConciliacao>().Where(r => r.ContaFinanceiraId == contaId && r.Ativa).OrderByDescending(r => r.VezesUsada), ct).ConfigureAwait(false);
         var (nomesCat, nomesCon) = await NomesAsync(regras.Select(r => r.CategoriaId), regras.Select(r => r.ContraparteId), ct).ConfigureAwait(false);
         var porId = candidatos.ToDictionary(c => c.MovimentoId);
+        var abertas = await ContasAbertasDasLinhasAsync(semPar.Where(l => !atribuida.ContainsKey(l.Id)).ToList(), tolerancia, ct).ConfigureAwait(false);
+        var nascidas = await NascidasDasLinhasAsync(linhas.Where(l => l.Situacao == SituacaoDaLinhaDoExtrato.Conciliada).Select(l => l.Id).ToList(), ct).ConfigureAwait(false);
         var resultado = new List<LinhaDaConciliacao>();
         foreach (var l in linhas)
         {
@@ -532,7 +534,8 @@ public sealed class ServicoDeConciliacao(
             }
 
             resultado.Add(new LinhaDaConciliacao(l.Id, l.Data, l.Descricao, l.Valor, l.Documento, l.Situacao, casadosPorLinha.GetValueOrDefault(l.Id) ?? [], melhor, outras, classificacao,
-                l.ResolvidaPorNome, l.ResolvidaEm, l.MotivoIgnorada));
+                l.ResolvidaPorNome, l.ResolvidaEm, l.MotivoIgnorada,
+                abertas.GetValueOrDefault(l.Id), nascidas.GetValueOrDefault(l.Id)));
         }
 
         var soNoSistema = candidatos.Where(c => !usados.Contains(c.MovimentoId) && c.Data >= primeira && c.Data <= fim).OrderBy(c => c.Data).ToList();

@@ -25,7 +25,7 @@ public enum SituacaoDoLancamento
 
 /// <summary>
 /// Uma linha da lista do dia. Entrada: o recebimento do balcão ou da venda de pacote (uma linha por forma). Saída: o "Lançar saída".
-/// O valor é sempre positivo: o tipo diz se entrou ou saiu.
+/// O valor é positivo e o tipo diz se entrou ou saiu; a única exceção é o desfazer de uma devolução (Estorno negativo: volta a entrar).
 /// </summary>
 public sealed record LancamentoDoDia(
     Guid Id,
@@ -46,6 +46,15 @@ public sealed record LancamentoDoDia(
 {
     /// <summary>v117 (LQ1): o comprovante já teve parte devolvida: a forma não se troca mais (a tela não oferece "Trocar a forma").</summary>
     public bool TeveParteDevolvida { get; init; }
+
+    /// <summary>v118 (A9): a devolução de parte que ainda se pode desfazer (o <see cref="Id"/> é o dela).</summary>
+    public bool PodeDesfazerDevolucao { get; init; }
+
+    /// <summary>v118 (A9): esta devolução de parte foi desfeita.</summary>
+    public bool DevolucaoDesfeita { get; init; }
+
+    /// <summary>v118: as formas do comprovante pago em mais de uma: o detalhe mostra e a tela oferece "Corrigir a divisão".</summary>
+    public IReadOnlyList<ValorNaForma>? DivididoEm { get; init; }
 
     /// <summary>
     /// A chave da linha na lista (o @key da tabela). Produção, 01/12/2026: o recibo recebido e devolvido no MESMO dia gera a entrada

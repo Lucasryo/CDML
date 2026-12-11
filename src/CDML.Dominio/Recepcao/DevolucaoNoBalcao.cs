@@ -103,4 +103,34 @@ public sealed class DevolucaoNoBalcao
             ChaveDeIdempotencia = chaveDeIdempotencia,
         };
     }
+
+    /// <summary>
+    /// v118 (A9): o registro que desfaz <paramref name="original"/>, com o valor negativo: as somas do comprovante voltam a zero sem
+    /// apagar nada. A chave é o próprio <see cref="Id"/> da devolução desfeita (o índice único impede desfazer duas vezes).
+    /// </summary>
+    public static DevolucaoNoBalcao Desfazer(DevolucaoNoBalcao original, Guid movimentoId, string motivo, DateOnly hoje, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(autor);
+        ArgumentException.ThrowIfNullOrWhiteSpace(motivo);
+        if (original.Valor <= 0) throw new RegraVioladaException("Isto já é o desfazer de uma devolução.", "motivo");
+        var limpo = motivo.Trim();
+        if (limpo.Length > RegrasDoBalcao.MotivoMaximo) throw new RegraVioladaException($"O motivo tem até {RegrasDoBalcao.MotivoMaximo} caracteres.", "motivo");
+
+        return new DevolucaoNoBalcao
+        {
+            Id = Guid.NewGuid(),
+            RecebimentoId = original.RecebimentoId,
+            AgendamentoId = original.AgendamentoId,
+            MovimentoId = movimentoId,
+            Forma = original.Forma,
+            Valor = -original.Valor,
+            Motivo = limpo,
+            Data = hoje,
+            FeitaEm = agora,
+            FeitaPorId = autor.Id,
+            FeitaPorNome = autor.Nome,
+            ChaveDeIdempotencia = original.Id,
+        };
+    }
 }

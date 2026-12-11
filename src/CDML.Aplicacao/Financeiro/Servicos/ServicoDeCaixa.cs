@@ -181,10 +181,15 @@ public sealed class ServicoDeFechamentoDeMes(IDadosDoFinanceiro dados, IUsuarioA
         // D061 (dossiê, 20/11): a frase diz desde quando ("desde 19/11"), não "desde o mês". A data de abertura já é o dia da
         // clínica (o Relogio.Hoje de quem abriu), então não há fuso a converter.
         var caixas = await Dados.ListarAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.FechadaEm == null && s.DataDeAbertura <= fim)
-            .Select(s => new { s.OperadorNome, s.DataDeAbertura }), ct).ConfigureAwait(false);
+            .Select(s => new { s.DataDeAbertura }).Distinct(), ct).ConfigureAwait(false);
         foreach (var c in caixas)
         {
-            impedimentos.Add($"O caixa de {c.OperadorNome} está aberto desde {c.DataDeAbertura.ToString("dd/MM", System.Globalization.CultureInfo.InvariantCulture)}: feche-o antes.");
+            // v118 (L9, regra do dono de 26/11): o caixa não se fecha à mão; o dia fecha sozinho às 00h05.
+            var dia = c.DataDeAbertura.ToString("dd/MM", System.Globalization.CultureInfo.InvariantCulture);
+            // Caixa de dia passado ainda aberto é falha da rodada das 00h05: a frase tem de dizer, é o único sinal para a gestão.
+            impedimentos.Add(c.DataDeAbertura < Hoje
+                ? $"O caixa de {dia} não fechou sozinho: o fechamento automático tenta de novo à 00h05 ou quando o sistema reinicia; se continuar, avise o suporte."
+                : $"O dia {dia} ainda não terminou: ele fecha sozinho às 00h05.");
         }
 
         var semPar = await Dados.ContarAsync(Dados.Ler<LinhaDoExtrato>().Where(l => l.Situacao == SituacaoDaLinhaDoExtrato.SemPar && l.Data >= inicio && l.Data <= fim), ct).ConfigureAwait(false);

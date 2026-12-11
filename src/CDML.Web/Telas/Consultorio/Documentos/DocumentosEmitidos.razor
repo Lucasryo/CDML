@@ -1,0 +1,223 @@
+@page "/consultorio/documentos/emitidos"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(PermissoesDoConsultorio.Atender + "|" + PermissoesDoConsultorio.VerTodos + "|" + PermissoesDoConsultorio.VerEImprimirDocumentos)]
+@using System.Globalization
+@using CDML.Aplicacao.Consultorio
+@using CDML.Dominio.Consultorio
+@inject IDocumentosNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<DocumentosEmitidos> Log
+@* v118 (dono): Consultório › Documentos › Documentos emitidos. Todos os documentos já emitidos (laudo, receita, atestado, pedido
+   de exame, declaração, termo, encaminhamento), do mais novo ao mais antigo, paginados no banco. Quem vê: o profissional, os que
+   assina; Master e Gerente, todos; a Recepção, todos, só para abrir e imprimir (Consultorio.VerEImprimirDocumentos). Ninguém emite,
+   edita nem cancela por aqui. Abrir e imprimir vão para "Quem leu o prontuário". O nome buscado nunca vai para o endereço (LGPD). *@
+
+<PageTitle>Documentos emitidos · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Documentos emitidos" Serve="Os documentos já emitidos, para abrir e imprimir em A4 com a assinatura de quem assina." />
+<PortaComVisoes Grupo="PortasDaClinica.Documentos" Ativa="emitidos" />
+
+<div class="emitidos-filtros" data-filtros-emitidos>
+    @* Design (v118): no celular só Paciente + Buscar ficam à vista; período, tipo e profissional ficam atrás de "Filtros (n)",
+       o mesmo padrão da BarraDeFiltros (caixa de marcar + rótulo, sem script). Com o período errado a caixa já vem aberta. *@
+    <input type="checkbox" class="filtros-celular__chave" id="em-filtros-celular" aria-label="Filtros" data-filtros-celular checked="@(_erroPeriodo is not null)" />
+    <label class="filtros-celular__botao" for="em-filtros-celular"><Icone Nome="barras" /><span>Filtros</span>@if (FiltrosLigados > 0) {<span class="num">@FiltrosLigados</span>}</label>
+    <CampoData Rotulo="De" Id="em-de" Valor="_de" ValorChanged="v => { _de = v; return FiltrarAsync(); }" Erro="@_erroPeriodo" />
+    <CampoData Rotulo="Até" Id="em-ate" Valor="_ate" ValorChanged="v => { _ate = v; return FiltrarAsync(); }" />
+    <CampoEscolha Rotulo="Tipo" Id="em-tipo" Opcoes="Tipos" Valor="@(_tipo is { } t ? ((int)t).ToString(CultureInfo.InvariantCulture) : null)"
+                  ValorChanged="v => { _tipo = int.TryParse(v, out var n) ? (TipoNaCentral)n : null; return FiltrarAsync(); }" Opcional="true" Escolha="Todos" />
+    @if (_tela is { VeTodos: true })
+    {
+        <CampoEscolha Rotulo="Profissional" Id="em-profissional" Opcoes="_profissionais" Valor="@_profissional?.ToString()"
+                      ValorChanged="v => { _profissional = Guid.TryParse(v, out var g) ? g : null; return FiltrarAsync(); }" Opcional="true" Escolha="Todos" Busca="true" />
+    }
+    <form class="emitidos-filtros__busca" @onsubmit="FiltrarAsync" role="search">
+        <CampoTexto Rotulo="Paciente" Id="em-paciente" Valor="@_paciente" ValorChanged="v => _paciente = v" Exemplo="nome, com ou sem acento" Opcional="true" />
+        <Botao Enviar="true" data-acao="buscar-emitidos">Buscar</Botao>
+    </form>
+</div>
+
+<div data-emitidos-estado="@(_falhou ? "falha" : _tela is null ? "carregando" : "pronto")" hidden></div>
+@if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Os documentos não foram lidos" Texto="Nada foi alterado. Tente de novo em instantes." OnTentarDeNovo="CarregarAsync" Quando="_falhouEm" />
+}
+else if (_erroPeriodo is not null && _tela is null)
+{
+    <EstadoVazio Titulo="Escolha o período" Texto="@_erroPeriodo" />
+}
+else if (_tela is null)
+{
+    <p class="so-leitor" role="status">Carregando os documentos…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_tela.Pagina.Total == 0)
+{
+    <EstadoVazio Titulo="Nenhum documento com estes filtros" Texto="Amplie o período, troque o tipo ou confira o nome do paciente." />
+}
+else
+{
+    var pagina = _tela.Pagina;
+    <p class="t-12 suave emitidos-total" role="status" data-total-emitidos="@pagina.Total">@Formato.Quantos(pagina.Total, "documento", "documentos") · do mais novo ao mais antigo</p>
+    <div class="tabela-caixa">
+        <table class="tabela emitidos-tabela" data-emitidos>
+            <thead>
+                <tr>
+                    <th scope="col">Emitido em</th><th scope="col">Paciente</th><th scope="col">Tipo</th><th scope="col">Título</th>
+                    <th scope="col">Assina</th><th scope="col">Emitido por</th><th scope="col">Situação</th><th scope="col"><span class="so-leitor">Ações</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var l in pagina.Itens)
+                {
+                    <tr data-emitido="@l.Id" data-tipo="@l.Tipo">
+                        <td class="num">@Formato.DataHora(l.EmitidoEm)</td>
+                        <td class="forte" data-paciente>@l.Paciente</td>
+                        <td>@RotulosDoClinico.Rotulo(l.Tipo)</td>
+                        <td class="emitidos-tabela__titulo">@l.Titulo</td>
+                        <td>@l.Profissional</td>
+                        <td class="@(l.EmitidoPor is null ? "suave" : null)" data-sem-emissor="@(l.EmitidoPor is null ? string.Empty : null)">@(l.EmitidoPor ?? "—")</td>
+                        <td><Selo Texto="@(l.Situacao == SituacaoNaCentral.Valido ? "Válido" : "Cancelado")" Tipo="@(l.Situacao == SituacaoNaCentral.Valido ? "sucesso" : "contorno")" /></td>
+                        <td class="emitidos-tabela__acoes">
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirAsync(l)" RotuloAcessivel="@($"Abrir {l.Titulo} de {l.Paciente}")" data-acao="abrir-emitido">Abrir</Botao>
+                            @if (l.Imprime)
+                            {
+                                <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@LinkDeImpressao(l)" RotuloAcessivel="@($"Imprimir {l.Titulo} de {l.Paciente}")" data-acao="imprimir-emitido">Imprimir</Botao>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <Paginacao Pagina="pagina.NumeroDaPagina" Total="pagina.Total" TamanhoDaPagina="pagina.TamanhoDaPagina" PaginaChanged="IrParaAsync" Rotulo="Páginas dos documentos emitidos" />
+}
+
+<Flutuante Aberto="_aberta is not null" OnFechar="Fechar" Id="emitido" Tipo="modal modal--detalhe modal--documento"
+           Titulo="@(_aberta?.Titulo ?? string.Empty)" Subtitulo="@(_aberta is { } s ? $"{RotulosDoClinico.Rotulo(s.Tipo)} · {s.Paciente} · {Formato.DataHora(s.EmitidoEm)}" : null)">
+    <ChildContent>
+        @if (_falhouAFolha)
+        {
+            <FalhaAoCarregar Titulo="O documento não foi lido" Texto="Nada foi alterado. Feche e abra de novo." />
+        }
+        else if (_folha is null && _aberta is not null && _lendoAFolha)
+        {
+            <div data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        }
+        else if (_folha is null)
+        {
+            <EstadoVazio Titulo="Documento não encontrado" Texto="Ele não existe mais ou o seu usuário não o vê." />
+        }
+        else
+        {
+            @if (_folha.Situacao == SituacaoNaCentral.Cancelado)
+            {
+                <Aviso Tipo="atencao"><strong>Documento cancelado.</strong> Fica aqui como registro, mas não vale e não é impresso.</Aviso>
+            }
+            <div class="emitidos-folha" data-folha-emitido>
+                <FolhaDoEmitidoNaTela Folha="_folha" Rodape="@_rodape" />
+            </div>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="Fechar">Fechar</Botao>
+        @if (_aberta is { Imprime: true } a && _folha is not null)
+        {
+            <Botao Tipo="principal" Icone="arquivo" Href="@LinkDeImpressao(a)" data-acao="imprimir-aberto">Imprimir</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    private static readonly IReadOnlyList<OpcaoDeEscolha> Tipos = Enum.GetValues<TipoNaCentral>()
+        .Select(t => new OpcaoDeEscolha(((int)t).ToString(CultureInfo.InvariantCulture), RotulosDoClinico.Rotulo(t))).ToList();
+
+    private DateOnly? _de, _ate;
+    private TipoNaCentral? _tipo;
+    private int FiltrosLigados => (_tipo is null ? 0 : 1) + (_profissional is null ? 0 : 1);
+    private Guid? _profissional;
+    private string? _paciente, _erroPeriodo, _rodape;
+    private int _numero = 1;
+    private EmitidosNaTela? _tela;
+    private IReadOnlyList<OpcaoDeEscolha> _profissionais = [];
+    private LinhaDeEmitido? _aberta;
+    private FolhaDoEmitido? _folha;
+    private bool _falhou, _falhouAFolha, _lendoAFolha;
+    private DateTimeOffset? _falhouEm;
+
+    protected override Task OnInitializedAsync()
+    {
+        _ate = Relogio.Hoje;
+        _de = Relogio.Hoje.AddDays(-1); // padrão do dono: hoje e ontem
+        return CarregarAsync();
+    }
+
+    private FiltroDeEmitidos? Filtro()
+    {
+        _erroPeriodo = _de is not { } de || _ate is not { } ate ? "Escolha o início e o fim do período."
+            : de > ate ? "O início vem antes do fim."
+            : ate.DayNumber - de.DayNumber > ConsultasDosEmitidos.PeriodoMaximoEmDias ? $"Até {ConsultasDosEmitidos.PeriodoMaximoEmDias} dias por vez." : null;
+        return _erroPeriodo is null ? new FiltroDeEmitidos(_de!.Value, _ate!.Value, _tipo, _profissional, _paciente, _numero) : null;
+    }
+
+    private Task FiltrarAsync()
+    {
+        _numero = 1;
+        return CarregarAsync();
+    }
+
+    private Task IrParaAsync(int pagina)
+    {
+        _numero = pagina;
+        return CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        if (Filtro() is not { } filtro) return;
+        try
+        {
+            _tela = await Servico.EmitidosAsync(filtro);
+            if (_profissionais.Count == 0) _profissionais = _tela.Profissionais.Select(p => new OpcaoDeEscolha(p.Id.ToString(), p.Rotulo, p.Detalhe)).ToList();
+            _falhou = false;
+        }
+        catch (CDML.Dominio.Financeiro.RegraVioladaException ex)
+        {
+            _erroPeriodo = ex.Message;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Documentos emitidos não lidos");
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+    }
+
+    private async Task AbrirAsync(LinhaDeEmitido l)
+    {
+        _aberta = l;
+        _folha = null;
+        _falhouAFolha = false;
+        _lendoAFolha = true;
+        try
+        {
+            _folha = await Servico.FolhaDoEmitidoAsync(l.Id);
+            _rodape ??= (await Servico.ClinicaAsync()).Rodape;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Documento emitido não lido");
+            _falhouAFolha = true;
+        }
+        finally { _lendoAFolha = false; }
+    }
+
+    private void Fechar()
+    {
+        _aberta = null;
+        _folha = null;
+    }
+
+    /// <summary>A receita de controle especial sai no leiaute de 2 vias da Anvisa (a impressão do documento); o resto, na folha do emitido.</summary>
+    private static string LinkDeImpressao(LinhaDeEmitido l) => l.Tipo == TipoNaCentral.ReceitaDeControleEspecial
+        ? $"consultorio/documento/{l.OrigemId}?imprimir=1"
+        : $"consultorio/documentos/emitidos/{l.Id}?imprimir=1";
+}

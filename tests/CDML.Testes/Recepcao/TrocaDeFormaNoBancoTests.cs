@@ -63,6 +63,11 @@ public class TrocaDeFormaNoBancoTests
         trilha.Resumo.Should().Contain("de PIX para dinheiro").And.Contain(r.NumeroFormatado);
         trilha.Motivo.Should().Be("Lançado como PIX; pagou em dinheiro (fictício)");
 
+        // v118 (D3): quem reabre o comprovante vê o que mudou, quem e por quê.
+        var correcao = (await balcao.ComprovanteAsync(r.Id))!.Correcoes.Should().ContainSingle().Subject;
+        correcao.Frase.Should().StartWith("Forma de pagamento trocada de PIX para dinheiro");
+        (correcao.Quem, correcao.Motivo).Should().Be((trilha.UsuarioNome, "Lançado como PIX; pagou em dinheiro (fictício)"));
+
         // O comprovante mostra a forma nova; e a troca pode ser desfeita com outra troca (ida e volta).
         (await balcao.TrocarFormaAsync(pedido)).Campo.Should().Be("forma", "o comprovante não tem mais nada em PIX");
         (await balcao.TrocarFormaAsync(new TrocaDeForma(recebido.RecebimentoId, FormaNoBalcao.Dinheiro, FormaNoBalcao.CartaoDeDebito, "Era débito (fictício)"))).Sucesso.Should().BeTrue();

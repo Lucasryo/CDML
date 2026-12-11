@@ -58,6 +58,7 @@ public static class RegistroDoFinanceiro
         servicos.AddScoped<ILeituraDeTitulosParaCobranca, LeituraDeTitulosParaCobranca>();
         servicos.AddScoped<IDadosDaClinicaParaCobranca, DadosDaClinicaParaCobrancaDoFinanceiro>();
         servicos.AddScoped<IFaixasDeAtrasoDaClinica, FaixasDeAtrasoDaClinicaDoFinanceiro>();
+        servicos.AddScoped<IContaNaCorrecaoDoAtendimento, ContaNaCorrecaoDoAtendimento>();
         return servicos;
     }
 }

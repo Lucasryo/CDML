@@ -40,5 +40,18 @@ public static class CentralDeDocumentos
         return $"{titulo}\nPaciente: {paciente}\nData: {data:dd/MM/yyyy}\n\n{corpo}\n\n{profissional}" + (rodape is null ? string.Empty : $"\n{rodape}");
     }
 
+    /// <summary>
+    /// v118: só o corpo do <see cref="Conteudo"/> (sem o título, o paciente e a data do topo nem o profissional e o número do pé), para
+    /// a folha A4 montar o cabeçalho e a assinatura do jeito dela. Texto fora do molde volta inteiro.
+    /// </summary>
+    public static string Corpo(string conteudo)
+    {
+        ArgumentNullException.ThrowIfNull(conteudo);
+        var texto = conteudo.Replace("\r\n", "\n", StringComparison.Ordinal);
+        var inicio = texto.IndexOf("\n\n", StringComparison.Ordinal);
+        var fim = texto.LastIndexOf("\n\n", StringComparison.Ordinal);
+        return inicio < 0 || fim <= inicio ? texto.Trim() : texto[(inicio + 2)..fim].Trim('\n');
+    }
+
     public static IEnumerable<string> Numerados(IEnumerable<string> itens) => itens.Select((x, i) => $"{i + 1}. {x}");
 }

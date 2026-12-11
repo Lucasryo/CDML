@@ -39,6 +39,7 @@ public static class PortasDaClinica
     public static readonly GrupoDeVisoes Documentos = new("documentos", "Documentos",
     [
         new("emitir", "Documentos", "consultorio/documentos"),
+        new("emitidos", "Documentos emitidos", "consultorio/documentos/emitidos"), // v118: a Recepção abre e imprime (VerEImprimirDocumentos)
         new("conferir", "Conferir documento", "consultorio/conferir"),
     ]);
 

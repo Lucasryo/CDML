@@ -111,7 +111,7 @@
 }
 
 @media print {
-  .declaracao-acoes, .pagina__cab { display: none; }
+  .declaracao-acoes, .pagina__cab, [data-correcoes] { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,0 +1,22 @@
+@namespace CDML.Web.Telas.Financeiro
+@* A linha sem par que tem conta em aberto do mesmo valor e data: pagar a conta vem primeiro, lançar outra depois. *@
+
+<div class="pilha g-8" data-contas-abertas>
+    @foreach (var c in Contas)
+    {
+        <div class="pilha g-4">
+            <span class="t-12">Conta em aberto deste valor: <strong>@c.Nome</strong>, vence @Formato.Data(c.Vencimento).</span>
+            <div class="linha g-8 linha--quebra"><Botao Compacto="true" OnClick="() => AoPagar.InvokeAsync(c)" data-acao="pagar-com-a-linha">@Rotulo(Entrada)</Botao></div>
+        </div>
+    }
+    <div class="linha g-8 linha--quebra"><Botao Tipo="texto" Compacto="true" OnClick="() => AoLancar.InvokeAsync()" data-acao="lancar-linha">@(Entrada ? "Lançar como receita" : "Lançar como despesa")</Botao></div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ContaAbertaNaTela> Contas { get; set; } = [];
+    [Parameter] public bool Entrada { get; set; }
+    [Parameter] public EventCallback<ContaAbertaNaTela> AoPagar { get; set; }
+    [Parameter] public EventCallback AoLancar { get; set; }
+
+    public static string Rotulo(bool entrada) => entrada ? "Receber esta conta com esta linha" : "Pagar esta conta com esta linha";
+}

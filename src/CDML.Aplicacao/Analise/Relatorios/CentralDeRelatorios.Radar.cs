@@ -63,7 +63,7 @@ public sealed partial class CentralDeRelatorios : IRadarDoDia
             recebimentos.Where(r => r.AgendamentoId == a.Id).Sum(Liquido))).ToList();
         var doBalcao = recebimentos.Where(r => r.Data == dia).Select(r => new RecebimentoNoRadar(r.Id, r.PacienteId, r.AgendamentoId, Nome(r.PacienteId), Liquido(r), r.NumeroFormatado)).ToList();
         var doDiaLinhas = linhas.Where(l => l.Data == dia).Select(l => l.Lancamento).ToList();
-        var estornos = doDiaLinhas.Where(l => l.Tipo == TipoDoLancamentoDoDia.Estorno)
+        var estornos = doDiaLinhas.Where(l => l.Tipo == TipoDoLancamentoDoDia.Estorno && l.Valor > 0 && !l.DevolucaoDesfeita) // v118: desfeita não é achado
             .Select(l => new EstornoNoRadar(l.Descricao, l.Paciente, l.Valor, l.Motivo, l.LancadoPor)).ToList();
         var antes = semanas.Select(s => new DiaComparado(s, situacoes.Count(a => a.Data == s && RegraDosAtendimentos.Atendido(a.Situacao)),
             situacoes.Count(a => a.Data == s && RegraDosAtendimentos.Falta(a.Situacao)), RecebidoEm(s, s))).ToList();

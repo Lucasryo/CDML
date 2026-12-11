@@ -183,7 +183,7 @@
 </Flutuante>
 
 @* ───────────── Mesclar cadastros duplicados ───────────── *@
-<Flutuante Aberto="_mescla is not null" OnFechar="() => _mescla = null" Id="mescla" Tipo="modal modal--acao modal--detalhe" Titulo="Mesclar cadastros duplicados"
+<Flutuante Aberto="_mescla is not null" OnFechar="() => _mescla = null" Id="mescla" Tipo="modal modal--acao modal--detalhe" Titulo="@(_mescla?.Pedido == true ? "Pedir a mescla ao gerente" : "Mesclar cadastros duplicados")"
            Subtitulo="@($"Fica o cadastro de {_mescla?.Fica}. Escolha o duplicado.")">
     <Miniatura><Icone Nome="usuarios" /></Miniatura>
     <ChildContent>
@@ -191,7 +191,13 @@
         {
             @if (_rMescla is { Ok: false, Erros.Count: 0 } rm) {<Aviso Tipo="erro" data-recusa-mescla>@rm.Mensagem</Aviso>}
             <EscolhaDePaciente @bind-PacienteId="me.SaiId" @bind-Nome="me.Sai" AoEscolher="PreverMesclaAsync" Erro="@_rMescla?.Erro("Paciente")" />
-            @if (me.Previsao is { } pv && pv.SaiId == me.SaiId)
+            @if (me.Pedido)
+            {
+                @* v118 (M7): a recepção não mescla; aponta o duplicado e o porquê, e o gerente confere e mescla. Nada passa agora. *@
+                <p class="t-12 suave" data-pedido-explica>O gerente recebe o pedido em “Precisa de você”, confere e mescla. Até lá, nada muda nos dois cadastros.</p>
+                <CampoTexto Rotulo="Por que é a mesma pessoa" Id="me-motivo" Valor="@me.Motivo" ValorChanged="v => me.Motivo = v" Maximo="300" Erro="@_rMescla?.Erro("Motivo")" Exemplo="Cadastrada duas vezes, com e sem o CPF" />
+            }
+            else if (me.Previsao is { } pv && pv.SaiId == me.SaiId)
             {
                 @if (pv.Impedimento is { } impedimento) {<Aviso Tipo="erro" data-impedimento>@impedimento</Aviso>}
                 else
@@ -209,7 +215,14 @@
     </ChildContent>
     <Rodape>
         <Botao OnClick="() => _mescla = null">Cancelar</Botao>
-        <Botao Tipo="perigo" OnClick="MesclarAsync" Desabilitado="@(_mescla?.Previsao is not { Impedimento: null })" RotuloAoGravar="Mesclando…" data-acao="confirmar-mescla">Mesclar os cadastros</Botao>
+        @if (_mescla?.Pedido == true)
+        {
+            <Botao Tipo="principal" OnClick="PedirMesclaAsync" Desabilitado="@(_mescla.SaiId is null)" RotuloAoGravar="Pedindo…" data-acao="confirmar-pedido-de-mescla">Pedir ao gerente</Botao>
+        }
+        else
+        {
+            <Botao Tipo="perigo" OnClick="MesclarAsync" Desabilitado="@(_mescla?.Previsao is not { Impedimento: null })" RotuloAoGravar="Mesclando…" data-acao="confirmar-mescla">Mesclar os cadastros</Botao>
+        }
     </Rodape>
 </Flutuante>
 
@@ -277,6 +290,8 @@
         }
 
         if (Acao == "novo" && Usuario.Pode(P.CadastrarPaciente)) Novo();
+        // v118 (M7): do "Precisa de você", o gerente chega com a mescla pedida já aberta, com o duplicado e o motivo.
+        if (Acao == "mesclar" && Usuario.Pode(P.MesclarPacientes) && _ficha is { PedidoDeMescla: { } pm } f) await ConferirPedidoAsync(f, pm);
     }
 
     private Task CarregarAsync()
@@ -599,6 +614,14 @@
                 </ul>
             </section>
         }
+        @if (f.PedidoDeMescla is { } pm)
+        {
+            <Aviso Tipo="atencao" data-pedido-de-mescla>
+                @pm.Por pediu a mescla com o cadastro de @pm.Duplicado em @Formato.DataHora(pm.Em): “@pm.Motivo”.
+                @if (Usuario.Pode(P.MesclarPacientes)) {<Botao Tipo="texto" Compacto="true" OnClick="() => ConferirPedidoAsync(f, pm)" data-acao="conferir-pedido-de-mescla">Conferir e mesclar</Botao>}
+                else {<span> O gerente confere e mescla.</span>}
+            </Aviso>
+        }
         @if (f.Mesclados is { Count: > 0 } mesclados)
         {
             <p class="t-12 suave" data-mesclados>Juntou @(string.Join(", ", mesclados.Select(m => $"o cadastro duplicado de {m.Nome} ({Formato.Data(DateOnly.FromDateTime(Formato.NaClinica(m.Em).DateTime))}, por {m.Por})"))).</p>
@@ -611,6 +634,7 @@
             @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="texto" Compacto="true" OnClick="() => Editar(f)" data-acao="editar">@(p.FichaIncompleta ? "Completar a ficha" : "Editar a ficha")</Botao>}
             @if (Usuario.Pode(P.Agendar)) {<Botao Tipo="texto" Compacto="true" Icone="calendario" Href="@($"recepcao/agenda?acao=agendar&paciente={p.PacienteId}")" data-acao="agendar">Agendar</Botao>}
             @if (Usuario.Pode(P.MesclarPacientes)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirMescla(f)" data-acao="mesclar">Mesclar com outro cadastro…</Botao>}
+            else if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirMescla(f, pedido: true)" data-acao="pedir-mescla">Pedir mescla…</Botao>}
             @if (Usuario.Pode(CDML.Aplicacao.Recepcao.Recibos.PermissoesDosRecibos.EmitirReciboAnual)) {<Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"recepcao/pacientes/{p.PacienteId}/recibo-ir")" data-acao="recibo-ir">Recibo para IR</Botao>}
             @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPortalNoLugarAsync(p.PacienteId, p.Nome)" data-acao="acesso-portal">Acesso ao portal…</Botao>}
         </div>
@@ -830,46 +854,10 @@
     /// volta, porque o escolhido continua anotado.</summary>
     private bool DetalheVisivel => _form is null && _mescla is null;
 
-    private void AbrirMescla(FichaDoPaciente f) { _mescla = new FormularioDaMescla { FicaId = f.PacienteId, Fica = f.Dados.NomeSocial ?? f.Dados.Nome }; _rMescla = null; }
-
-    private async Task PreverMesclaAsync(Guid saiId)
-    {
-        if (_mescla is not { } me) return;
-        var r = await Servico.PreverMesclaAsync(me.FicaId, saiId);
-        _rMescla = r.Resultado.Ok ? null : r.Resultado;
-        me.Previsao = r.Previsao;
-    }
-
-    private async Task MesclarAsync()
-    {
-        if (_mescla is not { SaiId: { } sai } me) return;
-        // A mescla não se separa depois (atos sem volta, #9): pergunta antes, com os dois nomes.
-        if (!await Dialogos.ConfirmarAsync($"Mesclar {me.Sai ?? "o cadastro"} em {me.Fica ?? "este cadastro"}?",
-                $"Agenda, contas e prontuário de {me.Sai ?? "o outro cadastro"} passam para {me.Fica ?? "este"}, e o cadastro que sai fica desativado; não se separa depois.",
-                "Mesclar os cadastros", perigo: true)) return;
-        _rMescla = await Servico.MesclarAsync(me.FicaId, sai, me.Motivo);
-        if (!_rMescla.Ok) return;
-        Notificacoes.Sucesso(_rMescla.Mensagem);
-        _mescla = null;
-        await CarregarAsync();
-        _escolhido = me.FicaId;
-        await LerFichaAsync(me.FicaId);
-    }
-
     private sealed class FormularioDoContato
     {
         public string? Meio { get; set; } = nameof(CDML.Dominio.Recepcao.MeioDeContato.Telefone);
         public string? Resumo { get; set; }
-    }
-
-    private sealed class FormularioDaMescla
-    {
-        public Guid FicaId { get; set; }
-        public string? Fica { get; set; }
-        public Guid? SaiId { get; set; }
-        public string? Sai { get; set; }
-        public PrevisaoDaMescla? Previsao { get; set; }
-        public string? Motivo { get; set; }
     }
 
     private sealed class FormularioDaCarteirinha

@@ -137,7 +137,8 @@
    sem fundo, só fios. */
 :is(.declaracao, .recibo-ir) .tabela { width: 100%; min-width: 0; table-layout: auto; border-collapse: collapse; background: none; border: 0; border-radius: 0; }
 :is(.declaracao, .recibo-ir) .tabela :is(th, td) { white-space: normal; overflow-wrap: anywhere; padding: var(--esp-4) var(--esp-8); font-size: var(--texto-12);
-  line-height: var(--linha-16); background: none; border-bottom: var(--traco-1) solid var(--cor-borda); }
+  line-height: var(--linha-16); background: none; border-bottom: var(--traco-1) solid var(--cor-borda);
+  height: auto; /* a linha de 40 da .tabela--compacta é da tela; na folha ela mede o que o papel mede */ }
 :is(.declaracao, .recibo-ir) .tabela :is(th, td):first-child { padding-left: 0; }
 :is(.declaracao, .recibo-ir) .tabela :is(th, td):last-child { padding-right: 0; }
 :is(.declaracao, .recibo-ir) .tabela :is(th, td).num { white-space: nowrap; overflow-wrap: normal; }
@@ -198,6 +199,19 @@
 :is(.declaracao, .recibo-ir) .documento-clinico__parte { orphans: 3; widows: 3; }
 :is(.declaracao, .recibo-ir) :is(h2, h3, .documento-clinico__titulo) { break-after: avoid; }
 
+/* O recibo para o IR: com poucos pagamentos, numa folha só (teste de uso, 24/11/2026: 1 pagamento saía em 2 folhas, a
+   assinatura sozinha na 2ª). Menos respiro entre os blocos e dentro dos dados; o espaço do carimbo fica menor. Vale na tela e no
+   papel: o cdml-folha.js mede a folha da TELA para decidir o "Página X de Y"; só no papel, a tela contava 2 páginas e saía 1. */
+.recibo-ir { gap: var(--esp-8); }
+.recibo-ir .recibo-ir__bloco { gap: var(--esp-4); }
+.recibo-ir .dados { padding: var(--esp-4) 0; gap: 0 var(--esp-24); }
+.recibo-ir .dados > :is(dt, dd) { line-height: var(--linha-16); }
+.recibo-ir .recibo-ir__cab { padding-bottom: var(--esp-4); }
+.recibo-ir .timbre { padding-bottom: var(--esp-8); }
+.recibo-ir :is(.assinatura-da-folha, .declaracao__assina) { padding-top: var(--esp-8); }
+.recibo-ir .declaracao__assina::before { height: 10mm; }
+.recibo-ir .declaracao__rodape { margin-top: 0; }
+
 /* Celular e tablet: a folha continua A4 de verdade (as mesmas margens e o mesmo timbre); ela inteira encolhe por zoom para
    caber na largura (celular.css, responsivo.md), e o "Imprimir ou salvar PDF" entrega o papel. */
 
@@ -245,17 +259,6 @@
     box-shadow: none !important; background: none !important; transform: none !important; }
   /* Pop-out sem folha dentro (um formulário fechando, um aviso): nunca vai ao papel por cima do documento. */
   .sobreposto:not(:has(:is(.declaracao, .recibo-ir))), .popout:not(:has(:is(.declaracao, .recibo-ir))) { display: none !important; }
-  /* O recibo para o IR no papel: com poucos pagamentos, numa folha só (teste de uso, 24/11/2026: 1 pagamento saía em 2 folhas,
-     a assinatura sozinha na 2ª). Menos respiro entre os blocos e dentro dos dados; o espaço do carimbo fica menor. */
-  .recibo-ir { gap: var(--esp-8); }
-  .recibo-ir .recibo-ir__bloco { gap: var(--esp-4); }
-  .recibo-ir .dados { padding: var(--esp-4) 0; gap: 0 var(--esp-24); }
-  .recibo-ir .dados > :is(dt, dd) { line-height: var(--linha-16); }
-  .recibo-ir .recibo-ir__cab { padding-bottom: var(--esp-4); }
-  .recibo-ir .timbre { padding-bottom: var(--esp-8); }
-  .recibo-ir :is(.assinatura-da-folha, .declaracao__assina) { padding-top: var(--esp-8); }
-  .recibo-ir .declaracao__assina::before { height: 10mm; }
-  .recibo-ir .declaracao__rodape { margin-top: 0; }
   /* Preto e cinza no papel; só o logo leva cor. */
   :is(.declaracao, .recibo-ir) :is(.selo, a, .recibo-ir__falta) { color: var(--cor-texto); background: none; }
   /* A assinatura cabe no fim da folha em vez de ir sozinha para a página seguinte: o mapa do corpo fica menor no papel. */

@@ -299,7 +299,9 @@ public sealed class ServicoDasEvolucoes(IDadosDoFinanceiro dados, IUsuarioAtual 
         var autor = await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false);
         // Leituras uma depois da outra, no mesmo contexto (nunca em paralelo).
         var atendimentos = await Dados.ListarAsync(
-            from at in Dados.Ler<AtendimentoClinico>().Where(x => x.PacienteId == pacienteId && x.Situacao == SituacaoDoAtendimentoClinico.Finalizado)
+            from at in Dados.Ler<AtendimentoClinico>().Where(x => x.PacienteId == pacienteId && x.Situacao == SituacaoDoAtendimentoClinico.Finalizado
+                // v118 (A7): o registro lançado no paciente errado sai das evoluções (o texto já foi lacrado e retirado).
+                && x.PacienteErradoEm == null)
             join ag in Dados.Ler<CDML.Dominio.Recepcao.Agendamento>() on at.AgendamentoId equals ag.Id
             join p in Dados.Ler<ProfissionalDaClinica>() on at.ProfissionalId equals p.Id
             select new { At = at, ag.Tipo, Profissional = p.Nome, Prof = p }, ct).ConfigureAwait(false);

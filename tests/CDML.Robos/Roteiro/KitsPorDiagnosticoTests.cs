@@ -92,7 +92,7 @@ public sealed class KitsPorDiagnosticoTests(AmbienteDosRobos ambiente) : RoboBas
                 return;
             }
 
-            await daVez.First.ClickAsync();
+            await Ajuda.AbrirAtendimentoAsync(p, daVez.First);
             await Expect(p.Locator("main [data-campo-evolucao]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
             await Expect(p.Locator("main [data-acao=aplicar-kit], [data-previa-do-kit]")).ToHaveCountAsync(0);
             await ConferirAsync("atendimento-sem-kit");

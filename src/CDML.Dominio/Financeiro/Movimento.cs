@@ -128,11 +128,17 @@ public sealed class Movimento
     /// <summary>Marca as três pernas da troca de forma com o caixa do dia fechado (o original, a anulação e o novo): o RDO e a NFS-e as reconhecem.</summary>
     public const string ObservacaoDoAjusteDeForma = "Ajuste de forma com o caixa do dia fechado";
 
-    public void MarcarComoAjusteDeForma()
+    /// <summary>v118: a correção da divisão que anula e refaz um lançamento com o dia ainda aberto.</summary>
+    public const string ObservacaoDaCorrecaoDaDivisao = "Ajuste de forma pela correção da divisão";
+
+    /// <summary>O começo comum das duas marcas: é por ele que o RDO, a DMED e a NFS-e reconhecem o lançamento anulado e refeito.</summary>
+    public const string PrefixoDoAjusteDeForma = "Ajuste de forma";
+
+    public void MarcarComoAjusteDeForma(string marca = ObservacaoDoAjusteDeForma)
     {
         // A marca vai na frente (quem lê usa o começo); a observação que havia continua.
-        if (Observacao is { } antes && antes.StartsWith(ObservacaoDoAjusteDeForma, StringComparison.Ordinal)) return;
-        var texto = Observacao is null ? ObservacaoDoAjusteDeForma : $"{ObservacaoDoAjusteDeForma}. {Observacao}";
+        if (Observacao is { } antes && antes.StartsWith(PrefixoDoAjusteDeForma, StringComparison.Ordinal)) return;
+        var texto = Observacao is null ? marca : $"{marca}. {Observacao}";
         Observacao = texto.Length > 500 ? texto[..500] : texto;
     }
 
@@ -190,6 +196,39 @@ public sealed class Movimento
         m.MotivoDoEstorno = motivo.Trim();
         m.Observacao = ObservacaoDaDevolucaoParcial;
         return m;
+    }
+
+    /// <summary>v118 (A9): a observação do lançamento que desfaz uma devolução de parte.</summary>
+    public const string ObservacaoDaDevolucaoDesfeita = "Devolução desfeita";
+
+    /// <summary>
+    /// v118 (A9): a devolução de parte feita errada se desfaz com o lançamento contrário (mesma conta, forma e parcela), ligado a
+    /// ela. <see cref="Estornar"/> continua recusando estorno de estorno: só a devolução de parte tem volta, e uma vez.
+    /// </summary>
+    public Movimento DesfazerDevolucaoDeParte(string? motivo, DateOnly data, Guid? sessaoDeCaixaId, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        if (string.IsNullOrWhiteSpace(motivo)) throw new RegraVioladaException("Diga por que desfazer a devolução: o motivo fica na trilha.", "motivo");
+        if (EstornoDeId is not null || Observacao?.Contains(ObservacaoDaDevolucaoParcial, StringComparison.Ordinal) != true)
+        {
+            throw new RegraVioladaException("Este lançamento não é uma devolução de parte.", "motivo");
+        }
+
+        if (EstornadoPorId is not null) throw new RegraVioladaException("Esta devolução já foi desfeita.", "motivo");
+        if (Conciliado) throw new RegraVioladaException("Esta devolução já foi conferida com o extrato: desfaça a conferência antes.", "motivo");
+
+        var volta = Novo(ContaFinanceiraId, data, -Valor, TipoDeMovimento.Estorno, "Devolução desfeita: " + Descricao.Replace("Devolução parcial: ", string.Empty, StringComparison.Ordinal), autor, agora);
+        volta.TituloId = TituloId;
+        volta.ParcelaId = ParcelaId;
+        volta.ContraparteId = ContraparteId;
+        volta.ValorPrincipal = -ValorPrincipal;
+        volta.FormaDePagamentoId = FormaDePagamentoId;
+        volta.SessaoDeCaixaId = sessaoDeCaixaId;
+        volta.EstornoDeId = Id;
+        volta.MotivoDoEstorno = motivo.Trim();
+        volta.Observacao = ObservacaoDaDevolucaoDesfeita;
+        EstornadoPorId = volta.Id;
+        return volta;
     }
 
     /// <summary>Tarifa de banco: sai da conta, com a categoria de tarifa (entra no resultado pela data).</summary>

@@ -45,6 +45,14 @@
   .doc-v8__quadro { border-color: var(--cor-texto); }
 }
 
+/* v118, Documentos emitidos: a folha que não se imprime (cancelada; controle especial para quem não lê o prontuário) fica só na
+   tela; no papel, pelo Ctrl+P, sai só a frase no lugar dela. */
+.emitido-sem-papel__frase { display: none; }
+@media print {
+  .emitido-sem-papel > .declaracao:not(.emitido-sem-papel__frase) { display: none !important; }
+  .emitido-sem-papel > .emitido-sem-papel__frase { display: block !important; font: var(--peso-normal) var(--texto-16)/var(--linha-16) var(--fonte); }
+}
+
 /* Consultório › Documentos: os filtros da central, lado a lado. */
 .documentos-filtros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-16); }
 
@@ -206,7 +214,12 @@
 .dicom-miniatura[aria-pressed="true"] .dicom-miniatura__marca { background: var(--cor-acao); border-color: var(--cor-acao); color: var(--cor-sobre-acao); }
 .dicom-miniatura__marca .icone { width: var(--esp-16); height: var(--esp-16); }
 .dicom-miniatura__legenda { font-size: var(--texto-12); line-height: var(--linha-16); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dicom-da-ficha + * { margin-top: var(--esp-24); }
+/* v118 (Design [F2]): o pop-out do exame (Mover, Remover) nasce logo depois da lista; sem a exceção, o "+ *" dava ao véu fixo 24 px de
+   margem e deixava uma faixa branca no topo da tela. O respiro passa ao bloco seguinte de verdade. */
+.dicom-da-ficha + :not(.sobreposto), .dicom-da-ficha + .sobreposto + * { margin-top: var(--esp-24); }
+/* v118 (Design): o título e o "Guardado por" do exame não cortam; quebram a linha (o apoio diz quem pode corrigir). */
+.dicom-exame > .celula { flex: 1; max-width: none; }
+.dicom-exame > .celula > span { white-space: normal; overflow: visible; }
 @media (max-width: 767px) { .dicom-miniaturas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .dicom-miniatura { transition: none; } }
 /* A pergunta do passo Paciente ("Este exame é de FULANO (nasc. …). É X da clínica?"): o texto que decide, em destaque. */
@@ -220,3 +233,47 @@
   padding-bottom: var(--esp-4); border-bottom: var(--traco-1) solid var(--cor-texto); }
 .assinatura-do-profissional__soltar { cursor: pointer; }
 .assinatura-do-profissional__soltar:hover { border-color: var(--cor-acao); background: var(--cor-acao-suave); }
+
+/* ── v118: Consultório › Documentos › Documentos emitidos ────────────────────────────────────────────────────────────────── */
+.emitidos-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--esp-16); margin-bottom: var(--esp-16); }
+.emitidos-filtros__busca { display: flex; align-items: flex-end; gap: var(--esp-8); margin: 0; }
+.emitidos-total { margin: 0 0 var(--esp-8); }
+.emitidos-tabela .emitidos-tabela__titulo { white-space: normal; min-width: var(--larg-240); }
+.emitidos-tabela td:nth-child(2) { white-space: normal; overflow-wrap: break-word; }
+.emitidos-tabela .emitidos-tabela__acoes { text-align: right; white-space: nowrap; }
+/* A folha A4 no pop-out grande: centrada; em tela estreita rola para o lado em vez de espremer o documento. */
+.emitidos-folha { display: flex; justify-content: center; overflow-x: auto; }
+/* De 1024 a 1279 as oito colunas não cabem em uma linha: a data quebra em duas, o título encolhe e Abrir/Imprimir ficam um sobre
+   o outro (robô DocumentosEmitidosTests pegou "Abrir" passando da caixa em 1024). */
+@media (max-width: 1279px) {
+  .emitidos-tabela td.num { white-space: normal; }
+  .emitidos-tabela .emitidos-tabela__titulo { min-width: var(--larg-128); }
+  .emitidos-tabela .emitidos-tabela__acoes { display: flex; flex-direction: column; align-items: flex-end; gap: var(--esp-4); }
+}
+/* Abaixo de 1024 cada documento é um cartão (como a Auditoria): paciente e título em cima; data, tipo, quem assina e situação
+   embaixo; Abrir e Imprimir no fim, na altura de toque. O cabeçalho fica só para o leitor de tela. */
+@media (max-width: 1023px) {
+  .tabela-caixa:has(> .emitidos-tabela) { overflow: visible; }
+  .emitidos-tabela, .emitidos-tabela tbody { display: block; width: 100%; }
+  .emitidos-tabela thead { position: absolute; top: 0; left: 0; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .emitidos-tabela tbody tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--esp-16); row-gap: var(--esp-4);
+    padding: var(--esp-8) var(--esp-16); border-bottom: var(--traco-1) solid var(--cor-borda); }
+  .emitidos-tabela td { display: block; flex: 0 1 auto; height: auto; min-width: 0; max-width: 100%; padding: 0; border: 0; text-align: left;
+    white-space: normal; overflow-wrap: anywhere; font-size: var(--texto-12); line-height: var(--linha-12); color: var(--cor-texto-suave); }
+  .emitidos-tabela td:nth-child(2) { flex: 1 1 100%; order: -2; font-size: var(--texto-14); line-height: var(--linha-20); color: var(--cor-texto); }
+  .emitidos-tabela .emitidos-tabela__titulo { flex: 1 1 100%; order: -1; min-width: 0; font-size: var(--texto-14); line-height: var(--linha-20); color: var(--cor-texto); }
+  .emitidos-tabela .emitidos-tabela__acoes { flex: 1 1 100%; display: flex; flex-direction: row; justify-content: flex-end; gap: var(--esp-8); }
+  .emitidos-tabela .emitidos-tabela__acoes .botao { min-height: var(--controle-48); }
+  .emitidos-filtros__busca { flex: 1 1 100%; }
+  /* Sem quem emitiu (documento antigo), a célula não aparece no cartão: um "—" solto não diz nada. O .tabela-caixa a mais
+     vence o "td { display: block }" do celular.css, que carrega depois e tem o mesmo peso. */
+  .tabela-caixa .emitidos-tabela td[data-sem-emissor] { display: none; }
+}
+.emitidos-filtros > .campo:has(.campo-data) { max-width: var(--larg-200); }
+/* Celular: Paciente + Buscar em cima; "Filtros (n)" abre período, tipo e profissional logo abaixo (Design, v118). */
+@media (max-width: 767px) {
+  .emitidos-filtros .emitidos-filtros__busca { order: -1; }
+  .emitidos-filtros:has(> .filtros-celular__chave:not(:checked)) > .campo { display: none; }
+  .emitidos-filtros > .campo { flex: 1 1 100%; }
+  .emitidos-filtros > .campo:has(.campo-data) { max-width: none; }
+}
