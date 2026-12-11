@@ -27,13 +27,14 @@ public sealed class CursorNoTextoLongoTests(AmbienteDosRobos ambiente) : RoboBas
         (() => {
           const Nativo = window.WebSocket;
           window.__atraso = window.__atraso || 0;
+          window.__recebidas = 0;
           class Lento extends Nativo {
             constructor(...a) {
               super(...a);
               const enviar = super.send.bind(this);
               this.send = d => { const t = window.__atraso; if (!t) return enviar(d); setTimeout(() => { if (this.readyState === 1) enviar(d); }, t); };
               let dono = null;
-              super.onmessage = ev => { const t = window.__atraso; if (!dono) return; if (!t) dono.call(this, ev); else setTimeout(() => dono.call(this, ev), t); };
+              super.onmessage = ev => { const t = window.__atraso; if (!dono) return; const entregar = () => { window.__recebidas++; dono.call(this, ev); }; if (!t) entregar(); else setTimeout(entregar, t); };
               Object.defineProperty(this, 'onmessage', { get: () => dono, set: f => { dono = f; }, configurable: true });
             }
           }
@@ -134,9 +135,11 @@ public sealed class CursorNoTextoLongoTests(AmbienteDosRobos ambiente) : RoboBas
         var p = s.Pagina;
         await Expect(campo).ToBeVisibleAsync(new() { Timeout = 15_000 });
         s.Passo($"{onde}: o texto longo, sem pressa");
+        var recebidas = await p.EvaluateAsync<int>("() => window.__recebidas");
         await campo.FillAsync(TextoLongo);
         await Expect(campo).ToHaveValueAsync(TextoLongo);
-        await p.WaitForTimeoutAsync(1_000);
+        // A resposta do servidor ao texto colado chega antes de a rede ficar lenta (senão o desenho dela contaria como regravação).
+        await p.WaitForFunctionAsync("n => window.__recebidas > n", recebidas, new() { Timeout = 10_000 });
 
         s.Passo($"{onde}: rede lenta ({Atraso} ms em cada mão), cursor no meio da linha da vesícula, digitar rápido");
         await p.EvaluateAsync($"() => {{ window.__atraso = {Atraso}; }}");
@@ -146,7 +149,9 @@ public sealed class CursorNoTextoLongoTests(AmbienteDosRobos ambiente) : RoboBas
         // Anota, a cada letra, onde o cursor estava (para dizer em que letra ele pulou).
         await campo.EvaluateAsync("el => { window.__cursores = []; el.addEventListener('input', () => window.__cursores.push(el.selectionStart)); }");
         await p.Keyboard.TypeAsync(Inserido, new() { Delay = 45 });
-        // O servidor responde à última letra: espera o atraso das duas mãos, com folga.
+        // O robô mede o que o servidor faz DEPOIS da última letra (regravar o campo, mexer no cursor): não há estado na tela que
+        // diga "nada mais vai chegar". Espera o atraso das duas mãos, com folga, e só então lê.
+        // espera-fixa-justificada: medir o eco atrasado do servidor, que por definição não muda nada na tela quando está certo.
         await p.WaitForTimeoutAsync(Atraso * 4 + 1_500);
 
         var esperado = string.Concat(TextoLongo.AsSpan(0, meio), Inserido, TextoLongo.AsSpan(meio));
