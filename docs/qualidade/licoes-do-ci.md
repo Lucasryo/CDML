@@ -651,3 +651,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - O que aconteceu (Q9, 07/12): particular pago, convênio com guia, assistência sem ANS: a linha mandava devolver tudo. A volta usava o caminho "com guia", que não mexe em conta já paga, e o "a devolver" da ida ficava.
 - Regra: se há dinheiro recebido e o destino é particular ou tabela, a conta é recalculada pelo preço novo, na prévia e no ato. Teste a cadeia de três passos, não só cada par.
 - Como provar: `FullyQualifiedName~VoltaDoConvenio`.
+
+## 101. Lista de 10 por página: o robô folheia até a linha, não espera que ela esteja na primeira
+- O que aconteceu (CI da v118, 11/12): 8 falhas em `DevolverParte` e `TrocarFormaNaConta`, perto da meia-noite, com a tela certa. Não era a hora: as listas mostram a mais nova primeiro, 10 por página, e os robôs de antes (o `DesfazerDevolucao`, novo, põe 8 linhas em Entradas e saídas; os que recebem enchem Recebidas) empurraram a linha antiga para a página 2. Sozinhos, os dois passavam.
+- Regra: linha que não é a que o robô acabou de criar se procura com `Ajuda.NasPaginasAsync`; antes de folhear, feche o detalhe aberto (o ajudante fecha o aviso do canto, que cobre os botões da página). Robô novo que grava numa lista roda junto dos que leem a mesma lista.
+- Como provar: `DesfazerDevolucaoTests|DevolverParteTests` no mesmo processo; para Contas a receber, rode `TrocarFormaNaContaTests` com `Paginacao.TamanhoPadrao = 3` (só na máquina, sem commit): sem o ajudante os 4 caem.

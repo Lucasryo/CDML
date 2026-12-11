@@ -31,7 +31,7 @@ public sealed class DevolverParteTests(AmbienteDosRobos ambiente) : RoboBase(amb
         var motivo = $"Valor lançado a mais (fictício {Ajuda.Sufixo()})";
 
         s.Passo("abre uma entrada válida e escolhe Devolver parte");
-        await p.Locator("[data-lancamento=entrada][data-situacao=Valido][data-comprovante=sim]").First.ClickAsync();
+        await (await Ajuda.NasPaginasAsync(p, p.Locator("[data-lancamento=entrada][data-situacao=Valido][data-comprovante=sim]"))).First.ClickAsync();
         var devolver = p.Locator("[data-acao=devolver-parte]").First;
         // v112: com "Trocar a forma…" o rodapé tem três ações além da principal; no celular elas ficam atrás de "Mais ações".
         await devolver.WaitForAsync(new() { State = Microsoft.Playwright.WaitForSelectorState.Attached, Timeout = 15_000 });
@@ -57,7 +57,9 @@ public sealed class DevolverParteTests(AmbienteDosRobos ambiente) : RoboBase(amb
         await janela.Locator("#dp-motivo").PressAsync("Tab");
         await janela.Locator("[data-acao=confirmar-devolver-parte]").DblClickAsync();
         await Expect(janela).ToBeHiddenAsync(new() { Timeout = 15_000 });
-        await Expect(p.Locator("[data-lancamento=estorno]").Filter(new() { HasText = motivo })).ToHaveCountAsync(1, new() { Timeout = 10_000 });
+        await Ajuda.FecharDetalheAsync(p);
+        var devolvida = await Ajuda.NasPaginasAsync(p, p.Locator("[data-lancamento=estorno]").Filter(new() { HasText = motivo }));
+        await Expect(devolvida).ToHaveCountAsync(1, new() { Timeout = 10_000 });
         await s.ConferirAsync("depois de devolver parte");
     }, largura, altura, toque);
 }
