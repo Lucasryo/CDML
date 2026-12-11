@@ -34,6 +34,8 @@ public sealed class TrocarFormaNaContaTests(AmbienteDosRobos ambiente) : RoboBas
         s.Passo("Na aba Recebidas, abrir a conta e Trocar a forma");
         await p.GetByRole(AriaRole.Tab, new() { Name = "Recebidas" }).ClickAsync();
         var recebida = p.Locator($"main tbody tr[data-conta=\"{quem}\"]").Filter(new() { HasText = Ajuda.Hoje.ToString("dd/MM", CultureInfo.InvariantCulture) }).First;
+        await Expect(p.Locator("main tbody tr[data-conta] [data-acao=recibo]").First).ToBeAttachedAsync(new() { Timeout = 15_000 });
+        await Ajuda.NasPaginasAsync(p, recebida);
         await recebida.Locator("[data-quem]").ClickAsync();
         await NoRodapeAsync(p, "trocar-forma");
         var troca = p.Locator("[data-no-lugar=trocar-forma-da-conta]");
@@ -58,6 +60,7 @@ public sealed class TrocarFormaNaContaTests(AmbienteDosRobos ambiente) : RoboBas
         s.Passo("Recebimento de outro dia: a frase manda devolver, sem campo nenhum");
         await Ajuda.FecharDetalheAsync(p);
         var antiga = p.Locator("main tbody tr[data-conta]").Filter(new() { Has = p.Locator("[data-acao=recibo]"), HasNotText = Ajuda.Hoje.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) }).First;
+        await Ajuda.NasPaginasAsync(p, antiga);
         await Expect(antiga).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await antiga.Locator("[data-quem]").ClickAsync();
         await NoRodapeAsync(p, "trocar-forma");
@@ -69,6 +72,7 @@ public sealed class TrocarFormaNaContaTests(AmbienteDosRobos ambiente) : RoboBas
         await Ajuda.FecharDetalheAsync(p);
 
         s.Passo("Devolver o recebimento, para a prévia voltar como estava");
+        await Ajuda.NasPaginasAsync(p, recebida);
         await recebida.Locator("[data-quem]").ClickAsync();
         await NoRodapeAsync(p, "estornar-recebimento");
         await p.Locator("[data-flutuante] textarea, [data-flutuante] input[type=text]").Last.FillAsync("Recebimento de teste (fictício)");

@@ -25,7 +25,7 @@ public sealed class DesfazerDevolucaoTests(AmbienteDosRobos ambiente) : RoboBase
         var motivo = $"Devolvi sem querer (fictício {Ajuda.Sufixo()})";
 
         s.Passo("devolve R$ 5 de uma entrada (o erro)");
-        var entrada = p.Locator("[data-lancamento=entrada][data-situacao=Valido][data-comprovante=sim]").First;
+        var entrada = (await Ajuda.NasPaginasAsync(p, p.Locator("[data-lancamento=entrada][data-situacao=Valido][data-comprovante=sim]"))).First;
         await Expect(entrada).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await entrada.ClickAsync();
         await AcaoDoRodapeAsync(p, "Devolver parte…");
@@ -38,10 +38,11 @@ public sealed class DesfazerDevolucaoTests(AmbienteDosRobos ambiente) : RoboBase
         await devolver.Locator("[data-acao=confirmar-devolver-parte]").ClickAsync();
         await Expect(devolver).ToBeHiddenAsync(new() { Timeout = 15_000 });
         var devolucao = p.Locator("[data-lancamento=estorno]").Filter(new() { HasText = motivo });
+        await FecharSeAbertoAsync(p);
+        await Ajuda.NasPaginasAsync(p, devolucao);
         await Expect(devolucao).ToHaveCountAsync(1, new() { Timeout = 15_000 });
 
         s.Passo("a linha da devolução › Desfazer a devolução…");
-        await FecharSeAbertoAsync(p);
         await FecharAvisosAsync(p);
         await devolucao.ClickAsync();
         await Expect(p.Locator("[data-flutuante] [data-acao=desfazer-devolucao]")).ToHaveCountAsync(1, new() { Timeout = 15_000 });
@@ -66,9 +67,10 @@ public sealed class DesfazerDevolucaoTests(AmbienteDosRobos ambiente) : RoboBase
         await confirmar.DblClickAsync();
         await Expect(janela).ToBeHiddenAsync(new() { Timeout = 15_000 });
         var desfeita = p.Locator("[data-lancamento=estorno]").Filter(new() { HasText = volta });
-        await Expect(desfeita).ToHaveCountAsync(1, new() { Timeout = 15_000 });
         await FecharSeAbertoAsync(p);
         await FecharAvisosAsync(p);
+        await Ajuda.NasPaginasAsync(p, desfeita);
+        await Expect(desfeita).ToHaveCountAsync(1, new() { Timeout = 15_000 });
         await desfeita.ScrollIntoViewIfNeededAsync();
         await CapturarAsync(p, $"4-lista-depois-{largura}.png");
 
