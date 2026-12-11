@@ -121,7 +121,7 @@
             @if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
             @if (EmAdendo) {<Aviso Tipo="info" Compacto="true" data-aviso-adendo>Atendimento finalizado: isto entra como adendo ao exame, com data, hora e o seu nome. O que foi assinado não muda.</Aviso>}
             <Campo Rotulo="Achado" Id="ar-achado" Erro="@_r?.Erro("Achado")">
-                <textarea class="entrada" id="ar-achado" rows="3" value="@_achado" @oninput="e => _achado = e.Value?.ToString()" data-campo-achado></textarea>
+                <AreaDeTexto class="entrada" id="ar-achado" @bind-Valor="_achado" rows="3" data-campo-achado />
             </Campo>
             <div class="linha linha--quebra g-8 mapa-frases" role="group" aria-label="Frases prontas">
                 @foreach (var f in r.Frases)
@@ -176,7 +176,7 @@
                 <CampoTexto Rotulo="@($"{medida}{(TipoEscolhido.Unidade is { } un ? $" ({un})" : null)}")" Id="lr-valor" Numerico="true" @bind-Valor="_resValor" Opcional="true" Erro="@_rRes?.Erro("Valor")" />
             }
             <Campo Rotulo="Leitura do laudo" Id="lr-resumo" Erro="@_rRes?.Erro("Resumo")">
-                <textarea class="entrada" id="lr-resumo" rows="3" value="@_resResumo" @oninput="e => _resResumo = e.Value?.ToString()"></textarea>
+                <AreaDeTexto class="entrada" id="lr-resumo" @bind-Valor="_resResumo" rows="3" />
             </Campo>
             <CampoTexto Rotulo="Laudado por" Id="lr-por" @bind-Valor="_resPor" Opcional="true" Maximo="200" Erro="@_rRes?.Erro("LaudadoPor")" />
         }

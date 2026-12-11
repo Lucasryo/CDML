@@ -600,14 +600,14 @@
                 <AlertaDeAlergiaNaReceita Alertas="_alertas" AoConfirmar="() => EmitirAsync(true)" AoRevisar="() => _alertas = []" />
                 <BuscaDeMedicamento Id="nd-busca-med" AoEscolher="AcrescentarItem" />
                 <Campo Rotulo="Medicamentos (um por linha)" Id="nd-itens" Erro="@_r?.Erro("Itens")">
-                    <textarea class="entrada" id="nd-itens" rows="5" value="@_itens" @oninput="e => { _itens = e.Value?.ToString(); _alertas = []; }" data-campo-itens-novo></textarea>
+                    <AreaDeTexto class="entrada" id="nd-itens" Valor="@_itens" ValorChanged="v => { _itens = v; _alertas = []; }" rows="5" data-campo-itens-novo />
                 </Campo>
                 <AvisoDeNotificacao Itens="@_itens" />
                 <CampoTexto Rotulo="Orientações" Id="nd-orientacoes" @bind-Valor="_orientacoes" Opcional="true" />
                 break;
             case "controle":
                 <Campo Rotulo="Medicamentos (um por linha, com a quantidade por extenso)" Id="nd-itens" Erro="@_r?.Erro("Itens")" Dica="Sai em duas vias (farmácia e paciente). Só quem assina emite.">
-                    <textarea class="entrada" id="nd-itens" rows="5" value="@_itens" @oninput="e => _itens = e.Value?.ToString()" data-campo-controle-novo></textarea>
+                    <AreaDeTexto class="entrada" id="nd-itens" @bind-Valor="_itens" rows="5" data-campo-controle-novo />
                 </Campo>
                 break;
             case "exame":
@@ -629,7 +629,7 @@
                 }
                 <Campo Rotulo="@(_tipo switch { "encaminhamento" => "Motivo", "atestado" => "Observação", _ => "Texto" })" Id="@IdDoTexto" Erro="@_r?.Erro("Texto")"
                        Opcional="@(_tipo == "atestado")">
-                    <textarea class="entrada doc-editor" id="@IdDoTexto" rows="@(_tipo == "atestado" ? 3 : 9)" value="@_texto" @oninput="e => _texto = e.Value?.ToString()" data-campo-texto-novo></textarea>
+                    <AreaDeTexto class="entrada doc-editor" id="@IdDoTexto" @bind-Valor="_texto" rows="@(_tipo == "atestado" ? 3 : 9)" data-campo-texto-novo />
                 </Campo>
                 @AvisoDoQueFalta
                 <BotaoDeDitado Alvo="@IdDoTexto" Ligado="_ditadoLigado" />

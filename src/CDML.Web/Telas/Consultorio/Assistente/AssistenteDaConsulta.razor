@@ -56,7 +56,7 @@
                         @if (_editando)
                         {
                             <Campo Rotulo="Texto que vai para a evolução" Id="assistente-edicao">
-                                <textarea class="entrada" id="assistente-edicao" rows="12" @ref="_edicao" value="@_texto" @oninput="e => _texto = e.Value?.ToString() ?? string.Empty" data-campo-da-proposta></textarea>
+                                <AreaDeTexto class="entrada" id="assistente-edicao" Valor="@_texto" ValorChanged="v => _texto = v ?? string.Empty" rows="12" @ref="_edicao" data-campo-da-proposta />
                             </Campo>
                         }
                         else if (p.Caso == CasoDoAssistente.PontosDeAtencao)
@@ -100,7 +100,7 @@
     private CasoDoAssistente _caso = CasoDoAssistente.OrganizarEmSoap;
     private string _rascunho = string.Empty, _texto = string.Empty;
     private PropostaDoAssistente? _proposta;
-    private ElementReference _edicao;
+    private AreaDeTexto? _edicao;
     private bool _focarEdicao;
 
     /// <summary>O que a região de status diz: lendo, proposta pronta, ou a frase da falha ou da recusa.</summary>
@@ -124,7 +124,7 @@
     {
         if (!_focarEdicao || !_editando) return;
         _focarEdicao = false;
-        try { await _edicao.FocusAsync(); }
+        try { if (_edicao is not null) await _edicao.FocarAsync(); }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
     }
 

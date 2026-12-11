@@ -135,7 +135,7 @@
                         Exemplo="Reunião às 18h, troca de plantão, aviso da gerência" data-foco />
             <div class="campo@(ErroNovo("texto") is not null ? " campo--erro" : "")">
                 <label class="rotulo" for="ri-texto">Recado <span class="suave">(opcional)</span></label>
-                <textarea class="entrada" id="ri-texto" rows="4" maxlength="@CDML.Dominio.Recepcao.RecadoInterno.TextoMaximo" value="@n.Texto" @oninput="e => n.Texto = e.Value?.ToString()"></textarea>
+                <AreaDeTexto class="entrada" id="ri-texto" @bind-Valor="n.Texto" rows="4" maxlength="@CDML.Dominio.Recepcao.RecadoInterno.TextoMaximo" />
                 @if (ErroNovo("texto") is { } et) {<p class="erro-msg"><Icone Nome="erro" /><span>@et</span></p>}
             </div>
             <label class="marca"><input type="checkbox" checked="@n.Urgente" @onchange="e => n.Urgente = e.Value is true" data-urgente />Urgente</label>

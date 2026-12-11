@@ -46,7 +46,7 @@ else
                         {
                             <span class="campo-escolha__busca">
                                 <Icone Nome="busca" />
-                                <input type="text" class="entrada" @ref="_busca" value="@_termo" @oninput="e => Filtrar(e.Value?.ToString())" @onkeydown="TeclaNaBusca"
+                                <input type="text" class="entrada" @ref="_busca" @bind:get="_termo" @bind:set="Filtrar" @bind:event="oninput" @onkeydown="TeclaNaBusca"
                                        role="combobox" aria-expanded="true" aria-controls="@($"{Id}-lista")" aria-activedescendant="@IdAtivo" aria-autocomplete="list"
                                        aria-label="@($"Buscar {Rotulo.ToLowerInvariant()}")" placeholder="@Procurar" autocomplete="off" data-escolha-busca />
                             </span>

@@ -28,7 +28,7 @@
                         Dica="@(t.Tipo == nameof(TipoDeModeloDeTexto.Laudo) ? "No laudo, o nome é o título da folha (em maiúsculas, no topo)." : null)" />
         </div>
         <Campo Rotulo="@RotuloDoTexto(t.Tipo)" Id="mt-texto" Erro="@_r?.Erro("Texto")" Dica="@DicaDoTexto(t.Tipo)">
-            <textarea class="entrada atendimento-texto" id="mt-texto" rows="6" value="@t.Texto" @oninput="e => t.Texto = e.Value?.ToString()" data-campo-texto-modelo></textarea>
+            <AreaDeTexto class="entrada atendimento-texto" id="mt-texto" @bind-Valor="t.Texto" rows="6" data-campo-texto-modelo />
         </Campo>
         @if (t.Tipo == nameof(TipoDeModeloDeTexto.ModeloDaEvolucao) && CDML.Aplicacao.Consultorio.Modelos.ModelosDaEvolucao.FraseDasLacunas(CDML.Aplicacao.Consultorio.Modelos.ModelosDaEvolucao.QuantasLacunas(t.Texto)) is { } lacunas)
         {
