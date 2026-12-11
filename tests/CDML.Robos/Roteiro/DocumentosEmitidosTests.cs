@@ -119,6 +119,13 @@ public sealed class DocumentosEmitidosTests(AmbienteDosRobos ambiente) : RoboBas
                 var cortado = new List<string>(await TelaCortada.EspremidoPorDentroAsync(p));
                 cortado.AddRange(await TelaCortada.CortadoPelaJanelaAsync(p));
                 cortado.Should().BeEmpty($"em {largura} a lista dos emitidos não corta nem espreme");
+                if (largura < 1024)
+                {
+                    // Revisão do Design [C]: no cartão, a célula sem quem emitiu não aparece (um "—" solto não diz nada).
+                    var semEmissor = linha.Locator("td[data-sem-emissor]");
+                    if (await semEmissor.CountAsync() > 0) await Expect(semEmissor).ToBeHiddenAsync();
+                }
+
                 await CapturarAsync(p, $"emitidos-lista-{largura}");
 
                 s.Passo("Abrir: a folha A4 no pop-out");

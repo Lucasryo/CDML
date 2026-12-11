@@ -214,7 +214,9 @@
 .dicom-miniatura[aria-pressed="true"] .dicom-miniatura__marca { background: var(--cor-acao); border-color: var(--cor-acao); color: var(--cor-sobre-acao); }
 .dicom-miniatura__marca .icone { width: var(--esp-16); height: var(--esp-16); }
 .dicom-miniatura__legenda { font-size: var(--texto-12); line-height: var(--linha-16); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dicom-da-ficha + * { margin-top: var(--esp-24); }
+/* v118 (Design [F2]): o pop-out do exame (Mover, Remover) nasce logo depois da lista; sem a exceção, o "+ *" dava ao véu fixo 24 px de
+   margem e deixava uma faixa branca no topo da tela. O respiro passa ao bloco seguinte de verdade. */
+.dicom-da-ficha + :not(.sobreposto), .dicom-da-ficha + .sobreposto + * { margin-top: var(--esp-24); }
 /* v118 (Design): o título e o "Guardado por" do exame não cortam; quebram a linha (o apoio diz quem pode corrigir). */
 .dicom-exame > .celula { flex: 1; max-width: none; }
 .dicom-exame > .celula > span { white-space: normal; overflow: visible; }
@@ -263,8 +265,9 @@
   .emitidos-tabela .emitidos-tabela__acoes { flex: 1 1 100%; display: flex; flex-direction: row; justify-content: flex-end; gap: var(--esp-8); }
   .emitidos-tabela .emitidos-tabela__acoes .botao { min-height: var(--controle-48); }
   .emitidos-filtros__busca { flex: 1 1 100%; }
-  /* Sem quem emitiu (documento antigo), a célula não aparece no cartão: um "—" solto não diz nada. */
-  .emitidos-tabela td[data-sem-emissor="true"] { display: none; }
+  /* Sem quem emitiu (documento antigo), a célula não aparece no cartão: um "—" solto não diz nada. O .tabela-caixa a mais
+     vence o "td { display: block }" do celular.css, que carrega depois e tem o mesmo peso. */
+  .tabela-caixa .emitidos-tabela td[data-sem-emissor] { display: none; }
 }
 .emitidos-filtros > .campo:has(.campo-data) { max-width: var(--larg-200); }
 /* Celular: Paciente + Buscar em cima; "Filtros (n)" abre período, tipo e profissional logo abaixo (Design, v118). */

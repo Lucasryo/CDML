@@ -44,7 +44,7 @@ public class PacienteErradoTelaTests : ContextoDasTelas
         t.FindAll("[data-form-adendo]").Should().ContainSingle();
         NaFila(t, () => t.Find("[data-acao=paciente-errado]").Click());
         Esperar(t, () => t.FindAll("[data-destino-da-copia]").Count == 1);
-        t.Find("[data-aviso-documentos]").TextContent.Should().Contain("cancele cada um em Documentos");
+        t.Find("[data-aviso-documentos]").TextContent.Should().Contain("cancele em Documentos");
         t.Find("[data-destino-da-copia]").TextContent.Should().Contain("Não copiar").And.Contain(pacienteCerto);
 
         // Sem motivo: o campo marca o erro e nada muda.

@@ -32,6 +32,19 @@ public sealed partial class ServicoDaCorrecaoDoHorario(IDadosDoFinanceiro dados,
     public static string FraseDoHorarioOcupado(TimeOnly inicio) =>
         $"O profissional certo já tem paciente às {inicio:HH\\:mm}: remarque este horário pela agenda.";
 
+    /// <summary>
+    /// Revisão da Qualidade (v118, A1): a sessão de pacote já baixada neste horário é do paciente de antes; trocado o paciente, ela
+    /// ficaria gasta por uma visita que não foi dele. Recusa e diz a saída (devolver a sessão em Pacotes, que relança na chegada).
+    /// </summary>
+    public const string FraseDoPacote =
+        "Este horário já gastou uma sessão do pacote do paciente de antes: devolva a sessão em Financeiro › Pacotes e corrija de novo.";
+
+    public const string FraseDaAutorizacao =
+        "A autorização do convênio deste horário foi pedida para o paciente de antes: remarque pela agenda no paciente certo.";
+
+    public const string FraseDaTeleconsulta =
+        "O paciente de antes já aceitou a teleconsulta deste horário: remarque pela agenda no paciente certo.";
+
     public const string FraseDaCarteirinha = "O paciente certo não tem carteirinha ativa deste convênio: cadastre a carteirinha na ficha dele e corrija de novo.";
 
     public async Task<CorrecaoNaTela?> PrepararAsync(Guid agendamentoId, CancellationToken ct = default)
@@ -40,10 +53,14 @@ public sealed partial class ServicoDaCorrecaoDoHorario(IDadosDoFinanceiro dados,
         if (await Dados.PrimeiroAsync(Dados.Ler<Agendamento>().Where(x => x.Id == agendamentoId), ct).ConfigureAwait(false) is not { } a) return null;
         var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo || p.Id == a.ProfissionalId)
             .Select(p => new ProfissionalNaCorrecao(p.Id, p.Nome)), ct).ConfigureAwait(false);
+        var bloqueio = await BloqueioAsync(a, ct).ConfigureAwait(false);
+        // v118 (Design, revisão do A1): o que a conta já impede se sabe ao abrir, antes de a pessoa preencher (a mesma pergunta ao contrato do Financeiro, sem mudança).
+        var daConta = bloqueio is null
+            ? (await conta.PreverAsync(new CorrecaoDoAtendimento(a.Id, a.ProfissionalId, a.ProfissionalId, a.PacienteId, a.PacienteId, string.Empty), ct).ConfigureAwait(false)).Bloqueio
+            : null;
         return new CorrecaoNaTela(a.Id, a.PacienteId, await NomeDoPacienteAsync(a.PacienteId, ct).ConfigureAwait(false), a.ProfissionalId,
             await ContaDoAgendamento.NomeDoProfissionalAsync(Dados, a.ProfissionalId, ct).ConfigureAwait(false), a.Data, a.Inicio, a.ConvenioId is not null,
-            await BloqueioAsync(a, ct).ConfigureAwait(false),
-            profissionais.OrderBy(p => p.Nome, StringComparer.Create(PtBr, true)).ToList());
+            bloqueio, profissionais.OrderBy(p => p.Nome, StringComparer.Create(PtBr, true)).ToList(), daConta);
     }
 
     public Task<Resultado<PreviaDaCorrecao>> PreverAsync(Guid agendamentoId, Guid? profissionalId, Guid? pacienteId, CancellationToken ct = default) =>
@@ -88,6 +105,13 @@ public sealed partial class ServicoDaCorrecaoDoHorario(IDadosDoFinanceiro dados,
             if (a.ConvenioId is { } convenio && !await Dados.ExisteAsync(Dados.Ler<CarteirinhaDoPaciente>()
                     .Where(c => c.PacienteId == pacPara && c.ConvenioId == convenio && c.Ativa), ct).ConfigureAwait(false))
                 throw new RegraVioladaException(FraseDaCarteirinha, "paciente");
+            if (await Dados.ExisteAsync(Dados.Ler<ConsumoDePacote>().Where(c => c.AgendamentoId == a.Id && c.DevolvidoEm == null), ct).ConfigureAwait(false))
+                throw new RegraVioladaException(FraseDoPacote, "paciente");
+            if (await Dados.ExisteAsync(Dados.Ler<AutorizacaoDoAgendamento>().Where(x => x.AgendamentoId == a.Id), ct).ConfigureAwait(false))
+                throw new RegraVioladaException(FraseDaAutorizacao, "paciente");
+            if (await Dados.ExisteAsync(Dados.Ler<CDML.Dominio.Consultorio.Teleconsulta.TeleconsultaDoAgendamento>().Where(x => x.AgendamentoId == a.Id && x.AceiteEm != null), ct)
+                    .ConfigureAwait(false))
+                throw new RegraVioladaException(FraseDaTeleconsulta, "paciente");
             if (at is not null && await Dados.ExisteAsync(Dados.Ler<ExameDicom>().Where(x => x.AtendimentoId == at.Id), ct).ConfigureAwait(false))
                 throw new RegraVioladaException(FraseDoExameDeImagem, "paciente");
         }

@@ -12,7 +12,7 @@ public sealed record ProfissionalNaCorrecao(Guid Id, string Nome);
 
 /// <summary>O horário como o pop-out da correção precisa: quem é hoje e por que não corrige (nulo: corrige).</summary>
 public sealed record CorrecaoNaTela(Guid AgendamentoId, Guid PacienteId, string Paciente, Guid ProfissionalId, string Profissional, DateOnly Data, TimeOnly Inicio,
-    bool Convenio, string? Bloqueio, IReadOnlyList<ProfissionalNaCorrecao> Profissionais);
+    bool Convenio, string? Bloqueio, IReadOnlyList<ProfissionalNaCorrecao> Profissionais, string? BloqueioDaConta = null);
 
 /// <summary>
 /// O que a correção faz, mostrado antes de confirmar e devolvido depois de gravar.

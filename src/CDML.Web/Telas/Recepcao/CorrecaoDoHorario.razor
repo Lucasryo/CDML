@@ -24,6 +24,9 @@
         }
         else
         {
+            @* Revisão do Design: o que a conta impede aparece no topo ao abrir, com os campos e o botão travados (a pessoa não preenche à toa). *@
+            @if (BloqueioDaConta is { } daConta) {<Aviso Tipo="atencao" data-bloqueio-da-conta>@daConta</Aviso>}
+            <fieldset class="pilha g-16" disabled="@(_tela.BloqueioDaConta is not null)" data-campos-da-correcao>
             @if (_resposta is { Resultado: { Ok: false } r } && r.Erro("Profissional") is null && r.Erro("Paciente") is null && r.Erro("Motivo") is null)
             {
                 <Aviso Tipo="erro" data-recusa>@r.FraseSemCampo</Aviso>
@@ -35,6 +38,7 @@
             @if (_previa is { } p) {@Resumo(p)}
             <CampoTexto Rotulo="O que estava errado" Id="ch-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300"
                         Exemplo="Marquei com o médico errado" Erro="@_resposta?.Resultado.Erro("Motivo")" />
+            </fieldset>
         }
     </ChildContent>
     <Rodape>
@@ -45,8 +49,8 @@
         else
         {
             <Botao OnClick="FecharAsync">Voltar</Botao>
-            <Botao Tipo="principal" OnClick="ConfirmarAsync" RotuloAoGravar="Gravando…" Desabilitado="@(_previa is null || _previa.Conta.Bloqueio is not null)" data-acao="confirmar-correcao">
-                Corrigir horário
+            <Botao Tipo="principal" OnClick="ConfirmarAsync" RotuloAoGravar="Gravando…" Desabilitado="@(_previa is null || BloqueioDaConta is not null)" data-acao="confirmar-correcao">
+                Gravar a correção
             </Botao>
         }
     </Rodape>
@@ -70,6 +74,9 @@
     private string? _motivo;
     private PreviaDaCorrecao? _previa;
     private CorrecaoNaResposta? _resposta;
+
+    /// <summary>O que a conta impede: sabido ao abrir ou, se só a mudança escolhida o revela, pela prévia (fora do resumo, no topo).</summary>
+    private string? BloqueioDaConta => _tela?.BloqueioDaConta ?? _previa?.Conta.Bloqueio;
 
     private string? Subtitulo => _tela is { } t ? $"{t.Paciente} · {t.Data:dd/MM} às {RotulosDaRecepcao.Hora(t.Inicio)} com {t.Profissional}" : null;
 
@@ -120,7 +127,6 @@
             }
             @if (p.Conta.AvisoDoRecibo is { } recibo) {<Aviso Tipo="atencao" Compacto="true" data-aviso-do-recibo>@recibo</Aviso>}
             @if (p.Conta.AvisoDoRepasse is { } repasse) {<Aviso Tipo="info" Compacto="true" data-aviso-do-repasse>@repasse</Aviso>}
-            @if (p.Conta.Bloqueio is { } bloqueio) {<Aviso Tipo="atencao" Compacto="true" data-bloqueio-da-conta>@bloqueio</Aviso>}
         </ResumoDaAcao>;
 
     private async Task TrocarProfissionalAsync(string? valor)

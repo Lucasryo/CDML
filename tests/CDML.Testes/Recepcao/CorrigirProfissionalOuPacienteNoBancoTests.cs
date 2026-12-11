@@ -1,6 +1,7 @@
 using CDML.Dominio.Cadastros;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
+using CDML.Aplicacao.Financeiro.Particular;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Consultorio;
 using CDML.Dominio.Financeiro;
@@ -148,6 +149,8 @@ public class CorrigirProfissionalOuPacienteNoBancoTests
         var conta = await servico.CorrigirAsync(comConta, null, c.Outro, "Paciente errada");
         (conta.Sucesso, conta.Mensagem).Should().Be((false, ContaNaCorrecaoProvisoria.FraseDaConta), "o dinheiro espera a parte do Financeiro");
         (await servico.PreverAsync(comConta, null, c.Outro)).Valor!.Conta.Bloqueio.Should().Be(ContaNaCorrecaoProvisoria.FraseDaConta, "a prévia já avisa");
+        (await servico.PrepararAsync(comConta))!.BloqueioDaConta.Should().Be(ContaNaCorrecaoProvisoria.FraseDaConta, "o bloqueio da conta se sabe ao abrir");
+        (await servico.PrepararAsync(semPreco))!.BloqueioDaConta.Should().BeNull("prova negativa: sem conta, nada trava ao abrir");
 
         a.Relogio.Hoje = T.Hoje.AddDays(1);
         var outroDia = await servico.CorrigirAsync(semPreco, null, c.Outro, "Paciente errada");
@@ -163,17 +166,66 @@ public class CorrigirProfissionalOuPacienteNoBancoTests
         (await T.TrilhaAsync(a, Acao)).Should().BeEmpty();
     }
 
-    [Fact]
-    public void Toda_entidade_presa_ao_horario_ou_ao_atendimento_com_paciente_esta_nas_listas_do_que_acompanha_ou_do_que_fica()
+    [FatoComBanco]
+    public async Task Sessao_de_pacote_baixada_recusa_trocar_o_paciente_ate_ser_devolvida_e_a_conta_do_extra_trava_ao_abrir()
     {
+        // Revisão da Qualidade (v118): a sessão do pacote e a conta do extra são do paciente de antes; nenhuma das duas fica para trás.
+        var c = await T.CenarioAsync();
+        await using var a = c.A;
+        var tipo = await TipoSemPrecoAsync(c);
+        var comPacote = await T.MarcarAsync(c, T.Hoje, 11, 0, tipo);
+        var comExtra = await T.MarcarAsync(c, T.Hoje, 14, 0, tipo);
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, .. T.DaRecepcao, PermissoesDoParticular.ConfigurarTabelaDoParticular]);
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas · 3 sessões", TipoDeAgendamento.Consulta, null, 3, 900m, 90));
+        catalogo.Sucesso.Should().BeTrue(catalogo.Mensagem);
+        (await pacotes.VenderAsync(new VendaDePacote(c.Paciente, catalogo.Valor))).Sucesso.Should().BeTrue();
+        var sessao = await a.Servico<IConsumoDePacote>().ConsumirPorAtendimentoAsync(comPacote);
+        sessao.Valor.Should().NotBeNull(sessao.Mensagem);
+        var categoria = await a.CategoriaAsync("1.01");
+        var banco = a.Banco();
+        banco.Add(Titulo.Criar(NaturezaDoTitulo.Receber, c.Paciente, "Extra do atendimento de 12/11/2026: curativo", null, categoria, T.Hoje,
+            [new ParcelaPlanejada(60m, T.Hoje, T.Hoje)], null, null, OrigemDoTitulo.Atendimento, new Autor(null, "Gestora Exemplo"), a.Relogio.Agora,
+            ServicoDoBalcao.ChaveDoExtra(comExtra)));
+        await banco.SaveChangesAsync();
+        Recepcao(c);
+        var servico = a.Servico<IServicoDaCorrecaoDoHorario>();
+
+        var pacote = await servico.CorrigirAsync(comPacote, null, c.Outro, "Paciente errada");
+        (pacote.Sucesso, pacote.Campo, pacote.Mensagem).Should().Be((false, "paciente", ServicoDaCorrecaoDoHorario.FraseDoPacote));
+        (await servico.PrepararAsync(comPacote))!.BloqueioDaConta.Should().BeNull("a sessão só pesa quando muda o paciente");
+        (await LerAsync(a, comPacote)).PacienteId.Should().Be(c.Paciente);
+
+        (await servico.PrepararAsync(comExtra))!.BloqueioDaConta.Should().Be(ContaNaCorrecaoProvisoria.FraseDaConta, "a conta do extra é do paciente de antes");
+        (await servico.CorrigirAsync(comExtra, null, c.Outro, "Paciente errada")).Mensagem.Should().Be(ContaNaCorrecaoProvisoria.FraseDaConta);
+        (await LerAsync(a, comExtra)).PacienteId.Should().Be(c.Paciente);
+        (await T.TrilhaAsync(a, Acao)).Should().BeEmpty();
+
+        // Prova negativa: devolvida a sessão (Financeiro › Pacotes), a correção passa.
+        a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, .. T.DaRecepcao, PermissoesDoParticular.ConfigurarTabelaDoParticular]);
+        (await pacotes.DevolverSessaoAsync(sessao.Valor!.ConsumoId, "Lançada no paciente errado")).Sucesso.Should().BeTrue();
+        Recepcao(c);
+        var depois = await servico.CorrigirAsync(comPacote, null, c.Outro, "Paciente errada");
+        depois.Sucesso.Should().BeTrue(depois.Mensagem);
+        (await LerAsync(a, comPacote)).PacienteId.Should().Be(c.Outro);
+    }
+
+    [Fact]
+    public void Toda_entidade_presa_ao_horario_ou_ao_atendimento_esta_nas_listas_do_que_acompanha_do_que_fica_ou_do_que_segue_o_horario()
+    {
+        // Revisão da Qualidade (v118): também as SEM PacienteId (ConsumoDePacote, o procedimento do extra): elas seguem o horário sem
+        // cópia, e é aí que o dinheiro ou a sessão do paciente de antes podia ficar para trás.
         var com = typeof(Agendamento).Assembly.GetTypes()
-            .Where(t => t.IsClass && !t.IsAbstract && t.GetProperty("Id") is not null && t.GetProperty("PacienteId") is not null
+            .Where(t => t.IsClass && !t.IsAbstract && t.GetProperty("Id") is not null
                 && (t.GetProperty("AtendimentoId") is not null || t.GetProperty("AgendamentoId") is not null || t.GetProperty("AgendamentoDeOrigemId") is not null))
             .Where(t => t != typeof(Agendamento))
             .Select(t => t.Name).ToList();
-        var listadas = ServicoDaCorrecaoDoHorario.Acompanham.Concat(ServicoDaCorrecaoDoHorario.NaoAcompanham.Keys).ToHashSet(StringComparer.Ordinal);
+        com.Should().Contain(["ConsumoDePacote", "ProcedimentoNoAtendimento", "AtendimentoClinico"], "prova negativa: o filtro enxerga os tipos sem PacienteId");
+        IReadOnlyList<string>[] listas = [ServicoDaCorrecaoDoHorario.Acompanham, [.. ServicoDaCorrecaoDoHorario.NaoAcompanham.Keys], [.. ServicoDaCorrecaoDoHorario.SeguemOHorario.Keys]];
+        var listadas = listas.SelectMany(x => x).ToHashSet(StringComparer.Ordinal);
         com.Where(n => !listadas.Contains(n)).Should().BeEmpty(
-            "entidade nova presa ao horário ou ao atendimento entra em ServicoDaCorrecaoDoHorario.Acompanham (passa ao paciente certo) ou em NaoAcompanham, com o porquê");
-        ServicoDaCorrecaoDoHorario.Acompanham.Intersect(ServicoDaCorrecaoDoHorario.NaoAcompanham.Keys).Should().BeEmpty();
+            "entidade nova presa ao horário ou ao atendimento entra em ServicoDaCorrecaoDoHorario.Acompanham (passa ao paciente certo), em NaoAcompanham "
+            + "ou em SeguemOHorario, com o porquê");
+        listas.SelectMany(x => x).Should().OnlyHaveUniqueItems("cada entidade está numa lista só");
     }
 }

@@ -40,6 +40,28 @@ public sealed partial class ServicoDaCorrecaoDoHorario
     };
 
     /// <summary>
+    /// Revisão da Qualidade (v118): o que não guarda o paciente, só o horário ou o atendimento, e por isso vai junto sem cópia nenhuma.
+    /// Cada um diz por que isso está certo, ou qual recusa o protege (o teste de reflexão lê esta lista também).
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> SeguemOHorario { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["ConsumoDePacote"] = "A sessão baixada é do pacote do paciente de antes: trocar o paciente é recusado enquanto ela não for devolvida (FraseDoPacote).",
+        ["ProcedimentoNoAtendimento"] = "O procedimento é do atendimento e vai com ele; o que foi para a conta do extra tem título, e com título a correção recusa (FraseDaConta).",
+        ["DevolucaoNoBalcao"] = "Dinheiro: só existe com conta no caixa, e com conta a correção recusa (FraseDaConta).",
+        ["LiberacaoDoPagamento"] = "É do horário e do caixa: libera pagar depois, sem nome de paciente; a conta, se houver, recusa a correção.",
+        ["ItemDaProducaoNoFechamento"] = "Repasse: nasce da conta do horário, e com conta no caixa a correção recusa.",
+        ["MovimentoDeEstoque"] = "Material gasto no horário: é do estoque da clínica, não do paciente.",
+        ["AutorizacaoDoAgendamento"] = "A senha do convênio é do paciente de antes: trocar o paciente é recusado com autorização pedida (FraseDaAutorizacao).",
+        ["TeleconsultaDoAgendamento"] = "O aceite da teleconsulta é de quem aceitou: trocar o paciente é recusado depois do aceite (FraseDaTeleconsulta).",
+        ["ContatoDoAgendamento"] = "O contato de confirmação fica na história do horário; a correção volta a confirmação para agendado.",
+        ["ChamadaDoPaciente"] = "A chamada no painel já aconteceu: histórico do horário.",
+        ["InteracaoDoCrm"] = "Contato do CRM já feito com quem recebeu: histórico.",
+        ["ExecucaoNaSala"] = "Registro clínico da sala, preso ao horário: vai junto com ele.",
+        ["AdendoDaEvolucao"] = "Preso à evolução: vai junto com o atendimento.",
+        ["FichaPreenchida"] = "Presa ao atendimento: vai junto com ele.",
+    };
+
+    /// <summary>
     /// Lê (e, ao gravar, passa) o registro do horário. Devolve as frases de "acompanham" e de "já emitidos" (papel que saiu com o nome de
     /// antes). A trilha leva só o tipo e a data de cada documento, nunca o texto clínico.
     /// </summary>

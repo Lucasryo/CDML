@@ -90,6 +90,9 @@ public sealed class AtendimentoClinico
 
     public string? MotivoDoPacienteErrado { get; private set; }
 
+    /// <summary>v118 (A7): o limite do motivo do "lançado no paciente errado", próprio (revisão da Qualidade: não emprestado do DICOM).</summary>
+    public const int MotivoDoPacienteErradoMaximo = 200;
+
     public bool NoPacienteErrado => PacienteErradoEm is not null;
 
     /// <summary>
@@ -266,7 +269,7 @@ public sealed class AtendimentoClinico
             throw new RegraVioladaException("Este registro já foi marcado como lançado no paciente errado.", "situacao");
         }
 
-        var m = RegrasDoConsultorio.Texto(motivo, ExameDicom.MotivoMaximo, "motivo", "O motivo")
+        var m = RegrasDoConsultorio.Texto(motivo, MotivoDoPacienteErradoMaximo, "motivo", "O motivo")
             ?? throw new RegraVioladaException("Diga o motivo (por exemplo: escrito no prontuário do paciente anterior).", "motivo");
         PacienteErradoEm = agora;
         PacienteErradoPorId = autor.Id;

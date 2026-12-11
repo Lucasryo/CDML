@@ -395,21 +395,17 @@ else
     <Flutuante Aberto="_pacienteErradoAberto" OnFechar="FecharPacienteErrado" Id="at-paciente-errado" Tipo="modal modal--dialogo" Titulo="Lançado no paciente errado?"
                Subtitulo="@($"O registro sai do prontuário de {pe.Paciente} e fica lacrado na trilha, com o seu nome, a hora e o motivo.")" data-pop-paciente-errado>
         <ChildContent>
-            <div class="pilha g-16">
-                <CampoTexto Rotulo="Motivo" Id="pe-motivo" Valor="@_motivoPacienteErrado" ValorChanged="v => _motivoPacienteErrado = v" Maximo="200" Erro="@_rPacienteErrado?.Erro("Motivo")"
+            <div class="pilha g-16" data-destinos-lidos="@(_destinosDaCopia is not null)">
+                <CampoTexto Rotulo="Motivo" Id="pe-motivo" Valor="@_motivoPacienteErrado" ValorChanged="v => _motivoPacienteErrado = v" Maximo="AtendimentoClinico.MotivoDoPacienteErradoMaximo" Erro="@_rPacienteErrado?.Erro("Motivo")"
                             Dica="Ex.: abri a ficha do paciente anterior." />
                 @if (_destinosDaCopia is null) {<p class="t-12 suave" role="status">Lendo os seus atendimentos de hoje…</p>}
-                else if (_destinosDaCopia.Count == 0)
-                {
-                    <p class="t-12 suave" data-sem-destino>Não há outro atendimento seu no mesmo dia: o texto fica só lacrado, sem cópia. Para usar em outro paciente, escreva na evolução dele.</p>
-                }
-                else
+                else if (_destinosDaCopia.Count > 0)
                 {
                     <CampoSelecao Rotulo="Copiar o texto para" Id="pe-destino" Opcoes="OpcoesDeDestino()" Valor="@_destinoPacienteErrado" ValorChanged="v => _destinoPacienteErrado = v"
                                   Escolha="Escolha o paciente certo ou &quot;Não copiar&quot;" Erro="@(_destinoFaltando ?? _rPacienteErrado?.Erro("Destino"))"
                                   Dica="Atendimento aberto recebe o texto na evolução; finalizado, como adendo." data-destino-da-copia />
                 }
-                <p class="t-12 suave" data-aviso-documentos>Receita, atestado ou pedido emitidos neste atendimento não mudam: cancele cada um em Documentos.</p>
+                <p class="t-12 suave" data-aviso-documentos>Receita, atestado e pedidos deste atendimento não mudam: cancele em Documentos.</p>
             </div>
         </ChildContent>
         <Rodape><Botao OnClick="FecharPacienteErrado">Voltar</Botao>

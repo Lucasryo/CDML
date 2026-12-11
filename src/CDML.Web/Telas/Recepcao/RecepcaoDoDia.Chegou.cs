@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Recepcao;
+using CDML.Dominio.Recepcao;
 using CDML.Web.Contratos;
 using CDML.Web.Design;
 using P = CDML.Aplicacao.Recepcao.PermissoesDaRecepcao;
@@ -166,4 +167,28 @@ public partial class RecepcaoDoDia
     private string TipoDoChegou(AgendamentoNaTela a, DateTimeOffset agora) =>
         _leitura.Dado is { } fila && RotulosDaRecepcao.ChegadaEmDestaque(fila.Itens, TimeOnly.FromDateTime(Formato.NaClinica(agora).DateTime), PodeChegar) == a.AgendamentoId
             ? "principal" : "secundario";
+
+    /// <summary>
+    /// O Desfazer do fim (a regra é do motor: Agendamento.DesfazerChegada): aparece enquanto ela pode valer, ou seja, chegada com
+    /// horário, sem chamada e no mesmo dia (v118, M2: antes, 5 minutos). Fora disso, o motor recusa com a frase dele.
+    /// </summary>
+    private bool PodeDesfazerAChegada(AgendamentoNaTela a) => _passoDaChegada == PassoPronto && ChegadaDesfazivel(a);
+
+    /// <summary>v118 (M2): chegada de hoje, com horário, que o médico ainda não chamou (a mesma regra do motor, para a tela não oferecer o que ele recusa).</summary>
+    private bool ChegadaDesfazivel(AgendamentoNaTela a) =>
+        !a.SemHorario && a.ChamadoEm is null && a.Situacao == SituacaoDoAgendamento.Chegou
+        && a.ChegouEm is { } chegou && DateOnly.FromDateTime(chegou.ToOffset(Relogio.Agora.Offset).DateTime) == Relogio.Hoje;
+
+    /// <summary>
+    /// v118 (M2): "Desfazer a chegada" no detalhe do horário, até o médico chamar. Pergunta antes (a linha volta a "Agendado"); o
+    /// pagamento não volta junto, e a frase diz onde devolver.
+    /// </summary>
+    private async Task DesfazerChegadaNoDetalheAsync(AgendamentoNaTela a)
+    {
+        var pago = a.Pago || a.RecebimentoId is not null;
+        if (!await Dialogos.ConfirmarAsync($"Desfazer a chegada de {a.Paciente}?",
+                pago ? "O horário volta a marcado. O pagamento fica: para devolver, use “Devolver…” em Entradas e saídas." : "O horário volta a marcado, como antes da chegada.",
+                "Desfazer a chegada")) return;
+        await AgirAsync(a, () => Servico.DesfazerChegadaAsync(a.AgendamentoId), "Chegada desfeita", null);
+    }
 }

@@ -31,7 +31,7 @@ internal sealed class MapeamentoDoAtendimentoClinico : IEntityTypeConfiguration<
         b.Property(a => a.ImportadoDe).HasMaxLength(AtendimentoClinico.SistemaDeOrigemMaximo);
         // v118 (A7, registro no paciente errado): colunas novas (aditivas, anuláveis), geradas na integração.
         b.Property(a => a.PacienteErradoPorNome).HasMaxLength(200);
-        b.Property(a => a.MotivoDoPacienteErrado).HasMaxLength(ExameDicom.MotivoMaximo);
+        b.Property(a => a.MotivoDoPacienteErrado).HasMaxLength(AtendimentoClinico.MotivoDoPacienteErradoMaximo);
         b.Ignore(a => a.NoPacienteErrado);
         b.Property(a => a.Temperatura).HasPrecision(4, 1);
         b.Property(a => a.Peso).HasPrecision(5, 1);
@@ -120,7 +120,7 @@ internal sealed class MapeamentoDoRegistroRetiradoDoProntuario : IEntityTypeConf
         b.HasKey(r => r.Id);
         b.HasOne<AtendimentoClinico>().WithMany().HasForeignKey(r => r.AtendimentoId).OnDelete(DeleteBehavior.Restrict);
         b.Property(r => r.Conteudo).IsRequired();
-        b.Property(r => r.Motivo).HasMaxLength(ExameDicom.MotivoMaximo).IsRequired();
+        b.Property(r => r.Motivo).HasMaxLength(AtendimentoClinico.MotivoDoPacienteErradoMaximo).IsRequired();
         b.Property(r => r.PorNome).HasMaxLength(200).IsRequired();
         b.HasIndex(r => r.AtendimentoId);
         Convencoes.AplicarPadroes(b);

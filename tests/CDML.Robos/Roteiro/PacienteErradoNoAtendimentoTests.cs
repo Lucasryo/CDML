@@ -35,6 +35,10 @@ public sealed class PacienteErradoNoAtendimentoTests(AmbienteDosRobos ambiente) 
             async Task ConferirAsync(string onde)
             {
                 await s.EsperarAsync();
+                // Revisão do Design (v118 [G]): o aviso de um passo anterior ("Atendimento finalizado…") não entra na captura.
+                var avisos = p.Locator("[data-pilha-de-avisos] .notificacao");
+                await p.EvaluateAsync("() => document.querySelectorAll('[data-pilha-de-avisos] .notificacao button').forEach(b => { if (b.textContent.trim() === 'Fechar') b.click(); })"); // um clique por aviso, sem esperar o deslize da pilha
+                await Expect(avisos).ToHaveCountAsync(0, new() { Timeout = 5_000 });
                 await p.WaitForTimeoutAsync(400); // espera-fixa-justificada: a entrada do pop-out (320 ms) termina antes de medir o corte
                 var problemas = new List<string>(await TelaCortada.CortadoPelaJanelaAsync(p));
                 if (await p.EvaluateAsync<bool>($"() => document.documentElement.scrollWidth > {largura} + 1")) problemas.Add("rolagem lateral na página");
@@ -93,7 +97,7 @@ public sealed class PacienteErradoNoAtendimentoTests(AmbienteDosRobos ambiente) 
                 var pop = p.Locator("[data-pop-paciente-errado]");
                 await Expect(pop).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 await Expect(pop.Locator("#pe-motivo")).ToBeVisibleAsync();
-                await Expect(pop.Locator("[data-destino-da-copia], [data-sem-destino]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                await Expect(pop.Locator("[data-destinos-lidos]")).ToHaveCountAsync(1, new() { Timeout = 15_000 });
                 await Expect(pop.Locator("[data-aviso-documentos]")).ToBeVisibleAsync();
                 await pop.Locator("#pe-motivo").FillAsync("Texto fictício do robô.");
                 await Expect(pop.Locator("[data-acao=confirmar-paciente-errado]")).ToBeVisibleAsync();

@@ -107,6 +107,7 @@ public class DocumentosEmitidosTelaTests : ContextoDasTelas
         tela.FindAll("[role=tab], .abas a, .abas button").Select(a => a.TextContent.Trim()).Should().NotContain(t => t.StartsWith("Documentos", StringComparison.Ordinal) && t != "Documentos emitidos",
             "a aba de emitir some para a recepção");
         tela.Markup.Should().Contain("Documentos emitidos");
+        tela.FindAll("td[data-sem-emissor]").Should().HaveCount(2, "sem quem emitiu, a célula leva a marca que o celular esconde (revisão do Design [C])");
         tela.FindAll("[data-acao=abrir-emitido]").Should().HaveCount(2);
         tela.FindAll("[data-acao=imprimir-emitido]").Should().ContainSingle("a receita de controle especial não sai pela recepção")
             .Which.GetAttribute("href").Should().Be($"consultorio/documentos/emitidos/{Laudo}?imprimir=1");

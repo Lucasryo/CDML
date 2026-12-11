@@ -74,7 +74,7 @@ else
                         <td>@RotulosDoClinico.Rotulo(l.Tipo)</td>
                         <td class="emitidos-tabela__titulo">@l.Titulo</td>
                         <td>@l.Profissional</td>
-                        <td class="@(l.EmitidoPor is null ? "suave" : null)" data-sem-emissor="@(l.EmitidoPor is null)">@(l.EmitidoPor ?? "—")</td>
+                        <td class="@(l.EmitidoPor is null ? "suave" : null)" data-sem-emissor="@(l.EmitidoPor is null ? string.Empty : null)">@(l.EmitidoPor ?? "—")</td>
                         <td><Selo Texto="@(l.Situacao == SituacaoNaCentral.Valido ? "Válido" : "Cancelado")" Tipo="@(l.Situacao == SituacaoNaCentral.Valido ? "sucesso" : "contorno")" /></td>
                         <td class="emitidos-tabela__acoes">
                             <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirAsync(l)" RotuloAcessivel="@($"Abrir {l.Titulo} de {l.Paciente}")" data-acao="abrir-emitido">Abrir</Botao>
