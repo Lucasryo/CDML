@@ -354,3 +354,15 @@
 @media (max-width: 767px) {
   [data-servicos] .barra-ferramentas .filtros { flex-wrap: wrap; overflow-x: visible; }
 }
+
+/* v118 (QA de Design): receber pela lista, as formas em duas colunas a partir do tablet; empilhadas não cabiam em 1366 nem em 1024. */
+@media not all and (max-width: 767px) {
+  [data-confirmar-baixa] [data-formas-do-receber] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-8); }
+  [data-confirmar-baixa] [data-formas-do-receber] > span:first-child { grid-column: 1 / -1; }
+}
+
+/* No cartão do celular o valor fica na margem do cartão, como o prazo acima: o invólucro do computador o alinhava à direita
+   de uma célula estreita, e o número ficava solto no meio. */
+@media (max-width: 767px) {
+  .celula--num[data-valor-da-conta] { align-items: flex-start; }
+}

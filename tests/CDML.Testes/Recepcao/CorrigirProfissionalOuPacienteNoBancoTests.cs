@@ -16,8 +16,8 @@ namespace CDML.Testes.Recepcao;
 /// <summary>
 /// v118 (A1, "errei, e agora?"): a recepção corrige no lugar o horário de HOJE lançado com o profissional ou o paciente errado, num
 /// PostgreSQL de verdade, com dados fictícios. Hoje é quinta, 12/11/2026. O registro clínico acompanha o horário; o que já saiu em
-/// papel é avisado e vai para a trilha. Outro dia, motivo vazio, sem permissão, consultório aberto e conta no caixa são recusados, e
-/// a recusa não muda nada nem deixa trilha.
+/// papel é avisado e vai para a trilha. Outro dia, motivo vazio, sem permissão e consultório aberto são recusados, e a recusa não muda nada
+/// nem deixa trilha; com conta no caixa, a conta vai junto (parte do Financeiro).
 /// </summary>
 public class CorrigirProfissionalOuPacienteNoBancoTests
 {
@@ -135,22 +135,17 @@ public class CorrigirProfissionalOuPacienteNoBancoTests
     }
 
     [FatoComBanco]
-    public async Task Outro_dia_motivo_vazio_sem_permissao_e_conta_no_caixa_sao_recusados_sem_mudar_nada()
+    public async Task Outro_dia_motivo_vazio_e_sem_permissao_sao_recusados_sem_mudar_nada()
     {
         var c = await T.CenarioAsync();
         await using var a = c.A;
         var semPreco = await T.MarcarAsync(c, T.Hoje, 11, 0, await TipoSemPrecoAsync(c));
-        var comConta = await T.MarcarAsync(c, T.Hoje, 15, 0, c.Com);
         var servico = a.Servico<IServicoDaCorrecaoDoHorario>();
 
         var vazio = await servico.CorrigirAsync(semPreco, null, c.Outro, "  ");
         (vazio.Sucesso, vazio.Campo).Should().Be((false, "motivo"));
 
-        var conta = await servico.CorrigirAsync(comConta, null, c.Outro, "Paciente errada");
-        (conta.Sucesso, conta.Mensagem).Should().Be((false, ContaNaCorrecaoProvisoria.FraseDaConta), "o dinheiro espera a parte do Financeiro");
-        (await servico.PreverAsync(comConta, null, c.Outro)).Valor!.Conta.Bloqueio.Should().Be(ContaNaCorrecaoProvisoria.FraseDaConta, "a prévia já avisa");
-        (await servico.PrepararAsync(comConta))!.BloqueioDaConta.Should().Be(ContaNaCorrecaoProvisoria.FraseDaConta, "o bloqueio da conta se sabe ao abrir");
-        (await servico.PrepararAsync(semPreco))!.BloqueioDaConta.Should().BeNull("prova negativa: sem conta, nada trava ao abrir");
+        (await servico.PrepararAsync(semPreco))!.BloqueioDaConta.Should().BeNull("sem conta, nada trava ao abrir");
 
         a.Relogio.Hoje = T.Hoje.AddDays(1);
         var outroDia = await servico.CorrigirAsync(semPreco, null, c.Outro, "Paciente errada");
@@ -162,12 +157,38 @@ public class CorrigirProfissionalOuPacienteNoBancoTests
         (semPermissao.Sucesso, semPermissao.Motivo).Should().Be((false, MotivoDaFalha.SemPermissao));
 
         (await LerAsync(a, semPreco)).PacienteId.Should().Be(c.Paciente);
-        (await LerAsync(a, comConta)).PacienteId.Should().Be(c.Paciente);
         (await T.TrilhaAsync(a, Acao)).Should().BeEmpty();
     }
 
     [FatoComBanco]
-    public async Task Sessao_de_pacote_baixada_recusa_trocar_o_paciente_ate_ser_devolvida_e_a_conta_do_extra_trava_ao_abrir()
+    public async Task Particular_com_preco_e_conta_no_caixa_corrige_e_a_conta_passa_ao_paciente_certo_sem_tocar_a_de_outro_horario()
+    {
+        // v118 (junção com o Financeiro): a ContaNaCorrecaoDoAtendimento substitui a provisória, que recusava todo horário com conta.
+        var c = await T.CenarioAsync();
+        await using var a = c.A;
+        var comConta = await T.MarcarAsync(c, T.Hoje, 15, 0, c.Com);
+        var outroHorario = await T.MarcarAsync(c, T.Hoje, 16, 0, c.Com);
+        Recepcao(c);
+        var servico = a.Servico<IServicoDaCorrecaoDoHorario>();
+        Task<Titulo> ContaAsync(Guid ag) => a.Banco().Set<Titulo>().AsNoTracking().SingleAsync(t => t.ChaveDeOrigem == ServicoDoBalcao.ChaveDoAtendimento(ag));
+        (await ContaAsync(comConta)).ContraparteId.Should().Be(c.Paciente, "o particular com preço nasce com a conta no caixa");
+
+        (await servico.PrepararAsync(comConta))!.BloqueioDaConta.Should().BeNull("com a parte do Financeiro, a conta não trava ao abrir");
+        var previa = (await servico.PreverAsync(comConta, null, c.Outro)).Valor!;
+        previa.Conta.Bloqueio.Should().BeNull();
+        previa.Conta.AReceber.Should().BeGreaterThan(0m, "a prévia diz o que fica a receber, agora do paciente certo");
+
+        var r = await servico.CorrigirAsync(comConta, null, c.Outro, "Paciente errada");
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+        (await LerAsync(a, comConta)).PacienteId.Should().Be(c.Outro);
+        (await ContaAsync(comConta)).ContraparteId.Should().Be(c.Outro, "a conta acompanha o horário corrigido");
+        (await ContaAsync(outroHorario)).ContraparteId.Should().Be(c.Paciente, "prova negativa: a conta de outro horário do mesmo paciente não se mexe");
+        (await LerAsync(a, outroHorario)).PacienteId.Should().Be(c.Paciente);
+        (await T.TrilhaAsync(a, Acao)).Should().ContainSingle();
+    }
+
+    [FatoComBanco]
+    public async Task Sessao_de_pacote_baixada_recusa_trocar_o_paciente_ate_ser_devolvida_e_a_conta_do_extra_passa_ao_paciente_certo()
     {
         // Revisão da Qualidade (v118): a sessão do pacote e a conta do extra são do paciente de antes; nenhuma das duas fica para trás.
         var c = await T.CenarioAsync();
@@ -192,14 +213,18 @@ public class CorrigirProfissionalOuPacienteNoBancoTests
         var servico = a.Servico<IServicoDaCorrecaoDoHorario>();
 
         var pacote = await servico.CorrigirAsync(comPacote, null, c.Outro, "Paciente errada");
-        (pacote.Sucesso, pacote.Campo, pacote.Mensagem).Should().Be((false, "paciente", ServicoDaCorrecaoDoHorario.FraseDoPacote));
+        pacote.Sucesso.Should().BeFalse();
+        pacote.Mensagem.Should().Contain("Não usar o pacote", "uma frase só, a da parte do Financeiro");
+        (await servico.PreverAsync(comPacote, null, c.Outro)).Valor!.Conta.Bloqueio.Should().Contain("Não usar o pacote", "a prévia já avisa");
         (await servico.PrepararAsync(comPacote))!.BloqueioDaConta.Should().BeNull("a sessão só pesa quando muda o paciente");
         (await LerAsync(a, comPacote)).PacienteId.Should().Be(c.Paciente);
-
-        (await servico.PrepararAsync(comExtra))!.BloqueioDaConta.Should().Be(ContaNaCorrecaoProvisoria.FraseDaConta, "a conta do extra é do paciente de antes");
-        (await servico.CorrigirAsync(comExtra, null, c.Outro, "Paciente errada")).Mensagem.Should().Be(ContaNaCorrecaoProvisoria.FraseDaConta);
-        (await LerAsync(a, comExtra)).PacienteId.Should().Be(c.Paciente);
         (await T.TrilhaAsync(a, Acao)).Should().BeEmpty();
+
+        (await servico.PrepararAsync(comExtra))!.BloqueioDaConta.Should().BeNull();
+        var extra = await servico.CorrigirAsync(comExtra, null, c.Outro, "Paciente errada");
+        extra.Sucesso.Should().BeTrue(extra.Mensagem);
+        (await a.Banco().Set<Titulo>().AsNoTracking().SingleAsync(t => t.ChaveDeOrigem == ServicoDoBalcao.ChaveDoExtra(comExtra))).ContraparteId
+            .Should().Be(c.Outro, "a conta do extra é do horário: passa ao paciente certo, não fica no de antes");
 
         // Prova negativa: devolvida a sessão (Financeiro › Pacotes), a correção passa.
         a.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, .. T.DaRecepcao, PermissoesDoParticular.ConfigurarTabelaDoParticular]);

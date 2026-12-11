@@ -32,12 +32,6 @@ public sealed partial class ServicoDaCorrecaoDoHorario(IDadosDoFinanceiro dados,
     public static string FraseDoHorarioOcupado(TimeOnly inicio) =>
         $"O profissional certo já tem paciente às {inicio:HH\\:mm}: remarque este horário pela agenda.";
 
-    /// <summary>
-    /// Revisão da Qualidade (v118, A1): a sessão de pacote já baixada neste horário é do paciente de antes; trocado o paciente, ela
-    /// ficaria gasta por uma visita que não foi dele. Recusa e diz a saída (devolver a sessão em Pacotes, que relança na chegada).
-    /// </summary>
-    public const string FraseDoPacote =
-        "Este horário já gastou uma sessão do pacote do paciente de antes: devolva a sessão em Financeiro › Pacotes e corrija de novo.";
 
     public const string FraseDaAutorizacao =
         "A autorização do convênio deste horário foi pedida para o paciente de antes: remarque pela agenda no paciente certo.";
@@ -105,8 +99,6 @@ public sealed partial class ServicoDaCorrecaoDoHorario(IDadosDoFinanceiro dados,
             if (a.ConvenioId is { } convenio && !await Dados.ExisteAsync(Dados.Ler<CarteirinhaDoPaciente>()
                     .Where(c => c.PacienteId == pacPara && c.ConvenioId == convenio && c.Ativa), ct).ConfigureAwait(false))
                 throw new RegraVioladaException(FraseDaCarteirinha, "paciente");
-            if (await Dados.ExisteAsync(Dados.Ler<ConsumoDePacote>().Where(c => c.AgendamentoId == a.Id && c.DevolvidoEm == null), ct).ConfigureAwait(false))
-                throw new RegraVioladaException(FraseDoPacote, "paciente");
             if (await Dados.ExisteAsync(Dados.Ler<AutorizacaoDoAgendamento>().Where(x => x.AgendamentoId == a.Id), ct).ConfigureAwait(false))
                 throw new RegraVioladaException(FraseDaAutorizacao, "paciente");
             if (await Dados.ExisteAsync(Dados.Ler<CDML.Dominio.Consultorio.Teleconsulta.TeleconsultaDoAgendamento>().Where(x => x.AgendamentoId == a.Id && x.AceiteEm != null), ct)

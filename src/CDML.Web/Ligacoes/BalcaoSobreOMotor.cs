@@ -14,6 +14,7 @@ public sealed class BalcaoSobreOMotor(IServicoDoBalcao servico) : IBalcaoNaTela
         ["debito"] = "Debito", ["credito"] = "Credito", ["entregue"] = "Entregue", ["parcelas"] = "Parcelas", ["autorizacao"] = "Autorizacao",
         ["pixConferido"] = "PixConferido", ["gaveta"] = "Gaveta", ["contado"] = "Contado", ["observacao"] = "Observacao",
         ["especialidade"] = "Especialidade", ["avisoDoPacote"] = "AvisoDoPacote", ["tipoDeAtendimento"] = "TipoDeAtendimento", ["forma"] = "Forma",
+        ["divisao"] = "Divisao",
     };
 
     public Task<CobrancaNoBalcao?> CobrancaAsync(Guid agendamentoId, CancellationToken ct = default) => servico.CobrancaAsync(agendamentoId, ct);
@@ -63,6 +64,12 @@ public sealed class BalcaoSobreOMotor(IServicoDoBalcao servico) : IBalcaoNaTela
     public async Task<ResultadoDaAcao> EstornarAsync(Guid recebimentoId, string? motivo, CancellationToken ct = default) =>
         DaRecepcao.Traduzir(await servico.EstornarAsync(recebimentoId, motivo, ct), "Recebimento devolvido. A conta do atendimento voltou a ficar em aberto.", Campos, recebimentoId);
 
+    public Task<DivisaoDoRecebimento?> DivisaoAsync(Guid recebimentoId, CancellationToken ct = default) => servico.DivisaoAsync(recebimentoId, ct);
+
+    public async Task<ResultadoDaAcao> CorrigirDivisaoAsync(Guid recebimentoId, IReadOnlyList<ValorNaForma> vista, IReadOnlyList<ValorNaForma> certa, string? motivo, CancellationToken ct = default) =>
+        DaRecepcao.Traduzir(await servico.CorrigirDivisaoAsync(new DivisaoCorrigida(recebimentoId, vista, certa, motivo), ct),
+            "Divisão corrigida. O comprovante continua o mesmo.", Campos, recebimentoId);
+
     public Task<DevolucaoPossivel?> DevolucaoPossivelAsync(Guid recebimentoId, CancellationToken ct = default) => servico.DevolucaoPossivelAsync(recebimentoId, ct);
 
     public async Task<ResultadoDaAcao> DevolverParteAsync(Guid recebimentoId, decimal? valor, FormaNoBalcao? forma, string? motivo, Guid chave, CancellationToken ct = default)
@@ -71,6 +78,13 @@ public sealed class BalcaoSobreOMotor(IServicoDoBalcao servico) : IBalcaoNaTela
         var r = await servico.DevolverParteAsync(new DevolucaoParcial(recebimentoId, valor!.Value, forma!.Value, motivo, chave), ct);
         var feito = r.Sucesso ? $"Devolvido {Formato.Dinheiro(valor.Value)} em {RegrasDoBalcao.Nome(forma.Value)}. O comprovante vale agora {Formato.Dinheiro(r.Valor)}." : "Devolvido.";
         return DaRecepcao.Traduzir(r, feito, Campos, recebimentoId);
+    }
+
+    public async Task<ResultadoDaAcao> DesfazerDevolucaoAsync(Guid devolucaoId, string? motivo, CancellationToken ct = default)
+    {
+        var r = await servico.DesfazerDevolucaoAsync(devolucaoId, motivo, ct);
+        var feito = r.Sucesso ? $"Devolução desfeita. O comprovante vale {Formato.Dinheiro(r.Valor)}." : "Devolução desfeita.";
+        return DaRecepcao.Traduzir(r, feito, Campos, devolucaoId);
     }
 
     public async Task<ResultadoDaAcao> TrocarFormaAsync(Guid recebimentoId, FormaNoBalcao de, FormaNoBalcao? para, string? motivo, CancellationToken ct = default)

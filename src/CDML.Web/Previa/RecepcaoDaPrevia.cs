@@ -206,7 +206,7 @@ public sealed partial class RecepcaoDaPrevia
     public ICorrecaoDoHorarioNaTela CorrecaoDoHorario(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);
-        return new CorrecaoDoHorarioSobreOMotor(new ServicoDaCorrecaoDoHorario(dados, usuario, relogio, _calendario, new ContaNaCorrecaoProvisoria(dados)));
+        return new CorrecaoDoHorarioSobreOMotor(new ServicoDaCorrecaoDoHorario(dados, usuario, relogio, _calendario, new CDML.Aplicacao.Financeiro.ContaNaCorrecaoDoAtendimento(dados, usuario, relogio)));
     }
 
     /// <summary>v109: acrescentar procedimento na recepção, na prévia: o motor de verdade sobre os dados fictícios.</summary>

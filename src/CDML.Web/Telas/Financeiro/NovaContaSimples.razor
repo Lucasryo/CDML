@@ -41,10 +41,10 @@
                 <CampoEscolha Rotulo="@(Pagar ? "Quem recebe" : "Quem paga")" Id="nc-quem" Opcoes="_quem" Valor="@_quemId" ValorChanged="EscolherQuemAsync" Busca="true"
                               Escolha="Escolha" Procurar="Nome, CPF ou CNPJ" Vazio="Ninguém cadastrado" MostrarApoioNoCampo="true" Erro="@_r?.Erro("Quem")"
                               AoCadastrar="CadastrarQuem" RotuloDoCadastro="Cadastrar" data-foco />
-                <CampoDinheiro Rotulo="Valor" Id="nc-valor" @bind-Valor="_valor" Erro="@_r?.Erro("Valor")" />
+                <CampoDinheiro Rotulo="Valor" Id="nc-valor" Valor="_valor" ValorChanged="v => { _valor = v; return ConferirParecidaAsync(); }" Erro="@_r?.Erro("Valor")" />
             </div>
             <div class="grade grade--2">
-                <CampoData Rotulo="Vencimento" Id="nc-venc" @bind-Valor="_vencimento" Erro="@_r?.Erro("Vencimento")" />
+                <CampoData Rotulo="Vencimento" Id="nc-venc" Valor="_vencimento" ValorChanged="v => { _vencimento = v; return ConferirParecidaAsync(); }" Erro="@_r?.Erro("Vencimento")" />
                 @if (!_repete)
                 {
                     <CampoSelecao Rotulo="Parcelas" Id="nc-parcelas" Opcoes="Vezes" Valor="@_parcelas.ToString(Formato.PtBr)"
@@ -55,7 +55,7 @@
             {
                 @* v88: as Contas recorrentes viraram este campo (a lista delas é a aba "Recorrentes" de Contas a pagar). *@
                 <div class="pilha g-4" data-repete>
-                    <Interruptor Rotulo="Repete todo mês" Valor="_repete" ValorChanged="v => { _repete = v; if (v) _parcelas = 1; }" data-acao="repete-todo-mes" />
+                    <div class="linha g-16"><span aria-hidden="true">Repete todo mês</span><Interruptor Rotulo="Repete todo mês" Valor="_repete" ValorChanged="v => { _repete = v; if (v) _parcelas = 1; }" data-acao="repete-todo-mes" /></div>
                     @if (_repete) {<p class="t-12 suave">@(_vencimento is { } dia ? $"Lança a deste mês e as próximas, todo dia {dia.Day}. Pausa na aba Recorrentes." : "Escolha o vencimento: ele dá o dia de todo mês.")</p>}
                 </div>
             }
@@ -81,6 +81,11 @@
                     }
                 </div>
             </details>
+            @* v118 (achado A5): a conta em dobro avisa antes de lançar, perto do botão; não barra. *@
+            @if (TemParecida && _parecida is { } igual)
+            {
+                <Aviso Tipo="atencao" data-conta-parecida>Já existe uma conta parecida: “@igual.Descricao”@(igual.Documento is { } doc ? $", documento {doc}" : string.Empty), @Formato.Dinheiro(igual.Valor), vence @Formato.Data(igual.Vencimento)@(igual.Paga ? " (já paga)" : " (em aberto)"). Se for outra conta, pode lançar.</Aviso>
+            }
         }
     </ChildContent>
     <Rodape>
@@ -126,7 +131,30 @@
     private string? _nomeDoCadastro;
     private int _chaveDoCadastro;
 
-    private string RotuloDoLancar => _repete ? "Lançar todo mês" : _parcelas > 1 ? $"Lançar {_parcelas} parcelas" : "Lançar conta";
+    private string RotuloDoLancar => TemParecida ? "Lançar mesmo assim" : _repete ? "Lançar todo mês" : _parcelas > 1 ? $"Lançar {_parcelas} parcelas" : "Lançar conta";
+
+    private (Guid Quem, decimal Valor, DateOnly Vencimento)? _conferida;
+    private ContaParecida? _parecida;
+    private readonly SemaphoreSlim _umaLeitura = new(1, 1);
+
+    private (Guid Quem, decimal Valor, DateOnly Vencimento)? ChaveDaParecida =>
+        Pagar && Guid.TryParse(_quemId, out var q) && _valor is > 0 && _vencimento is { } v ? (q, _valor.Value, v) : null;
+
+    private bool TemParecida => _parecida is not null && _conferida == ChaveDaParecida;
+
+    /// <summary>Preenchidos quem, valor e vencimento, procura a conta parecida (uma leitura por vez). Sem leitura, não avisa nem barra.</summary>
+    private async Task ConferirParecidaAsync()
+    {
+        await _umaLeitura.WaitAsync();
+        try
+        {
+            if (ChaveDaParecida is not { } chave || chave == _conferida) return;
+            var parecida = await Contas.ParecidaAsync(chave.Quem, chave.Valor, chave.Vencimento);
+            (_conferida, _parecida) = (chave, parecida);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Nova conta: conta parecida não lida"); }
+        finally { _umaLeitura.Release(); }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -139,6 +167,7 @@
             _chave = Guid.NewGuid();
             _lendo = true;
             (_boleto, _boletoLido) = (null, null);
+            (_conferida, _parecida) = (null, null);
             if (Pagar)
             {
                 // O recurso "Leitura do boleto" vale na hora: lido a cada abertura; sem resposta, fica ligado.
@@ -192,15 +221,17 @@
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Nova conta: sugestão não lida"); }
+        await ConferirParecidaAsync();
     }
 
     /// <summary>A linha digitável preenche o valor e o vencimento (a regra é do leitor de boleto, no domínio).</summary>
-    private void LerBoleto()
+    private async Task LerBoleto()
     {
         _boletoLido = ContasAPagar.LerBoleto(_boleto ?? string.Empty);
         if (!_boletoLido.Valido) return;
         if (_boletoLido.Valor is { } v) _valor = v;
         if (_boletoLido.Vencimento is { } d) _vencimento = d;
+        await ConferirParecidaAsync();
     }
 
     private async Task CriarAsync()
@@ -209,6 +240,8 @@
         if (!Guid.TryParse(_quemId, out var quem)) { _r = Recusa("Quem", Pagar ? "Escolha quem recebe, ou cadastre na hora." : "Escolha quem paga, ou cadastre na hora."); return; }
         if (_valor is not > 0) { _r = Recusa("Valor", "Qual o valor?"); return; }
         if (_vencimento is not { } venc) { _r = Recusa("Vencimento", "Quando vence?"); return; }
+        // Clicou antes de o aviso aparecer: mostra o aviso e espera o segundo clique ("Lançar mesmo assim").
+        if (_conferida != ChaveDaParecida) { await ConferirParecidaAsync(); if (TemParecida) return; }
         if (_repete && Pagar)
         {
             if (!Guid.TryParse(_categoriaId, out var categoria)) { _r = Recusa("Categoria", "Escolha a categoria: ela vale para todo mês."); return; }

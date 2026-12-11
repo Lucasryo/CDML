@@ -45,11 +45,11 @@ public sealed partial class ServicoDaCorrecaoDoHorario
     /// </summary>
     public static IReadOnlyDictionary<string, string> SeguemOHorario { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["ConsumoDePacote"] = "A sessão baixada é do pacote do paciente de antes: trocar o paciente é recusado enquanto ela não for devolvida (FraseDoPacote).",
-        ["ProcedimentoNoAtendimento"] = "O procedimento é do atendimento e vai com ele; o que foi para a conta do extra tem título, e com título a correção recusa (FraseDaConta).",
-        ["DevolucaoNoBalcao"] = "Dinheiro: só existe com conta no caixa, e com conta a correção recusa (FraseDaConta).",
-        ["LiberacaoDoPagamento"] = "É do horário e do caixa: libera pagar depois, sem nome de paciente; a conta, se houver, recusa a correção.",
-        ["ItemDaProducaoNoFechamento"] = "Repasse: nasce da conta do horário, e com conta no caixa a correção recusa.",
+        ["ConsumoDePacote"] = "A sessão baixada é do pacote do paciente de antes: a parte do Financeiro (ContaNaCorrecaoDoAtendimento) recusa trocar o paciente até usarem \"Não usar o pacote\".",
+        ["ProcedimentoNoAtendimento"] = "O procedimento é do atendimento e vai com ele; a conta do extra (ChaveDoExtra) passa ao paciente certo pela parte do Financeiro.",
+        ["DevolucaoNoBalcao"] = "Dinheiro: com devolução feita no atendimento, a parte do Financeiro recusa a correção e diz o caminho (desfazer, corrigir, devolver de novo).",
+        ["LiberacaoDoPagamento"] = "É do horário e do caixa: libera pagar depois, sem nome de paciente; vai junto com o horário.",
+        ["ItemDaProducaoNoFechamento"] = "Repasse: nasce da conta do horário; trocado o médico, a parte do Financeiro acerta o repasse (RepasseDaCorrecao).",
         ["MovimentoDeEstoque"] = "Material gasto no horário: é do estoque da clínica, não do paciente.",
         ["AutorizacaoDoAgendamento"] = "A senha do convênio é do paciente de antes: trocar o paciente é recusado com autorização pedida (FraseDaAutorizacao).",
         ["TeleconsultaDoAgendamento"] = "O aceite da teleconsulta é de quem aceitou: trocar o paciente é recusado depois do aceite (FraseDaTeleconsulta).",

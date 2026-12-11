@@ -7,11 +7,10 @@ namespace CDML.Robos.Roteiro;
 /// <summary>
 /// v118 (A1, docs/decisoes/corrigir-profissional-ou-paciente.md). Na Recepção do dia, pelo menu real, em 1366, 1024 e 390, como
 /// RECEPÇÃO (quem lançou, sem a correção do gerente): o detalhe de uma linha de hoje traz "Corrigir profissional ou paciente" (no
-/// celular, atrás de "Mais ações"). No reservado que só abre (particular, já com a conta "A receber" no caixa) o pop-out abre com o
-/// aviso da conta no topo, os campos e "Gravar a correção" travados (revisão do Design [M]). Numa linha sem conta no caixa (a
-/// primeira que o pop-out abre sem o aviso; o robô não grava, então não disputa o dado com ninguém), o pop-out abre sem prévia e
-/// com "Gravar a correção" travado; trocado o profissional, a tela responde antes de gravar (a prévia do que acompanha, ou a frase
-/// de por que não dá). O robô sempre fecha pelo Voltar sem gravar: a gravação é coberta pelos testes de banco e de tela. Dados fictícios.
+/// celular, atrás de "Mais ações"). No reservado que só abre (particular com preço, já com a conta "A receber" no caixa) o pop-out
+/// abre sem aviso, sem prévia e com "Gravar a correção" travado; trocado o profissional, a prévia mostra o que a conta faz (a parte
+/// do Financeiro, ContaNaCorrecaoDoAtendimento) e o botão destrava. O robô sempre fecha pelo Voltar sem gravar (não disputa o dado
+/// com ninguém): a gravação é coberta pelos testes de banco e de tela. Dados fictícios.
 /// </summary>
 public sealed class CorrigirProfissionalOuPacienteTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
@@ -36,50 +35,39 @@ public sealed class CorrigirProfissionalOuPacienteTests(AmbienteDosRobos ambient
             var gravar = popout.Locator("[data-acao=confirmar-correcao]");
             await AbrirACorrecaoAsync(p, linha);
 
-            s.Passo("com conta no caixa, o aviso vem no topo ao abrir, os campos ficam travados e o rodapé só tem Fechar");
+            s.Passo("particular com preço e conta \"A receber\": o pop-out abre sem aviso, sem prévia e com Gravar a correção travado");
             await Expect(popout).ToContainTextAsync(paciente);
-            await Expect(popout.Locator("[data-bloqueio-da-conta]")).ToHaveTextAsync(CDML.Aplicacao.Recepcao.ContaNaCorrecaoProvisoria.FraseDaConta);
-            await Expect(popout.Locator("[data-campos-da-correcao]")).ToHaveAttributeAsync("disabled", "");
-            await Expect(popout.Locator("#ch-motivo")).ToBeDisabledAsync();
-            await Expect(popout.Locator("#ch-profissional")).ToBeDisabledAsync();
-            await Expect(gravar).ToHaveCountAsync(0);
-            await Expect(popout.Locator("[data-acao=fechar-correcao]")).ToHaveTextAsync("Fechar");
-            await Expect(popout.GetByRole(Microsoft.Playwright.AriaRole.Button, new() { Name = "Voltar", Exact = true })).ToHaveCountAsync(0);
-            await Expect(popout.Locator("[data-previa-da-correcao]")).ToHaveCountAsync(0);
-            await s.ConferirAsync($"corrigir profissional ou paciente, com conta no caixa ({largura})");
-            await CapturarAsync(p, $"v118-corrigir-horario-conta-{largura}.png");
-            await FecharAsync(p, popout);
-
-            s.Passo("numa linha sem conta no caixa, o pop-out abre sem aviso, sem prévia e com Gravar a correção travado");
-            var linhas = p.Locator("[data-linha]:not([data-situacao=cancelado]):not([data-situacao=faltou])").Filter(new() { HasNotText = Reservados.Marca });
-            var livre = false;
-            for (var i = 0; i < await linhas.CountAsync() && !livre; i++)
-            {
-                if (!await AbrirACorrecaoAsync(p, linhas.Nth(i), opcional: true)) continue;
-                await Expect(popout.Locator("#ch-profissional, [data-correcao-bloqueada]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
-                livre = await popout.Locator("[data-bloqueio-da-conta], [data-correcao-bloqueada]").CountAsync() == 0;
-                if (!livre) await FecharAsync(p, popout);
-            }
-
-            Assert.True(livre, "nenhuma linha de hoje abre a correção sem conta no caixa: a prévia mudou, escolha outra linha");
-            await Expect(popout.Locator("[data-previa-da-correcao]")).ToHaveCountAsync(0);
-            await Expect(gravar).ToBeDisabledAsync();
-            await Expect(gravar).ToHaveTextAsync("Gravar a correção");
+            await Expect(popout.Locator("[data-correcao-bloqueada]")).ToHaveCountAsync(0);
+            await Expect(popout.Locator("[data-bloqueio-da-conta]")).ToHaveCountAsync(0, new() { Timeout = 5_000 });
             await Expect(popout.Locator("[data-campos-da-correcao]")).Not.ToHaveAttributeAsync("disabled", new System.Text.RegularExpressions.Regex(".*"));
             await Expect(popout.Locator("#ch-motivo")).ToBeEnabledAsync();
+            await Expect(popout.Locator("[data-previa-da-correcao]")).ToHaveCountAsync(0);
+            await Expect(gravar).ToHaveTextAsync("Gravar a correção");
+            await Expect(gravar).ToBeDisabledAsync();
             await s.ConferirAsync($"corrigir profissional ou paciente, aberto ({largura})");
             await CapturarAsync(p, $"v118-corrigir-horario-aberto-{largura}.png");
 
-            s.Passo("trocado o profissional, a tela responde antes de gravar: o que acompanha, ou por que não dá");
-            await popout.Locator("#ch-profissional").ClickAsync();
-            var outro = popout.Locator("[data-escolha-popout='ch-profissional'] [role=option]:not([aria-disabled=true]):not([aria-selected=true])").First;
-            await Expect(outro).ToBeVisibleAsync(new() { Timeout = 15_000 });
-            await outro.ClickAsync();
-            var resposta = popout.Locator("[data-previa-da-correcao], [data-recusa], [data-erro-campo]");
-            await Expect(resposta.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
-            await Expect(popout.Locator("#ch-motivo")).ToBeVisibleAsync();
+            s.Passo("trocado o profissional, a prévia diz o que a conta faz (o Financeiro responde), sem aviso de conta e com Gravar a correção livre");
+            var previa = popout.Locator("[data-previa-da-correcao]");
+            var achou = false;
+            var opcoes = popout.Locator("[data-escolha-popout='ch-profissional'] [role=option]:not([aria-disabled=true]):not([aria-selected=true])");
+            for (var i = 0; !achou; i++)
+            {
+                await popout.Locator("#ch-profissional").ClickAsync();
+                await Expect(opcoes.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                if (i >= await opcoes.CountAsync()) break;
+                await opcoes.Nth(i).ClickAsync();
+                await Expect(popout.Locator("[data-previa-da-correcao], [data-recusa], [data-erro-campo]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                achou = await previa.CountAsync() > 0;
+            }
+
+            Assert.True(achou, "nenhum outro profissional aceita este horário: a prévia mudou, escolha outro reservado");
+            // Prova negativa da junção: com a conta provisória, este mesmo passo mostrava o aviso "Peça a correção ao financeiro" e travava.
+            await Expect(previa.Locator("[data-a-receber], [data-a-devolver], [data-ja-pago]").First).ToContainTextAsync("R$");
+            await Expect(popout.Locator("[data-bloqueio-da-conta]")).ToHaveCountAsync(0);
+            await Expect(gravar).ToBeEnabledAsync();
             await SemSobraAsync(p, gravar, "o botão Gravar a correção");
-            await s.ConferirAsync($"corrigir profissional ou paciente, com a resposta ({largura})");
+            await s.ConferirAsync($"corrigir profissional ou paciente, prévia com a conta ({largura})");
             await CapturarAsync(p, $"v118-corrigir-horario-previa-{largura}.png");
 
             s.Passo("Voltar fecha sem gravar: a linha do reservado continua como estava");

@@ -122,10 +122,10 @@ public sealed class NotasEContasSimplesTests(AmbienteDosRobos ambiente) : RoboBa
     });
 
     [FatoDoRoteiro]
-    public Task Contas_simples_abas_pagar_em_1_clique_desfazer_e_nova_conta_em_1366() => ContasSimplesAsync(1366, 800);
+    public Task Contas_simples_abas_pagar_confirmando_desfazer_e_nova_conta_em_1366() => ContasSimplesAsync(1366, 800);
 
     [FatoDoRoteiro]
-    public Task Contas_simples_abas_pagar_em_1_clique_desfazer_e_nova_conta_em_390() => ContasSimplesAsync(390, 844);
+    public Task Contas_simples_abas_pagar_confirmando_desfazer_e_nova_conta_em_390() => ContasSimplesAsync(390, 844);
 
     private Task ContasSimplesAsync(int largura, int altura) => RodarAsync($"v84 · contas simples em {largura}", async s =>
     {
@@ -146,20 +146,21 @@ public sealed class NotasEContasSimplesTests(AmbienteDosRobos ambiente) : RoboBa
             await s.ConferirAsync($"aba {rotulo}");
         }
 
-        s.Passo("Vencidas: pagar em 1 clique na linha, com a forma e a conta sugeridas");
+        s.Passo("Vencidas: pagar na linha, com a forma e a conta sugeridas, confirmando a data");
         var vencidas = p.Locator("#aba-Vencidas");
         await Ajuda.AbaAsync(vencidas);
         await s.EsperarAsync();
         var antes = await ContagemAsync(vencidas);
         var pagasAntes = await ContagemAsync(p.Locator("#aba-Pagas"));
-        var linha = p.Locator("main tbody tr[data-conta]").Filter(new() { Has = p.Locator("[data-acao=pagar-1-clique]") }).First;
+        var linha = p.Locator("main tbody tr[data-conta]").Filter(new() { Has = p.Locator("[data-acao=pagar-na-linha]") }).First;
         var quem = (await linha.GetAttributeAsync("data-conta")) ?? string.Empty;
-        await linha.Locator("[data-acao=pagar-1-clique]").ClickAsync();
+        await linha.Locator("[data-acao=pagar-na-linha]").ClickAsync();
+        await p.Locator("[data-acao=confirmar-pagamento]").ClickAsync();
         await Expect(p.Locator("[data-pago-agora]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await Expect(p.Locator("[data-pago-agora]")).ToContainTextAsync(quem);
         await Expect(vencidas).ToContainTextAsync($"Vencidas {antes - 1}", new() { Timeout = 10_000 });
         (await ContagemAsync(p.Locator("#aba-Pagas"))).Should().Be(pagasAntes + 1, "a conta paga vai para Pagas");
-        await s.ConferirAsync("pago em 1 clique");
+        await s.ConferirAsync("pago");
 
         s.Passo("Desfazer: a conta volta para Vencidas");
         await p.Locator("[data-pago-agora] [data-acao=desfazer-pagamento]").ClickAsync();

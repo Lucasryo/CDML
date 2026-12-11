@@ -25,6 +25,7 @@
             <LinhaDoResumo Rotulo="Valor (não muda)" Forte="true">@Formato.Dinheiro(Valor)</LinhaDoResumo>
         </ResumoDaAcao>
         <p class="t-12 suave" data-explica>Muda só a forma e a conta onde o dinheiro entrou; o comprovante é o mesmo.</p>
+        <p class="t-14">Foi pago em mais de uma forma? <Botao Tipo="texto" Compacto="true" OnClick="() => OnDividir.InvokeAsync(RecebimentoId!.Value)" data-acao="dividir-valor">Dividir o valor…</Botao></p>
         @if (CaixaFechado && (De == FormaNoBalcao.Dinheiro || FormaEscolhida == FormaNoBalcao.Dinheiro))
         {<Aviso Tipo="info" Compacto="true">Caixa já fechado: o fechamento não muda e o ajuste entra com a data de hoje.</Aviso>}
     </ChildContent>
@@ -50,6 +51,9 @@
     [Parameter] public EventCallback OnFechar { get; set; }
 
     [Parameter] public EventCallback OnTrocada { get; set; }
+
+    /// <summary>v118: o pagamento foi em mais de uma forma: abre o "Corrigir a divisão" do mesmo comprovante.</summary>
+    [Parameter] public EventCallback<Guid> OnDividir { get; set; }
 
     private Guid? _aberto;
     private string? _forma;

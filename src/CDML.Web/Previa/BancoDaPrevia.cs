@@ -166,6 +166,8 @@ public sealed class BancoDaPrevia
         Par(-2, "PIX RECEBIDO M J SANTOS", 290.00m, EstadoDoPar.SemPar);
         Par(-2, "DEP DINHEIRO AG 0001", 1200.00m, EstadoDoPar.SemPar);
         Par(-1, "PAG BOLETO 34191.79001", -478.35m, EstadoDoPar.SemPar);
+        // Uma linha sem par com conta em aberto do mesmo valor e data: a tela oferece pagar em vez de lançar outra.
+        Pares[^1] = Pares[^1] with { ContasAbertas = [new(Guid.NewGuid(), "Água do mês · Companhia de Água Exemplo", Hoje.AddDays(-1))] };
 
         MovimentosDoCaixa.Clear();
         Feriados.AddRange(

@@ -17,9 +17,9 @@
     </div>
     <p class="num" data-saldo><span class="valor-grande">@P.Usadas</span><span class="suave"> de @P.Sessoes</span> <span class="t-14 suave">sessões usadas</span></p>
     <Medidor Percentual="@(P.Sessoes == 0 ? 0 : P.Usadas * 100 / P.Sessoes)" Tipo="@(P.Situacao == SituacaoDoPacote.Ativo ? "entrada" : "")" Rotulo="@($"{P.Usadas} de {P.Sessoes} sessões usadas")" />
-    <p class="t-12 suave">Vale até @Formato.Data(P.ValidoAte) · @Formato.Dinheiro(P.Preco)@if (P.SaldoAPagar > 0) {<span data-a-pagar> · falta pagar @Formato.Dinheiro(P.SaldoAPagar)</span>}</p>
+    <p class="t-12 suave" data-validade-e-preco>@(P.Situacao == SituacaoDoPacote.Cancelado ? "Pacote de" : $"Vale até {Formato.Data(P.ValidoAte)} ·") @Formato.Dinheiro(P.Preco)@if (P.SaldoAPagar > 0) {<span data-a-pagar> · falta pagar @Formato.Dinheiro(P.SaldoAPagar)</span>}</p>
     @if (P.PedidoDeCancelamento is { } pedido) {<p class="t-12" data-pedido-de-cancelamento>@pedido</p>}
-    @if (P.ValorDevolvido is { } devolvido)
+    @if (P.ValorDevolvido is { } devolvido && devolvido > 0)
     {
         <p class="linha linha--quebra g-8 t-14" data-devolvido><span>Devolvido @Formato.Dinheiro(devolvido)</span>
             <Botao Tipo="texto" Compacto="true" Href="@($"pacotes/devolucao/{P.Id}")" data-acao="comprovante-da-devolucao">Comprovante da devolução</Botao></p>
@@ -36,9 +36,12 @@
             }
         </ul>
     }
-    @if (OnCancelar.HasDelegate && P.Situacao != SituacaoDoPacote.Cancelado)
+    @if ((OnCancelar.HasDelegate || OnTransferir.HasDelegate) && P.Situacao != SituacaoDoPacote.Cancelado)
     {
-        <div class="linha fim"><Botao Tipo="perigo-texto" Compacto="true" OnClick="() => OnCancelar.InvokeAsync(P)" data-acao="cancelar-pacote">@RotuloDoCancelar</Botao></div>
+        <div class="linha linha--quebra g-8 fim">
+            @if (OnTransferir.HasDelegate && P.Usadas == 0) {<Botao Tipo="texto" Compacto="true" OnClick="() => OnTransferir.InvokeAsync(P)" data-acao="transferir-pacote">Transferir para outro paciente</Botao>}
+            @if (OnCancelar.HasDelegate) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => OnCancelar.InvokeAsync(P)" data-acao="cancelar-pacote">@RotuloDoCancelar</Botao>}
+        </div>
     }
 </article>
 
@@ -55,6 +58,9 @@
     [Parameter] public EventCallback<PacoteDoPacienteNaTela> OnCancelar { get; set; }
 
     [Parameter] public string RotuloDoCancelar { get; set; } = "Cancelar pacote";
+
+    /// <summary>v118 (A4): quem cancela pacote também passa para o paciente certo (só sem sessão usada).</summary>
+    [Parameter] public EventCallback<PacoteDoPacienteNaTela> OnTransferir { get; set; }
 
     private static string AvisoDe(PacoteDoPacienteNaTela p) =>
         p.Acabando ? (p.Restantes == 1 ? "Resta 1 sessão" : $"Restam {p.Restantes} sessões") : $"Vence em {Formato.Data(p.ValidoAte)}";

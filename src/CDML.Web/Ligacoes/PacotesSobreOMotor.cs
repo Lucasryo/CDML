@@ -51,5 +51,8 @@ public sealed class PacotesSobreOMotor(IServicoDePacotes servico) : IPacotesNaTe
 
     public Task<IReadOnlyList<PacoteComPedidoDeCancelamento>> PedidosDeCancelamentoAsync(CancellationToken ct = default) => servico.PedidosDeCancelamentoAsync(ct);
 
+    public async Task<ResultadoDaAcao> TransferirAsync(Guid pacoteId, Guid pacienteId, string? motivo, CancellationToken ct = default) =>
+        PendenciasSobreOMotor.Traduzir(await servico.TransferirAsync(pacoteId, pacienteId, motivo ?? string.Empty, ct), "Pacote transferido para o paciente certo.", pacoteId);
+
     public Task<DevolucaoDoPacote?> ComprovanteDaDevolucaoAsync(Guid pacoteId, CancellationToken ct = default) => servico.ComprovanteDaDevolucaoAsync(pacoteId, ct);
 }

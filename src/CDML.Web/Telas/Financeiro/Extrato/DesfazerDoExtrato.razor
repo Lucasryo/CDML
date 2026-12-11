@@ -1,0 +1,63 @@
+@namespace CDML.Web.Telas.Financeiro
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject IConciliacao Servico
+@inject Notificacoes Notificacoes
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@* Desfazer, numa tela só, o que a linha do extrato lançou: soltar só o par (o lançamento fica) ou desfazer junto. *@
+
+<Flutuante Aberto="Par is not null" OnFechar="OnFechar" Id="desfazer-do-extrato" Tipo="modal" Titulo="Desfazer a conferência?"
+           Subtitulo="@(Par is null ? null : $"{Par.Extrato.Descricao} · {Formato.Dinheiro(Par.Extrato.Valor)} · {Formato.Data(Par.Extrato.Data)}")">
+    <ChildContent>
+        @if (Par is { } par)
+        {
+            @if (_r is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+            if (PodeDesfazer)
+            {
+                <p data-ao-desfazer>@par.AoDesfazer</p>
+                <CampoTexto Rotulo="Motivo" Id="de-motivo" Valor="@_motivo" ValorChanged="v => { _motivo = v; _r = null; }" Erro="@_r?.Erro("Motivo")" Dica="Fica na trilha, com o seu nome." data-foco />
+                <p class="t-12 suave">“Só soltar o par” deixa o lançamento como está.</p>
+            }
+            else
+            {
+                <p data-sem-permissao>Você pode soltar o par; o lançamento continua. Para desfazer o lançamento, chame quem pode devolver pagamentos.</p>
+            }
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="OnFechar">Cancelar</Botao>
+        <Botao OnClick="SoltarAsync" data-acao="so-soltar">Só soltar o par</Botao>
+        @if (PodeDesfazer) {<Botao Tipo="perigo" OnClick="DesfazerAsync" RotuloAoGravar="Desfazendo…" data-acao="desfazer-o-lancamento">Desfazer o lançamento</Botao>}
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter] public ParDaConciliacao? Par { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    [Parameter] public EventCallback OnFeito { get; set; }
+
+    private Guid? _aberto;
+    private string? _motivo;
+    private ResultadoDaAcao? _r;
+
+    private bool PodeDesfazer => Usuario.Pode(P.Estornar);
+
+    protected override void OnParametersSet()
+    {
+        if (Par?.Id == _aberto) return;
+        _aberto = Par?.Id;
+        _motivo = null;
+        _r = null;
+    }
+
+    private Task SoltarAsync() => Par is { } p ? ConcluirAsync(Servico.DesfazerAsync(p.Id)) : Task.CompletedTask;
+
+    private Task DesfazerAsync() => Par is { } p ? ConcluirAsync(Servico.DesfazerOLancamentoAsync(p.Id, _motivo)) : Task.CompletedTask;
+
+    private async Task ConcluirAsync(Task<ResultadoDaAcao> acao)
+    {
+        _r = await acao;
+        if (!_r.Ok) return;
+        Notificacoes.Sucesso(_r.Mensagem);
+        await OnFeito.InvokeAsync();
+    }
+}

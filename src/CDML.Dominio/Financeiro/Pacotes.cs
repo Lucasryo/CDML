@@ -285,7 +285,29 @@ public sealed class PacoteDoPaciente
         CancelamentoPedidoPorNome = autor.Nome;
     }
 
-    internal static string Motivo(string? motivo)
+    /// <summary>v118 (A4): vendido ao paciente errado. Só sem sessão usada; o pedido de cancelamento aberto deixa de valer.</summary>
+    public void Transferir(Guid pacienteId, int usadas)
+    {
+        if (CanceladoEm is not null)
+        {
+            throw new RegraVioladaException("Este pacote já foi cancelado.", "pacote");
+        }
+
+        if (usadas > 0)
+        {
+            throw new RegraVioladaException("Este pacote já tem sessão usada e não passa para outro paciente: cancele o pacote e venda de novo.", "pacote");
+        }
+
+        if (pacienteId == Guid.Empty || pacienteId == PacienteId)
+        {
+            throw new RegraVioladaException("Escolha o paciente certo, diferente do atual.", "paciente");
+        }
+
+        PacienteId = pacienteId;
+        (CancelamentoPedidoEm, CancelamentoPedidoPorNome, MotivoDoPedidoDeCancelamento) = (null, null, null);
+    }
+
+    public static string Motivo(string? motivo)
     {
         var m = motivo?.Trim() ?? string.Empty;
         if (m.Length < 3 || m.Length > MotivoMaximo)

@@ -1,6 +1,10 @@
 using Bunit;
+using CDML.Aplicacao.Recepcao;
+using CDML.Web.Ligacoes;
+using CDML.Web.Previa;
 using CDML.Web.Telas.Recepcao;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CDML.Testes.Telas;
 
@@ -13,12 +17,29 @@ public class CorrigirProfissionalOuPacienteTelaTests : ContextoDasTelas
 {
     private const string Linhas = "tr[data-linha][data-situacao=agendado], tr[data-linha][data-situacao=confirmado]";
 
+    /// <summary>Uma frase de bloqueio da conta ao abrir, só para o teste da tela: a parte do Financeiro (ContaNaCorrecaoDoAtendimento)
+    /// só bloqueia diante de uma mudança; o desenho do bloqueio ao abrir (revisão do Design [M]) continua provado aqui.</summary>
+    private const string FraseDeTeste = "Este horário já tem conta no caixa. Peça a correção ao financeiro.";
+
+    private sealed class ContaQueTravaAoAbrir(ICorrecaoDoHorarioNaTela motor) : ICorrecaoDoHorarioNaTela
+    {
+        public async Task<CorrecaoNaTela?> PrepararAsync(Guid agendamentoId, CancellationToken ct = default) =>
+            await motor.PrepararAsync(agendamentoId, ct) is { } tela ? tela with { BloqueioDaConta = FraseDeTeste } : null;
+
+        public Task<CorrecaoNaResposta> PreverAsync(Guid agendamentoId, Guid? profissionalId, Guid? pacienteId, CancellationToken ct = default) =>
+            motor.PreverAsync(agendamentoId, profissionalId, pacienteId, ct);
+
+        public Task<CorrecaoNaResposta> CorrigirAsync(Guid agendamentoId, Guid? profissionalId, Guid? pacienteId, string? motivo, CancellationToken ct = default) =>
+            motor.CorrigirAsync(agendamentoId, profissionalId, pacienteId, motivo, ct);
+    }
+
     /// <summary>
-    /// Abre a correção na primeira linha agendada ou confirmada cuja conta no caixa bloqueia (ou não, conforme <paramref name="comConta"/>):
-    /// o bloqueio da conta já aparece ao abrir (revisão do Design).
+    /// Abre a correção na primeira linha agendada ou confirmada; com <paramref name="comConta"/>, a conta trava ao abrir (o desenho
+    /// do bloqueio, revisão do Design); sem, nenhuma linha da prévia trava ao abrir.
     /// </summary>
     private IRenderedComponent<RecepcaoDoDia> AbrirACorrecao(bool comConta = false)
     {
+        if (comConta) Services.AddScoped<ICorrecaoDoHorarioNaTela>(sp => new ContaQueTravaAoAbrir(sp.GetRequiredService<RecepcaoDaPrevia>().CorrecaoDoHorario(sp)));
         var t = RenderComponent<RecepcaoDoDia>();
         Esperar(t, () => t.FindAll(Linhas).Count > 0);
         var total = t.FindAll(Linhas).Count;
@@ -42,7 +63,7 @@ public class CorrigirProfissionalOuPacienteTelaTests : ContextoDasTelas
     {
         var t = AbrirACorrecao(comConta: true);
         var aviso = t.Find("[data-correcao-do-horario] [data-bloqueio-da-conta]");
-        aviso.TextContent.Should().Contain("Peça a correção ao financeiro").And.NotContain("ainda não está pronta");
+        aviso.TextContent.Trim().Should().Be(FraseDeTeste);
         t.FindAll("[data-previa-da-correcao] [data-bloqueio-da-conta]").Should().BeEmpty("o aviso fica fora do resumo (sem cartão dentro de cartão)");
         t.Find("[data-campos-da-correcao]").HasAttribute("disabled").Should().BeTrue("a pessoa não preenche o que não vai poder gravar");
         t.FindAll("[data-acao=confirmar-correcao]").Should().BeEmpty("bloqueada pela conta, não há o que gravar (Design, [M])");

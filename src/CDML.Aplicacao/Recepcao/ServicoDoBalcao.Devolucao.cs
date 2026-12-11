@@ -66,7 +66,9 @@ public sealed partial class ServicoDoBalcao
             var motivo = d.Motivo!.Trim();
             var (movimento, ajuste) = titulo.DevolverParteDaBaixa(contaId, d.Valor, forma, Hoje, fechado ? Titulo.PrimeiroDia(Hoje) : mesDaConta, sessao,
                 OrigemDaDevolucaoParcial, r.AgendamentoId, motivo, Autor, Agora);
+            var baixado = Math.Min(titulo.ADevolver ?? 0m, d.Valor);
             titulo.MarcarADevolver(Math.Max(0m, (titulo.ADevolver ?? 0m) - d.Valor));
+            ServicoDasDevolucoesPendentes.GuardarBaixaSemSalvar(Dados, titulo, movimento.Id, baixado, Autor, Agora); // v118: para o desfazer voltar o "a devolver"
             var devolucao = DevolucaoNoBalcao.Registrar(r, ja, d.Forma, d.Valor, motivo, movimento.Id, d.ChaveDeIdempotencia, Hoje, Autor, Agora);
             Dados.Adicionar(movimento);
             Dados.Adicionar(ajuste);
@@ -124,6 +126,12 @@ public sealed partial class ServicoDoBalcao
     private async Task<ComprovanteDoBalcao> ComDevolucoesAsync(ComprovanteDoBalcao c, CancellationToken ct)
     {
         var devolucoes = await Dados.ListarAsync(Dados.Ler<DevolucaoNoBalcao>().Where(x => x.RecebimentoId == c.RecebimentoId).OrderBy(x => x.FeitaEm), ct).ConfigureAwait(false);
+        if (devolucoes.Count == 0) return c;
+        // v118 (A9): a devolução desfeita (e o registro que a desfez) não vai para o comprovante do paciente; a trilha guarda as duas.
+        var ids = devolucoes.Select(d => d.MovimentoId).ToList();
+        var vivas = (await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => ids.Contains(m.Id) && m.EstornoDeId == null && m.EstornadoPorId == null).Select(m => m.Id), ct)
+            .ConfigureAwait(false)).ToHashSet();
+        devolucoes = devolucoes.Where(d => vivas.Contains(d.MovimentoId)).ToList();
         return devolucoes.Count == 0 ? c : c with
         {
             Devolucoes = devolucoes.Select(d => new DevolucaoNoComprovante(d.Data, d.Forma, d.Valor, d.Motivo, d.FeitaPorNome)).ToList(),

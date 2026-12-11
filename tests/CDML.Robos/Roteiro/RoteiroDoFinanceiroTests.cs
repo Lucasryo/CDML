@@ -45,8 +45,9 @@ public sealed class RoteiroDoFinanceiroTests(AmbienteDosRobos ambiente) : RoboBa
         var linha = p.Locator("main tbody tr[data-conta]").Filter(new() { HasText = descricao });
         await Expect(linha).ToHaveCountAsync(1);
 
-        s.Passo("Pagar na linha, com clique DUPLO (paga uma vez só)");
-        await linha.Locator("[data-acao=pagar-1-clique]").DblClickAsync();
+        s.Passo("Pagar na linha e clique DUPLO na confirmação (paga uma vez só)");
+        await linha.Locator("[data-acao=pagar-na-linha]").ClickAsync();
+        await p.Locator("[data-acao=confirmar-pagamento]").DblClickAsync();
         await Expect(p.Locator("[data-pago-agora]")).ToBeVisibleAsync();
         await Expect(linha).ToHaveCountAsync(0);
         await s.ConferirAsync("depois de pagar");

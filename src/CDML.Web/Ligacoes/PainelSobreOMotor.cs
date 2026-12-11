@@ -76,7 +76,6 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Apl
             "pagar-vencidas" => ("erro", Enderecos.Pagar(SituacaoDaConta.Vencida)),
             "aprovar" => ("atencao", Enderecos.Pagar(SituacaoDaConta.AguardandoAprovacao)),
             "conciliar" => ("info", "conciliacao"),
-            "caixa-aberto" => ("atencao", "caixa"),
             "fechar-mes" => ("atencao", "fechamento"),
             "configurar-pix" => ("info", "configuracao/a-clinica/recebimentos"),
             "glosas-com-prazo" => ("atencao", "faturamento/glosas"),

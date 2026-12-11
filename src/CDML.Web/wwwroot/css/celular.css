@@ -116,6 +116,11 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
      ocupa a linha toda, embaixo; as outras quebram linha acima dela. */
   .modal--detalhe .detalhe__pe { bottom: calc(-1 * var(--esp-16)); margin: 0 calc(-1 * var(--esp-16)) calc(-1 * var(--esp-16)); padding: var(--esp-8) var(--esp-16) calc(var(--esp-8) + var(--seguro-base));
     justify-content: flex-start; border-radius: 0; }
+  /* v118: folha com pouco conteúdo: o rodapé desce até o pé, como nos outros pop-outs do celular. */
+  .modal--detalhe .detalhe-grande,
+  .modal--detalhe .detalhe-grande > .no-lugar { flex: 1 0 auto; }
+  .modal--detalhe .detalhe-grande > .detalhe__pe,
+  .modal--detalhe .detalhe-grande > .no-lugar > .no-lugar__pe { margin-top: auto; }
   .modal--detalhe .detalhe__pe > * { min-width: 0; max-width: 100%; }
   .modal--detalhe .detalhe__pe .botao--principal, .modal--detalhe .detalhe__pe > :has(> .botao--principal) { flex: 1 1 100%; justify-content: center; }
 }

@@ -15,8 +15,8 @@
 @inject ILogger<ContasSimples> Log
 @* Contas a pagar e a receber, simples (dono, 27/11/2026: "melhore e simplifique"; Shared/CDML/rodada-v84/CONTRATO.md §3): uma lista
    por tela, com as abas A vencer · Vencidas · Pagas (Recebidas), cada uma com a contagem e a soma; uma busca só; período e categoria
-   em "Mais filtros". Pagar ou receber em 1 clique na linha, com a forma e a conta sugeridas à vista, e "Desfazer" logo depois (só
-   quem pagou, até 15 min: o serviço decide). A linha abre o detalhe grande, com as notas da conta (XML e PDF) e as ações que a
+   em "Mais filtros". Pagar ou receber na linha, com a forma e a conta sugeridas à vista, confirmando a data (v118; no receber, o
+   valor e a forma também), e "Desfazer" logo depois (só quem pagou, até 15 min: o serviço decide; no receber, com motivo). A linha abre o detalhe grande, com as notas da conta (XML e PDF) e as ações que a
    tela de cada natureza tem (AcoesDoDetalhe). Nova conta, Importar e Exportar notas abrem pelo cabeçalho de quem hospeda. *@
 
 <Abas Itens="AbasNaTela" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="@(Pagar ? "Contas a pagar" : "Contas a receber")" />
@@ -33,32 +33,13 @@
 @if (_ultimo is { } u)
 {
     <Aviso Tipo="sucesso" data-pago-agora>
-        <ChildContent>@(Pagar ? "Pago" : "Recebido"): <strong>@u.Quem</strong> · @Formato.Dinheiro(u.Valor)@(u.Forma is { } f ? $" · {f}" : null).</ChildContent>
+        <ChildContent>@(Pagar ? "Pago" : "Recebido"): <strong>@u.Quem</strong> · @Formato.Dinheiro(u.Valor)@(u.Forma is { } f ? $" · {f}" : null)@(u.Data != Relogio.Hoje ? $" · em {Formato.Data(u.Data)}" : null).@(u.Falta > 0 ? $" Faltam {Formato.Dinheiro(u.Falta)}." : null)</ChildContent>
         <Acao>@if (AcaoDoPagoAgora is not null) {@AcaoDoPagoAgora(u.MovimentoId)}<Botao Tipo="texto" Compacto="true" OnClick="DesfazerUltimoAsync" RotuloAoGravar="Desfazendo…" data-acao="desfazer-pagamento">Desfazer</Botao></Acao>
     </Aviso>
 }
 
-@* TOP5 item 5 (v117, D12): o receber não adivinha a forma; pergunta "Como pagou?" com o valor, um botão grande por forma. *@
-<Flutuante Aberto="_comoPagou is not null" OnFechar="() => _comoPagou = null" Id="como-pagou" Tipo="modal modal--dialogo"
-           Titulo="@(_comoPagou is { } cp ? $"Como {cp.Quem} pagou?" : "Como pagou?")"
-           Subtitulo="@(_comoPagou is { } cps ? $"Receber {Formato.Dinheiro(cps.Saldo)} hoje{(cps.ContaSugerida is { } cs ? $", em {cs}" : null)}." : null)">
-    <ChildContent>
-        @if (_formasDoReceber.Count == 0)
-        {
-            <Aviso Tipo="atencao">Nenhuma forma de pagamento ativa: cadastre em Configuração › Cadastros › Formas de pagamento.</Aviso>
-        }
-        else
-        {
-            <div class="pilha g-8" role="group" aria-label="Forma de pagamento" data-formas-do-receber>
-                @foreach (var forma in _formasDoReceber)
-                {
-                    <Botao Tipo="secundario" Largo="true" OnClick="() => ReceberComAFormaAsync(forma)" RotuloAoGravar="Recebendo…" data-forma="@forma.Nome">@forma.Nome</Botao>
-                }
-            </div>
-        }
-    </ChildContent>
-    <Rodape><Botao OnClick="() => _comoPagou = null">Voltar</Botao></Rodape>
-</Flutuante>
+<ConfirmarBaixa Conta="_aBaixar" Pagar="Pagar" Formas="@(_leitura.Dado?.Formas ?? [])" OnVoltar="VoltarDoDialogo" OnFeito="BaixaFeitaAsync" />
+<DesfazerRecebimento Pedido="_aDesfazer" OnVoltar="VoltarDoDialogo" OnFeito="DesfeitoAsync" />
 
 @switch (_leitura.Estado)
 {
@@ -122,19 +103,19 @@
                 </td>
                 @* v117 (QA de Design, teste de leigo): na lista de contas a pagar toda linha é saída; o "−" e o vermelho em todas viravam alarme
                    em tudo. O valor fica neutro; o que pede atenção é o prazo ("vence hoje", aba Vencidas). *@
-                <td class="num"><Valor Quantia="@ValorDaLinha(c)" />@if (c.Saldo != c.Valor && c.PagaEm is null) {<span class="celula__sub">de @Formato.Dinheiro(c.Valor)</span>}@if (c.Devolvido > 0) {<span class="celula__sub" data-devolvido>@Formato.Dinheiro(c.Devolvido) devolvido</span>}</td>
+                <td class="num"><span class="celula celula--num" data-valor-da-conta><Valor Quantia="@ValorDaLinha(c)" />@if (c.Saldo != c.Valor && c.PagaEm is null) {<span class="celula__sub">de @Formato.Dinheiro(c.Valor)</span>}@if (c.Devolvido > 0) {<span class="celula__sub" data-devolvido>@Formato.Dinheiro(c.Devolvido) devolvido</span>}</span></td>
                 <td class="col-acao">
                     <span class="linha g-8 fim" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
                         @if (AcoesDaLinha is not null) {@AcoesDaLinha(c)}
                         @if (c.PagaEm is null && PodeBaixar)
                         {
-                            <Botao Tipo="secundario" Compacto="true" Icone="check" OnClick="() => PagarAsync(c)" RotuloAoGravar="@(Pagar ? "Pagando…" : "Recebendo…")"
+                            <Botao Tipo="secundario" Compacto="true" Icone="check" OnClick="() => AbrirBaixa(c)"
                                    Dica="@ComoSai(c)" RotuloAcessivel="@($"{(Pagar ? "Pagar" : "Receber")} {Formato.Dinheiro(c.Saldo)} de {c.Quem}{(ComoSai(c) is { } como ? $", {como}" : null)}")"
-                                   data-acao="pagar-1-clique">@(Pagar ? "Pagar" : "Receber")</Botao>
+                                   data-acao="pagar-na-linha">@(Pagar ? "Pagar" : "Receber")</Botao>
                         }
                         else if (c.PodeDesfazer && c.MovimentoId is not null)
                         {
-                            <Botao Tipo="texto" Compacto="true" OnClick="() => DesfazerAsync(c)" RotuloAoGravar="Desfazendo…" data-acao="desfazer-na-linha">Desfazer</Botao>
+                            <Botao Tipo="texto" Compacto="true" OnClick="() => DesfazerAsync(c)" data-acao="desfazer-na-linha">Desfazer</Botao>
                         }
                     </span>
                 </td>
@@ -192,12 +173,12 @@
                     @if (AcoesDoDetalhe is not null) {@AcoesDoDetalhe(c)}
                     @if (c.PagaEm is null && PodeBaixar)
                     {
-                        <Botao Tipo="principal" Icone="check" Largo="true" OnClick="() => PagarAsync(c)" RotuloAoGravar="@(Pagar ? "Pagando…" : "Recebendo…")" data-acao="pagar-no-detalhe">
+                        <Botao Tipo="principal" Icone="check" Largo="true" OnClick="() => AbrirBaixa(c)" data-acao="pagar-no-detalhe">
                             @(Pagar ? "Pagar" : "Receber") @Formato.Dinheiro(c.Saldo)</Botao>
                     }
                     else if (c.PodeDesfazer && c.MovimentoId is not null)
                     {
-                        <Botao Tipo="secundario" OnClick="() => DesfazerAsync(c)" RotuloAoGravar="Desfazendo…" data-acao="desfazer-no-detalhe">Desfazer o @(Pagar ? "pagamento" : "recebimento")</Botao>
+                        <Botao Tipo="secundario" OnClick="() => DesfazerAsync(c)" data-acao="desfazer-no-detalhe">Desfazer o @(Pagar ? "pagamento" : "recebimento")</Botao>
                     }
                 </div>
             </Detalhe>
@@ -214,7 +195,7 @@
     /// <summary>"Nova conta" do estado vazio: quem hospeda abre o formulário.</summary>
     [Parameter] public EventCallback OnNovaConta { get; set; }
 
-    /// <summary>Uma ação a mais no aviso "Recebido" logo depois do 1 clique (o "Recibo" de Contas a receber), com o movimento do recebimento.</summary>
+    /// <summary>Uma ação a mais no aviso "Recebido" logo depois de receber (o "Recibo" de Contas a receber), com o movimento do recebimento.</summary>
     [Parameter] public RenderFragment<Guid>? AcaoDoPagoAgora { get; set; }
 
     /// <summary>Uma ação a mais na linha, antes de Pagar/Receber.</summary>
@@ -225,6 +206,9 @@
     /// detalhe. Quem hospeda passa a vista (VistaNoLugar) aqui; nulo, o detalhe de sempre.
     /// </summary>
     [Parameter] public RenderFragment? NoLugar { get; set; }
+
+    /// <summary>A pessoa abriu ou fechou um detalhe: quem hospeda descarta o passo que estava no lugar.</summary>
+    [Parameter] public EventCallback AoAbrirOutraConta { get; set; }
 
     /// <summary>O detalhe de uma conta está aberto: quem hospeda abre o passo no lugar, não num 2º pop-out.</summary>
     public bool DetalheAberto => _selecionada is not null;
@@ -251,11 +235,14 @@
     private Guid? _cartaoDe;
     private string? _telefone;
 
-    /// <summary>O último pagamento de 1 clique, para o "Desfazer" à vista (some ao trocar de aba ou ao desfazer).</summary>
-    private sealed record PagoAgora(Guid MovimentoId, string Quem, decimal Valor, string? Forma);
+    /// <summary>O último pagamento daqui, para o "Desfazer" à vista (some ao trocar de aba ou ao desfazer).</summary>
+    private sealed record PagoAgora(Guid MovimentoId, string Quem, decimal Valor, string? Forma, DateOnly Data, decimal Falta);
     private PagoAgora? _ultimo;
-    private ContaNaLista? _comoPagou;
-    private IReadOnlyList<FormaParaEscolher> _formasDoReceber = [];
+    private ContaNaLista? _aBaixar;
+    private DesfazerRecebimento.RecebimentoADesfazer? _aDesfazer;
+
+    /// <summary>O detalhe que estava aberto quando o diálogo abriu (um pop-out por vez): "Voltar" devolve para ele.</summary>
+    private ContaNaLista? _detalheDeAntes;
 
     private const string Periodo = "periodo", Categoria = "categoria";
 
@@ -321,7 +308,7 @@
         if (!Guid.TryParse(filtros.Um(Categoria), out _)) filtros = filtros.Sem(Categoria);   // sem as categorias lidas, só um Guid vale
         _filtros = venceHoje ? filtros.Com(Periodo, "hoje") : filtros;
         _pedirEscolha = !Pagar && string.Equals(AcaoNaUrl, "receber", StringComparison.Ordinal);
-        (_selecionada, _ultimo, _cartaoDe) = (null, null, null);
+        (_selecionada, _ultimo, _cartaoDe, _aBaixar, _aDesfazer) = (null, null, null, null, null);
         await CarregarAsync();
     }
 
@@ -407,53 +394,51 @@
     private async Task SelecionarAsync(ContaNaLista? c)
     {
         (_selecionada, _notas) = (c, null);
+        await AoAbrirOutraConta.InvokeAsync();
         if (c is not { TemNota: true }) return;
         try { _notas = await Notas.DaContaAsync(c.TituloId); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Contas: notas da conta não lidas"); _notas = []; }
     }
 
-    /// <summary>
-    /// Pagar (ou receber) o saldo em 1 clique, com a forma e a conta sugeridas; a chave impede o duplo clique. TOP5 item 5 (v117): o
-    /// receber sem forma sabida não grava: pergunta "Como pagou?" (a forma escolhida vai junto).
-    /// </summary>
-    private async Task PagarAsync(ContaNaLista c)
+    /// <summary>Pagar e receber confirmam antes de gravar (v118): a data e, no receber, o valor e a forma.</summary>
+    private void AbrirBaixa(ContaNaLista c) => (_aBaixar, _detalheDeAntes, _selecionada) = (c, _selecionada, null);
+
+    private async Task VoltarDoDialogo()
     {
-        if (!Pagar && c.FormaSugeridaId is null)
+        var antes = _detalheDeAntes;
+        (_aBaixar, _aDesfazer, _detalheDeAntes) = (null, null, null);
+        if (antes is not null) await SelecionarAsync(antes);
+    }
+
+    private async Task BaixaFeitaAsync(ConfirmarBaixa.BaixaFeita feita)
+    {
+        _ultimo = feita.MovimentoId is { } mov ? new PagoAgora(mov, feita.Conta.Quem, feita.Valor, feita.Forma, feita.Data, feita.Conta.Saldo - feita.Valor) : null;
+        (_mudou, _aBaixar, _detalheDeAntes) = (feita.Conta.ParcelaId, null, null);
+        await CarregarAsync();
+    }
+
+    private Task DesfazerUltimoAsync() => _ultimo is { } u ? DesfazerMovimentoAsync(u.MovimentoId, u.Quem) : Task.CompletedTask;
+
+    private Task DesfazerAsync(ContaNaLista c) => c.MovimentoId is { } m ? DesfazerMovimentoAsync(m, c.Quem) : Task.CompletedTask;
+
+    /// <summary>O pagamento desfaz direto; o recebimento pede o motivo antes (v118).</summary>
+    private async Task DesfazerMovimentoAsync(Guid movimento, string quem)
+    {
+        if (!Pagar)
         {
-            _formasDoReceber = _leitura.Dado?.Formas ?? [];
-            _comoPagou = c;
+            (_aDesfazer, _detalheDeAntes, _selecionada) = (new(movimento, quem), _selecionada, null);
             return;
         }
 
-        await GravarPagamentoAsync(c, c.FormaSugeridaId, c.FormaSugerida);
-    }
-
-    private async Task ReceberComAFormaAsync(FormaParaEscolher forma)
-    {
-        if (_comoPagou is not { } c) return;
-        if (await GravarPagamentoAsync(c, forma.Id, forma.Nome)) _comoPagou = null;
-    }
-
-    private async Task<bool> GravarPagamentoAsync(ContaNaLista c, Guid? formaId, string? forma)
-    {
-        var r = await Contas.PagarAsync(c.ParcelaId, Guid.NewGuid(), formaId);
-        if (!r.Ok) { Notificacoes.Erro(r.Erros.Values.FirstOrDefault() ?? r.Mensagem); return false; }
-        _ultimo = r.Id is { } mov ? new PagoAgora(mov, c.Quem, c.Saldo, forma) : null;
-        (_mudou, _selecionada) = (c.ParcelaId, null);
-        await CarregarAsync();
-        return true;
-    }
-
-    private Task DesfazerUltimoAsync() => _ultimo is { } u ? DesfazerMovimentoAsync(u.MovimentoId) : Task.CompletedTask;
-
-    private Task DesfazerAsync(ContaNaLista c) => c.MovimentoId is { } m ? DesfazerMovimentoAsync(m) : Task.CompletedTask;
-
-    private async Task DesfazerMovimentoAsync(Guid movimento)
-    {
         var r = await Contas.DesfazerAsync(movimento);
         if (!r.Ok) { Notificacoes.Erro(r.Mensagem); return; }
+        await DesfeitoAsync();
+    }
+
+    private async Task DesfeitoAsync()
+    {
         Notificacoes.Sucesso(Pagar ? "Pagamento desfeito: a conta voltou para em aberto." : "Recebimento desfeito: a conta voltou para em aberto.");
-        (_ultimo, _selecionada) = (null, null);
+        (_ultimo, _selecionada, _aDesfazer, _detalheDeAntes) = (null, null, null, null);
         await CarregarAsync();
     }
 
@@ -520,7 +505,7 @@
         _ => $"atrasada há {-c.DiasParaVencer} dias",
     };
 
-    /// <summary>"PIX · Banco Fictício · c/c 0001": a forma e a conta que o 1 clique usa.</summary>
+    /// <summary>"PIX · Banco Fictício · c/c 0001": a forma e a conta sugeridas.</summary>
     private static string? ComoSai(ContaNaLista c) =>
         c.FormaSugerida is null && c.ContaSugerida is null ? null : string.Join(" · ", new[] { c.FormaSugerida, c.ContaSugerida }.Where(x => x is not null));
 }

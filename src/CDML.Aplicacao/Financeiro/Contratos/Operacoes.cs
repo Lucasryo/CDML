@@ -371,7 +371,23 @@ public sealed record LinhaDaConciliacao(
     ClassificacaoSugerida? Classificacao,
     string? ResolvidaPor,
     DateTimeOffset? ResolvidaEm,
-    string? MotivoIgnorada);
+    string? MotivoIgnorada,
+    IReadOnlyList<ContaAbertaDaLinha>? ContasAbertas = null,
+    LancadoPelaLinha? Lancado = null);
+
+/// <summary>Conta em aberto do mesmo valor e data da linha: paga-se (ou recebe-se) por ela, em vez de lançar outra.</summary>
+public sealed record ContaAbertaDaLinha(Guid ParcelaId, string Descricao, string? Contraparte, DateOnly Vencimento);
+
+public enum OQueALinhaCriou
+{
+    Lancamento = 1,
+    BaixaDeConta = 2,
+    Tarifa = 3,
+    Transferencia = 4
+}
+
+/// <summary>O que a própria conferência gravou a partir da linha (e que o desfazer pode estornar junto).</summary>
+public sealed record LancadoPelaLinha(OQueALinhaCriou Criou, string Descricao);
 
 public sealed record VisaoDaConciliacao(
     Guid ContaFinanceiraId,
@@ -448,6 +464,12 @@ public interface IServicoDeConciliacao
     Task<Resultado<int>> ConfirmarSugeridasAsync(Guid contaFinanceiraId, CancellationToken ct = default);
 
     Task<Resultado> DesfazerAsync(Guid linhaId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Desfaz de uma vez o que foi lançado pela linha: solta o par, estorna o movimento e, se a conta nasceu
+    /// ali, cancela a conta. Conta que já existia volta a ficar em aberto. Grava tudo ou nada.
+    /// </summary>
+    Task<Resultado> DesfazerOLancamentoAsync(Guid linhaId, string motivo, CancellationToken ct = default);
 
     Task<Resultado> IgnorarAsync(Guid linhaId, string motivo, CancellationToken ct = default);
 
