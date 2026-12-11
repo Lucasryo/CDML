@@ -99,7 +99,7 @@ else
         </AcaoDoPagoAgora>
         <AcoesDoDetalhe Context="c">
             <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(c)" data-acao="recibo">@(c.PagaEm is not null ? "Recibo" : "Recibo com PIX para cobrar")</Botao>
-            @if (c.MovimentoId is not null && Usuario.Pode(P.CorrigirFormaDePagamento))
+            @if (c.MovimentoId is not null && Usuario.Pode(P.CorrigirFormaDePagamento) && (c.DataDoUltimo == Relogio.Hoje || PodeDevolver(c)))
             {<Botao Tipo="texto" Compacto="true" OnClick="() => _trocar = c" data-acao="trocar-forma">Trocar a forma</Botao>}
             @if (Usuario.Pode(c.PagaEm is not null ? P.Estornar : P.CancelarDocumentos))
             {
@@ -213,6 +213,8 @@ else
         if (_recibo is null) Notificacoes.Erro("O recibo não pôde ser montado. A conta pode ter sido devolvida.");
     }
 
+    private bool PodeDevolver(ContaNaLista c) => c.PagaEm is not null && Usuario.Pode(P.Estornar);
+
     private void AbrirSemVolta(ContaNaLista c, bool estornar) => (_semVolta, _estornando, _motivo, _rSemVolta) = (c, estornar, null, null);
 
     private async Task ConfirmarSemVoltaAsync()
@@ -221,7 +223,7 @@ else
         _rSemVolta = _estornando && c.MovimentoId is { } mov ? await Servico.EstornarRecebimentoAsync(mov, _motivo) : await Servico.CancelarAsync(c.TituloId, _motivo);
         if (!_rSemVolta.Ok) return;
         Notificacoes.Sucesso(_rSemVolta.Mensagem);
-        _semVolta = null;
+        (_semVolta, _trocar) = (null, null);
         await RelerAsync();
     }
 
@@ -252,7 +254,8 @@ else
         if (_trocar is { MovimentoId: { } movimento })
             return __builder =>
             {
-                <TrocarFormaDaConta @key="movimento" MovimentoId="movimento" OnVoltar="() => _trocar = null" OnTrocada="FormaTrocadaAsync" />
+                <TrocarFormaDaConta @key="movimento" MovimentoId="movimento" OnVoltar="() => _trocar = null" OnTrocada="FormaTrocadaAsync"
+                                   PodeDevolver="PodeDevolver(_trocar)" OnDevolver="() => AbrirSemVolta(_trocar, true)" />
             };
         if (_recibo is not null)
             return __builder =>

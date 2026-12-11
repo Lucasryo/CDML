@@ -27,8 +27,6 @@ public static class TiposDePendencia
     /// <summary>Linhas do extrato sem par → conciliação.</summary>
     public const string Conciliar = "conciliar";
 
-    /// <summary>Caixa aberto desde um dia anterior → caixa (ReferenciaId = sessão).</summary>
-
     /// <summary>Mês anterior ainda aberto → fechamento do mês.</summary>
     public const string FecharMes = "fechar-mes";
 

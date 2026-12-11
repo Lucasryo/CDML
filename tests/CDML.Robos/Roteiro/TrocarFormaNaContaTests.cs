@@ -63,6 +63,7 @@ public sealed class TrocarFormaNaContaTests(AmbienteDosRobos ambiente) : RoboBas
         await NoRodapeAsync(p, "trocar-forma");
         await Expect(p.Locator("[data-recusa-da-troca]")).ToContainTextAsync("devolva o recebimento", new() { Timeout = 15_000 });
         await Expect(p.Locator("#tfc-forma")).ToHaveCountAsync(0);
+        await Expect(p.Locator("[data-acao=devolver-pela-troca]")).ToBeVisibleAsync();
         await CapturarAsync(p, $"4-outro-dia-{largura}.png");
         await s.ConferirAsync("recebimento de outro dia");
         await Ajuda.FecharDetalheAsync(p);
@@ -87,6 +88,9 @@ public sealed class TrocarFormaNaContaTests(AmbienteDosRobos ambiente) : RoboBas
     private static async Task CapturarAsync(IPage p, string nome)
     {
         if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is not { Length: > 0 } pasta) return;
+        // O aviso do passo anterior não entra na captura.
+        await p.EvaluateAsync("() => document.querySelectorAll('[data-pilha-de-avisos] .notificacao button').forEach(b => { if (b.textContent.trim() === 'Fechar') b.click(); })");
+        await Expect(p.Locator("[data-pilha-de-avisos] .notificacao")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
         await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, nome), Animations = ScreenshotAnimations.Disabled });
     }
 }

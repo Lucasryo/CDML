@@ -7,7 +7,7 @@
    e o motivo. Quem decide se pode é o motor; quando não pode, a tela mostra a frase dele e nenhum campo. *@
 
 <VistaNoLugar Id="trocar-forma-da-conta" Titulo="Trocar a forma de pagamento" Subtitulo="@Apoio" RotuloDoVoltar="Voltar à conta" OnVoltar="OnVoltar"
-              Rodape="@(_troca is { Recusa: null } ? Pe : null)">
+              Rodape="@PeDaVista">
     @if (_falhou)
     {
         <Aviso Tipo="erro">As formas não foram lidas. Nada mudou: volte à conta e tente de novo.</Aviso>
@@ -26,7 +26,6 @@
             @if (_r is { Ok: false, Erros.Count: 0 } r) {<Aviso Tipo="erro" data-recusa>@r.Mensagem</Aviso>}
             <CampoSelecao Rotulo="A forma certa" Id="tfc-forma" Opcoes="Opcoes" Valor="@_forma" ValorChanged="v => _forma = v" Escolha="Escolha a forma" Erro="@_r?.Erro("Forma")" />
             <CampoTexto Rotulo="Motivo" Id="tfc-motivo" Valor="@_motivo" ValorChanged="v => _motivo = v" Maximo="300" Erro="@_r?.Erro("Motivo")" Dica="Fica na trilha, com o seu nome." />
-            <p class="t-12 suave">O valor não muda e a conta continua recebida.</p>
         </div>
     }
 </VistaNoLugar>
@@ -35,18 +34,33 @@
     [Parameter, EditorRequired] public Guid MovimentoId { get; set; }
     [Parameter] public EventCallback OnVoltar { get; set; }
     [Parameter] public EventCallback OnTrocada { get; set; }
+    [Parameter] public bool PodeDevolver { get; set; }
+    [Parameter] public EventCallback OnDevolver { get; set; }
 
     private TrocaNaConta? _troca;
     private bool _falhou;
     private string? _forma, _motivo;
     private ResultadoDaAcao? _r;
 
-    private string? Apoio => _troca is { } t && t.Valor > 0 ? $"{Formato.Dinheiro(t.Valor)} · está como {t.Atual}" : null;
+    private string? Apoio => _troca is { } t && t.Valor > 0
+        ? $"{Formato.Dinheiro(t.Valor)} · está como {t.Atual}{(t.Recusa is null ? " · o valor não muda" : "")}"
+        : null;
+
+    private RenderFragment? PeDaVista => _troca switch
+    {
+        { Recusa: null } => Pe,
+        { PedeDevolucao: true } when PodeDevolver => PeDaDevolucao,
+        _ => null,
+    };
 
     private IReadOnlyList<Opcao> Opcoes => _troca?.Opcoes.Select(o => new Opcao(o.Id.ToString(), o.Nome)).ToList() ?? [];
 
     private RenderFragment Pe =>
         @<Botao Tipo="principal" OnClick="TrocarAsync" RotuloAoGravar="Trocando…" data-acao="confirmar-trocar-forma">Trocar a forma</Botao>;
+
+    // Ação sem volta: confirma no diálogo por cima (regra do dono), aberto por quem hospeda a vista.
+    private RenderFragment PeDaDevolucao =>
+        @<Botao Tipo="perigo-contorno" OnClick="() => OnDevolver.InvokeAsync()" data-acao="devolver-pela-troca">Devolver o recebimento</Botao>;
 
     protected override async Task OnInitializedAsync()
     {

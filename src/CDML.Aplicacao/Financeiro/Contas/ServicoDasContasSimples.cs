@@ -49,6 +49,9 @@ public sealed record ContaNaLista(
     decimal Devolvido = 0m)
 {
     /// <summary>TOP5 item 5 (v117): na conta paga ou recebida, a forma, a conta e quem registrou (o último pagamento vivo da parcela).</summary>
+    /// <summary>O dia do último recebimento ou pagamento (a forma só se troca no de hoje).</summary>
+    public DateOnly? DataDoUltimo { get; init; }
+
     public string? FormaPaga { get; init; }
 
     public string? ContaPaga { get; init; }
@@ -261,7 +264,7 @@ public sealed partial class ServicoDasContasSimples(IDadosDoFinanceiro dados, IU
         // Estorno, sem EstornoDeId) e, sem este filtro, tomava o lugar do recebimento: o Recibo não montava e o Desfazer apontava para ela.
         var ultimos = (await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => m.ParcelaId != null && parcelas.Contains(m.ParcelaId!.Value) && m.EstornoDeId == null && m.EstornadoPorId == null
                     && (m.Tipo == TipoDeMovimento.Pagamento || m.Tipo == TipoDeMovimento.Recebimento))
-                .Select(m => new { ParcelaId = m.ParcelaId!.Value, m.Id, m.RegistradoEm, m.RegistradoPorId, m.RegistradoPorNome, m.FormaDePagamentoId, m.ContaFinanceiraId }), ct).ConfigureAwait(false))
+                .Select(m => new { ParcelaId = m.ParcelaId!.Value, m.Id, m.Data, m.RegistradoEm, m.RegistradoPorId, m.RegistradoPorNome, m.FormaDePagamentoId, m.ContaFinanceiraId }), ct).ConfigureAwait(false))
             .GroupBy(m => m.ParcelaId).ToDictionary(g => g.Key, g => g.OrderByDescending(m => m.RegistradoEm).First());
         var devolvidos = (await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => m.ParcelaId != null && parcelas.Contains(m.ParcelaId!.Value) && m.Tipo == TipoDeMovimento.Estorno
                     && m.EstornoDeId == null && m.EstornadoPorId == null && m.Observacao == Movimento.ObservacaoDaDevolucaoParcial).Select(m => new { ParcelaId = m.ParcelaId!.Value, m.Valor }), ct).ConfigureAwait(false))
@@ -287,7 +290,7 @@ public sealed partial class ServicoDasContasSimples(IDadosDoFinanceiro dados, IU
                 s.Conta, ultimo is not null && !devolvidos.ContainsKey(l.ParcelaId) && eu is not null && ultimo.RegistradoPorId == eu && agora - ultimo.RegistradoEm <= TimeSpan.FromMinutes(MinutosParaDesfazer),
                 natureza == NaturezaDoTitulo.Receber && l.TipoDeQuem == TipoDeContraparte.Paciente, devolvidos.GetValueOrDefault(l.ParcelaId))
             {
-                FormaPaga = ultimo?.FormaDePagamentoId is { } fp ? nomesDasFormas.GetValueOrDefault(fp) : null,
+                DataDoUltimo = ultimo?.Data, FormaPaga = ultimo?.FormaDePagamentoId is { } fp ? nomesDasFormas.GetValueOrDefault(fp) : null,
                 ContaPaga = ultimo is null ? null : nomesDasContas.GetValueOrDefault(ultimo.ContaFinanceiraId),
                 PagoPor = string.IsNullOrWhiteSpace(ultimo?.RegistradoPorNome) ? null : ultimo.RegistradoPorNome,
             };

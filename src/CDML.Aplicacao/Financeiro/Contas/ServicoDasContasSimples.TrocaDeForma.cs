@@ -6,7 +6,11 @@ using CDML.Dominio.Recepcao;
 namespace CDML.Aplicacao.Financeiro.Contas;
 
 /// <summary>O que a tela precisa para trocar a forma de um recebimento. Com <see cref="Recusa"/>, só a frase é mostrada.</summary>
-public sealed record TrocaNaConta(decimal Valor, string Atual, string? Recusa, IReadOnlyList<FormaParaEscolher> Opcoes);
+public sealed record TrocaNaConta(decimal Valor, string Atual, string? Recusa, IReadOnlyList<FormaParaEscolher> Opcoes)
+{
+    /// <summary>A recusa em que a saída é devolver e receber de novo (outro dia ou caixa já fechado).</summary>
+    public bool PedeDevolucao => Recusa == ServicoDasContasSimples.SoODeHoje;
+}
 
 /// <summary>
 /// v118: "Trocar a forma" em Contas a receber. Só o recebimento de hoje, com o caixa do dia aberto, para qualquer perfil; fora disso o
@@ -36,6 +40,7 @@ public sealed partial class ServicoDasContasSimples
         if (formaId is null || troca.Opcoes.All(o => o.Id != formaId)) return Resultado.Falha("Escolha a forma certa.", "forma");
         var porque = (motivo ?? string.Empty).Trim();
         if (porque.Length == 0) return Resultado.Falha("Diga o motivo da troca.", "motivo");
+        if (porque.Length > 300) return Resultado.Falha("O motivo passa de 300 letras: resuma.", "motivo");
 
         var nova = await Dados.PrimeiroAsync(Dados.Ler<FormaDePagamento>().Where(f => f.Id == formaId), ct).ConfigureAwait(false);
         if (recebimento is { } r)
@@ -46,6 +51,14 @@ public sealed partial class ServicoDasContasSimples
         return await ExecutarAsync(Permissao, async () =>
         {
             var m = await ObterAsync(Dados.Consultar<Movimento>().Where(x => x.Id == movimentoId), "Recebimento não encontrado: recarregue a lista.", null, ct).ConfigureAwait(false);
+            // De novo, no lançamento que vai ser gravado: entre a tela e o clique ele pode ter sido devolvido ou o caixa, fechado.
+            if (!m.Vivo) throw new RegraVioladaException("Este recebimento já foi devolvido: recarregue a lista.", "forma");
+            if (m.Data != Hoje || (m.SessaoDeCaixaId is { } sessao
+                && await Dados.ExisteAsync(Dados.Ler<SessaoDeCaixa>().Where(s => s.Id == sessao && s.FechadaEm != null), ct).ConfigureAwait(false)))
+            {
+                throw new RegraVioladaException(SoODeHoje, "forma");
+            }
+
             await ConferirPeriodoAsync(m.Data, "forma", ct).ConfigureAwait(false);
             m.CorrigirFormaEConta(m.ContaFinanceiraId, nova!.Id, m.SessaoDeCaixaId);
             Auditar(AcaoDaForma, nameof(Movimento), m.Id, $"Contas a receber: forma de pagamento trocada de {troca.Atual} para {nova.Nome} ({Moeda(troca.Valor)}), sem devolver nem receber de novo", porque);

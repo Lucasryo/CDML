@@ -52,6 +52,7 @@ public class TrocaDeFormaNaContaNoBancoTests
         opcoes.Opcoes.Select(o => o.Id).Should().Contain(debito).And.NotContain(await FormaAsync(a, TipoDeFormaDePagamento.Pix));
         (await contas.TrocarFormaAsync(movimento, debito, " ")).Campo.Should().Be("motivo");
         (await contas.TrocarFormaAsync(movimento, null, Motivo)).Campo.Should().Be("forma");
+        (await contas.TrocarFormaAsync(movimento, debito, new string('a', 301))).Campo.Should().Be("motivo", "o servidor também limita o motivo");
 
         var feita = await contas.TrocarFormaAsync(movimento, debito, Motivo);
         feita.Sucesso.Should().BeTrue(feita.Mensagem);

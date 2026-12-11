@@ -159,6 +159,43 @@ public class ContaNaCorrecaoNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Sessao_de_pacote_viva_nao_deixa_trocar_o_paciente()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        Gestora(c);
+        var pacotes = a.Servico<IServicoDePacotes>();
+        var catalogo = await pacotes.IncluirNoCatalogoAsync(new NovoPacoteDoCatalogo("Consultas fictícias · 3 sessões", TipoDeAgendamento.Consulta, null, 3, 600m, 90));
+        catalogo.Sucesso.Should().BeTrue(catalogo.Mensagem);
+        (await pacotes.VenderAsync(new VendaDePacote(c.Paciente, catalogo.Valor))).Sucesso.Should().BeTrue();
+        var ag = await MarcarAsync(c, Hoje, 9, 0, c.Com);
+        var sessao = await a.Servico<IConsumoDePacote>().ConsumirPorAtendimentoAsync(ag);
+        sessao.Sucesso.Should().BeTrue(sessao.Mensagem);
+        sessao.Valor.Should().NotBeNull();
+
+        (await PreverAsync(c, Paciente(c, ag))).Bloqueio.Should().Contain("Não usar o pacote").And.Contain("Paciente Exemplo da Troca");
+    }
+
+    [FatoComBanco]
+    public async Task A_conta_do_extra_tambem_passa_para_o_paciente_certo()
+    {
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await PagoAsync(c);
+        Gestora(c);
+        var extra = Titulo.Criar(NaturezaDoTitulo.Receber, c.Paciente, "Extra do atendimento fictício", null, await a.CategoriaAsync("1.01"), Hoje,
+            [new ParcelaPlanejada(60m, Hoje, Hoje)], null, null, OrigemDoTitulo.Atendimento, new Autor(null, "Gestora Exemplo"), a.Relogio.Agora, ServicoDoBalcao.ChaveDoExtra(ag));
+        var banco = a.Banco();
+        banco.Add(extra);
+        await banco.SaveChangesAsync();
+
+        await CorrigirAsync(c, Paciente(c, ag));
+
+        (await a.Banco().Set<Titulo>().AsNoTracking().SingleAsync(t => t.Id == extra.Id)).ContraparteId.Should().Be(c.Outro);
+        (await ContaAsync(a, ag)).ContraparteId.Should().Be(c.Outro);
+    }
+
+    [FatoComBanco]
     public async Task Mes_fechado_bloqueia_com_o_caminho()
     {
         var c = await CenarioAsync();
