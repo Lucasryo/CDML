@@ -34,9 +34,11 @@ os documentos já emitidos (tipo, data e quem assinou, **nunca** o texto clínic
   `NaoAcompanham`, com o porquê de cada uma). Um teste de reflexão reprova a entidade nova presa ao horário ou ao atendimento que
   não estiver numa das duas.
 - **O dinheiro é do Financeiro**, pelo contrato `IContaNaCorrecaoDoAtendimento` (`src/CDML.Aplicacao/Financeiro/ContratoDaCorrecaoDoAtendimento.cs`):
-  `PreverAsync` só lê; `AplicarAsync` marca e não salva (quem corrige salva uma vez, com a trilha). Até a implementação do
-  Financeiro chegar, a provisória (`ContaNaCorrecaoProvisoria`) deixa corrigir o horário sem conta no caixa e recusa, com a
-  frase, o que tem conta: nada fica pela metade.
+  `PreverAsync` só lê; `AplicarAsync` marca e não salva (quem corrige salva uma vez, com a trilha). A implementação é a
+  `ContaNaCorrecaoDoAtendimento` do Financeiro (v118), registrada uma vez em `RegistroDoFinanceiro`: a conta do horário (com o
+  extra) passa ao paciente certo e o preço e o repasse acompanham a troca de profissional. Recusa, com a frase, o que já saiu do
+  caixa ou do mês (recibo, NFSe, devolução, mês fechado, guia, paciente inativo ou juntado) e a sessão de pacote viva
+  ("Não usar o pacote" e depois corrigir): nada fica pela metade.
 
 ## As quatro lentes
 
@@ -48,13 +50,13 @@ andando. Recusa sempre com a saída (outro dia → gerente; consultório aberto 
 ### 🛠️ DX
 A regra mora em `ServicoDaCorrecaoDoHorario` (aplicação), com o domínio em `Agendamento.CorrigirProfissionalOuPaciente`. As listas
 do que acompanha têm teste de reflexão, como as passagens de `ProfissionaisDuplicados`. O dinheiro fica atrás de um contrato de
-duas chamadas, dono o Financeiro; trocar a provisória é mudar uma linha de registro. Testes de banco cobrem a correção do paciente
+duas chamadas, dono o Financeiro, com um registro só no DI. Testes de banco cobrem a correção do paciente
 (com evolução e receita), do profissional, a recusa com o consultório aberto, o horário ocupado e as recusas sem trilha.
 
 ### 🤝 CX
 Para a clínica, o prontuário não fica no paciente errado nem some: vai junto, com trilha de quem, quando e por quê. Papel já
 entregue não muda em silêncio: a tela avisa e a trilha registra. Nenhum dado novo nem coluna nova; nenhum envio a terceiro. Custo
-zero. Enquanto a parte do dinheiro não chega, o horário com conta segue pelo caminho antigo (cancelar e marcar), sem risco.
+zero. O horário com conta no caixa também se corrige: a conta vai junto ao paciente certo, sem cancelar e marcar de novo.
 
 ### 🎨 UI
 Pop-out de ação (`modal modal--acao`), uma ação cheia no pé ("Corrigir horário") e o Voltar em contorno. A prévia usa o
