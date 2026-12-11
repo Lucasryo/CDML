@@ -6,6 +6,7 @@
 @inject IDocumentosNaTela Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<DocumentosEmitidos> Log
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* v118 (dono): Consultório › Documentos › Documentos emitidos. Todos os documentos já emitidos (laudo, receita, atestado, pedido
    de exame, declaração, termo, encaminhamento), do mais novo ao mais antigo, paginados no banco. Quem vê: o profissional, os que
    assina; Master e Gerente, todos; a Recepção, todos, só para abrir e imprimir (Consultorio.VerEImprimirDocumentos). Ninguém emite,
@@ -82,6 +83,10 @@ else
                             {
                                 <Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@LinkDeImpressao(l)" RotuloAcessivel="@($"Imprimir {l.Titulo} de {l.Paciente}")" data-acao="imprimir-emitido">Imprimir</Botao>
                             }
+                            @if (l.Corrige && _corrigirLigado && (l.AtendimentoId is not null || _semAtendimento))
+                            {
+                                <Botao Tipo="texto" Compacto="true" Href="@LinkDeCorrecao(l)" RotuloAcessivel="@($"Corrigir {l.Titulo} de {l.Paciente}")" data-acao="corrigir-emitido">Corrigir</Botao>
+                            }
                         </td>
                     </tr>
                 }
@@ -143,11 +148,25 @@ else
     private bool _falhou, _falhouAFolha, _lendoAFolha;
     private DateTimeOffset? _falhouEm;
 
-    protected override Task OnInitializedAsync()
+    private bool _corrigirLigado = true, _semAtendimento = true;
+
+    /// <summary>v119: "Corrigir" abre o fluxo da correção em Consultório › Documentos (uma porta só para emitir).</summary>
+    private static string LinkDeCorrecao(LinhaDeEmitido l) => $"consultorio/documentos?paciente={l.PacienteId}&corrigir={l.Id}";
+
+    protected override async Task OnInitializedAsync()
     {
         _ate = Relogio.Hoje;
         _de = Relogio.Hoje.AddDays(-1); // padrão do dono: hoje e ontem
-        return CarregarAsync();
+        try
+        {
+            _corrigirLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoLaudo.CorrigirDocumento);
+            // v119 (revisão da Qualidade): o documento sem atendimento só se corrige com o recurso "Documento sem atendimento", como o Duplicar.
+            _semAtendimento = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.DocumentoSemAtendimento);
+        }
+#pragma warning disable CA1031 // sem a leitura do recurso, o botão continua (o núcleo confere quem corrige)
+        catch (Exception ex) { Log.LogWarning(ex, "Documentos emitidos: leitura do recurso Corrigir falhou"); }
+#pragma warning restore CA1031
+        await CarregarAsync();
     }
 
     private FiltroDeEmitidos? Filtro()

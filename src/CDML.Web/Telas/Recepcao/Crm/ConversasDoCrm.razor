@@ -186,9 +186,8 @@ else if (_caixa is { } caixa)
                         @if (a.JanelaAte is not null)
                         {
                             <Campo Rotulo="Resposta" Id="conversa-texto" Erro="@_erro" Classe="conversa__campo">
-                                <textarea class="entrada" id="conversa-texto" rows="2" maxlength="@EnvioDeWhatsAppDoCrm.TextoLivreMaximo" value="@_texto"
-                                          aria-invalid="@(_erro is not null ? "true" : null)" aria-describedby="@(_erro is not null ? "conversa-texto-erro" : null)"
-                                          @oninput="e => _texto = e.Value?.ToString() ?? string.Empty" @onkeydown="TeclaAsync" @onkeydown:preventDefault="_enterEnvia"></textarea>
+                                <AreaDeTexto class="entrada" id="conversa-texto" Valor="@_texto" ValorChanged="v => _texto = v ?? string.Empty" rows="2" maxlength="@EnvioDeWhatsAppDoCrm.TextoLivreMaximo"
+                                          aria-invalid="@(_erro is not null ? "true" : null)" aria-describedby="@(_erro is not null ? "conversa-texto-erro" : null)" @onkeydown="TeclaAsync" ImpedirTecla="_enterEnvia" />
                             </Campo>
                             <Botao Tipo="principal" Icone="enviar" OnClick="ResponderAsync" Desabilitado="@(string.IsNullOrWhiteSpace(_texto))" Dica="Escreva a resposta"
                                    Gravando="_gravando" RotuloAoGravar="Enviando…" data-acao="responder">Enviar</Botao>

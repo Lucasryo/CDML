@@ -683,3 +683,11 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - Regra de "quantas páginas" se prova na borda: acrescente linhas até passar para a 2ª folha e confira cada tamanho (no computador e no celular), sem depender do dado do dia.
   - Robô escolhe o paciente das sementes pela busca, nunca "um dos primeiros da lista"; não achar a folha é falha, não aviso no console.
 - Como provar: `FullyQualifiedName~Recibo_anual_na_borda|FullyQualifiedName~Folhas_da_recepcao`; com o `impressao-a4.css` e o `cdml-folha.js` antigos os dois caem.
+
+## 105. Campo escrito à mão (`value="@x"` + `@oninput`) volta com o eco do servidor: o cursor pula para o fim
+- O que aconteceu (produção v118, 10/12/2026): o médico do ultrassom digitava o laudo e o cursor pulava sozinho para o fim do texto. Os textos longos do consultório eram `<textarea value="@_texto" @oninput="e => _texto = ...">`. Nesse padrão o Blazor não sabe o que o navegador já tem: a cada tecla o servidor redesenha e manda de volta o valor que processou. Com a rede da clínica lenta, esse valor chega algumas teclas atrasado e o Blazor o grava no campo em foco: o navegador põe o cursor no fim e as letras digitadas nesse meio tempo vão para lá. Só o `@bind` avisa o servidor do valor que veio na tecla (ele acerta a própria árvore antes de comparar), e aí não sai nenhuma regravação.
+- Por que não apareceu antes: na máquina e no CI o servidor responde em poucos milissegundos, antes da próxima tecla; e o throttling do DevTools não atrasa WebSocket.
+- Regra:
+  - Texto longo é o `AreaDeTexto` do Design (`@bind-Valor`, ou `Valor` + `ValorChanged` para efeito colateral); campo de uma linha é o `CampoTexto` ou `@bind:get`/`@bind:set` com `@bind:event="oninput"`. `@oninput` à mão em campo não passa (`CampoQueOServidorNaoRegravaTests`).
+  - Robô de digitação com rede lenta atrasa a conexão do Blazor por um script de início (WebSocket com atraso nas duas mãos), digita no MEIO de um texto longo e conta quantas vezes o campo em foco foi regravado: tem de ser zero.
+- Como provar: `FullyQualifiedName~CursorNoTextoLongo`; com o `value="@x"` + `@oninput` de antes, o laudo e a evolução caem ("e b" fica no meio e o resto vai para o fim, com o campo regravado a cada tecla).

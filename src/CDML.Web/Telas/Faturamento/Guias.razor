@@ -163,8 +163,7 @@
                     <span><b>Nº @g.Linha.Numero</b><small>@g.Linha.Paciente · @g.Linha.DataDoAtendimento.ToString("dd/MM")</small></span></div>
                 <label class="campo-baixa" data-estado="@estado" data-lote-linha="@g.Id">
                     <span class="so-leitor">Número no portal da guia @g.Linha.Numero</span>
-                    <input class="campo-baixa__entrada" data-lote-campo autocomplete="off" @ref="_camposDoLote[g.Id]" value="@numero" readonly="@_gravandoLote" aria-invalid="@(estado == "erro" ? "true" : null)"
-                           @oninput="e => DigitarNoLoteAsync(g.Id, e.Value?.ToString())" />
+                    <input class="campo-baixa__entrada" data-lote-campo autocomplete="off" @ref="_camposDoLote[g.Id]" @bind:get="numero" @bind:set="v => DigitarNoLoteAsync(g.Id, v)" @bind:event="oninput" readonly="@_gravandoLote" aria-invalid="@(estado == "erro" ? "true" : null)" />
                     <span class="campo-baixa__sinal" aria-live="polite">@if (estado == "colado") {<svg viewBox="0 0 16 16" aria-label="certo"><path data-check d="M4 8l3 3 5-6" /></svg>} else if (estado == "erro") {@dica}</span>
                 </label>
             }
@@ -535,8 +534,8 @@
                     <div class="guias__pe">
                         <label class="campo-baixa" data-estado="@estado" @ref="_campoDaLinha" data-campo-baixa>
                             <span class="campo-baixa__rotulo">Número da guia no portal</span>
-                            <input class="campo-baixa__entrada" autocomplete="off" placeholder="Cole aqui o número" value="@_numeroDaLinha" readonly="@_gravandoLinha" @ref="_entradaDaLinha"
-                                   aria-invalid="@(estado == "erro" ? "true" : null)" @oninput="e => DigitarNaLinhaAsync(e.Value?.ToString())" @onkeydown="TeclaNaBaixaAsync" @onkeydown:stopPropagation="true" />
+                            <input class="campo-baixa__entrada" autocomplete="off" placeholder="Cole aqui o número" @bind:get="_numeroDaLinha" @bind:set="DigitarNaLinhaAsync" @bind:event="oninput" readonly="@_gravandoLinha" @ref="_entradaDaLinha"
+                                   aria-invalid="@(estado == "erro" ? "true" : null)" @onkeydown="TeclaNaBaixaAsync" @onkeydown:stopPropagation="true" />
                             <span class="campo-baixa__sinal" aria-live="polite">@if (estado == "colado") {<svg viewBox="0 0 16 16" aria-label="certo"><path data-check d="M4 8l3 3 5-6" /></svg>} else if (estado == "erro") {@(_dicaDaLinha ?? SemNumeroNoPortal)}</span>
                         </label>
                         <p class="suave t-12">Ao registrar, @Formato.Dinheiro(l.Valor) entram no a receber de @l.Convenio.</p>

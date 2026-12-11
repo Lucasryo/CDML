@@ -100,9 +100,10 @@
                 <Selo Tipo="info" Texto="Convênio" /><Selo Texto="Rascunho" />
             </div>
             <div class="linha linha--quebra g-16"><Valor Quantia="12480.50m" Contar="false" /><Variacao Texto="+12% no mês" /><Variacao Tipo="ruim" Texto="-4% no mês" /></div></div></ParteSegura>
-        <ParteSegura Nome="Campos"><div class="manual__peca pilha g-8" data-peca="Campos"><code class="t-12">CampoTexto · CampoDinheiro · CampoSegmentado</code>
+        <ParteSegura Nome="Campos"><div class="manual__peca pilha g-8" data-peca="Campos"><code class="t-12">CampoTexto · AreaDeTexto · CampoDinheiro · CampoSegmentado</code>
             <CampoTexto Rotulo="Nome" Id="manual-nome" @bind-Valor="_nome" />
             <CampoTexto Rotulo="CPF" Id="manual-cpf" Erro="Falta o CPF para emitir a nota." />
+            <Campo Rotulo="Evolução" Id="manual-evolucao"><AreaDeTexto class="entrada" id="manual-evolucao" rows="3" @bind-Valor="_evolucao" /></Campo>
             <CampoDinheiro Rotulo="Valor" Id="manual-valor" @bind-Valor="_valor" />
             <CampoSegmentado Rotulo="Como pagou" Id="manual-forma" Opcoes="Formas" @bind-Valor="_forma" /></div></ParteSegura>
         <ParteSegura Nome="Escolhas"><div class="manual__peca pilha g-8" data-peca="Escolhas"><code class="t-12">Interruptor · Dica</code>
@@ -180,7 +181,7 @@
     private IReadOnlyList<TokenDeCor>? _cores;
     private IReadOnlyList<ContrasteMedido>? _medidos;
     private bool _falhou, _lembrete = true;
-    private string? _nome = "Ana Lima Prado", _forma = "pix";
+    private string? _nome = "Ana Lima Prado", _forma = "pix", _evolucao = "Paciente refere melhora da dor. Sem febre.";
     private decimal? _valor = 180m;
 
     protected override Task OnInitializedAsync() => CarregarAsync();

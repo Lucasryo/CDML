@@ -137,8 +137,8 @@ else
                                      Dica="Utilidade: ligado ao horário do paciente. Marketing: relacionamento; custa mais e pede o aceite do paciente." />
                     <div class="campo@(_rForm?.Erro("Corpo") is not null ? " campo--erro" : "")">
                         <label class="rotulo" for="mc-corpo">Texto do modelo</label>
-                        <textarea class="entrada" id="mc-corpo" rows="5" maxlength="@ModeloDeWhatsAppDoCrm.CorpoMaximo" value="@f.Corpo" @oninput="e => f.Corpo = e.Value?.ToString()"
-                                  aria-describedby="mc-corpo-dica@(_rForm?.Erro("Corpo") is not null ? " mc-corpo-erro" : "")"></textarea>
+                        <AreaDeTexto class="entrada" id="mc-corpo" @bind-Valor="f.Corpo" rows="5" maxlength="@ModeloDeWhatsAppDoCrm.CorpoMaximo"
+                                  aria-describedby="@("mc-corpo-dica" + (_rForm?.Erro("Corpo") is not null ? " mc-corpo-erro" : ""))" />
                         @if (_rForm?.Erro("Corpo") is { } ec) {<p class="erro-msg" id="mc-corpo-erro"><Icone Nome="erro" /><span>@ec</span></p>}
                         <p class="dica" id="mc-corpo-dica">Para pôr um dado do paciente, toque na variável ao lado; a prévia mostra como ele lê.</p>
                     </div>

@@ -337,8 +337,8 @@ else if (_painel is { } p)
 
         @if (_r is { Ok: false } rr && SemCampoNaTela(rr, "Motivo")) {<Aviso Tipo="erro" data-erro-recusa>@rr.FraseSemCampo</Aviso>}
         <Campo Rotulo="Motivo" Id="pedido-motivo" Erro="@_r?.Erro("Motivo")" Dica="O paciente vê este motivo no portal. O horário volta a ficar livre.">
-            <textarea class="entrada" id="pedido-motivo" rows="2" maxlength="@PedidoDeAgendamento.MotivoMaximo" value="@_motivo" @oninput="e => _motivo = e.Value?.ToString()"
-                      placeholder="Ex.: a doutora estará em congresso neste dia" data-campo-motivo></textarea>
+            <AreaDeTexto class="entrada" id="pedido-motivo" @bind-Valor="_motivo" rows="2" maxlength="@PedidoDeAgendamento.MotivoMaximo"
+                      placeholder="Ex.: a doutora estará em congresso neste dia" data-campo-motivo />
         </Campo>
         };
 

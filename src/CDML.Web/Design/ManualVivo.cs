@@ -102,7 +102,7 @@ public static partial class ManualVivo
     /// <summary>Os componentes desenhados na tela do manual (o teste confere que cada um aparece em ManualVisual.razor).</summary>
     public static readonly IReadOnlyList<string> Mostrados =
     [
-        "Botao", "Aviso", "Selo", "Icone", "Dica", "CampoTexto", "CampoDinheiro", "CampoSegmentado", "Interruptor", "Medidor",
+        "Botao", "Aviso", "Selo", "Icone", "Dica", "CampoTexto", "AreaDeTexto", "CampoDinheiro", "CampoSegmentado", "Interruptor", "Medidor",
         "AnelDeProgresso", "Passos", "Esqueleto", "EstadoVazio", "VazioDoFiltro", "Valor", "Variacao",
         "Logotipo", "CabecalhoDaPagina", "ParteSegura",
     ];

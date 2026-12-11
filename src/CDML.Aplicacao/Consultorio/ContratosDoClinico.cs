@@ -38,7 +38,8 @@ public sealed record MedicamentoNaBusca(string Id, string Nome, string? Apresent
 /// <summary>
 /// Uma linha da central de documentos. <paramref name="Numero"/>: "2026/0042", sequencial por ano. <paramref name="Profissional"/> é quem
 /// ASSINA; <paramref name="EmitidoEmNome"/> diz que outra pessoa (<paramref name="EmitidoPorNome"/>, o Master) emitiu em nome dele: a lista
-/// mostra, a folha não.
+/// mostra, a folha não. v119 ("Corrigir"): <paramref name="CorrigeNumero"/> é o nº que este documento corrige; <paramref name="SubstituidoPorNumero"/>,
+/// o nº que substituiu este (que ficou cancelado); <paramref name="Corrige"/>, que o usuário pode corrigi-lo (a mesma regra do núcleo).
 /// </summary>
 public sealed record DocumentoNaCentral(
     Guid Id,
@@ -59,7 +60,10 @@ public sealed record DocumentoNaCentral(
     Guid? AtendimentoId = null,
     bool EmitidoEmNome = false,
     string? EmitidoPorNome = null,
-    Guid? AssinanteId = null);
+    Guid? AssinanteId = null,
+    string? CorrigeNumero = null,
+    string? SubstituidoPorNumero = null,
+    bool Corrige = false);
 
 /// <summary>A 2ª via: o conteúdo guardado na emissão, igual ao papel original (mais a marca "2ª via").</summary>
 public sealed record SegundaVia(DocumentoNaCentral Documento, string Conteudo);
@@ -68,8 +72,9 @@ public sealed record SegundaVia(DocumentoNaCentral Documento, string Conteudo);
 /// A conferência pelo código, aberta a quem tem o papel na mão: tipo, data, profissional, as iniciais do paciente e a situação.
 /// Nunca o conteúdo clínico.
 /// </summary>
+/// v119: <paramref name="SubstituidoPorNumero"/> vem quando o documento foi corrigido ("cancelado, substituído pelo nº X").
 public sealed record ConferenciaDoDocumento(TipoNaCentral Tipo, string Titulo, string Numero, DateOnly EmitidoEm, string Profissional, string IniciaisDoPaciente,
-    SituacaoNaCentral Situacao, DateOnly? CanceladoEm);
+    SituacaoNaCentral Situacao, DateOnly? CanceladoEm, string? SubstituidoPorNumero = null);
 
 /// <summary>Uma leitura do prontuário registrada (LGPD).</summary>
 /// <param name="Vezes">Quantas leituras iguais (mesma pessoa, paciente e lugar, poucos minutos entre uma e outra) esta linha junta.

@@ -64,8 +64,7 @@
             <h3 id="@($"crm-reg-{C.Contato.Id:N}")" class="t-14 forte">Registrar contato</h3>
             <CampoSegmentado Rotulo="O que foi" Id="@($"crm-tipo-{C.Contato.Id:N}")" Opcoes="Tipos" Valor="@_tipo" ValorChanged="v => _tipo = v ?? _tipo" />
             <Campo Rotulo="O que aconteceu" Id="@($"crm-texto-{C.Contato.Id:N}")" Erro="@_r?.Erro("Texto")">
-                <textarea class="entrada" id="@($"crm-texto-{C.Contato.Id:N}")" rows="2" maxlength="@InteracaoDoCrm.TextoMaximo" value="@_texto"
-                          @oninput="ev => _texto = ev.Value?.ToString()" placeholder="Ex.: ligou pedindo horário na sexta à tarde" data-campo-interacao></textarea>
+                <AreaDeTexto class="entrada" id="@($"crm-texto-{C.Contato.Id:N}")" @bind-Valor="_texto" rows="2" maxlength="@InteracaoDoCrm.TextoMaximo" placeholder="Ex.: ligou pedindo horário na sexta à tarde" data-campo-interacao />
             </Campo>
             <div><Botao Tipo="@(Principal ? "principal" : "secundario")" Icone="check" OnClick="RegistrarAsync" RotuloAoGravar="Registrando…" data-acao="registrar-interacao">Registrar</Botao></div>
         </section>

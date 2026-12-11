@@ -42,7 +42,7 @@
                 case TipoDeIntencao.Encaminhamento:
                     <CampoTexto Rotulo="Encaminhar para" Id="ficha-para" @bind-Valor="_paraQuem" Erro="@_r?.Erro("Especialidade")" />
                     <Campo Rotulo="Motivo" Id="ficha-motivo" Erro="@_r?.Erro("Texto")">
-                        <textarea class="entrada" id="ficha-motivo" rows="3" value="@_motivo" @oninput="e => _motivo = e.Value?.ToString()" data-foco data-campo-motivo></textarea>
+                        <AreaDeTexto class="entrada" id="ficha-motivo" @bind-Valor="_motivo" rows="3" data-foco data-campo-motivo />
                     </Campo>
                     <p class="t-12 suave">Sai com número e não se edita.</p>
                     break;

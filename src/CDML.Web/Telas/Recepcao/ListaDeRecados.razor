@@ -120,8 +120,8 @@ else
                         Exemplo="Quer remarcar, pede o relatório, dúvida sobre a guia" />
             <div class="campo@(_rNovo?.Erro("texto") is not null ? " campo--erro" : "")">
                 <label class="rotulo" for="rc-texto">Recado <span class="suave">(opcional)</span></label>
-                <textarea class="entrada" id="rc-texto" rows="4" maxlength="@Recado.TextoMaximo" value="@n.Texto" @oninput="e => n.Texto = e.Value?.ToString()"
-                          aria-describedby="rc-texto-dica"></textarea>
+                <AreaDeTexto class="entrada" id="rc-texto" @bind-Valor="n.Texto" rows="4" maxlength="@Recado.TextoMaximo"
+                          aria-describedby="rc-texto-dica" />
                 @if (_rNovo?.Erro("texto") is { } et) {<p class="erro-msg"><Icone Nome="erro" /><span>@et</span></p>}
                 <p class="dica" id="rc-texto-dica">O que a pessoa pediu, com as palavras dela.</p>
             </div>
@@ -342,8 +342,7 @@ else
             }
             <div class="campo@(ErroDoTexto() is not null ? " campo--erro" : "")">
                 <label class="rotulo" for="rr-texto">@RotuloDoTexto(passo)@(passo == Passo.Retorno ? " (opcional)" : null)</label>
-                <textarea class="entrada" id="rr-texto" rows="3" maxlength="@(passo == Passo.Responder ? Recado.TextoMaximo : Recado.DesfechoMaximo)" value="@_texto"
-                          @oninput="e => _texto = e.Value?.ToString()" data-foco></textarea>
+                <AreaDeTexto class="entrada" id="rr-texto" @bind-Valor="_texto" rows="3" maxlength="@(passo == Passo.Responder ? Recado.TextoMaximo : Recado.DesfechoMaximo)" data-foco />
                 @if (ErroDoTexto() is { } e) {<p class="erro-msg" data-erro-campo><Icone Nome="erro" /><span>@e</span></p>}
                 @if (passo == Passo.Responder) {<p class="dica">A recepção lê esta resposta e passa a quem ligou. Escreva como quer que seja dito.</p>}
             </div>

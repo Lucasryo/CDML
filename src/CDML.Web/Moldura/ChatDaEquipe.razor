@@ -198,9 +198,9 @@
     private int _marcaDoDigitando;
     private DateTimeOffset _ultimoAvisoDeDigitar;
 
-    private void AoDigitar(ChangeEventArgs e)
+    private void AoDigitar(string? texto)
     {
-        _texto = e.Value?.ToString();
+        _texto = texto;
         if (_aberta is not { Conversa.SoLeitura: false } a || Usuario.Id is not { } eu || string.IsNullOrWhiteSpace(_texto)) return;
         var agora = DateTimeOffset.UtcNow;
         if (agora - _ultimoAvisoDeDigitar < TimeSpan.FromSeconds(2)) return;
@@ -412,8 +412,8 @@
                     <p class="campo__erro chat__falha" role="alert" data-chat-falha>@falha <button type="button" class="link" @onclick="EnviarAsync">Tentar de novo</button></p>
                 }
                 <label class="so-leitor" for="@($"{Prefixo}-texto")">Mensagem para @c.Titulo</label>
-                <textarea class="entrada chat__campo" id="@($"{Prefixo}-texto")" rows="1" maxlength="@MensagemDoChat.TextoMaximo" placeholder="Escreva uma mensagem"
-                          value="@_texto" @oninput="AoDigitar" data-chat-texto></textarea>
+                <AreaDeTexto class="entrada chat__campo" id="@($"{Prefixo}-texto")" Valor="@_texto" ValorChanged="AoDigitar" rows="1" maxlength="@MensagemDoChat.TextoMaximo"
+                             placeholder="Escreva uma mensagem" data-chat-texto />
                 <Botao Tipo="principal" Enviar="true" Icone="enviar" Gravando="_enviando" RotuloAoGravar="Enviando…" Desabilitado="@string.IsNullOrWhiteSpace(_texto)" data-acao="enviar-mensagem">Enviar</Botao>
             </form>
         }

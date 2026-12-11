@@ -5,6 +5,7 @@
 @inject ILogger<DocumentosDoAtendimento> Log
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
+@inject CDML.Aplicacao.Recursos.IServicoDeRecursos Recursos
 @* Os documentos v8 do atendimento: laudo, encaminhamento, termo de consentimento e receita de controle especial. Um tipo por
    vez (filtro), o texto nasce do modelo do profissional com um clique e a emissão devolve o documento pronto para imprimir.
    O que já foi emitido fica listado com "Imprimir". A regra (o que cada tipo exige, o CID só com a concordância) é do domínio. *@
@@ -23,13 +24,29 @@
     </div>
     @if (PacienteId is { } paciente)
     {
-        <FluxoDoDocumento Aberto="_fluxo" PacienteId="paciente" Paciente="@Paciente" AtendimentoId="AtendimentoId" NoAtendimento="true" OnFechar="() => _fluxo = false" />
+        <FluxoDoDocumento Aberto="_fluxo" PacienteId="paciente" Paciente="@Paciente" AtendimentoId="AtendimentoId" NoAtendimento="true" Rascunho="_correcao"
+                          OnFechar="() => (_fluxo, _correcao) = (false, null)" />
     }
     @foreach (var d in Extras?.Documentos ?? [])
     {
-        <div class="atendimento-doc" data-documento-emitido="@d.Tipo">
+        <div class="atendimento-doc" data-documento-emitido="@d.Tipo" data-documento-cancelado="@(d.Cancelado ? "sim" : null)">
             <Celula Sub="@($"Nº {d.Codigo}{(d.Especialidade is { } e ? $" · {e}" : null)}")">@RotulosDosDocumentos.TituloNoHistorico(d.Tipo, d.Titulo, d.Itens.Count)</Celula>
-            <Botao Compacto="true" Tipo="texto" Icone="arquivo" Href="@($"consultorio/documento/{d.Id}")" data-acao="imprimir-documento">Imprimir</Botao>
+            @* v119 (revisão da Qualidade): o laudo cancelado pela correção fica na lista, marcado e sem botões; o "Corrigir" só
+               aparece onde a regra da Central (PodeCorrigir, o campo Corrige) deixa. *@
+            @if (d.Cancelado)
+            {
+                <span class="linha g-8"><Selo Texto="Cancelado" Tipo="erro" /><span class="t-12 suave" data-substituido-por>@(d.SubstituidoPorNumero is { } n ? $"Substituído pelo nº {n}" : "Substituído")</span></span>
+            }
+            else
+            {
+            <div class="linha g-8">
+                @if (PodeEditar && _corrigirLigado && d.Corrige && PacienteId is not null)
+                {
+                    <Botao Compacto="true" Tipo="texto" OnClick="() => CorrigirAsync(d.Id)" RotuloAoGravar="Abrindo…" RotuloAcessivel="@($"Corrigir {d.Titulo}")" data-acao="corrigir-do-atendimento">Corrigir</Botao>
+                }
+                <Botao Compacto="true" Tipo="texto" Icone="arquivo" Href="@($"consultorio/documento/{d.Id}")" data-acao="imprimir-documento">Imprimir</Botao>
+            </div>
+            }
         </div>
     }
     @if (PodeEditar)
@@ -56,8 +73,8 @@
                 {
                     case TipoDeDocumentoClinico.ReceitaDeControleEspecial:
                         <Campo Rotulo="Medicamentos (um por linha)" Id="doc-itens" Erro="@_r?.Erro("Itens")" Dica="Nome, dose e quantidade por extenso. Sai em 2 vias: farmácia e paciente.">
-                            <textarea class="entrada" id="doc-itens" rows="6" value="@_itens" @oninput="e => _itens = e.Value?.ToString()"
-                                      placeholder="Sertralina 50 mg, 30 (trinta) comprimidos. Tomar 1 pela manhã." data-campo-itens-controle></textarea>
+                            <AreaDeTexto class="entrada" id="doc-itens" @bind-Valor="_itens" rows="6"
+                                      placeholder="Sertralina 50 mg, 30 (trinta) comprimidos. Tomar 1 pela manhã." data-campo-itens-controle />
                         </Campo>
                         <CDML.Web.Telas.Consultorio.Clinico.AvisoDeNotificacao Itens="@_itens" />
                         break;
@@ -72,7 +89,7 @@
                         }
                         <Campo Rotulo="@(t == TipoDeDocumentoClinico.Encaminhamento ? "Motivo" : "Texto")" Id="doc-texto" Erro="@_r?.Erro("Texto")"
 >
-                            <textarea class="entrada atendimento-texto" id="doc-texto" rows="8" value="@_texto" @oninput="e => _texto = e.Value?.ToString()" data-campo-texto-doc></textarea>
+                            <AreaDeTexto class="entrada atendimento-texto" id="doc-texto" @bind-Valor="_texto" rows="8" data-campo-texto-doc />
                         </Campo>
                         @if (t != TipoDeDocumentoClinico.TermoDeConsentimento)
                         {
@@ -107,6 +124,33 @@
     [Parameter] public Guid? PacienteId { get; set; }
 
     private bool _fluxo;
+
+    /// <summary>v119 "Corrigir": o rascunho do documento emitido; o fluxo abre no Texto e, ao emitir, o antigo fica cancelado, apontando para o novo.</summary>
+    private RascunhoDoDocumento? _correcao;
+    private bool _corrigirLigado = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _corrigirLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoLaudo.CorrigirDocumento); }
+#pragma warning disable CA1031 // sem a leitura do recurso, o botão continua (o núcleo confere quem corrige)
+        catch (Exception ex) { Log.LogWarning(ex, "Atendimento: leitura do recurso Corrigir falhou"); }
+#pragma warning restore CA1031
+    }
+
+    private async Task CorrigirAsync(Guid documentoId)
+    {
+        try
+        {
+            _correcao = await Profissionais.CorrigirAsync(documentoId);
+            if (_correcao is null) { Notificacoes.Erro("Este documento não pode ser corrigido: já foi cancelado, ou só quem o emitiu corrige."); return; }
+            _fluxo = true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Atendimento: corrigir {Id} falhou", documentoId);
+            Notificacoes.Erro("O documento não foi lido para corrigir. Tente de novo.");
+        }
+    }
 
     /// <summary>Quem atende: o {profissional} do modelo.</summary>
     [Parameter] public string? Profissional { get; set; }
@@ -181,7 +225,7 @@
     private async Task EmitirAsync()
     {
         if (_tipo is not { } t) return;
-        if (!await Dialogos.ConfirmarAsync(Paciente is { Length: > 0 } quem ? $"{Emitir(t)} para {quem}?" : $"{Emitir(t)}?", "Sai com número e não se edita; para corrigir, cancele na Central de documentos e emita outro.", Emitir(t), perigo: true)) return;
+        if (!await Dialogos.ConfirmarAsync(Paciente is { Length: > 0 } quem ? $"{Emitir(t)} para {quem}?" : $"{Emitir(t)}?", "Sai com número e não se edita; para corrigir, use \"Corrigir\": sai outro número e este fica cancelado.", Emitir(t), perigo: true)) return;
         var informado = new DocumentoInformado(t, Vazio(_titulo), Vazio(_texto), Vazio(_especialidade), Vazio(_cid), _cidAutorizado,
             t == TipoDeDocumentoClinico.ReceitaDeControleEspecial ? Linhas(_itens) : null, _modeloId);
         var r = await Servico.EmitirAsync(AtendimentoId, informado);

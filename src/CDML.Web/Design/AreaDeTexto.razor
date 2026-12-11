@@ -1,0 +1,51 @@
+@* v119 (defeito da produção, 10/12/2026): o campo de texto longo padrão (laudo, evolução, documentos, modelos, recados, motivos).
+   O médico do ultrassom digitava o laudo e o cursor pulava sozinho para o fim do texto. A causa: o campo era escrito à mão,
+   value="@x" + @oninput. Nesse padrão o Blazor não sabe o que o navegador já tem (só o @bind avisa o servidor, com o valor que
+   veio na tecla). Então, a cada tecla, o servidor mandava de volta o valor que processou. Com a rede da clínica lenta, esse valor
+   chegava velho, algumas teclas atrás do navegador, e era regravado no campo: o navegador põe o cursor no fim e as letras
+   digitadas nesse meio tempo vão para lá (ou somem). Aqui o @bind (oninput) mantém o servidor igual ao navegador, e o campo
+   só é regravado quando a TELA põe outro texto (modelo, limpar, o que voltou da queda), nunca com o eco do que a pessoa digitou.
+   Robô: CursorNoTextoLongoTests (digita no meio de um texto longo com 300 ms de atraso em cada mão). Uso:
+   <AreaDeTexto class="entrada" id="x" rows="6" @bind-Valor="_texto" /> ou Valor="@_t" ValorChanged="v => { _t = v; ... }". *@
+<textarea @ref="Elemento" @bind:get="_naTela" @bind:set="DigitarAsync" @bind:event="oninput" @onkeydown:preventDefault="ImpedirTecla" @attributes="Atributos"></textarea>
+
+@code {
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public EventCallback<string?> ValorChanged { get; set; }
+
+    /// <summary>Os atributos do textarea (id, class, rows, maxlength, placeholder, aria-*, data-*): passam como vieram.</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
+
+    /// <summary>Impede o efeito da tecla no campo (ex.: Enter envia a conversa em vez de pular linha). A tela trata a tecla com
+    /// @onkeydown, que passa direto ao textarea.</summary>
+    [Parameter] public bool ImpedirTecla { get; set; }
+
+    /// <summary>O textarea, para a tela pôr o foco nele.</summary>
+    public ElementReference Elemento { get; private set; }
+
+    public ValueTask FocarAsync() => Elemento.FocusAsync();
+
+    // A guarda de eco: o pai devolvendo o ÚLTIMO texto que este campo mandou é eco (o campo já tem isso) e não regrava o campo.
+    // Qualquer outro valor é a tela pondo texto por conta própria e entra SEMPRE: modelo, limpar depois de enviar (chat, CRM,
+    // recado), ou um texto que já esteve no campo antes. Revisão da Qualidade (11/12): a guarda antiga lembrava tudo o que fora
+    // digitado e ignorava o "limpar" de quem um dia apagou tudo; no CRM, a tecla seguinte ao Enter mandava de novo a resposta ao
+    // paciente. Eco velho (uma tecla atrás) não existe aqui: toda tela que usa o campo guarda o valor no mesmo evento da tecla,
+    // então o pai redesenha com o último valor mandado.
+    private string? _naTela, _doPai, _enviado;
+
+    protected override void OnInitialized() => _naTela = _doPai = _enviado = Valor;
+
+    protected override void OnParametersSet()
+    {
+        if (string.Equals(Valor, _doPai, StringComparison.Ordinal)) return;
+        _doPai = Valor;
+        if (string.Equals(Valor, _enviado, StringComparison.Ordinal)) return;
+        _naTela = _enviado = Valor;
+    }
+
+    private async Task DigitarAsync(string? texto)
+    {
+        _naTela = _enviado = texto;
+        await ValorChanged.InvokeAsync(texto);
+    }
+}

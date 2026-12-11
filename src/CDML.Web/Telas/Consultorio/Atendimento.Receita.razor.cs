@@ -13,7 +13,7 @@ namespace CDML.Web.Telas.Consultorio;
 /// </summary>
 public partial class Atendimento
 {
-    private ElementReference _campoDosItens;
+    private CDML.Web.Design.AreaDeTexto? _campoDosItens;
 
     // M6 (v118): "Emitir receita" na aba Receita vazia de um atendimento finalizado. Só quem atendeu (PodeAdendar), com o recurso
     // "Documento sem atendimento" ligado, e nunca no atendimento marcado como lançado no paciente errado (A7).
@@ -34,7 +34,7 @@ public partial class Atendimento
         await Task.Yield();
         try
         {
-            await _campoDosItens.FocusAsync();
+            if (_campoDosItens is not null) await _campoDosItens.FocarAsync();
         }
         catch (JSException) { }
         catch (JSDisconnectedException) { }
