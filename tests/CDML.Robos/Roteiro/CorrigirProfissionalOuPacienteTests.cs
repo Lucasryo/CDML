@@ -36,13 +36,15 @@ public sealed class CorrigirProfissionalOuPacienteTests(AmbienteDosRobos ambient
             var gravar = popout.Locator("[data-acao=confirmar-correcao]");
             await AbrirACorrecaoAsync(p, linha);
 
-            s.Passo("com conta no caixa, o aviso vem no topo ao abrir, e os campos e Gravar a correção ficam travados");
+            s.Passo("com conta no caixa, o aviso vem no topo ao abrir, os campos ficam travados e o rodapé só tem Fechar");
             await Expect(popout).ToContainTextAsync(paciente);
             await Expect(popout.Locator("[data-bloqueio-da-conta]")).ToHaveTextAsync(CDML.Aplicacao.Recepcao.ContaNaCorrecaoProvisoria.FraseDaConta);
             await Expect(popout.Locator("[data-campos-da-correcao]")).ToHaveAttributeAsync("disabled", "");
             await Expect(popout.Locator("#ch-motivo")).ToBeDisabledAsync();
-            await Expect(gravar).ToHaveTextAsync("Gravar a correção");
-            await Expect(gravar).ToBeDisabledAsync();
+            await Expect(popout.Locator("#ch-profissional")).ToBeDisabledAsync();
+            await Expect(gravar).ToHaveCountAsync(0);
+            await Expect(popout.Locator("[data-acao=fechar-correcao]")).ToHaveTextAsync("Fechar");
+            await Expect(popout.GetByRole(Microsoft.Playwright.AriaRole.Button, new() { Name = "Voltar", Exact = true })).ToHaveCountAsync(0);
             await Expect(popout.Locator("[data-previa-da-correcao]")).ToHaveCountAsync(0);
             await s.ConferirAsync($"corrigir profissional ou paciente, com conta no caixa ({largura})");
             await CapturarAsync(p, $"v118-corrigir-horario-conta-{largura}.png");

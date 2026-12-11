@@ -30,7 +30,7 @@ public class CorrigirProfissionalOuPacienteTelaTests : ContextoDasTelas
             NaFila(t, () => t.Find("[data-acao=corrigir-profissional-ou-paciente]").Click());
             Esperar(t, () => t.FindAll("[data-correcao-do-horario] #ch-motivo, [data-correcao-bloqueada]").Count > 0);
             if (t.FindAll("[data-correcao-do-horario] [data-bloqueio-da-conta]").Count > 0 == comConta) return t;
-            NaFila(t, () => t.FindAll("[data-correcao-do-horario] button").First(b => b.TextContent.Trim() == "Voltar").Click());
+            NaFila(t, () => t.FindAll("[data-correcao-do-horario] button").First(b => b.TextContent.Trim() is "Voltar" or "Fechar").Click());
             Esperar(t, () => t.FindAll("[data-correcao-do-horario]").Count == 0);
         }
 
@@ -45,8 +45,9 @@ public class CorrigirProfissionalOuPacienteTelaTests : ContextoDasTelas
         aviso.TextContent.Should().Contain("Peça a correção ao financeiro").And.NotContain("ainda não está pronta");
         t.FindAll("[data-previa-da-correcao] [data-bloqueio-da-conta]").Should().BeEmpty("o aviso fica fora do resumo (sem cartão dentro de cartão)");
         t.Find("[data-campos-da-correcao]").HasAttribute("disabled").Should().BeTrue("a pessoa não preenche o que não vai poder gravar");
-        t.Find("[data-acao=confirmar-correcao]").HasAttribute("disabled").Should().BeTrue();
-        t.Find("[data-acao=confirmar-correcao]").TextContent.Trim().Should().Be("Gravar a correção");
+        t.FindAll("[data-acao=confirmar-correcao]").Should().BeEmpty("bloqueada pela conta, não há o que gravar (Design, [M])");
+        t.FindAll("[data-correcao-do-horario] button").Where(b => b.TextContent.Trim() == "Voltar").Should().BeEmpty();
+        t.Find("[data-acao=fechar-correcao]").TextContent.Trim().Should().Be("Fechar");
     }
 
     [Fact]
@@ -61,6 +62,7 @@ public class CorrigirProfissionalOuPacienteTelaTests : ContextoDasTelas
         t.FindAll("[data-previa-da-correcao]").Should().BeEmpty("sem nada mudado não há prévia");
         t.Find("[data-acao=confirmar-correcao]").HasAttribute("disabled").Should().BeTrue("prova negativa: sem mudança não se grava");
         t.Find("[data-acao=confirmar-correcao]").ClassList.Should().Contain("botao--principal");
+        t.Find("[data-acao=confirmar-correcao]").TextContent.Trim().Should().Be("Gravar a correção");
 
         NaFila(t, () => t.FindAll("[data-correcao-do-horario] button").First(b => b.TextContent.Trim() == "Voltar").Click());
         Esperar(t, () => t.FindAll("[data-correcao-do-horario]").Count == 0);

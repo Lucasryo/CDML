@@ -42,7 +42,8 @@
         }
     </ChildContent>
     <Rodape>
-        @if (_tela?.Bloqueio is not null || _falhou)
+        @* Bloqueada (pelo horário ou pela conta): só "Fechar"; não há o que gravar (revisão do Design, [M]). *@
+        @if (_tela?.Bloqueio is not null || _tela?.BloqueioDaConta is not null || _falhou)
         {
             <Botao Tipo="principal" OnClick="FecharAsync" data-acao="fechar-correcao">Fechar</Botao>
         }
