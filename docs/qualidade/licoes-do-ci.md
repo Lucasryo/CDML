@@ -673,3 +673,13 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - O seletor da folha diz de quem é a folha (`article.documento-clinico[data-documento=Laudo]`), e o que está dentro dela se procura a partir dela (`folha.Locator(...)`), nunca com `.First` na página toda.
   - O mesmo vale para `MedidasNoLaudo` e `DocumentoSemAtendimento`, que tinham a mesma espera.
 - Como provar: tire a assinatura da folha impressa só na máquina, sem commit (`AssinanteId="(Guid?)null"` em `ImpressaoDoDocumento.razor`). O robô velho cai nas 4 larguras com o mesmo "Element is not attached to the DOM" do CI, porque media a assinatura do pop-out. O novo cai com "expected to be attached" na folha impressa, que é a frase certa. Sem a mudança, os dois passam.
+
+## 104. "Página 1 de 1": a medida é feita na TELA, então a folha da tela tem as medidas do papel
+- O que aconteceu (CI da v118, 5º run): `recibo-anual-ir: uma página só com "Página 1 de 1"`. O `cdml-folha.js` decide a numeração medindo a folha na tela, mas a compactação do recibo do IR e a altura da linha (40 px da `.tabela--compacta` na tela) só mudavam em `@media print`, e o zoom do celular fazia a folha medir uns 4% a mais. Perto de uma página, a tela contava 2 e o PDF saía com 1.
+- Por que só às vezes: o robô abria o recibo de "um dos 8 primeiros pacientes", e a ordem muda a cada prévia (ora sem recibo e sem prova, ora um recibo de outro tamanho).
+- Regra:
+  - Regra de CSS que muda ALTURA dentro de `.declaracao` ou `.recibo-ir` vale na tela e no papel; em `@media print` fica só o que tira moldura, cor e margem.
+  - Medida de folha sem zoom e na largura da A4.
+  - Regra de "quantas páginas" se prova na borda: acrescente linhas até passar para a 2ª folha e confira cada tamanho (no computador e no celular), sem depender do dado do dia.
+  - Robô escolhe o paciente das sementes pela busca, nunca "um dos primeiros da lista"; não achar a folha é falha, não aviso no console.
+- Como provar: `FullyQualifiedName~Recibo_anual_na_borda|FullyQualifiedName~Folhas_da_recepcao`; com o `impressao-a4.css` e o `cdml-folha.js` antigos os dois caem.

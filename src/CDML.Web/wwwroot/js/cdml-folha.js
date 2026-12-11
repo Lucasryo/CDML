@@ -12,17 +12,18 @@
   var semCaixas = typeof window.CSSMarginRule === 'undefined' || /Edg\//.test(navigator.userAgent);
   if (semCaixas) document.documentElement.classList.add('impressao-sem-caixas');
   // A altura do conteúdo da folha em mm, medida na largura de uma A4 (a folha num pop-out é mais estreita na tela e quebraria mais
-  // linhas que no papel) e sem a altura mínima de A4 da tela. Mudança só durante a medida, sem pintura no meio.
+  // linhas que no papel), sem a altura mínima de A4 da tela e sem o zoom do celular (reduzida, a folha mede uns 4% a mais que no
+  // papel). Mudança só durante a medida, sem pintura no meio.
   function alturaMm(f) {
-    var antes = [f.style.minHeight, f.style.width, f.style.maxWidth];
-    f.style.minHeight = '0px'; f.style.width = 'var(--folha-a4-largura)'; f.style.maxWidth = 'none';
+    var antes = [f.style.minHeight, f.style.width, f.style.maxWidth, f.style.zoom];
+    f.style.minHeight = '0px'; f.style.width = 'var(--folha-a4-largura)'; f.style.maxWidth = 'none'; f.style.zoom = '1';
     var primeiro = f.firstElementChild, fim = 0;
     for (var c = f.firstElementChild; c; c = c.nextElementSibling) {
       if (c.offsetParent === null && getComputedStyle(c).position !== 'fixed') continue;
       var r = c.getBoundingClientRect(); if (r.height > 0 && r.bottom > fim) fim = r.bottom;
     }
     var topo = primeiro ? primeiro.getBoundingClientRect().top : 0, largura = primeiro ? primeiro.getBoundingClientRect().width : 0;
-    f.style.minHeight = antes[0]; f.style.width = antes[1]; f.style.maxWidth = antes[2];
+    f.style.minHeight = antes[0]; f.style.width = antes[1]; f.style.maxWidth = antes[2]; f.style.zoom = antes[3];
     return largura > 0 ? (fim - topo) / largura * LARGURA_MM : 0;
   }
   function paginas(f) { return Math.max(1, Math.ceil((alturaMm(f) - 1) / UTIL_MM)); }

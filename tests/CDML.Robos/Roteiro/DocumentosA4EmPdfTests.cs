@@ -383,41 +383,39 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
     }
 
     /// <summary>
-    /// O recibo anual de um paciente que pagou no balcão: abre o de cada paciente (e cada ano oferecido) até achar um com
-    /// pagamentos; o vazio não tem folha nem botão de imprimir.
+    /// O recibo anual de um paciente das sementes, achado pela busca: a ordem da lista muda a cada prévia, e "os 8 primeiros" ora
+    /// tinham pagamento, ora não (o recibo ficava sem prova, ou mudava de tamanho de um CI para o outro). A Rosângela pagou ao
+    /// longo do ano; o Otávio é a reserva dos primeiros dias de janeiro. O vazio não tem folha nem botão de imprimir.
     /// </summary>
     private async Task ReciboAnualAsync(Sessao s)
     {
+        if (await AbrirReciboAnualAsync(s)) await ProvarAsync(s, "recibo-anual-ir");
+        else _falhas.Add("recibo-anual-ir: os pacientes das sementes não têm pagamento no balcão");
+    }
+
+    private static async Task<bool> AbrirReciboAnualAsync(Sessao s)
+    {
         var p = s.Pagina;
-        await PeloMenuAsync(s, "/recepcao/pacientes");
-        var total = Math.Min(8, await p.Locator("main tbody tr[data-linha]").CountAsync());
-        for (var i = 0; i < total; i++)
+        foreach (var nome in new[] { "Rosângela Vilar Pacheco", "Otávio Rezende Lima" })
         {
             await PeloMenuAsync(s, "/recepcao/pacientes");
             await FecharTudoAsync(p);
-            await p.Locator("main tbody tr[data-linha]").Nth(i).ClickAsync();
+            await p.GetByLabel("Nome, CPF, fone ou nascimento").First.FillAsync(nome);
+            var linha = p.Locator("main tbody tr[data-linha]").Filter(new() { HasText = nome });
+            await Expect(linha.First).ToBeVisibleAsync(new() { Timeout = 20_000 });
+            await linha.First.ClickAsync();
             await s.EsperarAsync();
             var link = p.Locator(".sobreposto [data-acao=recibo-ir]").First;
-            if (await link.CountAsync() == 0) continue;
+            await Expect(link).ToBeAttachedAsync(new() { Timeout = 20_000 });
             await link.EvaluateAsync("e => e.click()");
             await Expect(p).ToHaveURLAsync(ReciboIr(), new() { Timeout = 20_000 });
             await s.EsperarAsync();
-            foreach (var ano in await p.Locator("[data-ano] option").EvaluateAllAsync<string[]>("o => o.map(x => x.value)"))
-            {
-                if (await p.Locator("article.recibo-ir").CountAsync() > 0) break;
-                await p.Locator("[data-ano]").SelectOptionAsync(ano);
-                await s.EsperarAsync();
-            }
-
-            if (await p.Locator("article.recibo-ir").CountAsync() > 0)
-            {
-                await ProvarAsync(s, "recibo-anual-ir");
-                return;
-            }
+            // A folha (ou o vazio) chega depois da navegação; contar antes disso dizia "sem pagamento".
+            await Expect(p.Locator("article.recibo-ir, [data-recibo-vazio]")).ToHaveCountAsync(1, new() { Timeout = 20_000 });
+            if (await p.Locator("article.recibo-ir").CountAsync() > 0) return true;
         }
 
-        // A prévia pode não ter paciente com pagamento no ano (o recibo vazio não tem folha nem botão de imprimir): fica anotado.
-        Console.WriteLine("recibo-anual-ir: nenhum paciente da prévia com pagamento no balcão (o recibo vazio não imprime)");
+        return false;
     }
 
     /// <summary>Pacientes pelo menu, com o pop-out do primeiro paciente aberto (a tela pode reabrir sozinha o último escolhido).</summary>
