@@ -1680,6 +1680,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("CorrigeId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("EmitidoEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -1714,6 +1717,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.Property<int>("Sequencia")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("SubstituidoPorId")
+                        .HasColumnType("uuid");
 
                     b.Property<int>("Tipo")
                         .HasColumnType("integer");

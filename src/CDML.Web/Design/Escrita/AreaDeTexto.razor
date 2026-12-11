@@ -1,3 +1,4 @@
+@namespace CDML.Web.Design
 @* v119 (defeito da produção, 10/12/2026): o campo de texto longo padrão (laudo, evolução, documentos, modelos, recados, motivos).
    O médico do ultrassom digitava o laudo e o cursor pulava sozinho para o fim do texto. A causa: o campo era escrito à mão,
    value="@x" + @oninput. Nesse padrão o Blazor não sabe o que o navegador já tem (só o @bind avisa o servidor, com o valor que

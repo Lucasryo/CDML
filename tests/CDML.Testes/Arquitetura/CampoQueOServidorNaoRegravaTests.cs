@@ -41,12 +41,12 @@ public partial class CampoQueOServidorNaoRegravaTests
     public void Todo_texto_longo_e_o_AreaDeTexto()
     {
         var achados = TelasInterativas()
-            .Where(t => t.Relativo != "src/CDML.Web/Design/AreaDeTexto.razor")
+            .Where(t => t.Relativo != "src/CDML.Web/Design/Escrita/AreaDeTexto.razor")
             .SelectMany(t => AreaCrua().Matches(t.Codigo).Select(m => $"{t.Relativo}:{FontesDoRepositorio.Linha(t.Codigo, m.Index)}"))
             .ToList();
 
         achados.Should().BeEmpty(
-            "o campo de texto longo existe uma vez (Design/AreaDeTexto.razor), com a guarda contra o eco do servidor: use " +
+            "o campo de texto longo existe uma vez (Design/Escrita/AreaDeTexto.razor), com a guarda contra o eco do servidor: use " +
             "<AreaDeTexto class=\"entrada\" id=\"...\" @bind-Valor=\"_x\" rows=\"6\" />");
     }
 }
