@@ -269,7 +269,9 @@ public sealed partial class CentralDeRelatorios
         // Bloco 8. Desconto e estorno.
         var descontos = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.Data >= desde && r.Data <= dia && r.EstornadoEm == null && r.Desconto > 0)
             .Select(r => new { r.Data, r.Desconto }), ct).ConfigureAwait(false);
-        int EstornosQtd(Corte c) => c.Linhas.Where(l => l.Lancamento.Tipo == TipoDoLancamentoDoDia.Estorno).Select(l => l.Lancamento.Id).Distinct().Count();
+        // v118 (A9): o desfazer (valor negativo) tira um da contagem, como já tira o valor.
+        int EstornosQtd(Corte c) => Math.Max(0, c.Linhas.Where(l => l.Lancamento.Tipo == TipoDoLancamentoDoDia.Estorno).GroupBy(l => l.Lancamento.Id)
+            .Sum(g => g.First().Lancamento.Valor < 0 ? -1 : 1));
         decimal EstornosValor(Corte c) => c.Linhas.Where(l => l.Lancamento.Tipo == TipoDoLancamentoDoDia.Estorno).Sum(l => l.Lancamento.Valor);
         tabelas.Add(new TabelaDoRelatorio("Desconto e estorno", colunasItem,
         [
@@ -475,7 +477,7 @@ public sealed partial class CentralDeRelatorios
         var doBalcao = (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().SelectMany(r => r.Partes).Where(x => referidos.Contains(x.MovimentoId)).Select(x => x.MovimentoId), ct)
             .ConfigureAwait(false)).ToHashSet();
         doBalcao.UnionWith(await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => referidos.Contains(m.Id)
-                && (m.Observacao == LeituraDasEntradasESaidas.ObservacaoDaVendaDePacote || (m.Observacao != null && m.Observacao.StartsWith(Movimento.ObservacaoDoAjusteDeForma))))
+                && (m.Observacao == LeituraDasEntradasESaidas.ObservacaoDaVendaDePacote || (m.Observacao != null && m.Observacao.StartsWith(Movimento.PrefixoDoAjusteDeForma))))
             .Select(m => m.Id), ct).ConfigureAwait(false));
         // v106: a devolução de parte do comprovante é do balcão (a leitura das entradas e saídas já a abate, na forma em que saiu).
         doBalcao.UnionWith(await Dados.ListarAsync(Dados.Ler<DevolucaoNoBalcao>().Where(d => referidos.Contains(d.MovimentoId)).Select(d => d.MovimentoId), ct).ConfigureAwait(false));

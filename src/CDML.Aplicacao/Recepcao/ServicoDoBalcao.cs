@@ -462,7 +462,7 @@ public sealed partial class ServicoDoBalcao(IDadosDoFinanceiro dados, IUsuarioAt
             return null;
         }
 
-        return await MontarAsync(r, ct).ConfigureAwait(false);
+        return await ComCorrecoesAsync(await MontarAsync(r, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
     }
 
     // ───────────── O caixa do balcão ─────────────

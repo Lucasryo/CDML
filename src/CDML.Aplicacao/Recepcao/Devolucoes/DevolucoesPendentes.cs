@@ -186,6 +186,16 @@ public sealed class ServicoDasDevolucoesPendentes(IDadosDoFinanceiro dados, IUsu
         }
     }
 
+    /// <summary>v118: guarda quanto a devolução (saída ou devolução de parte) baixou do "a devolver" da conta, para o desfazer repor.</summary>
+    public static void GuardarBaixaSemSalvar(IDadosDoFinanceiro dados, Titulo titulo, Guid movimentoId, decimal baixa, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(titulo);
+        if (baixa <= 0) return;
+        dados.Adicionar(RegistroDeAuditoria.Novo(AcaoDaBaixaPelaSaida, nameof(Movimento), movimentoId, $"Pendência a devolver baixada pela devolução: {Dinheiro.Formatar(baixa)}",
+            $"{titulo.Id:N}|{baixa.ToString(CultureInfo.InvariantCulture)}", autor, agora));
+    }
+
     /// <summary>A saída desfeita volta a marcar o que ela tinha baixado e devolve à conta o que dela saiu.</summary>
     public static async Task VoltarDaSaidaSemSalvarAsync(IDadosDoFinanceiro dados, Movimento estorno, DateOnly hoje, Autor autor, DateTimeOffset agora, CancellationToken ct)
     {

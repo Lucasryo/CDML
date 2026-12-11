@@ -44,14 +44,19 @@ public partial class ConsultorioNoBancoTests
         await trilha.SaveChangesAsync();
         var gravado = await a.Banco().Set<RegistroDeAuditoria>().CountAsync();
 
-        // A recepção (sem Financeiro.Ver): o que aconteceu, sem conta nem recebimento, e nenhum valor.
-        var daRecepcao = await a.Servico<IServicoDaHistoriaDoHorario>().LerAsync(ag);
+        // A recepção (sem Financeiro.Ver): o que aconteceu e, M2 (v118), o recebimento que ela mesma faz no balcão, com forma e valor;
+        // a conta (lançada, ajustada) e o repasse continuam só para quem vê o financeiro.
+        var historia = await a.Servico<IServicoDaHistoriaDoHorario>().LerAsync(ag);
+        historia.Where(p => p.Dinheiro).Select(p => p.Frase.Replace('\u00A0', ' ')).Should().Equal("Recebido R$ 280,00 em Dinheiro");
+        historia.Select(p => p.Acao).Should().NotContain("repasse.ajuste.devolucao");
+        string.Join(" ", historia.Select(p => p.Frase)).Should().NotContain("Conta a receber");
+        var daRecepcao = historia.Where(p => !p.Dinheiro).ToList();
         daRecepcao.Select(p => p.Frase).Should().Equal(
             "Chegou",
             "Remarcado de 12/11/2026 às 14:00 para 12/11/2026 às 15:00",
             "Presença confirmada",
             "Marcado para 12/11/2026 às 14:00");
-        daRecepcao.Should().OnlyContain(p => !p.Dinheiro && p.Quem == "Joana Recepção" && p.Quando == a.Relogio.Agora);
+        daRecepcao.Should().OnlyContain(p => p.Quem == "Joana Recepção" && p.Quando == a.Relogio.Agora);
         string.Join(" ", daRecepcao.Select(p => p.Frase)).Should().NotContain("R$");
 
         // Quem vê o financeiro: os mesmos passos e mais a conta e o recebimento, com forma e valor.

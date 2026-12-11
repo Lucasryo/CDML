@@ -187,7 +187,7 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
         foreach (var r in await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(x => x.PacienteId == pacienteId && x.EstornadoEm == null), ct).ConfigureAwait(false))
             lista.Add(new DocumentoNoPortal("recibo", r.Id, $"Recibo nº {r.Numero}", r.Data, "Recepção"));
         // Exames de imagem (DICOM em PDF, v84): só os enviados ao portal; o PDF abre em /portal/documentos/imagens/{id}.pdf.
-        foreach (var e in await Dados.ListarAsync(Dados.Ler<ExameDicom>().Where(x => x.PacienteId == pacienteId && x.NoPortal), ct).ConfigureAwait(false))
+        foreach (var e in await Dados.ListarAsync(Dados.Ler<ExameDicom>().Where(x => x.PacienteId == pacienteId && x.NoPortal && x.RemovidoEm == null), ct).ConfigureAwait(false))
             lista.Add(new DocumentoNoPortal(CDML.Aplicacao.Consultorio.Dicom.ExamesDicomNoPortal.Tipo, e.Id, $"Imagens: {e.Descricao}",
                 e.DataDoExame ?? DataNaClinica(e.GuardadoEm), "Clínica"));
         return lista.OrderByDescending(d => d.Data).ThenBy(d => d.Titulo, StringComparer.Create(PtBrLocal, true)).ToList();
@@ -235,7 +235,7 @@ public sealed class ServicoDoPortalDoPaciente(IDadosDoFinanceiro dados, IUsuario
                     new("Valor recebido", rb.Total.ToString("C", PtBrLocal)),
                 ]);
             case CDML.Aplicacao.Consultorio.Dicom.ExamesDicomNoPortal.Tipo:
-                var ex = await Dados.PrimeiroAsync(Dados.Ler<ExameDicom>().Where(x => x.Id == id && x.PacienteId == pacienteId && x.NoPortal), ct).ConfigureAwait(false);
+                var ex = await Dados.PrimeiroAsync(Dados.Ler<ExameDicom>().Where(x => x.Id == id && x.PacienteId == pacienteId && x.NoPortal && x.RemovidoEm == null), ct).ConfigureAwait(false);
                 if (ex is null) return null;
                 var li = new List<LinhaDoDocumento> { new("Exame", ex.Descricao) };
                 if (ex.Modalidade.Length > 0) li.Add(new LinhaDoDocumento("Modalidade", ex.Modalidade));

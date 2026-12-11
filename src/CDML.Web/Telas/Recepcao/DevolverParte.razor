@@ -6,7 +6,7 @@
 @* v106 (dono, 02/12/2026: "estorno parcial para evitar ficar tendo que relançar e ajustar o valor total"): devolver PARTE do
    comprovante, na forma escolhida (PIX recebido pode voltar em dinheiro: sai da gaveta). Três campos (valor, forma, motivo): pop-out
    grande de ação, como o Lançar saída. O resumo diz quanto o comprovante vale agora, quanto volta e quanto fica valendo. O valor vem
-   com o que sobra; a forma, com a do recebimento. A regra mora no motor (ServicoDoBalcao.DevolverParteAsync); aqui só se desenha. *@
+   vazio (v118, LQ9: o valor cheio já escrito virava devolução inteira sem querer); a forma, com a do recebimento. A regra mora no motor (ServicoDoBalcao.DevolverParteAsync); aqui só se desenha. *@
 
 <Flutuante Aberto="RecebimentoId is not null" OnFechar="FecharAsync" Id="devolver-parte" Tipo="modal modal--acao modal--detalhe" Titulo="Devolver parte"
            Subtitulo="@Subtitulo">
@@ -84,7 +84,7 @@
     {
         if (RecebimentoId == _carregado) return;
         _carregado = RecebimentoId;
-        (_possivel, _falhou, _r, _motivo, _chave) = (null, false, null, null, Guid.NewGuid());
+        (_possivel, _falhou, _r, _valor, _motivo, _chave) = (null, false, null, null, null, Guid.NewGuid());
         _forma = FormaSugerida.ToString();
         if (RecebimentoId is not null) await CarregarAsync();
     }
@@ -96,7 +96,6 @@
         try
         {
             _possivel = await Balcao.DevolucaoPossivelAsync(id);
-            _valor = _possivel?.Resta;
             _falhou = _possivel is null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

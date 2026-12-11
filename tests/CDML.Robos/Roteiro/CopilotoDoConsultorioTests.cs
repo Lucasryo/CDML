@@ -88,7 +88,7 @@ public sealed class CopilotoDoConsultorioTests(AmbienteDosRobos ambiente) : Robo
                 var atender = p.Locator("main [data-acao=atender]:not([disabled])");
                 var semChegada = p.Locator("main [data-acao=atender-sem-chegada]:not([disabled])");
                 if (await atender.CountAsync() > 0) await atender.First.ClickAsync();
-                else if (await semChegada.CountAsync() > 0) await semChegada.First.ClickAsync();
+                else if (await semChegada.CountAsync() > 0) await Ajuda.AbrirAtendimentoAsync(p, semChegada.First);
                 else
                 {
                     falhas.Add("Meu dia sem paciente para atender na prévia");

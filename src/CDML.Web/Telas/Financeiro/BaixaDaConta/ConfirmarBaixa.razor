@@ -1,0 +1,94 @@
+@namespace CDML.Web.Telas.Financeiro
+@using CDML.Aplicacao.Financeiro.Contas
+@inject IContasSimplesNaTela Contas
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@* v118 (M3 e M4 do teste de leigo): antes de gravar, a data (hoje já marcado). No receber, também o valor (o saldo já preenchido; quem
+   pagou só uma parte troca) e a forma, num botão por forma (TOP5 item 5: a forma nunca é adivinhada). *@
+
+<Flutuante Aberto="Conta is not null" OnFechar="OnVoltar" Id="confirmar-baixa" Tipo="modal modal--dialogo" Titulo="@Titulo" Subtitulo="@Apoio">
+    <ChildContent>
+        @if (Conta is not null)
+        {
+            <div class="pilha g-16" data-confirmar-baixa>
+                @if (_r is { Ok: false } r && r.Erro("Data") is null && r.Erro("Valor") is null) {<Aviso Tipo="erro">@(r.Erros.Values.FirstOrDefault() ?? r.Mensagem)</Aviso>}
+                @if (!Pagar)
+                {
+                    <CampoDinheiro Rotulo="Valor recebido" Id="cb-valor" Valor="_valor" ValorChanged="v => { _valor = v; _r = null; _faltaValor = false; }"
+                                   Erro="@(_faltaValor ? "Digite quanto foi recebido." : _r?.Erro("Valor"))" Dica="Pagou só uma parte? Troque o valor: o resto continua em aberto." />
+                }
+                <CampoData Rotulo="@(Pagar ? "Data do pagamento" : "Data do recebimento")" Id="cb-data" Valor="_data" ValorChanged="v => { _data = v; _r = null; _faltaData = false; }"
+                           Maximo="Relogio.Hoje" Erro="@(_faltaData ? "Diga a data." : _r?.Erro("Data"))" />
+                @if (!Pagar)
+                {
+                    @if (Formas.Count == 0)
+                    {
+                        <Aviso Tipo="atencao">Nenhuma forma de pagamento ativa: cadastre em Configuração › Cadastros › Formas de pagamento.</Aviso>
+                    }
+                    else
+                    {
+                        <div class="pilha g-8" role="group" aria-label="Como pagou? Clique na forma para registrar." data-formas-do-receber>
+                            <span class="t-12 suave">Como pagou? Clicar na forma já registra.</span>
+                            @foreach (var forma in Formas)
+                            {
+                                <Botao Tipo="@(forma.Id == Conta.FormaSugeridaId ? "principal" : "secundario")" Largo="true" OnClick="() => GravarAsync(forma.Id, forma.Nome)"
+                                       RotuloAoGravar="Recebendo…" data-forma="@forma.Nome">@forma.Nome</Botao>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        }
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="OnVoltar">Voltar</Botao>
+        @if (Pagar && Conta is { } c)
+        {
+            <Botao Tipo="principal" Icone="check" OnClick="() => GravarAsync(c.FormaSugeridaId, c.FormaSugerida)" RotuloAoGravar="Pagando…" data-acao="confirmar-pagamento">Pagar @Formato.Dinheiro(c.Saldo)</Botao>
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>A conta a pagar ou receber; nulo, fechado.</summary>
+    [Parameter] public ContaNaLista? Conta { get; set; }
+    [Parameter] public bool Pagar { get; set; }
+    [Parameter] public IReadOnlyList<FormaParaEscolher> Formas { get; set; } = [];
+    [Parameter] public EventCallback OnVoltar { get; set; }
+    [Parameter] public EventCallback<BaixaFeita> OnFeito { get; set; }
+
+    private Guid? _aberta;
+    private Guid _chave;
+    private DateOnly? _data;
+    private decimal? _valor;
+    private bool _faltaData, _faltaValor;
+    private ResultadoDaAcao? _r;
+
+    private string Titulo => Conta is not { } c ? "Confirmar" : Pagar ? $"Pagar {c.Quem}?" : $"Receber de {c.Quem}";
+
+    private string? Apoio => Conta is not { } c ? null : Pagar
+        ? string.Concat(ContasSimples.SemOQuem(c.Descricao, c.Quem) is { } oQue ? $"{char.ToUpper(oQue[0], System.Globalization.CultureInfo.CurrentCulture)}{oQue[1..]}. " : null,
+            c.ContaSugerida is { } de ? $"Sai de {de}" : "Sai da conta padrão", c.FormaSugerida is { } por ? $", por {por}." : ".")
+        : $"Falta receber {Formato.Dinheiro(c.Saldo)}{(c.ContaSugerida is { } conta ? $". Entra em {conta}" : null)}.";
+
+    /// <summary>Cada abertura nasce com hoje, o saldo e uma chave só (o duplo clique devolve o mesmo movimento).</summary>
+    protected override void OnParametersSet()
+    {
+        if (Conta?.ParcelaId == _aberta) return;
+        _aberta = Conta?.ParcelaId;
+        (_chave, _data, _valor, _faltaData, _faltaValor, _r) = (Guid.NewGuid(), Relogio.Hoje, Conta?.Saldo, false, false, null);
+    }
+
+    private async Task GravarAsync(Guid? formaId, string? forma)
+    {
+        if (Conta is not { } c) return;
+        (_faltaData, _faltaValor) = (_data is null, !Pagar && _valor is null);
+        if (_faltaData || _faltaValor) return;
+        var valor = Pagar ? c.Saldo : _valor!.Value;
+        var data = _data!.Value;
+        _r = await Contas.PagarAsync(c.ParcelaId, _chave, formaId, data, Pagar ? null : valor);
+        if (_r.Ok) await OnFeito.InvokeAsync(new BaixaFeita(_r.Id, c, valor, forma, data));
+    }
+
+    /// <summary>O que acabou de ser gravado, para o aviso com o "Desfazer".</summary>
+    public sealed record BaixaFeita(Guid? MovimentoId, ContaNaLista Conta, decimal Valor, string? Forma, DateOnly Data);
+}

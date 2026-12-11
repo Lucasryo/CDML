@@ -107,3 +107,6 @@
 /* v117 (QA de Design, D9): o desenho tem 1040 de largura e encolhe com a tela; em 1024 o texto do eixo caía a ~10 px. De 768 a 1279
    o eixo cresce na mesma razão (1040 ÷ ~830), para ficar em 12 px na tela; abaixo de 768 vale o x3 do celular.css. */
 @media not all and (max-width: 767px) { @media (max-width: 1279px) { .grafico .grafico__eixo { font-size: calc(var(--texto-12) * 1.25); } } }
+/* v118 (Design, A1 [M]): a escolha travada (fieldset desabilitado, como na correção bloqueada pela conta) tem a mesma cara da
+   .entrada:disabled; sem isso o campo de profissional parecia ativo ao lado dos outros, cinza. */
+.escolha:disabled, .escolha:disabled:hover { background: var(--cor-superficie-3); border-color: var(--cor-borda); color: var(--cor-texto-suave); cursor: not-allowed; }

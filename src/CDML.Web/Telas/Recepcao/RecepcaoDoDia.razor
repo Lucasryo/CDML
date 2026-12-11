@@ -239,7 +239,7 @@ else
 
 @* ───────────── Encaixe / chegou sem horário (guia, v88) ───────────── *@
 <CorrigirAtendimento Agendamento="_correcao" OnFechar="() => _correcao = null" OnCorrigido="CorrigidoAsync" /><TrocarFormaDoAtendimento Agendamento="_trocandoForma" Convenios="_convenios" OnFechar="() => _trocandoForma = null" OnFeito="TrocaFeitaAsync" /><CorrigirODia Aberto="_corrigindoODia" Dia="_dia" Itens="@(_leitura.Dado?.Itens ?? [])" OnFechar="() => _corrigindoODia = false" OnCorrigido="CorrigidoAsync" />
-<GuiaDeEncaixe Aberto="_encaixe" OnFechar="() => _encaixe = false" OnEncaixado="EncaixadoAsync" OnRegistrarChegada="ChegadaDoEncaixeAsync" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="TrocaFeitaAsync" /><AcrescentarProcedimento AgendamentoId="_acrescentando" OnFechar="() => _acrescentando = null" OnFeito="TrocaFeitaAsync" /><PacoteDoAtendimento AgendamentoId="_pacoteDoAtendimento?.AgendamentoId" Paciente="@_pacoteDoAtendimento?.Paciente" SemPacote="_pacoteDoAtendimento?.SemPacote == true" OnFechar="() => _pacoteDoAtendimento = null" OnFeito="TrocaFeitaAsync" />
+<GuiaDeEncaixe Aberto="_encaixe" OnFechar="() => _encaixe = false" OnEncaixado="EncaixadoAsync" OnRegistrarChegada="ChegadaDoEncaixeAsync" /><TrocaDoAtendimento AgendamentoId="_trocando" SoValor="_trocandoSoValor" OnFechar="() => _trocando = null" OnFeito="TrocaFeitaAsync" /><CorrecaoDoHorario AgendamentoId="_corrigindoHorario" OnFechar="() => _corrigindoHorario = null" OnFeito="TrocaFeitaAsync" /><AcrescentarProcedimento AgendamentoId="_acrescentando" OnFechar="() => _acrescentando = null" OnFeito="TrocaFeitaAsync" /><PacoteDoAtendimento AgendamentoId="_pacoteDoAtendimento?.AgendamentoId" Paciente="@_pacoteDoAtendimento?.Paciente" SemPacote="_pacoteDoAtendimento?.SemPacote == true" OnFechar="() => _pacoteDoAtendimento = null" OnFeito="TrocaFeitaAsync" />
 
 @if (_mesa.Dado is { } mesaDoPainel)
 {
@@ -262,7 +262,7 @@ else
                  RotuloPrincipal="@RotuloDaChegada(ch)" OnPrincipal="() => PrincipalDaChegadaAsync(ch)" Gravando="@(_gravando ? true : null)" PrincipalDesabilitado="ChegadaTravada(ch)" MotivoDesabilitado="@(LendoAChegada(ch) ? PerguntaDoPagamento.Lendo : PerguntaDoPagamento.AvisoParaEscolher)" OndeFalta="@(LendoAChegada(ch) ? null : "#ch-pagamento")"
                  RotuloAoGravar="Registrando…" Lado="@(_passoDaChegada == PassoReceber ? null : LadoDaChegada(ch))"
                  OnDesfazer="@(PodeDesfazerAChegada(ch) ? Cb(() => DesfazerChegadaAsync(ch)) : default)"
-                 RotuloDesfazer="@($"Desfazer a chegada (até {CDML.Dominio.Recepcao.Agendamento.MinutosParaDesfazerAChegada} min)")">
+                 RotuloDesfazer="Desfazer a chegada">
         @if (_passoDaChegada == PassoConferir)
         {
             @if (ReceberNaChegada(ch) && PodeVenderPacote && HaPacoteQueCobre(ch))
@@ -454,14 +454,6 @@ else
         }
         finally { _gravando = false; _ouvinte?.Retomar(); }   // o aviso que chegou gravando relê agora
     }
-
-    /// <summary>
-    /// O Desfazer do fim (a regra é do motor: Agendamento.DesfazerChegada): aparece enquanto ela pode valer, ou seja, chegada com
-    /// horário, sem chamada e dentro do prazo. Passado o prazo, o motor recusa com a frase dele.
-    /// </summary>
-    private bool PodeDesfazerAChegada(AgendamentoNaTela a) =>
-        _passoDaChegada == PassoPronto && !a.SemHorario && a.ChamadoEm is null && a.Situacao == SituacaoDoAgendamento.Chegou
-        && a.ChegouEm is { } chegou && Relogio.Agora - chegou <= TimeSpan.FromMinutes(CDML.Dominio.Recepcao.Agendamento.MinutosParaDesfazerAChegada);
 
     /// <summary>Desfaz a chegada registrada por engano. O recebimento não volta junto: devolver é Estornar, em Entradas e saídas, com motivo.</summary>
     private async Task DesfazerChegadaAsync(AgendamentoNaTela a)
@@ -878,12 +870,13 @@ else
                 if (chamar && a.ChamadoEm is null) yield return new("chamar", "Chamar", "principal", Cb(() => AgirAsync(a, () => Fila.ChamarAsync(a.AgendamentoId, _sala), "Chamado", null)), Gravando: "Chamando…");
                 if (chegada) yield return new("iniciar", "Iniciar atendimento", chamar && a.ChamadoEm is null ? "secundario" : "principal", Cb(() => AgirAsync(a, () => Servico.IniciarAtendimentoAsync(a.AgendamentoId), "Em atendimento", null)), Gravando: "Gravando…");
                 if (chamar && a.ChamadoEm is not null) yield return new("chamar", "Chamar de novo", "secundario", Cb(() => AgirAsync(a, () => Fila.ChamarAsync(a.AgendamentoId, _sala), null, null)));
-                if (chegada) yield return new("atendido", "Marcar atendido", "texto", Cb(() => AgirAsync(a, () => Servico.MarcarAtendidoAsync(a.AgendamentoId), null, "atendidos")));
+                if (chegada) yield return new("atendido", "Marcar atendido", "texto", Cb(() => MarcarAtendidoAsync(a, null)));
                 if (chegada) yield return new("prioridade", "Corrigir prioridade", "texto", Cb(() => { AbrirPrioridade(a); return Task.CompletedTask; }));
                 if (chegada) yield return new("declaracao", "Declaração de comparecimento", "texto", default, $"recepcao/declaracao/{a.AgendamentoId}");
+                if (chegada && ChegadaDesfazivel(a)) yield return new("desfazer-chegada", "Desfazer a chegada", "texto", Cb(() => DesfazerChegadaNoDetalheAsync(a)), Gravando: "Desfazendo…"); // v118 (M2)
                 break;
             case SituacaoDoAgendamento.EmAtendimento:
-                if (chegada) yield return new("atendido", "Marcar atendido", "principal", Cb(() => AgirAsync(a, () => Servico.MarcarAtendidoAsync(a.AgendamentoId), "Atendido", "atendidos")), Gravando: "Gravando…");
+                if (chegada) yield return new("atendido", "Marcar atendido", "principal", Cb(() => MarcarAtendidoAsync(a, "Atendido")), Gravando: "Gravando…");
                 if (chamar) yield return new("chamar", "Chamar de novo", "texto", Cb(() => AgirAsync(a, () => Fila.ChamarAsync(a.AgendamentoId, _sala), null, null)));
                 if (chegada) yield return new("declaracao", "Declaração de comparecimento", "texto", default, $"recepcao/declaracao/{a.AgendamentoId}");
                 break;
@@ -893,6 +886,10 @@ else
             case SituacaoDoAgendamento.Atendido:
                 if (chegada) yield return new("declaracao", "Declaração de comparecimento", "principal", default, $"recepcao/declaracao/{a.AgendamentoId}");
                 if (chegada && a.SaiuEm is null) yield return new("saida", "Registrar saída", "secundario", Cb(() => AgirAsync(a, () => Fila.RegistrarSaidaAsync(a.AgendamentoId), null, null)));
+                if (AtendidoDesfeitoNaTela.Pode(a, Relogio.Hoje, chegada)) yield return new("desfazer-atendido", AtendidoDesfeitoNaTela.Acao, "texto", Cb(() => DesfazerAtendidoAsync(a, perguntar: true)), Gravando: "Desfazendo…"); // v118 (A3)
+                break;
+            case SituacaoDoAgendamento.Cancelado when ReativarNaTela.Pode(a, Relogio.Agora, agendar): // v118 (M1)
+                yield return new("reativar", ReativarNaTela.Acao, "principal", Cb(() => ReativarAsync(a, perguntar: true)), Gravando: "Reativando…");
                 break;
         }
         foreach (var troca in AcoesDaTroca(a).Concat(AcoesDoGerente(a))) yield return troca; // v100: Trocar atendimento e Ajustar valor (RecepcaoDoDia.Troca.cs); v111: Corrigir atendimento
@@ -945,7 +942,7 @@ else
     }
 
     /// <summary>Grava, mostra o "feito" no botão, e relê; se a linha sai da aba, sai com movimento (L1).</summary>
-    private async Task AgirAsync(AgendamentoNaTela a, Func<Task<ResultadoDaAcao>> acao, string? feito, string? sai, MudancaNaLinha? naHora = null, string? oQue = null)
+    private async Task AgirAsync(AgendamentoNaTela a, Func<Task<ResultadoDaAcao>> acao, string? feito, string? sai, MudancaNaLinha? naHora = null, string? oQue = null, Func<Task>? desfazer = null)
     {
         if (naHora is null ? _gravando : _naHora.Grava(a.AgendamentoId)) return;   // v98-2: com a mudança na hora, a trava é por linha
         if (naHora is null) _gravando = true;
@@ -959,7 +956,7 @@ else
                 return;
             }
 
-            Avisar(a, r.Mensagem);
+            Avisar(a, r.Mensagem, desfazer);
             if (feito is not null)
             {
                 _feito = feito;
@@ -1021,7 +1018,7 @@ else
         if (_cancelando is not { } a) return;
         _rCancelar = await Servico.CancelarAsync(a.AgendamentoId, _motivo);
         if (!_rCancelar.Ok) return;
-        Notificacoes.Sucesso($"{_rCancelar.Mensagem} {a.Paciente}.");
+        Notificacoes.Sucesso($"{_rCancelar.Mensagem} {a.Paciente}.", () => ReativarAsync(a, perguntar: false)); // v118 (M1, B2): pago ou não
         _cancelando = null;
         await CarregarAsync();
     }

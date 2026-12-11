@@ -31,6 +31,9 @@ public interface IPacotesNaTela
 
     Task<IReadOnlyList<PacoteComPedidoDeCancelamento>> PedidosDeCancelamentoAsync(CancellationToken ct = default);
 
+    /// <summary>v118 (A4): o pacote vendido ao paciente errado passa para o certo.</summary>
+    Task<ResultadoDaAcao> TransferirAsync(Guid pacoteId, Guid pacienteId, string? motivo, CancellationToken ct = default);
+
     Task<DevolucaoDoPacote?> ComprovanteDaDevolucaoAsync(Guid pacoteId, CancellationToken ct = default);
 }
 

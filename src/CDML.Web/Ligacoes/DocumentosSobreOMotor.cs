@@ -4,7 +4,7 @@ using CDML.Web.Contratos;
 namespace CDML.Web.Ligacoes;
 
 /// <summary>Os documentos e os modelos do médico sobre o motor (IServicoDosDocumentos e IConsultasDosDocumentos). Só traduz.</summary>
-public sealed class DocumentosSobreOMotor(IServicoDosDocumentos servico, IConsultasDosDocumentos consultas) : IDocumentosNaTela
+public sealed class DocumentosSobreOMotor(IServicoDosDocumentos servico, IConsultasDosDocumentos consultas, IConsultasDosEmitidos emitidos) : IDocumentosNaTela
 {
     private static ResultadoDaAcao Acao(CDML.Aplicacao.Financeiro.Resultado r, string feito, Guid? id = null)
     {
@@ -34,6 +34,12 @@ public sealed class DocumentosSobreOMotor(IServicoDosDocumentos servico, IConsul
     }
 
     public Task<DocumentoClinicoNaTela?> DocumentoAsync(Guid documentoId, CancellationToken ct = default) => consultas.DocumentoAsync(documentoId, ct);
+
+    public Task<EmitidosNaTela> EmitidosAsync(FiltroDeEmitidos filtro, CancellationToken ct = default) => emitidos.EmitidosAsync(filtro, ct);
+
+    public Task<FolhaDoEmitido?> FolhaDoEmitidoAsync(Guid id, CancellationToken ct = default) => emitidos.FolhaAsync(id, ct);
+
+    public Task<bool> RegistrarImpressaoDoEmitidoAsync(Guid id, CancellationToken ct = default) => emitidos.RegistrarImpressaoAsync(id, ct);
 
     public async Task<ResultadoDaAcao> PreencherFichaAsync(Guid atendimentoId, Guid modeloId, IReadOnlyDictionary<string, string?> respostas, CancellationToken ct = default)
     {

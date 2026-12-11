@@ -64,6 +64,6 @@ public class PortasDaClinicaTests : ContextoDasTelas
         outro.RenderComponent<PortaComVisoes>(x => x.Add(c => c.Grupo, PortasDaClinica.RecepcaoDoDia).Add(c => c.Ativa, "lista"))
             .FindAll("[data-porta]").Should().BeEmpty();
         var doMedico = outro.RenderComponent<PortaComVisoes>(x => x.Add(c => c.Grupo, PortasDaClinica.Documentos).Add(c => c.Ativa, "emitir"));
-        doMedico.FindAll("[data-porta=documentos] a").Select(a => a.TextContent.Trim()).Should().Equal("Documentos", "Conferir documento");
+        doMedico.FindAll("[data-porta=documentos] a").Select(a => a.TextContent.Trim()).Should().Equal("Documentos", "Documentos emitidos", "Conferir documento");   // v118: o profissional vê os emitidos dele
     }
 }

@@ -131,6 +131,14 @@ public static class PermissoesDaRecepcao
     public const string TrocarFormaDoAtendimento = "Recepcao.TrocarFormaDoAtendimento";
 
     /// <summary>
+    /// v118 (A1): corrigir no lugar o horário de HOJE lançado com o profissional ou o paciente errado, com motivo. O registro clínico
+    /// acompanha o horário; o dinheiro é do Financeiro. Quem marca é quem erra e quem corrige no mesmo dia.
+    /// </summary>
+    [Permissao("Recepção do dia", "corrigir profissional ou paciente", PerfisDePartida = Balcao, HerdaDe = Agendar,
+        Descricao = "Com motivo, no mesmo dia: corrigir o profissional ou o paciente de um horário lançado errado. Evolução, documentos e anexos acompanham o horário; fica na trilha.")]
+    public const string CorrigirProfissionalOuPaciente = "Recepcao.CorrigirProfissionalOuPaciente";
+
+    /// <summary>
     /// v100 (cliente, 01/12/2026): mudar só o valor de um atendimento já marcado, com motivo (desconto, cortesia, erro de cadastro).
     /// v117 (dono, 07/12/2026): a recepcionista não muda valor; é do Gerente e do Master, como o desconto e o valor fora da tabela. Quem já
     /// tinha na instalação continua: o dono ajusta na tela de Acessos.

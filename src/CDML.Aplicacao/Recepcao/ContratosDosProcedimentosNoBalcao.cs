@@ -22,7 +22,8 @@ public sealed record ProcedimentoJaAcrescentado(Guid Id, string Descricao, int Q
 /// <param name="PodeMudarValor">Tem a permissão de cobrar fora da tabela (ou de ajustar o valor do atendimento).</param>
 /// <param name="ExtraEmAberto">O que está a receber na conta do extra agora; nulo sem conta do extra.</param>
 public sealed record AcrescimoNaTela(Guid AgendamentoId, string Paciente, string Profissional, bool Convenio, string Tabela, string? Bloqueio, bool PodeMudarValor,
-    IReadOnlyList<ProcedimentoParaAcrescentar> Opcoes, IReadOnlyList<ProcedimentoJaAcrescentado> Feitos, decimal? ExtraEmAberto);
+    IReadOnlyList<ProcedimentoParaAcrescentar> Opcoes, IReadOnlyList<ProcedimentoJaAcrescentado> Feitos, decimal? ExtraEmAberto,
+    decimal ADevolverAoPaciente = 0m);
 
 /// <summary>O pedido de acrescentar (a opção pelo Id). <paramref name="ValorUnitario"/> nulo: o da tabela; diferente dele pede o motivo e a permissão.</summary>
 public sealed record AcrescimoInformado(Guid AgendamentoId, Guid OpcaoId, int Quantidade, decimal? ValorUnitario = null, string? Motivo = null);

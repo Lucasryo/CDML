@@ -26,7 +26,7 @@ public sealed class FolhasDoAtendimentoTests(AmbienteDosRobos ambiente) : RoboBa
 
                 s.Passo("abrir um atendimento (Continuar, Atender ou Atender quem ainda não chegou)");
                 var abrir = p.Locator("[data-acao=atender-proximo]:not([disabled]), [data-acao=atender]:not([disabled]), [data-acao=atender-sem-chegada]:not([disabled])").First;
-                await abrir.ClickAsync();
+                await Ajuda.AbrirAtendimentoAsync(p, abrir);
                 await p.WaitForURLAsync("**/consultorio/atendimento/**");
                 await s.EsperarAsync();
 

@@ -50,5 +50,7 @@ public sealed partial class RecepcaoDaPrevia
         public Task<FolhaDoExameDicom?> FolhaAsync(Guid exameId, CancellationToken ct = default) => servico.FolhaAsync(exameId, ct);
         public Task<Stream?> ImagemAsync(Guid exameId, int ordem, CancellationToken ct = default) => servico.ImagemAsync(exameId, ordem, ct);
         public Task<Stream?> PdfAsync(Guid exameId, CancellationToken ct = default) => servico.PdfAsync(exameId, ct);
+        public Task<Resultado> MoverAsync(Guid exameId, Guid pacienteId, string? motivo, CancellationToken ct = default) => servico.MoverAsync(exameId, pacienteId, motivo, ct);
+        public Task<Resultado> RemoverAsync(Guid exameId, string? motivo, CancellationToken ct = default) => servico.RemoverAsync(exameId, motivo, ct);
     }
 }

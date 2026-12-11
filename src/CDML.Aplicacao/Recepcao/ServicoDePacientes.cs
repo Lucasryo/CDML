@@ -236,6 +236,13 @@ public sealed partial class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuari
             join cm in Dados.Ler<Contraparte>() on m.Id equals cm.Id
             select new MescladoNaFicha(m.Id, cm.Nome, m.MescladoEm!.Value, m.MescladoPorNome ?? string.Empty), ct).ConfigureAwait(false);
 
+        PedidoDeMesclaNaFicha? pedido = null;
+        if (f is { MesclaPedidaComId: { } dupId, MesclaPedidaEm: { } pedidoEm })
+        {
+            var dup = await Dados.PrimeiroAsync(Dados.Ler<Contraparte>().Where(x => x.Id == dupId).Select(x => x.Nome), ct).ConfigureAwait(false);
+            pedido = new PedidoDeMesclaNaFicha(dupId, dup ?? "Cadastro não encontrado", f.MotivoDoPedidoDeMescla ?? string.Empty, pedidoEm, f.MesclaPedidaPorNome ?? string.Empty);
+        }
+
         // A autorização das guias: a recepção vê só "com senha"/"sem senha"; o faturamento vê número, senha e situação. Nunca valor.
         var detalhe = Usuario.Pode(PermissoesDoFaturamento.Ver);
         var guias = (await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => g.PacienteId == pacienteId)
@@ -252,7 +259,7 @@ public sealed partial class ServicoDePacientes(IDadosDoFinanceiro dados, IUsuari
         return new FichaDoPaciente(c.Id, dados, c.DocumentoFormatado, nascimento is { } n ? Paciente.Idade(n, hoje) : null, Paciente.MenorDeIdade(nascimento, hoje),
             c.Consentimento.RegistradoEm, c.Consentimento.RegistradoPor, carteirinhas, agendamentos, f?.CriadoPorNome ?? "Cadastro do financeiro", f?.CriadoEm ?? c.CriadaEm,
             agendamentos.Count(a => a.Situacao == SituacaoDoAgendamento.Faltou), agendamentos.Count(a => a.Situacao == SituacaoDoAgendamento.Cancelado),
-            declaracoes, contatos, guias, detalhe, f?.PreCadastro ?? false, mesclados);
+            declaracoes, contatos, guias, detalhe, f?.PreCadastro ?? false, mesclados, pedido);
     }
 
     public async Task<IReadOnlyList<PossivelRepeticao>> PossiveisRepeticoesAsync(string? nome, DateOnly? nascimento, Guid? ignorar = null, CancellationToken ct = default)

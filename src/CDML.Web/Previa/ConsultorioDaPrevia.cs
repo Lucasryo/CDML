@@ -53,6 +53,9 @@ public sealed partial class ConsultorioDaPrevia
 
         /// <summary>Emitido pelo Master em nome do profissional (documentos profissionais, dono 26/11/2026).</summary>
         public bool EmNome { get; init; }
+
+        /// <summary>v118 (A7): a marca do registro lançado no paciente errado (o conteúdo já saiu).</summary>
+        public MarcaDePacienteErrado? PacienteErrado { get; set; }
     }
 
     /// <summary>O documento emitido sem atendimento → o registro que o guarda na prévia (a folha abre pelo id do documento).</summary>
@@ -218,7 +221,7 @@ public sealed partial class ConsultorioDaPrevia
         "<text x='24' y='96' font-family='sans-serif' font-size='16' fill='#52606d'>Hemoglobina 13,8 g/dL · Leucócitos 6.400/mm³</text>" +
         "<text x='24' y='128' font-family='sans-serif' font-size='16' fill='#52606d'>Plaquetas 240.000/mm³ · dentro da referência</text></svg>");
 
-    private sealed class Na(ConsultorioDaPrevia banco, IAgendaNaTela agenda, IFilaNaTela fila, IPacientesNaTela pacientes, IUsuarioAtual usuario, IRelogio relogio,
+    private sealed partial class Na(ConsultorioDaPrevia banco, IAgendaNaTela agenda, IFilaNaTela fila, IPacientesNaTela pacientes, IUsuarioAtual usuario, IRelogio relogio,
         RecepcaoDaPrevia recepcao, IServiceProvider sp) : IConsultorioNaTela
     {
         private const string Clinica = "Centro Médico Lagomar (prévia)";
@@ -372,7 +375,7 @@ public sealed partial class ConsultorioDaPrevia
                 banco.Anexos.Values.Where(a => a.Dados.AtendimentoId == r.Id).Select(a => a.Dados).ToList(), Atende && r.Situacao != SituacaoDoAtendimentoClinico.Finalizado,
                 null, r.Achados.Values.Concat(r.AdendosDoExame).OrderBy(x => x.Ordem).ThenBy(x => x.Adendo).ThenBy(x => x.Em).ToList(),
                 Atende && r.Situacao == SituacaoDoAtendimentoClinico.Finalizado,
-                (await FichaAsync(r.PacienteId, ct))?.Dados.Sexo ?? CDML.Dominio.Recepcao.SexoDoPaciente.NaoInformado);
+                (await FichaAsync(r.PacienteId, ct))?.Dados.Sexo ?? CDML.Dominio.Recepcao.SexoDoPaciente.NaoInformado, null, r.PacienteErrado);
         }
 
         private ResultadoDaAcao? Editavel(Guid id, out Registro? r)

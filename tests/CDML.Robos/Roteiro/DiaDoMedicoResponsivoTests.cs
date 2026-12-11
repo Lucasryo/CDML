@@ -68,7 +68,10 @@ public sealed class DiaDoMedicoResponsivoTests(AmbienteDosRobos ambiente) : Robo
                     }
                 }
 
-                if (!await ClicarSeHouverAsync("main [data-acao=atender]:not([disabled]), main [data-acao=atender-proximo]:not([disabled])", "03-atender")) return;
+                var atender = p.Locator("main [data-acao=atender]:not([disabled]), main [data-acao=atender-proximo]:not([disabled])");
+                if (await atender.CountAsync() == 0) { relatorio.Add($"{largura} 03-atender: nada para clicar"); return; }
+                await Ajuda.AbrirAtendimentoAsync(p, atender.First); // M5: quem ainda não chegou, o Atender pergunta antes
+                await s.EsperarAsync();
                 if (!Regex.IsMatch(p.Url, "/consultorio/atendimento/")) { relatorio.Add($"{largura} 03-atender: não abriu o atendimento ({p.Url})"); return; }
                 await FotoAsync("03-atendimento");
 

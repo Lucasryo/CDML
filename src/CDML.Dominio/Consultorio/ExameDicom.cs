@@ -13,6 +13,7 @@ public sealed class ExameDicom
 {
     public const int DescricaoMaxima = 200;
     public const int NomeNoExameMaximo = 200;
+    public const int MotivoMaximo = 200;
 
     private readonly List<ImagemDoExameDicom> _imagens = [];
 
@@ -58,6 +59,18 @@ public sealed class ExameDicom
 
     public DateTimeOffset GuardadoEm { get; private set; }
 
+    /// <summary>v118 (A8, "errei, e agora?"): o exame saiu da ficha (do paciente errado, duplicado). Não some do banco: sai das listas,
+    /// da folha, do PDF e do portal; quem, quando e por quê ficam aqui e na trilha.</summary>
+    public DateTimeOffset? RemovidoEm { get; private set; }
+
+    public Guid? RemovidoPorId { get; private set; }
+
+    public string? RemovidoPorNome { get; private set; }
+
+    public string? MotivoDaRemocao { get; private set; }
+
+    public bool Removido => RemovidoEm is not null;
+
     public IReadOnlyList<ImagemDoExameDicom> Imagens => _imagens;
 
     public static ExameDicom Guardar(Guid pacienteId, Guid? atendimentoId, string? descricao, string? modalidade, DateOnly? dataDoExame, int imagensPorFolha,
@@ -93,6 +106,51 @@ public sealed class ExameDicom
 
     /// <summary>Só pela mescla de cadastros duplicados.</summary>
     public void TransferirPaciente(Guid pacienteId) => PacienteId = pacienteId;
+
+    /// <summary>
+    /// v118 (A8): o exame foi guardado no paciente errado e vai para o certo, com o PDF refeito no nome dele
+    /// (<paramref name="novoPdfId"/>). Sai do atendimento (que era do outro paciente) e do portal: o paciente errado deixa de ver, e o
+    /// certo só vê quando alguém enviar. O motivo vai para a trilha, no mesmo salvamento.
+    /// </summary>
+    public void MoverPara(Guid pacienteId, Guid novoPdfId)
+    {
+        ConferirQueEstaNaFicha();
+        if (pacienteId == PacienteId)
+        {
+            throw new RegraVioladaException("O exame já está neste paciente: escolha o paciente certo.", "paciente");
+        }
+
+        PacienteId = pacienteId;
+        AtendimentoId = null;
+        AnexoDoPdfId = novoPdfId;
+        NoPortal = false;
+        PacienteDiferenteConfirmado = false;
+    }
+
+    /// <summary>v118 (A8): tira o exame da ficha, só com motivo. Sai também do portal.</summary>
+    public void Remover(string? motivo, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(autor);
+        ConferirQueEstaNaFicha();
+        MotivoDaRemocao = Motivo(motivo);
+        RemovidoEm = agora;
+        RemovidoPorId = autor.Id;
+        RemovidoPorNome = autor.Nome;
+        NoPortal = false;
+    }
+
+    /// <summary>O motivo de mover ou remover: obrigatório, até 200 caracteres.</summary>
+    public static string Motivo(string? motivo) =>
+        RegrasDoConsultorio.Texto(motivo, MotivoMaximo, "motivo", "O motivo")
+        ?? throw new RegraVioladaException("Diga por que (ex.: exame de outro paciente).", "motivo");
+
+    private void ConferirQueEstaNaFicha()
+    {
+        if (Removido)
+        {
+            throw new RegraVioladaException("Este exame já foi removido da ficha: recarregue a tela.", "exame");
+        }
+    }
 
     private static string Cortar(string s, int max) => s.Length <= max ? s : s[..max];
 }

@@ -39,6 +39,13 @@ public interface IConsultorioNaTela
     /// <summary>Campo: Texto.</summary>
     Task<ResultadoDaAcao> AdicionarAdendoAsync(Guid atendimentoId, string? texto, CancellationToken ct = default);
 
+    /// <summary>v118 (A7): os atendimentos do mesmo profissional e dia que podem receber a cópia do registro lançado no paciente errado.</summary>
+    Task<IReadOnlyList<DestinoDaCopia>> DestinosDaCopiaAsync(Guid atendimentoId, CancellationToken ct = default);
+
+    /// <summary>v118 (A7): "Lançado no paciente errado". Campos: Motivo, Destino.</summary>
+    [CDML.Web.Ligacoes.Grava]   // lacra o registro, tira do prontuário e copia para o paciente certo
+    Task<ResultadoDaAcao> MarcarNoPacienteErradoAsync(Guid atendimentoId, string? motivo, Guid? copiarPara, CancellationToken ct = default);
+
     /// <summary>"Avaliar esta região" no mapa do corpo: grava ou corrige o achado da região (Id = o do achado).</summary>
     Task<ResultadoDaAcao> AvaliarRegiaoAsync(Guid atendimentoId, AvaliacaoDaRegiao avaliacao, CancellationToken ct = default);
 

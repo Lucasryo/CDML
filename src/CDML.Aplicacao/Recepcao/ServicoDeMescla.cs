@@ -33,6 +33,38 @@ public sealed class ServicoDeMescla(IDadosDoFinanceiro dados, IUsuarioAtual usua
                 impedimento);
         }, ct);
 
+    public Task<Resultado> PedirAsync(Guid ficaId, Guid saiId, string? motivo, CancellationToken ct = default) =>
+        ExecutarAsync(PermissoesDaRecepcao.CadastrarPaciente, async () =>
+        {
+            var m = (motivo ?? string.Empty).Trim();
+            if (m.Length == 0)
+            {
+                throw new RegraVioladaException("Diga por que é a mesma pessoa (por exemplo: cadastrada duas vezes, com e sem o CPF).", "motivo");
+            }
+
+            if (m.Length > 300)
+            {
+                throw new RegraVioladaException("O motivo passa de 300 caracteres: resuma.", "motivo");
+            }
+
+            var (fica, sai) = await PessoasAsync(ficaId, saiId, ct).ConfigureAwait(false);
+            if (await Dados.ExisteAsync(Dados.Ler<Paciente>().Where(p => p.Id == saiId && p.MescladoNoId != null), ct).ConfigureAwait(false))
+            {
+                throw new RegraVioladaException($"O cadastro de {sai.Nome} já foi mesclado em outro.", "paciente");
+            }
+
+            var ficha = await Dados.PrimeiroAsync(Dados.Consultar<Paciente>().Where(p => p.Id == ficaId), ct).ConfigureAwait(false);
+            if (ficha is null)
+            {
+                ficha = Paciente.Criar(fica, new FichaInformada(null, null, SexoDoPaciente.NaoInformado, null, null, null, null, null, null), Hoje, Autor, Agora);
+                Dados.Adicionar(ficha);
+            }
+
+            ficha.PedirMescla(saiId, m, Autor, Agora);
+            Auditar("recepcao.mescla-pedida", nameof(Paciente), ficaId, $"Pedida a mescla do cadastro de {sai.Nome} em {fica.Nome}", m);
+            await Dados.SalvarAsync(ct).ConfigureAwait(false);
+        }, ct);
+
     public Task<Resultado> MesclarAsync(Guid ficaId, Guid saiId, string? motivo, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDaRecepcao.MesclarPacientes, async () =>
         {
@@ -169,6 +201,8 @@ public sealed class ServicoDeMescla(IDadosDoFinanceiro dados, IUsuarioAtual usua
             }
 
             fichaSai.MarcarMesclado(ficaId, Autor, Agora);
+            fichaSai.EncerrarPedidoDeMescla();
+            fichaFica?.EncerrarPedidoDeMescla();
             sai.Desativar();
             // Segurança (decisão do dono, 19/11): quem sai perde o portal no mesmo salvamento; o que fica não herda a senha dele.
             var portalDesligado = await CDML.Aplicacao.Portal.PortalSaiComOCadastro.DesligarAsync(Dados, saiId, ct).ConfigureAwait(false);

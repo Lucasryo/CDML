@@ -135,6 +135,10 @@
                                 @if (par.Regra is not null) {<span class="t-12 suave">Regra aprendida: @par.Regra</span>}
                                 else if (par.Estado == EstadoDoPar.Sugerido) {<div class="linha g-8"><Botao Tipo="texto" Compacto="true" OnClick="() => ConfirmarAsync(par, true)" data-acao="confirmar-aprender">Confirmar e lembrar para as próximas</Botao></div>}
                             }
+                            else if (par.ContasAbertas is { Count: > 0 } abertas)
+                            {
+                                <ContasAbertasDaLinha Contas="abertas" Entrada="par.Extrato.Valor > 0" AoPagar="c => PagarAsync(par, c)" AoLancar="() => AbrirLancar(par)" />
+                            }
                             else
                             {
                                 <span class="t-12 suave">Nenhum lançamento parecido.</span>
@@ -235,11 +239,14 @@
 <Flutuante Aberto="_lancar is not null" OnFechar="() => _lancar = null" Id="lancar-linha" Tipo="modal" Titulo="@(_lancar?.Extrato.Valor < 0 ? "Lançar como despesa" : "Lançar como receita")" Subtitulo="@(_lancar is null ? null : $"{_lancar.Extrato.Descricao} · {Formato.Dinheiro(_lancar.Extrato.Valor)} · {Formato.Data(_lancar.Extrato.Data)}")">
     <ChildContent>
         @if (_rLancar is { Ok: false } r && r.Erros.Count == 0) {<Aviso Tipo="erro">@r.Mensagem</Aviso>}
+        @if (_lancar?.ContasAbertas is { Count: > 0 } jaTem) {<Aviso Tipo="atencao"><span data-ja-tem-conta>Já existe uma conta em aberto deste valor: <strong>@jaTem[0].Nome</strong>. Se é ela, cancele e use “@(ContasAbertasDaLinha.Rotulo(_lancar.Extrato.Valor > 0))”, para não contar duas vezes.</span></Aviso>}
         <CampoTexto Rotulo="Descrição" Id="ll-desc" @bind-Valor="_lDescricao" data-foco />
         <CampoSelecao Rotulo="Categoria" Id="ll-cat" Opcoes="_categorias" @bind-Valor="_lCategoria" Erro="@_rLancar?.Erro("CategoriaId")" />
     </ChildContent>
     <Rodape><Botao OnClick="() => _lancar = null">Cancelar</Botao><Botao Tipo="principal" OnClick="LancarAsync" data-acao="confirmar-lancar-linha">Lançar e conferir</Botao></Rodape>
 </Flutuante>
+
+<DesfazerDoExtrato Par="_desfazendo" OnFechar="() => _desfazendo = null" OnFeito="DesfeitoAsync" />
 
 @code {
     [SupplyParameterFromQuery(Name = "acao")] public string? Acao { get; set; }
@@ -249,7 +256,7 @@
     [
         new("Conferir o extrato", "confirmar que uma linha do extrato do banco e um lançamento do sistema são o mesmo dinheiro."),
         new("Sugerida", "linha para a qual o sistema achou um lançamento parecido; só vale depois de confirmada."),
-        new("Sem par", "linha do extrato sem lançamento parecido: lance como receita ou despesa para ela ter par."),
+        new("Sem par", "linha do extrato sem lançamento parecido: pague a conta em aberto deste valor ou lance como receita ou despesa."),
         new("Diferença a explicar", "o saldo do extrato menos o saldo pelo sistema; some quando toda linha tem par."),
     ];
 
@@ -455,7 +462,23 @@
         _novas = null;
         await AnimarAsync("cdmlAnima.listas.entrar", "[data-pares]", novas);
     }
-    private Task DesfazerAsync(ParDaConciliacao p) => Agir(() => Servico.DesfazerAsync(p.Id), null);
+    private ParDaConciliacao? _desfazendo;
+
+    /// <summary>Par só conferido é solto na hora; o que a linha lançou abre a pergunta: soltar só o par ou desfazer junto.</summary>
+    private Task DesfazerAsync(ParDaConciliacao p)
+    {
+        if (p.AoDesfazer is null) return Agir(() => Servico.DesfazerAsync(p.Id), null);
+        _desfazendo = p;
+        return Task.CompletedTask;
+    }
+
+    private Task DesfeitoAsync()
+    {
+        _desfazendo = null;
+        return CarregarAsync();
+    }
+
+    private Task PagarAsync(ParDaConciliacao p, ContaAbertaNaTela c) => Agir(() => Servico.PagarContaComALinhaAsync(p.Id, c.ParcelaId), p.Id);
     /// <summary>"Confirmando" só enquanto a gravação corre; falha fica na etapa, com "Tentar de novo" (nada foi confirmado).</summary>
     private async Task ConfirmarSugeridasAsync()
     {

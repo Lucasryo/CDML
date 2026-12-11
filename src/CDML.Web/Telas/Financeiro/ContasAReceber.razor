@@ -13,7 +13,7 @@
 @inject ICadastros Cadastros
 @inject ILogger<ContasAReceber> Log
 @* Contas a receber, simples (dono, 27/11/2026: "melhore e simplifique o contas a pagar/receber"; rodada v84, CONTRATO.md §3): na visão
-   Títulos, a lista única com as abas A vencer · Vencidas · Recebidas (ContasSimples), receber em 1 clique com desfazer, "Nova conta" e
+   Títulos, a lista única com as abas A vencer · Vencidas · Recebidas (ContasSimples), receber confirmando valor, data e forma, com desfazer, "Nova conta" e
    "Importar notas" no topo. Ficam desta tela: a visão Por convênio (o saldo de cada um, com "Ver títulos"), e no detalhe o recibo,
    o estorno do recebimento e o cancelamento da conta, com motivo (nada se apaga). *@
 
@@ -21,7 +21,7 @@
 <header class="painel-cab" data-tela-fin="receber">
     <div class="linha g-8">
         <h1>Contas a receber</h1>
-        <AjudaDaTela Tela="Contas a receber" Serve="O que a clínica tem a receber, por vencimento. Recebe em 1 clique, com desfazer; as notas emitidas entram pelo Importar notas." Termos="Termos" />
+        <AjudaDaTela Tela="Contas a receber" Serve="O que a clínica tem a receber, por vencimento. Recebe pela linha, com desfazer; as notas emitidas entram pelo Importar notas." Termos="Termos" />
     </div>
     <div class="linha linha--quebra g-8" data-acoes-da-pagina>
         @if (Usuario.Pode(P.Lancar))
@@ -87,7 +87,8 @@
 else
 {
     <AtendimentosSemValor />
-    <ContasSimples @ref="_lista" Natureza="NaturezaDoTitulo.Receber" OnNovaConta="() => _nova = true" NoLugar="@((_lista?.DetalheAberto == true) ? VistaNoLugarDe_acao_na_conta() : null)">
+    <ContasSimples @ref="_lista" Natureza="NaturezaDoTitulo.Receber" OnNovaConta="() => _nova = true" NoLugar="@((_lista?.DetalheAberto == true) ? VistaNoLugarDe_acao_na_conta() : null)"
+                   AoAbrirOutraConta="() => _trocar = null">
         <AcoesDaLinha Context="c">
             @* O recibo formal fica à mão na conta recebida (aba Recebidas), sem abrir o detalhe. *@
             @if (c.PagaEm is not null && c.MovimentoId is not null)
@@ -98,6 +99,8 @@ else
         </AcaoDoPagoAgora>
         <AcoesDoDetalhe Context="c">
             <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirReciboAsync(c)" data-acao="recibo">@(c.PagaEm is not null ? "Recibo" : "Recibo com PIX para cobrar")</Botao>
+            @if (c.MovimentoId is not null && Usuario.Pode(P.CorrigirFormaDePagamento) && (c.DataDoUltimo == Relogio.Hoje || PodeDevolver(c)))
+            {<Botao Tipo="texto" Compacto="true" OnClick="() => _trocar = c" data-acao="trocar-forma">Trocar a forma</Botao>}
             @if (Usuario.Pode(c.PagaEm is not null ? P.Estornar : P.CancelarDocumentos))
             {
                 @if (c.PagaEm is not null && c.MovimentoId is not null)
@@ -132,7 +135,7 @@ else
     [
         new("A vencer", "conta com saldo que ainda não venceu (vence hoje incluída)."),
         new("Vencidas", "conta que passou do vencimento e ainda tem saldo."),
-        new("Receber em 1 clique", "recebe o saldo hoje; pergunta como o paciente pagou (a forma nunca é adivinhada); dá para desfazer logo depois."),
+        new("Receber", "confirme o valor (pode ser só uma parte) e a data, e clique em como o paciente pagou; dá para desfazer logo depois, dizendo o motivo."),
     ];
 
     private static readonly IReadOnlyList<Aba> Visoes = [new("titulos", "Títulos"), new("convenio", "Por convênio")];
@@ -142,7 +145,7 @@ else
     private ContasSimples? _lista;
     private bool _nova, _importar, _exportar, _estornando;
     private ReciboDoTitulo? _recibo;
-    private ContaNaLista? _semVolta;
+    private ContaNaLista? _semVolta, _trocar;
     private string? _motivo;
     private ResultadoDaAcao? _rSemVolta;
     private string? _enderecoAplicado;
@@ -210,6 +213,8 @@ else
         if (_recibo is null) Notificacoes.Erro("O recibo não pôde ser montado. A conta pode ter sido devolvida.");
     }
 
+    private bool PodeDevolver(ContaNaLista c) => c.PagaEm is not null && Usuario.Pode(P.Estornar);
+
     private void AbrirSemVolta(ContaNaLista c, bool estornar) => (_semVolta, _estornando, _motivo, _rSemVolta) = (c, estornar, null, null);
 
     private async Task ConfirmarSemVoltaAsync()
@@ -218,7 +223,13 @@ else
         _rSemVolta = _estornando && c.MovimentoId is { } mov ? await Servico.EstornarRecebimentoAsync(mov, _motivo) : await Servico.CancelarAsync(c.TituloId, _motivo);
         if (!_rSemVolta.Ok) return;
         Notificacoes.Sucesso(_rSemVolta.Mensagem);
-        _semVolta = null;
+        (_semVolta, _trocar) = (null, null);
+        await RelerAsync();
+    }
+
+    private async Task FormaTrocadaAsync()
+    {
+        _trocar = null;
         await RelerAsync();
     }
 
@@ -240,6 +251,12 @@ else
     /// pop-out (o único na tela).</summary>
     private RenderFragment? VistaNoLugarDe_acao_na_conta()
     {
+        if (_trocar is { MovimentoId: { } movimento })
+            return __builder =>
+            {
+                <TrocarFormaDaConta @key="movimento" MovimentoId="movimento" OnVoltar="() => _trocar = null" OnTrocada="FormaTrocadaAsync"
+                                   PodeDevolver="PodeDevolver(_trocar)" OnDevolver="() => AbrirSemVolta(_trocar, true)" />
+            };
         if (_recibo is not null)
             return __builder =>
             {

@@ -423,12 +423,11 @@ public sealed partial class Agendamento
         ChegadaPorNome = autor.Nome;
     }
 
-    /// <summary>Por quanto tempo a chegada registrada por engano ainda se desfaz (fluxo da chegada, onda 1, dono 26/11/2026).</summary>
-    public const int MinutosParaDesfazerAChegada = 5;
+    public const string FraseDaChegadaDeOutroDia = "A chegada é de outro dia: a chegada fica. Se foi engano, peça ajuda ao gerente.";
 
     /// <summary>
-    /// Desfaz a chegada registrada por engano: só de quem está como "Chegou", ainda não chamado, até
-    /// <see cref="MinutosParaDesfazerAChegada"/> minutos depois da chegada. Volta ao que era antes (Confirmado, se tinha confirmado;
+    /// Desfaz a chegada registrada por engano: só de quem está como "Chegou", ainda não chamado, no mesmo dia da chegada (M2, v118:
+    /// antes eram 5 minutos, e depois disso o engano só se corrigia pelo gerente). Volta ao que era antes (Confirmado, se tinha confirmado;
     /// senão, Agendado). O recebimento, se houve, não se desfaz aqui (o estorno é do balcão, com motivo); a chegada sem horário,
     /// que nasce na chegada, não volta: cancela-se com o motivo. Quem chama registra na trilha quem desfez e quando.
     /// </summary>
@@ -453,9 +452,9 @@ public sealed partial class Agendamento
             throw new RegraVioladaException("O paciente já foi chamado: a chegada fica.", "situacao");
         }
 
-        if (!peloGerente && (ChegouEm is not { } chegou || agora - chegou > TimeSpan.FromMinutes(MinutosParaDesfazerAChegada)))
+        if (!peloGerente && (ChegouEm is not { } chegou || DateOnly.FromDateTime(chegou.ToOffset(agora.Offset).DateTime) != DateOnly.FromDateTime(agora.DateTime)))
         {
-            throw new RegraVioladaException($"Passaram {MinutosParaDesfazerAChegada} minutos: a chegada fica. Se foi engano, peça ajuda ao gerente.", "prazo");
+            throw new RegraVioladaException(FraseDaChegadaDeOutroDia, "prazo");
         }
 
         Situacao = ConfirmadoEm is null ? SituacaoDoAgendamento.Agendado : SituacaoDoAgendamento.Confirmado;

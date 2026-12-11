@@ -13,7 +13,7 @@ public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : R
     /// conta sugeridas): clique DUPLO em Receber recebe uma vez só, a conta passa para Recebidas (contagem + 1) e Desfazer a devolve.
     /// </summary>
     [FatoDoRoteiro]
-    public Task Receber_em_1_clique_recebe_uma_vez_e_desfazer_devolve() => RodarAsync("Roteiro · receber em 1 clique", async s =>
+    public Task Receber_recebe_uma_vez_e_desfazer_com_motivo_devolve() => RodarAsync("Roteiro · receber em 1 clique", async s =>
     {
         var p = s.Pagina;
         await s.IrParaAsync("/previa/ver-como?perfil=master");
@@ -24,12 +24,12 @@ public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : R
         await s.EsperarAsync();
         var antes = await ContagemAsync(vencidas);
         var recebidasAntes = await ContagemAsync(p.Locator("#aba-Pagas"));
-        var linha = p.Locator("main tbody tr[data-conta]").Filter(new() { Has = p.Locator("[data-acao=pagar-1-clique]") }).First;
+        var linha = p.Locator("main tbody tr[data-conta]").Filter(new() { Has = p.Locator("[data-acao=pagar-na-linha]") }).First;
         var quem = await linha.GetAttributeAsync("data-conta") ?? string.Empty;
 
         // TOP5 item 5 (v117): Receber pergunta "Como pagou?" (a forma nunca é adivinhada); o clique DUPLO vai na forma.
         s.Passo($"{quem}: Receber e clique DUPLO na forma");
-        await linha.Locator("[data-acao=pagar-1-clique]").ClickAsync();
+        await linha.Locator("[data-acao=pagar-na-linha]").ClickAsync();
         var forma = p.Locator("[data-formas-do-receber] [data-forma]").First;
         await Expect(forma).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await forma.DblClickAsync();
@@ -37,10 +37,12 @@ public sealed class RoteiroDoReceberEDoCaixaTests(AmbienteDosRobos ambiente) : R
         await Expect(p.Locator("[data-pago-agora]")).ToContainTextAsync(quem);
         await Expect(vencidas.Locator("span.num.suave").First).ToHaveTextAsync(new System.Text.RegularExpressions.Regex($@"^\s*{antes - 1}\s*$"));
         (await ContagemAsync(p.Locator("#aba-Pagas"))).Should().Be(recebidasAntes + 1, "um recebimento só, mesmo com clique duplo");
-        await s.ConferirAsync("recebido em 1 clique");
+        await s.ConferirAsync("recebido");
 
         s.Passo("Desfazer: a conta volta para A vencer");
         await p.Locator("[data-pago-agora] [data-acao=desfazer-pagamento]").ClickAsync();
+        await p.Locator("#dr-motivo").FillAsync("Cliquei na conta errada (fictício)");
+        await p.Locator("[data-acao=confirmar-desfazer]").ClickAsync();
         await Expect(vencidas.Locator("span.num.suave").First).ToHaveTextAsync(new System.Text.RegularExpressions.Regex($@"^\s*{antes}\s*$"));
         (await ContagemAsync(p.Locator("#aba-Pagas"))).Should().Be(recebidasAntes);
     });

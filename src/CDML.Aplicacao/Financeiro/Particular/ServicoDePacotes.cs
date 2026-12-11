@@ -100,6 +100,9 @@ public sealed record PacoteAcabando(Guid PacienteId, string Paciente, Guid Pacot
 
 public interface IServicoDePacotes
 {
+    /// <summary>v118 (A4): passa o pacote sem sessão usada, a conta e os pagamentos para o paciente certo, com motivo.</summary>
+    Task<Resultado> TransferirAsync(Guid pacoteId, Guid pacienteId, string motivo, CancellationToken ct = default);
+
     Task<IReadOnlyList<PacoteNoCatalogo>> CatalogoAsync(bool soAtivos = true, CancellationToken ct = default);
 
     Task<Resultado<Guid>> IncluirNoCatalogoAsync(NovoPacoteDoCatalogo pacote, CancellationToken ct = default);
@@ -256,7 +259,7 @@ public sealed partial class ServicoDePacotes(IDadosDoFinanceiro dados, IUsuarioA
         var consumos = await Dados.ListarAsync(Dados.Ler<ConsumoDePacote>().Where(c => ids.Contains(c.PacoteId)).OrderBy(c => c.ConsumidoEm), ct).ConfigureAwait(false);
         var titulos = pacotes.Select(p => p.TituloId).ToList();
         var saldos = (await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => titulos.Contains(t.Id)), ct).ConfigureAwait(false))
-            .ToDictionary(t => t.Id, t => t.Parcelas.Sum(p => p.Saldo));
+            .ToDictionary(t => t.Id, t => t.CanceladoEm == null ? t.Parcelas.Sum(p => p.Saldo) : 0m); // v118 (Q11): conta cancelada não deve nada
         var limiar = await LimiarDoAvisoAsync(ct).ConfigureAwait(false);
         return pacotes.Select(p =>
         {

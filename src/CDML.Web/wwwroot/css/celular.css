@@ -116,6 +116,11 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
      ocupa a linha toda, embaixo; as outras quebram linha acima dela. */
   .modal--detalhe .detalhe__pe { bottom: calc(-1 * var(--esp-16)); margin: 0 calc(-1 * var(--esp-16)) calc(-1 * var(--esp-16)); padding: var(--esp-8) var(--esp-16) calc(var(--esp-8) + var(--seguro-base));
     justify-content: flex-start; border-radius: 0; }
+  /* v118: folha com pouco conteúdo: o rodapé desce até o pé, como nos outros pop-outs do celular. */
+  .modal--detalhe .detalhe-grande,
+  .modal--detalhe .detalhe-grande > .no-lugar { flex: 1 0 auto; }
+  .modal--detalhe .detalhe-grande > .detalhe__pe,
+  .modal--detalhe .detalhe-grande > .no-lugar > .no-lugar__pe { margin-top: auto; }
   .modal--detalhe .detalhe__pe > * { min-width: 0; max-width: 100%; }
   .modal--detalhe .detalhe__pe .botao--principal, .modal--detalhe .detalhe__pe > :has(> .botao--principal) { flex: 1 1 100%; justify-content: center; }
 }
@@ -378,10 +383,10 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
 .filtros-celular__chave { position: absolute; top: 0; left: 0; width: var(--traco-1); height: var(--traco-1); margin: 0; overflow: hidden; clip-path: inset(50%); opacity: 0; }
 .filtros-celular__chave, .filtros-celular__botao { display: none; }
 @media (max-width: 767px) {
-  .barra-filtros__linha > .filtros-celular__chave { display: block; }
-  .barra-filtros__linha > .filtros-celular__botao { display: inline-flex; align-items: center; gap: var(--esp-8); min-height: var(--controle-48); padding: 0 var(--esp-16);
+  :is(.barra-filtros__linha, .emitidos-filtros) > .filtros-celular__chave { display: block; }
+  :is(.barra-filtros__linha, .emitidos-filtros) > .filtros-celular__botao { display: inline-flex; align-items: center; gap: var(--esp-8); min-height: var(--controle-48); padding: 0 var(--esp-16);
     border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-pilula); background: var(--cor-superficie); color: var(--cor-texto); font: var(--tipo-botao); cursor: pointer; }
-  .barra-filtros__linha > .filtros-celular__botao .num { min-width: var(--esp-24); padding: 0 var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-acao-suave); color: var(--cor-acao-texto); text-align: center; }
+  :is(.barra-filtros__linha, .emitidos-filtros) > .filtros-celular__botao .num { min-width: var(--esp-24); padding: 0 var(--esp-8); border-radius: var(--raio-pilula); background: var(--cor-acao-suave); color: var(--cor-acao-texto); text-align: center; }
   .filtros-celular__chave:focus-visible + .filtros-celular__botao { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
   .filtros-celular__chave:checked + .filtros-celular__botao { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); color: var(--cor-acao-texto); }
   .barra-filtros__linha:has(> .filtros-celular__chave:not(:checked)) > :not(.busca, .filtros-celular__chave, .filtros-celular__botao, .barra-filtros__conta) { display: none; }
@@ -526,6 +531,8 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .ficha-lista__linha { flex-wrap: wrap; }
   /* O título não encolhe abaixo de meia linha: com selo longo ("A receber no dia"), o selo desce em vez de espremer o título. */
   .ficha-lista__linha > .cresce { flex-basis: 50%; }
+  /* v118: no exame de imagem o título ocupa a linha e o selo, Folha A4, PDF e o "…" descem juntos, numa linha só. */
+  .dicom-exame > :first-child { flex-basis: 100%; }
 }
 
 /* Avaliação final (20/11): a caixa de marcar e o rótulo dela são um alvo só, de 48 px de toque no celular (Integrações › WhatsApp

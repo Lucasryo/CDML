@@ -197,7 +197,10 @@ public sealed partial class ServicoDeRepasses
         {
             var estornados = (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => recebimentos.Contains(r.Id) && r.EstornadoEm != null)
                 .Select(r => new { r.Id, EstornadoEm = r.EstornadoEm!.Value, r.MotivoDoEstorno }), ct).ConfigureAwait(false)).ToDictionary(r => r.Id);
-            foreach (var item in particulares)
+            // v118 (A1): o atendimento corrigido para outro médico já saiu deste repasse como ajuste; o estorno não desconta de novo.
+            var jaRetirados = await RepasseDaCorrecao.JaRetiradosAsync(Dados, profissionalId, particulares.Select(i => i.AgendamentoId).OfType<Guid>().Distinct().ToList(), ct)
+                .ConfigureAwait(false);
+            foreach (var item in particulares.Where(i => i.AgendamentoId is not { } ag || !jaRetirados.Contains(ag)))
             {
                 var id = Guid.ParseExact(item.ChaveDeOrigem.Split(':')[1], "N");
                 if (estornados.TryGetValue(id, out var estorno) && DiaEmBrasilia.De(estorno.EstornadoEm) <= fim && !fechadas.Contains($"abate:{item.ChaveDeOrigem}"))

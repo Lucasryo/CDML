@@ -52,7 +52,7 @@ public sealed class VozECalculadorasTests(AmbienteDosRobos ambiente) : RoboBase(
                 }
                 if (await abrir.CountAsync() == 0) abrir = p.Locator("main [data-acao=atender-sem-chegada]:not([disabled])");
                 (await abrir.CountAsync()).Should().BeGreaterThan(0, "a prévia tem paciente para atender");
-                await abrir.First.ClickAsync();
+                await Ajuda.AbrirAtendimentoAsync(p, abrir.First);
                 await s.EsperarAsync();
 
                 s.Passo("O microfone: aparece só com reconhecimento de voz no navegador");

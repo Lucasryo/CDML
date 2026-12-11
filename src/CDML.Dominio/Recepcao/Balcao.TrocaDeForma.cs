@@ -51,7 +51,7 @@ public sealed partial class RecebimentoNoBalcao
             ?? throw new RegraVioladaException("Este comprovante não tem valor recebido nessa forma: recarregue a lista.", "forma");
         if (_partes.Any(p => p.Forma == para))
         {
-            throw new RegraVioladaException($"Este comprovante já tem valor em {RegrasDoBalcao.Nome(para)}: para juntar as duas formas, devolva a parte e receba de novo.", "forma");
+            throw new RegraVioladaException($"Este comprovante já tem valor em {RegrasDoBalcao.Nome(para)}: para juntar ou mudar os valores, use \"Corrigir a divisão…\".", "forma");
         }
 
         return parte;

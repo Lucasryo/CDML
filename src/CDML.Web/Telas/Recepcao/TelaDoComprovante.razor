@@ -41,6 +41,20 @@ else
     </div>
     @if (c.Estornado) {<Aviso Tipo="erro" data-estornado>Este recebimento foi devolvido: o comprovante não vale mais.</Aviso>}
     else if (c.Devolvido > 0) {<Aviso Tipo="info" data-devolvido-parte>Parte devolvida (@Formato.Dinheiro(c.Devolvido)): o comprovante vale @Formato.Dinheiro(c.Liquido).</Aviso>}
+    @if (c.Correcoes.Count > 0)
+    {
+        <div class="pilha g-8" data-correcoes>
+            @* A última à vista; as anteriores recolhidas, para a folha não descer da tela. *@
+            <Aviso Tipo="info" data-correcao>@Contar(c.Correcoes[^1])</Aviso>
+            @if (c.Correcoes.Count > 1)
+            {
+                <details class="mais-detalhes" data-correcoes-anteriores>
+                    <summary>Correções anteriores (@(c.Correcoes.Count - 1))</summary>
+                    <ul class="pilha g-8 t-14">@foreach (var x in c.Correcoes.Reverse().Skip(1)) {<li data-correcao-anterior>@Contar(x)</li>}</ul>
+                </details>
+            }
+        </div>
+    }
     <article class="declaracao comprovante" aria-label="Comprovante de pagamento" data-comprovante="@c.NumeroFormatado">
         <TimbreDaFolha />
         <header class="declaracao__cab">
@@ -110,6 +124,9 @@ else
 #pragma warning restore CA1031
         finally { _carregando = false; }
     }
+
+    private static string Contar(CorrecaoNoComprovante x) =>
+        $"{x.Frase}. Por {x.Quem} em {Formato.DataHora(x.Quando)}" + (x.Motivo is { } porque ? $". Motivo: {porque}" : string.Empty);
 
     private static string Forma(ParteNoComprovante f) => f.Forma switch
     {

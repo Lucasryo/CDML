@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Consultorio;
 using CDML.Dominio.Consultorio;
 using CDML.Web.Contratos;
 using Microsoft.AspNetCore.Components;
@@ -13,6 +14,12 @@ namespace CDML.Web.Telas.Consultorio;
 public partial class Atendimento
 {
     private ElementReference _campoDosItens;
+
+    // M6 (v118): "Emitir receita" na aba Receita vazia de um atendimento finalizado. Só quem atendeu (PodeAdendar), com o recurso
+    // "Documento sem atendimento" ligado, e nunca no atendimento marcado como lançado no paciente errado (A7).
+    private bool _receitaDepois, _semAtendimentoLigado;
+
+    private bool PodeEmitirReceitaDepois(AtendimentoNaTela a) => a.Finalizado && a.PodeAdendar && a.PacienteErrado is null && _semAtendimentoLigado;
 
     private async Task<bool> FaltaPosologiaAsync()
     {

@@ -5,7 +5,7 @@ using FluentAssertions;
 namespace CDML.Testes.Recepcao;
 
 /// <summary>
-/// Desfazer a chegada registrada por engano (fluxo da chegada, onda 1, dono 26/11/2026): só "Chegou", sem chamada, até 5 minutos;
+/// Desfazer a chegada registrada por engano (fluxo da chegada, onda 1, dono 26/11/2026): só "Chegou", sem chamada, no mesmo dia (M2, v118: antes, até 5 minutos);
 /// volta ao que era (Confirmado ou Agendado). A chegada sem horário não volta.
 /// </summary>
 public class DesfazerChegadaTests
@@ -23,10 +23,10 @@ public class DesfazerChegadaTests
     }
 
     [Fact]
-    public void Dentro_dos_5_minutos_volta_a_agendado_e_esquece_a_chegada()
+    public void No_mesmo_dia_mesmo_horas_depois_volta_a_agendado_e_esquece_a_chegada()
     {
         var a = Chegou();
-        a.DesfazerChegada(Recepcao, Agora.AddMinutes(5));
+        a.DesfazerChegada(Recepcao, Agora.AddHours(3));
         (a.Situacao, a.ChegouEm, a.ChegadaPorNome).Should().Be((SituacaoDoAgendamento.Agendado, (DateTimeOffset?)null, (string?)null));
         a.RegistrarChegada(Hoje, Recepcao, Agora.AddMinutes(6));
         a.Situacao.Should().Be(SituacaoDoAgendamento.Chegou, "desfeita, a chegada pode ser registrada de novo");
@@ -41,12 +41,14 @@ public class DesfazerChegadaTests
     }
 
     [Fact]
-    public void Depois_de_5_minutos_chamado_ou_em_atendimento_a_chegada_fica()
+    public void No_outro_dia_chamado_ou_em_atendimento_a_chegada_fica()
     {
         var tarde = Chegou();
-        var depois = () => tarde.DesfazerChegada(Recepcao, Agora.AddMinutes(5).AddSeconds(1));
-        depois.Should().Throw<RegraVioladaException>().Which.Message.Should().StartWith("Passaram 5 minutos: a chegada fica.");
+        var depois = () => tarde.DesfazerChegada(Recepcao, new DateTimeOffset(2026, 11, 13, 0, 0, 1, TimeSpan.FromHours(-3)));
+        depois.Should().Throw<RegraVioladaException>().Which.Message.Should().Be(Agendamento.FraseDaChegadaDeOutroDia);
         tarde.Situacao.Should().Be(SituacaoDoAgendamento.Chegou);
+        tarde.DesfazerChegada(Recepcao, new DateTimeOffset(2026, 11, 12, 23, 59, 59, TimeSpan.FromHours(-3)));
+        tarde.Situacao.Should().Be(SituacaoDoAgendamento.Agendado, "até o fim do dia da chegada, no fuso da clínica");
 
         var chamado = Chegou();
         chamado.Chamar(Guid.NewGuid(), Agora.AddMinutes(1));

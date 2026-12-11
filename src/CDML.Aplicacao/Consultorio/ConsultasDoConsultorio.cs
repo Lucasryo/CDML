@@ -117,7 +117,8 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             a is null ? [] : RegrasDaFila.ParaQuemPrescreve(a.Prioridade),
             await AchadosAsync(at.Id, autor, ct).ConfigureAwait(false),
             at.Finalizado && eu is { } dono && at.ProfissionalId == dono.Id && Usuario.Pode(PermissoesDoConsultorio.Atender),
-            sexo ?? SexoDoPaciente.NaoInformado, at.ProfissionalId);
+            sexo ?? SexoDoPaciente.NaoInformado, at.ProfissionalId,
+            at.PacienteErradoEm is { } errado ? new MarcaDePacienteErrado(errado, autor(at.PacienteErradoPorNome) ?? at.PacienteErradoPorNome ?? "Profissional", at.MotivoDoPacienteErrado ?? string.Empty) : null);
     }
 
     public async Task<HistoricoDoPaciente?> HistoricoAsync(Guid pacienteId, CancellationToken ct = default)
@@ -149,7 +150,9 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         {
             var em = x.At?.FinalizadoEm ?? x.A.AtendidoEm ?? x.At?.IniciadoEm ?? x.A.ChegouEm ?? x.A.CriadoEm;
             var titulo = $"{Agendamento.Rotulo(x.A.Tipo)} com {x.Profissional}" + (x.At is { Finalizado: false } ? " · em aberto" : string.Empty)
-                + (x.At?.ImportadoDe is { } origem ? " · " + DocumentoImportado.Selo(origem) : string.Empty);
+                + (x.At?.ImportadoDe is { } origem ? " · " + DocumentoImportado.Selo(origem) : string.Empty)
+                // v118 (A7): a visita fica; o registro dela foi retirado (lançado no paciente errado).
+                + (x.At?.PacienteErradoEm is not null ? " · registro retirado (paciente errado)" : string.Empty);
             itens.Add(new ItemDoHistorico(TipoNoHistorico.Atendimento, x.A.Id, x.At?.Id, em, titulo, prontuario ? Trecho(x.At?.Evolucao) : null, x.Profissional,
                 x.At is { Finalizado: false }));
         }

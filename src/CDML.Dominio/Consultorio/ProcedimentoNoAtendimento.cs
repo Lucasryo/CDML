@@ -282,6 +282,9 @@ public sealed class GlicemiaNoAtendimento
 
     public Guid PacienteId { get; private set; }
 
+    /// <summary>v118 (A1): a recepção corrige o paciente do horário; a medida acompanha o atendimento.</summary>
+    public void TransferirPaciente(Guid pacienteId) => PacienteId = pacienteId;
+
     public int Valor { get; private set; }
 
     /// <summary>Em jejum (ou não): muda a leitura do número.</summary>

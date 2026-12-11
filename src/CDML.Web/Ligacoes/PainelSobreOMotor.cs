@@ -52,6 +52,8 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Apl
     internal static T.Pendencia Pendencia(CDML.Aplicacao.Financeiro.Pendencia p)
     {
         var (tom, endereco) = Destino(p.Tipo);
+        // v118 (M7): o pedido de mescla leva ao cadastro (o mais antigo), com a mescla pronta para conferir.
+        if (p.Tipo == CDML.Aplicacao.Financeiro.TiposDePendencia.MesclasPedidas && p.ReferenciaId is { } pacienteId) endereco = $"recepcao/pacientes?paciente={pacienteId}&acao=mesclar";
         return new(tom, p.Etiqueta, p.Frase, p.Valor, p.Acao, endereco, p.Quantidade, p.Titulo, p.Apoio);
     }
 
@@ -74,7 +76,6 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Apl
             "pagar-vencidas" => ("erro", Enderecos.Pagar(SituacaoDaConta.Vencida)),
             "aprovar" => ("atencao", Enderecos.Pagar(SituacaoDaConta.AguardandoAprovacao)),
             "conciliar" => ("info", "conciliacao"),
-            "caixa-aberto" => ("atencao", "caixa"),
             "fechar-mes" => ("atencao", "fechamento"),
             "configurar-pix" => ("info", "configuracao/a-clinica/recebimentos"),
             "glosas-com-prazo" => ("atencao", "faturamento/glosas"),
@@ -82,6 +83,7 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Apl
             "atendidos-sem-conta" => ("atencao", "receber"),
             "devolver-a-pacientes" => ("atencao", "receber"),
             "pagar-vencendo" => ("atencao", "pagar"),
+            "mesclas-pedidas" => ("atencao", "recepcao/pacientes"),
             _ => (string.Empty, string.Empty)
         };
 }
