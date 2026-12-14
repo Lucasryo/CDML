@@ -6,7 +6,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="QRCoder" Version="1.8.1" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
     <!-- Telemetria OpenTelemetry (docs/decisoes/observabilidade-opentelemetry.md): DESLIGADA por padrão; só liga com
          Telemetria__Ligada=true e um endereço OTLP. Sem isso, nenhum destes pacotes registra nada. -->
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
