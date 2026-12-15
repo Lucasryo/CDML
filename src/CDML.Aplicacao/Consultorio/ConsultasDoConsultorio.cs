@@ -51,6 +51,16 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
         var salas = comSala.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<SalaDeAtendimento>().Where(s => comSala.Contains(s.Id)).Select(s => new { s.Id, s.Nome }), ct)
             .ConfigureAwait(false)).ToDictionary(s => s.Id, s => s.Nome);
         var agora = Agora;
+        // v120: "Devolver à espera" no Meu dia: só no atendimento aberto do próprio usuário (o B22 deixa um por vez), lido um a um.
+        var vazios = new HashSet<Guid>();
+        if (Usuario.Pode(PermissoesDoConsultorio.DevolverAtendimentoAEspera))
+        {
+            foreach (var aberto in linhas.Where(l => l.At is { Situacao: SituacaoDoAtendimentoClinico.EmAtendimento } && vista.EhDoUsuario(l.A.ProfissionalId)).Select(l => l.At!))
+            {
+                if ((await OQueTemNoAtendimento.LerAsync(Dados, aberto, ct).ConfigureAwait(false)).Count == 0) vazios.Add(aberto.Id);
+            }
+        }
+
         var resultado = linhas
             .Select(l =>
             {
@@ -63,7 +73,7 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
                     NomeDaForma(a, convenios), situacao, a.ChegouEm.Value, l.At?.ChamadoEm ?? a.ChamadoEm, a.Chamadas,
                     a.SalaId is { } s ? salas.GetValueOrDefault(s) : null, espera,
                     (int)RegrasDaFila.Nivel(l.Nascimento, a.Prioridade, hoje), RegrasDaFila.Motivos(l.Nascimento, a.Prioridade, hoje),
-                    nomeDe.GetValueOrDefault(a.ProfissionalId), vista.EhDoUsuario(a.ProfissionalId));
+                    nomeDe.GetValueOrDefault(a.ProfissionalId), vista.EhDoUsuario(a.ProfissionalId), l.At is { } aberto && vazios.Contains(aberto.Id));
             })
 
             // Primeiro quem está com o profissional, depois quem foi chamado, quem espera (prioridade legal e chegada), e os finalizados por último.
@@ -118,7 +128,10 @@ public sealed class ConsultasDoConsultorio(IDadosDoFinanceiro dados, IUsuarioAtu
             await AchadosAsync(at.Id, autor, ct).ConfigureAwait(false),
             at.Finalizado && eu is { } dono && at.ProfissionalId == dono.Id && Usuario.Pode(PermissoesDoConsultorio.Atender),
             sexo ?? SexoDoPaciente.NaoInformado, at.ProfissionalId,
-            at.PacienteErradoEm is { } errado ? new MarcaDePacienteErrado(errado, autor(at.PacienteErradoPorNome) ?? at.PacienteErradoPorNome ?? "Profissional", at.MotivoDoPacienteErrado ?? string.Empty) : null);
+            at.PacienteErradoEm is { } errado ? new MarcaDePacienteErrado(errado, autor(at.PacienteErradoPorNome) ?? at.PacienteErradoPorNome ?? "Profissional", at.MotivoDoPacienteErrado ?? string.Empty) : null,
+            // v120: quem atende, hoje, com o atendimento aberto; se ainda está vazio, o serviço confere na hora do clique.
+            !at.Finalizado && eu is { } quem && at.ProfissionalId == quem.Id && a?.Data == Hoje && Usuario.Pode(PermissoesDoConsultorio.DevolverAtendimentoAEspera)
+                && at.Situacao is SituacaoDoAtendimentoClinico.EmAtendimento or SituacaoDoAtendimentoClinico.Chamado);
     }
 
     public async Task<HistoricoDoPaciente?> HistoricoAsync(Guid pacienteId, CancellationToken ct = default)

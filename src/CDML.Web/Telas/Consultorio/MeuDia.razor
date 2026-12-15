@@ -124,6 +124,7 @@
                 @* A gestão vê o consultório de todos, só leitura (dono): o porquê fica escrito, sem botão mudo. *@
                 @if (!Assina && (atual is not null || proximoNaFila is not null || proximo is not null)) {<p class="t-12 suave" data-bloqueio-atender>Só o profissional chama e atende; você vê.</p>}
                 else if (atual is { } b && BloqueioDeAtender(b) is { } porque) {<p class="t-12 suave" data-bloqueio-atender>@porque</p>}
+                else if (atual is { } dv && Devolve(dv)) {<p class="t-12 suave consultorio-heroi__engano" data-devolver-a-espera>Abriu por engano? <Botao Tipo="texto" Compacto="true" OnClick="() => DevolverAEsperaAsync(dv)" RotuloAoGravar="Devolvendo…" data-acao="devolver-a-espera">Devolver à espera</Botao></p>}
             </section>
             <section class="cartao consultorio-hoje" aria-labelledby="md-hoje" data-hoje>
                 <h2 id="md-hoje" class="cartao__titulo">Hoje</h2>
@@ -207,6 +208,7 @@
     protected override async Task OnInitializedAsync()
     {
         _antesLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoConsultorioCopiloto.AntesDeEntrar);
+        _devolverLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoConsultorioV120.DevolverAEspera);
         await CarregarAsync();
     }
 
@@ -323,6 +325,8 @@
             acoes.Add(new("Chamar de novo", () => NaTelaAsync(() => ChamarAsync(chamado)), Chave: "chamar-de-novo"));
         else if (Assina && d.Linha is null && d.Agendamento.Aberto)
             acoes.Add(new("Chamar este paciente", () => NaTelaAsync(() => ChamarSemChegadaAsync(d.Agendamento)), Chave: "chamar-sem-chegada"));
+        else if (d.Linha is { } emAtendimento && Devolve(emAtendimento))
+            acoes.Add(new("Devolver à espera", () => NaTelaAsync(() => DevolverAEsperaAsync(emAtendimento)), Chave: "devolver-a-espera"));
         // Dono, 22/11/2026: as evoluções do paciente em A4, pelo paciente, sem abrir o atendimento.
         // v111, Copiloto: o resumo do paciente antes de abrir o atendimento (só para quem lê o prontuário; o serviço confere de novo).
         if (_antesLigado && Usuario.Pode(CDML.Aplicacao.Consultorio.PermissoesDoConsultorio.VerProntuario))
@@ -402,7 +406,7 @@
         !l.DoUsuario ? $"Só {(l.Profissional ?? "o profissional do atendimento")} chama e atende este paciente; você vê."
         : l.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento ? null
         : _fila?.Linhas.FirstOrDefault(x => x.DoUsuario && x.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento && x.AgendamentoId != l.AgendamentoId) is { } emAtendimento
-            ? $"Finalize o atendimento de {emAtendimento.Paciente} antes."
+            ? FraseDoB22(emAtendimento)
             : null;
 
     /// <summary>
@@ -411,7 +415,7 @@
     /// </summary>
     private string? BloqueioSemChegada() =>
         _fila?.Linhas.FirstOrDefault(x => x.DoUsuario && x.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento) is { } emAtendimento
-            ? $"Finalize o atendimento de {emAtendimento.Paciente} antes."
+            ? FraseDoB22(emAtendimento)
             : null;
 
     private async Task AtenderAsync(LinhaDaFilaDoConsultorio l)

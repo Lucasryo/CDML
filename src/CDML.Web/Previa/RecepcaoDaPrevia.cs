@@ -160,6 +160,20 @@ public sealed partial class RecepcaoDaPrevia
         }
     }
 
+    /// <summary>
+    /// v120 (Devolver à espera): o "em atendimento" do agendamento volta a "chegou" (a chegada fica), pela mesma regra do domínio.
+    /// No sistema real o serviço do consultório grava isso no mesmo salvamento; aqui a agenda da prévia é a da recepção.
+    /// </summary>
+    internal async Task DevolverAEsperaAsync(IServiceProvider sp, Guid agendamentoId, CancellationToken ct)
+    {
+        var (dados, _, _) = Partes(sp);
+        if (dados.Consultar<CDML.Dominio.Recepcao.Agendamento>().FirstOrDefault(a => a.Id == agendamentoId) is { } a)
+        {
+            a.DevolverAEspera();
+            await dados.SalvarAsync(ct);
+        }
+    }
+
     private AgendaSobreOMotor AgendaComMaisUmaPermissao(IServiceProvider sp, string permissao)
     {
         var (dados, usuario, relogio) = Partes(sp);

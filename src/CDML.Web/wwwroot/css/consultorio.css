@@ -10,6 +10,7 @@
 .consultorio-heroi__hora { font: var(--tipo-titulo-tela); color: var(--cor-heroi-texto); }
 .consultorio-heroi__nome { font-family: var(--fonte-titulo); font-size: var(--texto-32); line-height: var(--linha-40); font-weight: var(--peso-forte); color: var(--cor-heroi-texto); }
 .consultorio-heroi__acoes { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.consultorio-heroi__engano { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-4); }
 .consultorio-hoje { display: flex; flex-direction: column; gap: var(--esp-16); }
 .consultorio-hoje__total { display: flex; align-items: baseline; gap: var(--esp-8); }
 .valor-grande { font-family: var(--fonte-titulo); font-size: var(--texto-40); line-height: var(--linha-48); font-weight: var(--peso-numero); }

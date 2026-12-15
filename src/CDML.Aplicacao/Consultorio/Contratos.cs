@@ -18,6 +18,7 @@ namespace CDML.Aplicacao.Consultorio;
 /// <param name="AtendimentoId">Nulo enquanto o profissional não chamou nem abriu o atendimento (situação Aguardando).</param>
 /// <param name="Particular">Sem convênio: a cobrança vai para o balcão ao finalizar.</param>
 /// <param name="EsperaEmMinutos">Desde a chegada até agora (ou até ser chamado).</param>
+/// <param name="PodeDevolverAEspera">v120: em atendimento com o próprio usuário e sem nada lançado (<see cref="OQueTemNoAtendimento"/>).</param>
 public sealed record LinhaDaFilaDoConsultorio(
     Guid AgendamentoId,
     Guid? AtendimentoId,
@@ -38,7 +39,8 @@ public sealed record LinhaDaFilaDoConsultorio(
     int NivelDePrioridade,
     IReadOnlyList<string> Prioridades,
     string? Profissional = null,
-    bool DoUsuario = true);
+    bool DoUsuario = true,
+    bool PodeDevolverAEspera = false);
 
 /// <summary>
 /// A fila do consultório. <paramref name="Ligado"/> falso: o usuário não está ligado a nenhum profissional (a tela diz
@@ -210,7 +212,8 @@ public sealed record AtendimentoNaTela(
     bool PodeAdendar = false,
     CDML.Dominio.Recepcao.SexoDoPaciente Sexo = CDML.Dominio.Recepcao.SexoDoPaciente.NaoInformado,
     Guid? ProfissionalId = null,
-    MarcaDePacienteErrado? PacienteErrado = null)
+    MarcaDePacienteErrado? PacienteErrado = null,
+    bool PodeDevolverAEspera = false)
 {
     /// <summary>v118 (A7): quem atendeu marca o finalizado feito aqui como lançado no paciente errado (uma vez).</summary>
     public bool PodeMarcarPacienteErrado => PodeAdendar && PacienteErrado is null;
@@ -302,6 +305,12 @@ public interface IServicoDoConsultorio
 
     /// <summary>Começa o atendimento (o paciente entrou). Abre o atendimento se ainda não existe; devolve o id.</summary>
     Task<Resultado<Guid>> IniciarAsync(Guid agendamentoId, CancellationToken ct = default);
+
+    /// <summary>
+    /// v120: "Abriu por engano? Devolver à espera". Só o profissional do atendimento, hoje, sem nada lançado (documento, receita,
+    /// mapa): o paciente volta a aguardar com a chegada e o texto fica como rascunho; a trilha guarda quem e quando. Com lançamento, recusa com a saída.
+    /// </summary>
+    Task<Resultado> DevolverAEsperaAsync(Guid atendimentoId, CancellationToken ct = default);
 
     /// <summary>Grava a evolução (rascunho). Só enquanto não finalizado.</summary>
     Task<Resultado> SalvarEvolucaoAsync(Guid atendimentoId, EvolucaoInformada evolucao, CancellationToken ct = default);

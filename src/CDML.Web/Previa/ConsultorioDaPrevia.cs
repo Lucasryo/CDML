@@ -279,10 +279,10 @@ public sealed partial class ConsultorioDaPrevia
                 var chegou = a.ChegouEm ?? relogio.Agora;
                 var ate = registro?.ChamadoEm ?? a.ChamadoEm ?? relogio.Agora;
                 var ficha = await FichaAsync(a.PacienteId, ct);
-                linhas.Add(new LinhaDaFilaDoConsultorio(a.AgendamentoId, registro?.Id, a.PacienteId, a.Paciente, ficha?.Idade, a.Inicio, a.SemHorario,
+                linhas.Add(ComOEmCurso(registro, minha.Hoje, new LinhaDaFilaDoConsultorio(a.AgendamentoId, registro?.Id, a.PacienteId, a.Paciente, ficha?.Idade, a.Inicio, a.SemHorario,
                     a.Tipo == TipoDeAgendamento.Retorno ? "Retorno" : "Consulta", a.ConvenioId is null, a.Convenio, situacao, chegou, registro?.ChamadoEm ?? a.ChamadoEm,
                     a.Chamadas, a.Sala, Math.Max(0, (int)(ate - chegou).TotalMinutes), (int)a.Prioridade, a.MotivosDaPrioridade ?? [],
-                    minha.Profissional, Atende));
+                    minha.Profissional, Atende, PodeDevolverNaFila(registro))));
             }
 
             return new FilaDoConsultorio(true, null, minha.Profissional, minha.Hoje,
@@ -375,7 +375,8 @@ public sealed partial class ConsultorioDaPrevia
                 banco.Anexos.Values.Where(a => a.Dados.AtendimentoId == r.Id).Select(a => a.Dados).ToList(), Atende && r.Situacao != SituacaoDoAtendimentoClinico.Finalizado,
                 null, r.Achados.Values.Concat(r.AdendosDoExame).OrderBy(x => x.Ordem).ThenBy(x => x.Adendo).ThenBy(x => x.Em).ToList(),
                 Atende && r.Situacao == SituacaoDoAtendimentoClinico.Finalizado,
-                (await FichaAsync(r.PacienteId, ct))?.Dados.Sexo ?? CDML.Dominio.Recepcao.SexoDoPaciente.NaoInformado, null, r.PacienteErrado);
+                (await FichaAsync(r.PacienteId, ct))?.Dados.Sexo ?? CDML.Dominio.Recepcao.SexoDoPaciente.NaoInformado, null, r.PacienteErrado,
+                PodeDevolverNoAtendimento(r));
         }
 
         private ResultadoDaAcao? Editavel(Guid id, out Registro? r)

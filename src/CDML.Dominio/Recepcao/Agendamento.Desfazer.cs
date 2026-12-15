@@ -9,6 +9,26 @@ namespace CDML.Dominio.Recepcao;
 public sealed partial class Agendamento
 {
     /// <summary>
+    /// v120 (dono, 15/12/2026): o "Atender" clicado no paciente errado. O agendamento em atendimento volta a "chegou"; a chegada
+    /// (hora e quem registrou) fica. Já em "chegou", nada muda (o atendimento só tinha sido chamado).
+    /// </summary>
+    public void DevolverAEspera()
+    {
+        if (Situacao == SituacaoDoAgendamento.Chegou)
+        {
+            return;
+        }
+
+        if (Situacao != SituacaoDoAgendamento.EmAtendimento)
+        {
+            throw new RegraVioladaException($"Agendamento {Minusculo(Situacao)}: só volta à espera quem está em atendimento.", "situacao");
+        }
+
+        Situacao = SituacaoDoAgendamento.Chegou;
+        AtendimentoIniciadoEm = null;
+    }
+
+    /// <summary>
     /// O atendido por engano volta a "chegou" (ou a marcado, se nunca chegou). Com a guia já criada não se desfaz (o faturamento já levou o atendimento). A saída,
     /// se registrada, sai junto; a chegada fica.
     /// </summary>

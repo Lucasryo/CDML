@@ -73,11 +73,15 @@ public sealed partial class ServicoDoConsultorio(
             var outro = await Dados.PrimeiroAsync(
                 from at in Dados.Ler<AtendimentoClinico>().Where(x => x.ProfissionalId == a.ProfissionalId && x.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento && x.AgendamentoId != a.Id)
                 join ag in Dados.Ler<Agendamento>().Where(x => x.Data == Hoje) on at.AgendamentoId equals ag.Id
-                select (Guid?)at.PacienteId, ct).ConfigureAwait(false);
-            if (outro is { } pacienteEmAtendimento)
+                select at, ct).ConfigureAwait(false);
+            if (outro is not null)
             {
-                var (nomeEmAtendimento, _) = await PacienteAsync(pacienteEmAtendimento, ct).ConfigureAwait(false);
-                throw new RegraVioladaException($"Finalize o atendimento de {nomeEmAtendimento} antes.", "atendimento");
+                var (nomeEmAtendimento, _) = await PacienteAsync(outro.PacienteId, ct).ConfigureAwait(false);
+                // v120: aberto por engano (nada lançado nele), a recusa já diz o atalho que destrava, sem obrigar a finalizar.
+                var vazio = Usuario.Pode(PermissoesDoConsultorio.DevolverAtendimentoAEspera)
+                    && (await OQueTemNoAtendimento.LerAsync(Dados, outro, ct).ConfigureAwait(false)).Count == 0;
+                throw new RegraVioladaException($"Finalize o atendimento de {nomeEmAtendimento} antes."
+                    + (vazio ? $" {FraseDoAtalho(nomeEmAtendimento)}" : string.Empty), "atendimento");
             }
 
             ChegadaPeloProfissional(a);
@@ -92,6 +96,9 @@ public sealed partial class ServicoDoConsultorio(
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return atendimento.Id;
         }, ct);
+
+    /// <summary>v120: o atalho do B22 quando o outro atendimento está vazio (a mesma frase no motor e no Meu dia).</summary>
+    public static string FraseDoAtalho(string paciente) => $"Abriu por engano? Devolva {paciente} à espera no Meu dia.";
 
     public Task<Resultado> SalvarEvolucaoAsync(Guid atendimentoId, EvolucaoInformada evolucao, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>

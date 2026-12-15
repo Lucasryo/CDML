@@ -33,6 +33,9 @@ public sealed class ConsultorioSobreOMotor(IServicoDoConsultorio servico, IConsu
         return Acao(r, "Atendimento iniciado", r.Sucesso ? r.Valor : null);
     }
 
+    public async Task<ResultadoDaAcao> DevolverAEsperaAsync(Guid atendimentoId, CancellationToken ct = default) =>
+        Acao(await servico.DevolverAEsperaAsync(atendimentoId, ct), "Paciente devolvido à espera");
+
     public Task<AtendimentoNaTela?> AtendimentoAsync(Guid atendimentoId, CancellationToken ct = default) => consultas.AtendimentoAsync(atendimentoId, ct);
 
     public async Task<ResultadoDaAcao> SalvarEvolucaoAsync(Guid atendimentoId, EvolucaoInformada evolucao, CancellationToken ct = default) =>
