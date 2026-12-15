@@ -127,4 +127,54 @@ public partial class ConsultorioNoBancoTests
         (await Atos(a).DevolverAEsperaAsync(aberto)).Sucesso.Should().BeTrue();
         (await Atos(a).IniciarAsync(segundo)).Sucesso.Should().BeTrue("devolvido o primeiro, o segundo abre");
     }
+
+    [FatoComBanco]
+    public async Task V120_documento_cancelado_na_central_nao_pendura_mais_o_atendimento()
+    {
+        // Qualidade (v120): a frase manda "apague ou cancele"; cancelar a receita na central tem de destravar.
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await ChegouAsync(c, 14);
+        DraQueDevolve(c);
+        var id = (await Atos(a).IniciarAsync(ag)).Valor;
+        (await Atos(a).PrescreverAsync(id, ["Paracetamol 750 mg — 6/6 h se febre"], null)).Sucesso.Should().BeTrue();
+        (await Atos(a).EmitirAtestadoAsync(id, new AtestadoInformado(1, null, false, null))).Sucesso.Should().BeTrue();
+        var docs = await LeiturasDoClinico(a).DocumentosAsync(c.Paciente);
+
+        (await Clinico(a).CancelarDocumentoAsync(docs.Single(d => d.Tipo == TipoNaCentral.Receita).Id, "Paciente errado")).Sucesso.Should().BeTrue();
+        var r = await Atos(a).DevolverAEsperaAsync(id);
+        r.Sucesso.Should().BeFalse();
+        r.Mensagem.Should().Contain("já tem atestado.").And.NotContain("receita");
+
+        (await Clinico(a).CancelarDocumentoAsync(docs.Single(d => d.Tipo == TipoNaCentral.Atestado).Id, "Paciente errado")).Sucesso.Should().BeTrue();
+        (await Leituras(a).FilaAsync()).Linhas.Single(l => l.AgendamentoId == ag).PodeDevolverAEspera.Should().BeTrue();
+        (r = await Atos(a).DevolverAEsperaAsync(id)).Sucesso.Should().BeTrue(r.Mensagem);
+    }
+
+    [FatoComBanco]
+    public async Task V120_atender_quem_nao_tinha_chegado_e_devolver_volta_a_marcado_sem_a_chegada()
+    {
+        // Qualidade (v120): é o caso do paciente errado. A chegada que o Atender registrou sai; o paciente não fica "presente".
+        var c = await CenarioAsync();
+        await using var a = c.A;
+        var ag = await MarcadoAsync(c, 14);
+        DraQueDevolve(c);
+        var id = (await Atos(a).IniciarAsync(ag)).Valor;
+        (await a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == ag)).ChegouEm.Should().NotBeNull("o Atender registra a chegada");
+
+        var r = await Atos(a).DevolverAEsperaAsync(id);
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+
+        var banco = a.Banco();
+        var agendamento = await banco.Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == ag);
+        (agendamento.Situacao, agendamento.ChegouEm, agendamento.ChegadaPorNome, agendamento.AtendimentoIniciadoEm)
+            .Should().Be((SituacaoDoAgendamento.Agendado, (DateTimeOffset?)null, (string?)null, (DateTimeOffset?)null));
+        (await banco.Set<RegistroDeAuditoria>().AsNoTracking().SingleAsync(x => x.Acao == "consultorio.devolvido-a-espera")).Resumo
+            .Should().Contain("a chegada registrada pelo Atender saiu");
+        (await Leituras(a).FilaAsync()).Linhas.Should().NotContain(l => l.AgendamentoId == ag, "quem não chegou não está na fila");
+
+        var reaberto = await Atos(a).IniciarAsync(ag);
+        reaberto.Valor.Should().Be(id, "o próximo Atender retoma o mesmo atendimento");
+        (await a.Banco().Set<Agendamento>().AsNoTracking().SingleAsync(x => x.Id == ag)).Situacao.Should().Be(SituacaoDoAgendamento.EmAtendimento);
+    }
 }

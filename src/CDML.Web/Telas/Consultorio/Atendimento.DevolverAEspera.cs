@@ -13,9 +13,9 @@ public partial class Atendimento
     {
         if (_a is not { PodeDevolverAEspera: true } a) return;
         if (!await Dialogos.ConfirmarAsync($"Devolver {a.Paciente} à espera?",
-                "O paciente volta para a fila com a chegada como estava, e você pode chamar outro. O que já escreveu fica como rascunho para quando atender. Fica registrado na trilha.",
+                "O paciente volta como estava antes do Atender: na fila, se tinha chegado; marcado, se não. Você pode chamar outro, e o que já escreveu fica como rascunho. Fica registrado na trilha.",
                 "Devolver à espera")) return;
-        // A gravação pendente vai antes: depois de devolvido, um autossalvamento reabriria o atendimento.
+        // A gravação pendente vai antes: o texto segue para a espera junto, como rascunho, sem depender do autossalvamento atrasado.
         _pausa?.Cancel();
         if (_pendente)
         {

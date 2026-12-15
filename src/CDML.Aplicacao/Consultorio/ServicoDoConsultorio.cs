@@ -84,12 +84,14 @@ public sealed partial class ServicoDoConsultorio(
                     + (vazio ? $" {FraseDoAtalho(nomeEmAtendimento)}" : string.Empty), "atendimento");
             }
 
-            ChegadaPeloProfissional(a);
+            // v120: chegada e início no MESMO instante; é assim que o "Devolver à espera" reconhece a chegada que o Atender criou.
+            var agora = Agora;
+            ChegadaPeloProfissional(a, agora);
             var atendimento = await AbrirOuObterAsync(a, ct).ConfigureAwait(false);
-            atendimento.Iniciar(Agora);
+            atendimento.Iniciar(agora);
             if (a.Situacao == SituacaoDoAgendamento.Chegou)
             {
-                a.IniciarAtendimento(Agora);
+                a.IniciarAtendimento(agora);
             }
 
             Auditar("consultorio.iniciado", nameof(AtendimentoClinico), atendimento.Id, $"Atendimento iniciado às {Agora:HH\\:mm}");
@@ -582,15 +584,16 @@ public sealed partial class ServicoDoConsultorio(
     /// de hoje (marcado ou confirmado); a trilha diz "chegada registrada pelo profissional". Quem não assina (Master e Gerente) já
     /// parou em ExigirProfissionalAsync.
     /// </summary>
-    private void ChegadaPeloProfissional(Agendamento a)
+    private void ChegadaPeloProfissional(Agendamento a, DateTimeOffset? quando = null)
     {
         if (!a.Aberto)
         {
             return;
         }
 
-        a.RegistrarChegada(Hoje, Autor, Agora);
-        Auditar("recepcao.chegada", nameof(Agendamento), a.Id, $"Chegada registrada pelo profissional às {Agora:HH\\:mm}");
+        var agora = quando ?? Agora;
+        a.RegistrarChegada(Hoje, Autor, agora);
+        Auditar("recepcao.chegada", nameof(Agendamento), a.Id, $"Chegada registrada pelo profissional às {agora:HH\\:mm}");
     }
 
     /// <summary>O atendimento do agendamento; abre se ainda não existe (o índice único segura o clique em dobro).</summary>

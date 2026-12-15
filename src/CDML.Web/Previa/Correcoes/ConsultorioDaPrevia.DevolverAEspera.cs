@@ -21,10 +21,12 @@ public sealed partial class ConsultorioDaPrevia
         private List<string> Pendurado(Registro r)
         {
             var tem = new List<string>();
+            // Como o serviço: o documento cancelado na central não pendura mais nada.
+            bool Vale(Guid id) => sp.GetService<ClinicoDaPrevia>()?.CanceladoNaPrevia(id) != true && !recepcao.CanceladoNaPrevia(sp, id);
             if (r.Adendos.Count > 0) tem.Add("adendo");
-            if (r.Prescricoes.Count > 0) tem.Add("receita");
-            if (r.Atestados.Count > 0) tem.Add("atestado");
-            if (r.Exames.Count > 0) tem.Add("pedido de exame");
+            if (r.Prescricoes.Any(x => Vale(x.Id))) tem.Add("receita");
+            if (r.Atestados.Any(x => Vale(x.Id))) tem.Add("atestado");
+            if (r.Exames.Any(x => Vale(x.Id))) tem.Add("pedido de exame");
             if (banco.Anexos.Values.Any(a => a.Dados.AtendimentoId == r.Id)) tem.Add("anexo");
             if (r.Achados.Count > 0 || r.AdendosDoExame.Count > 0) tem.Add("achado no mapa do corpo");
             return tem;
@@ -61,7 +63,8 @@ public sealed partial class ConsultorioDaPrevia
             if (Pendurado(r) is { Count: > 0 } tem) return ResultadoDaAcao.Recusado(OQueTemNoAtendimento.Frase(tem));
             r.Situacao = SituacaoDoAtendimentoClinico.Aguardando;
             r.IniciadoEm = null;
-            await recepcao.DevolverAEsperaAsync(sp, r.AgendamentoId, ct);
+            await recepcao.DevolverAEsperaAsync(sp, r.AgendamentoId, r.ChegouPeloAtender, ct);
+            r.ChegouPeloAtender = false;
             return ResultadoDaAcao.Feito($"{r.Paciente} voltou à espera");
         }
     }

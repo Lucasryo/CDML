@@ -10,13 +10,16 @@ public sealed partial class Agendamento
 {
     /// <summary>
     /// v120 (dono, 15/12/2026): o "Atender" clicado no paciente errado. O agendamento em atendimento volta a "chegou"; a chegada
-    /// (hora e quem registrou) fica. Já em "chegou", nada muda (o atendimento só tinha sido chamado).
+    /// (hora e quem registrou) fica. A chegada que o próprio "Atender" registrou (por quem devolve, no mesmo instante do início:
+    /// o paciente nem tinha chegado) sai, e ele volta a marcado ou confirmado, como no <see cref="DesfazerAtendido"/>. Já em
+    /// "chegou", nada muda (o atendimento só tinha sido chamado). Devolve se a chegada saiu, para a trilha dizer.
     /// </summary>
-    public void DevolverAEspera()
+    /// <param name="quemDevolve">O nome de quem devolve (o médico do atendimento), comparado a quem registrou a chegada.</param>
+    public bool DevolverAEspera(string? quemDevolve = null)
     {
         if (Situacao == SituacaoDoAgendamento.Chegou)
         {
-            return;
+            return false;
         }
 
         if (Situacao != SituacaoDoAgendamento.EmAtendimento)
@@ -24,8 +27,18 @@ public sealed partial class Agendamento
             throw new RegraVioladaException($"Agendamento {Minusculo(Situacao)}: só volta à espera quem está em atendimento.", "situacao");
         }
 
-        Situacao = SituacaoDoAgendamento.Chegou;
+        var chegadaDoProprioAtender = ChegouEm is not null && ChegouEm == AtendimentoIniciadoEm && quemDevolve is not null && ChegadaPorNome == quemDevolve;
         AtendimentoIniciadoEm = null;
+        if (!chegadaDoProprioAtender)
+        {
+            Situacao = SituacaoDoAgendamento.Chegou;
+            return false;
+        }
+
+        ChegouEm = null;
+        ChegadaPorNome = null;
+        Situacao = ConfirmadoEm is null ? SituacaoDoAgendamento.Agendado : SituacaoDoAgendamento.Confirmado;
+        return true;
     }
 
     /// <summary>

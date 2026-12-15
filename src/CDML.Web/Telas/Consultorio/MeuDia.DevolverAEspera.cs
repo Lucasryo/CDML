@@ -24,7 +24,7 @@ public partial class MeuDia
     {
         if (l.AtendimentoId is not { } id) return;
         if (!await Dialogos.ConfirmarAsync($"Devolver {l.Paciente} à espera?",
-                "O paciente volta para a fila com a chegada como estava, e você pode chamar outro. O que já escreveu fica como rascunho para quando atender. Fica registrado na trilha.",
+                "O paciente volta como estava antes do Atender: na fila, se tinha chegado; marcado, se não. Você pode chamar outro, e o que já escreveu fica como rascunho. Fica registrado na trilha.",
                 "Devolver à espera")) return;
         var r = await Servico.DevolverAEsperaAsync(id);
         if (r.Ok) Notificacoes.Sucesso($"{l.Paciente} voltou à espera.");

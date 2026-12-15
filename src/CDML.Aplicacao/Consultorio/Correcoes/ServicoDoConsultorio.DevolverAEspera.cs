@@ -8,7 +8,7 @@ namespace CDML.Aplicacao.Consultorio;
 /// <summary>
 /// v120 (dono, 15/12/2026): o médico clicou "Atender" no paciente errado e o B22 (um atendimento por vez) o travou, sem desfazer.
 /// "Devolver à espera": só quem atende, só no atendimento de hoje sem nada lançado (<see cref="OQueTemNoAtendimento"/>); o texto fica como rascunho. O paciente
-/// volta a aguardar com a chegada como estava; o mesmo atendimento é retomado no próximo "Atender". A trilha diz quem e quando.
+/// volta a aguardar com a chegada como estava (a que o próprio Atender registrou sai: ver <see cref="Agendamento.DevolverAEspera"/>); o mesmo atendimento é retomado no próximo "Atender". A trilha diz quem e quando.
 /// </summary>
 public sealed partial class ServicoDoConsultorio
 {
@@ -34,8 +34,9 @@ public sealed partial class ServicoDoConsultorio
             }
 
             at.DevolverAEspera();
-            a.DevolverAEspera();
-            Auditar("consultorio.devolvido-a-espera", nameof(AtendimentoClinico), at.Id, $"Atendimento devolvido à espera às {Agora:HH\\:mm} (aberto por engano)");
+            var chegadaSaiu = a.DevolverAEspera(Autor.Nome);
+            Auditar("consultorio.devolvido-a-espera", nameof(AtendimentoClinico), at.Id, $"Atendimento devolvido à espera às {Agora:HH\\:mm} (aberto por engano)"
+                + (chegadaSaiu ? "; a chegada registrada pelo Atender saiu: o paciente não tinha chegado" : string.Empty));
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 }

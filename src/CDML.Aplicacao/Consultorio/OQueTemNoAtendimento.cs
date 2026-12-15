@@ -28,12 +28,20 @@ public static class OQueTemNoAtendimento
             if (!tem.Contains(rotulo) && await existe().ConfigureAwait(false)) tem.Add(rotulo);
         }
 
+        // O documento cancelado na central (receita, atestado, pedido, documento: a central guarda a origem) não pendura mais nada.
+        var cancelados = dados.Ler<DocumentoNaCentralDeDocumentos>().Where(c => c.AtendimentoId == id && c.CanceladoEm != null).Select(c => c.OrigemId);
         await Se("adendo", () => dados.ExisteAsync(dados.Ler<AdendoDaEvolucao>().Where(x => x.AtendimentoId == id), ct)).ConfigureAwait(false);
-        await Se("receita", () => dados.ExisteAsync(dados.Ler<Prescricao>().Where(x => x.AtendimentoId == id), ct)).ConfigureAwait(false);
-        await Se("atestado", () => dados.ExisteAsync(dados.Ler<Atestado>().Where(x => x.AtendimentoId == id), ct)).ConfigureAwait(false);
-        await Se("pedido de exame", () => dados.ExisteAsync(dados.Ler<PedidoDeExame>().Where(x => x.AtendimentoId == id), ct)).ConfigureAwait(false);
-        await Se("documento", () => dados.ExisteAsync(dados.Ler<DocumentoClinico>().Where(x => x.AtendimentoId == id), ct)).ConfigureAwait(false);
-        await Se("documento", () => dados.ExisteAsync(dados.Ler<DocumentoNaCentralDeDocumentos>().Where(x => x.AtendimentoId == id && x.CanceladoEm == null), ct)).ConfigureAwait(false);
+        await Se("receita", () => dados.ExisteAsync(dados.Ler<Prescricao>().Where(x => x.AtendimentoId == id && !cancelados.Contains(x.Id)), ct)).ConfigureAwait(false);
+        await Se("atestado", () => dados.ExisteAsync(dados.Ler<Atestado>().Where(x => x.AtendimentoId == id && !cancelados.Contains(x.Id)), ct)).ConfigureAwait(false);
+        await Se("pedido de exame", () => dados.ExisteAsync(dados.Ler<PedidoDeExame>().Where(x => x.AtendimentoId == id && !cancelados.Contains(x.Id)), ct)).ConfigureAwait(false);
+        await Se("documento", () => dados.ExisteAsync(dados.Ler<DocumentoClinico>().Where(x => x.AtendimentoId == id && !cancelados.Contains(x.Id)), ct)).ConfigureAwait(false);
+        // A central espelha a receita, o atestado, o pedido e o documento já contados acima: aqui só o que nasceu só nela.
+        var espelhados = dados.Ler<Prescricao>().Where(x => x.AtendimentoId == id).Select(x => x.Id)
+            .Concat(dados.Ler<Atestado>().Where(x => x.AtendimentoId == id).Select(x => x.Id))
+            .Concat(dados.Ler<PedidoDeExame>().Where(x => x.AtendimentoId == id).Select(x => x.Id))
+            .Concat(dados.Ler<DocumentoClinico>().Where(x => x.AtendimentoId == id).Select(x => x.Id));
+        await Se("documento", () => dados.ExisteAsync(dados.Ler<DocumentoNaCentralDeDocumentos>()
+            .Where(x => x.AtendimentoId == id && x.CanceladoEm == null && !espelhados.Contains(x.OrigemId)), ct)).ConfigureAwait(false);
         await Se("documento", () => dados.ExisteAsync(dados.Ler<DocumentoImportado>().Where(x => x.AtendimentoId == id), ct)).ConfigureAwait(false);
         await Se("anexo", () => dados.ExisteAsync(dados.Ler<AnexoDoPaciente>().Where(x => x.AtendimentoId == id && x.ApagadoEm == null), ct)).ConfigureAwait(false);
         await Se("exame de imagem", () => dados.ExisteAsync(dados.Ler<ExameDicom>().Where(x => x.AtendimentoId == id && x.RemovidoEm == null), ct)).ConfigureAwait(false);
