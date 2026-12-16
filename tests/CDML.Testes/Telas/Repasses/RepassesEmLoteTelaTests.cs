@@ -154,7 +154,8 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-flutuante=fechar-em-lote] .flutua__pe button:not([data-mais-acoes])").Click());
 
         t.Find("#repasses-mes").Change("2026-11");
-        Esperar(t, () => t.FindAll("[data-estado=vazio]").Count == 1);
+        // O mês de hoje, na prévia, só tem o que já foi fechado por dia (item 18 de financeiro-repasses.md).
+        Esperar(t, () => t.FindAll("[data-fechado-por-dia-no-mes]").Count == 1);
         AbrirLote(t);
         Texto(t.Find("[data-lote-impedido]")).Should().Be("Novembro de 2026 ainda não terminou: o repasse fecha a partir de 01/12/2026.");
         t.FindAll("[data-acao=confirmar-lote], [data-lote-vazio]").Should().BeEmpty("a tela não oferece o que o serviço recusaria");

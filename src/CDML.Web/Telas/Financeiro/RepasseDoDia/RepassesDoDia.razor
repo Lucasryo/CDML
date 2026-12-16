@@ -1,0 +1,106 @@
+@namespace CDML.Web.Telas.Financeiro
+@using CDML.Aplicacao.Financeiro
+@inject IRepassesDoDia Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<RepassesDoDia> Log
+@* A visão Dia de Financeiro › Repasses (docs/decisoes/financeiro-repasses.md, item 18): os profissionais com o que falta fechar e
+   o que já foi fechado no dia; clicar abre o pop-out grande do profissional (fechar, ver os fechamentos, reabrir). O lote do dia
+   é o mesmo pop-out do lote do mês. O dia vem de Repasses.razor (o endereço guarda ?visao=dia&dia=). A tela só desenha. *@
+
+<section class="pilha g-24" aria-label="@($"Repasse do dia {Formato.Data(Dia)}")" data-visao-dia="@Dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)">
+    @switch (_resumo.Estado)
+    {
+        case EstadoDaLeitura.Carregando when _resumo.Dado is null || _resumo.Dado.Dia != Dia:
+            <p class="so-leitor" role="status">Calculando o repasse do dia…</p>
+            <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+            break;
+        case EstadoDaLeitura.Falha:
+            <FalhaAoCarregar Titulo="Falha ao calcular o repasse do dia" Texto="O repasse do dia não foi lido. Nada foi fechado nem alterado." OnTentarDeNovo="CarregarAsync" Quando="_resumo.FalhouEm" />
+            break;
+        default:
+            var r = _resumo.Dado!;
+            <FaixaDeIndicadores Colunas="3" Rotulo="Indicadores do repasse do dia">
+                <Indicador Rotulo="Repasse do dia" Apoio="@Formato.Quantos(r.Profissionais.Count, "profissional", "profissionais")" Indice="0"><Valor Quantia="r.AFechar + r.Fechado" Tamanho="medio" /></Indicador>
+                <Indicador Rotulo="A fechar" Apoio="@Formato.Quantos(r.ProfissionaisAFechar, "profissional", "profissionais")" Indice="1"><span data-dia-a-fechar><Valor Quantia="r.AFechar" Tamanho="medio" /></span></Indicador>
+                <Indicador Rotulo="Fechado no dia" Apoio="@Formato.Quantos(r.Profissionais.Sum(p => p.Fechamentos), "fechamento", "fechamentos")" Indice="2"><span data-dia-fechado><Valor Quantia="r.Fechado" Tamanho="medio" /></span></Indicador>
+            </FaixaDeIndicadores>
+            @if (r.Impedimento is not null)
+            {
+                <Aviso data-impedimento-do-dia>@r.Impedimento</Aviso>
+            }
+            @if (r.Profissionais.Count == 0)
+            {
+                <EstadoVazio Titulo="@($"Nenhum repasse em {Formato.Data(Dia)}")" Texto="O repasse do dia vem do particular atendido e pago no próprio dia. Neste dia, não há nenhum." data-dia-vazio />
+                break;
+            }
+            <div class="tabela-caixa"><div class="tabela-rolagem">
+                <table class="tabela tabela--clicavel" data-profissionais-do-dia>
+                    <caption class="so-leitor">Repasse de cada profissional em @Formato.Data(Dia)</caption>
+                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Atendimentos a fechar</th><th scope="col" class="num">A fechar</th><th scope="col" class="num">Fechado no dia</th><th scope="col">Situação</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in r.Profissionais)
+                        {
+                            <tr @key="p.ProfissionalId" data-linha-do-dia="@p.Nome" data-situacao="@p.Situacao" @onclick="() => _escolhido = p.ProfissionalId">
+                                <td><button type="button" class="link-linha" data-profissional-do-dia="@p.Nome" @onclick="() => _escolhido = p.ProfissionalId" @onclick:stopPropagation="true">
+                                    <span class="pessoa"><span class="iniciais" aria-hidden="true">@CDML.Web.Design.TitulosDoPopout.Iniciais(p.Nome)</span><Celula><span class="forte">@p.Nome</span></Celula></span></button></td>
+                                <td class="num" data-rotulo="Atendimentos a fechar">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
+                                <td class="num forte" data-rotulo="A fechar" data-a-fechar><Valor Quantia="p.AFechar" /></td>
+                                <td class="num" data-rotulo="Fechado no dia" data-fechado-no-dia><Valor Quantia="p.Fechado" /></td>
+                                <td><Selo Texto="@RotuloDaSituacao(p.Situacao)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.Fechamentos > 1) {<span class="t-12 suave"> · @Formato.Quantos(p.Fechamentos, "fechamento", "fechamentos")</span>}</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot><tr><td colspan="2">Repasse de @Formato.Data(Dia)</td><td class="num" data-rotulo="A fechar" data-total-a-fechar-do-dia>@Formato.Dinheiro(r.AFechar)</td><td class="num" data-rotulo="Fechado no dia" data-total-fechado-do-dia>@Formato.Dinheiro(r.Fechado)</td><td></td></tr></tfoot>
+                </table>
+            </div></div>
+            <p class="t-12 suave">O convênio fica para o fechamento do mês.</p>
+            break;
+    }
+</section>
+
+<RepasseDoDiaDoProfissional ProfissionalId="_escolhido" Dia="Dia" OnFechar="() => _escolhido = null" OnMudou="CarregarAsync" />
+
+<LoteDosRepasses Aberto="LoteAberto" OnFechar="OnFecharLote" Id="fechar-dia-em-lote" Titulo="Fechar o dia em lote" Subtitulo="@($"Dia {Formato.Data(Dia)}")"
+                 NomeDoPeriodo="@Formato.Data(Dia)" Unidade="dia" MostrarConvenio="false" VencimentoSugerido="CDML.Web.Ligacoes.FormularioDoRepasseDoDia.VencimentoSugerido(Dia, Relogio.Hoje)"
+                 Prever="ct => Servico.PreverLoteDoDiaAsync(Dia, ct)" Fechar="FecharLoteAsync" OnMudou="CarregarAsync" />
+
+@code {
+    [Parameter, EditorRequired] public DateOnly Dia { get; set; }
+    /// <summary>O lote do dia, aberto pelo botão do topo da tela (Repasses.razor).</summary>
+    [Parameter] public bool LoteAberto { get; set; }
+    [Parameter] public EventCallback OnFecharLote { get; set; }
+
+    private readonly Leitura<ResumoDoDia> _resumo = new();
+    private DateOnly? _lido;
+    private Guid? _escolhido;
+
+    /// <summary>Outro dia: fecha o detalhe e relê.</summary>
+    protected override Task OnParametersSetAsync()
+    {
+        if (_lido == Dia) return Task.CompletedTask;
+        _lido = Dia;
+        _escolhido = null;
+        return CarregarAsync();
+    }
+
+    private Task CarregarAsync() =>
+        _resumo.CarregarAsync(ct => Servico.ResumirDiaAsync(Dia, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Repasses: dia não lido"));
+
+    private Task<RespostaDoLote> FecharLoteAsync(LoteDosRepasses.Pedido p) =>
+        Servico.FecharDiaEmLoteAsync(new PedidoDeFechamentoDoDiaEmLote(Dia, p.Vencimento, p.Profissionais, p.Chave, p.Valores));
+
+    internal static string RotuloDaSituacao(SituacaoDoRepasse s) => s switch
+    {
+        SituacaoDoRepasse.Fechado => "Fechado",
+        SituacaoDoRepasse.AFechar => "A fechar",
+        SituacaoDoRepasse.FechadoNoDia => "Fechado por dia",
+        _ => "Sem valor",
+    };
+
+    internal static string TipoDoSelo(SituacaoDoRepasse s) => s switch
+    {
+        SituacaoDoRepasse.Fechado or SituacaoDoRepasse.FechadoNoDia => "sucesso",
+        SituacaoDoRepasse.AFechar => "atencao",
+        _ => string.Empty,
+    };
+}
