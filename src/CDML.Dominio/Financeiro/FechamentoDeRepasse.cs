@@ -103,6 +103,16 @@ public sealed class FechamentoDeRepasse
 
     public int Mes { get; private set; }
 
+    /// <summary>
+    /// Repasse do dia (docs/decisoes/financeiro-repasses.md, item 18): o dia fechado. Nulo no fechamento do mês (todos os de antes).
+    /// O fechamento do dia leva só o particular atendido e pago naquele dia; <see cref="Ano"/> e <see cref="Mes"/> são os do dia.
+    /// Pode haver mais de um fechamento do mesmo dia: o segundo leva só o que entrou depois do primeiro.
+    /// </summary>
+    public DateOnly? Dia { get; private set; }
+
+    /// <summary>Fechamento do dia (não do mês).</summary>
+    public bool EhDoDia => Dia is not null;
+
     public decimal Total { get; private set; }
 
     /// <summary>Quem recebe: o cadastro (contraparte) do profissional no dia do fechamento.</summary>
@@ -157,6 +167,63 @@ public sealed class FechamentoDeRepasse
             : null;
     }
 
+    /// <summary>
+    /// Por que o dia ainda não pode ser fechado (frase para a tela), ou nulo quando pode. O dia de hoje já pode: o que entrar
+    /// depois fica "a fechar" e vai num novo fechamento do mesmo dia.
+    /// </summary>
+    public static string? ImpedimentoDoDia(DateOnly dia, DateOnly hoje) =>
+        dia > hoje ? $"O dia {dia:dd/MM/yyyy} ainda não chegou: o repasse do dia fecha a partir do próprio dia." : null;
+
+    /// <summary>
+    /// O fechamento do dia: só a produção fora das guias (o particular atendido e pago no dia, as sessões e os abatimentos que
+    /// já cabem). Guia de convênio fica no fechamento do mês. As mesmas regras de <see cref="Fechar"/> para o resto.
+    /// </summary>
+    public static FechamentoDeRepasse FecharDia(Guid profissionalId, DateOnly dia, CalculoDeRepasse calculo, Guid contraparteId, DateOnly hoje, Autor autor, DateTimeOffset agora)
+    {
+        ArgumentNullException.ThrowIfNull(calculo);
+        ArgumentNullException.ThrowIfNull(autor);
+        if (ImpedimentoDoDia(dia, hoje) is { } impedimento)
+        {
+            throw new RegraVioladaException(impedimento, "dia");
+        }
+
+        if (profissionalId == Guid.Empty)
+        {
+            throw new RegraVioladaException("Escolha o profissional.", "profissional");
+        }
+
+        if (contraparteId == Guid.Empty)
+        {
+            throw new RegraVioladaException("Informe a quem pagar.", "contraparte");
+        }
+
+        if (calculo.Linhas.Count > 0)
+        {
+            throw new RegraVioladaException("Guia de convênio não entra no repasse do dia: ela fecha no mês.", "dia");
+        }
+
+        if (calculo.Producao.Count == 0 || calculo.Total <= 0)
+        {
+            throw new RegraVioladaException("Não há valor de repasse a fechar neste dia.", "dia");
+        }
+
+        var f = new FechamentoDeRepasse
+        {
+            Id = Guid.NewGuid(),
+            ProfissionalId = profissionalId,
+            Ano = dia.Year,
+            Mes = dia.Month,
+            Dia = dia,
+            Total = calculo.Total,
+            ContraparteId = contraparteId,
+            FechadoEm = agora,
+            FechadoPorId = autor.Id,
+            FechadoPorNome = autor.Nome,
+        };
+        f._producao.AddRange(calculo.Producao.Select(l => ItemDaProducaoNoFechamento.De(f.Id, l)));
+        return f;
+    }
+
     public static FechamentoDeRepasse Fechar(Guid profissionalId, int ano, int mes, CalculoDeRepasse calculo, Guid contraparteId, DateOnly hoje, Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(calculo);
@@ -208,12 +275,12 @@ public sealed class FechamentoDeRepasse
         ArgumentNullException.ThrowIfNull(autor);
         if (!Vigente)
         {
-            throw new RegraVioladaException($"Este mês já foi reaberto por {EstornadoPorNome} em {DiaEmBrasilia.De(EstornadoEm!.Value):dd/MM/yyyy}.", "fechamento");
+            throw new RegraVioladaException($"{(EhDoDia ? "Este dia" : "Este mês")} já foi reaberto por {EstornadoPorNome} em {DiaEmBrasilia.De(EstornadoEm!.Value):dd/MM/yyyy}.", "fechamento");
         }
 
         if (string.IsNullOrWhiteSpace(motivo))
         {
-            throw new RegraVioladaException("Diga o motivo de reabrir o mês: fica na trilha, junto do fechamento.", "motivo");
+            throw new RegraVioladaException($"Diga o motivo de reabrir {(EhDoDia ? "o dia" : "o mês")}: fica na trilha, junto do fechamento.", "motivo");
         }
 
         if (motivo.Trim().Length > 500)

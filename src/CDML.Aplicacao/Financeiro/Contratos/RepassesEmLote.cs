@@ -32,6 +32,9 @@ public sealed record RepasseForaDoLote(Guid ProfissionalId, string Nome, decimal
 /// <param name="Impedimento">Por que nada fecha agora (o mês ainda não terminou); nulo quando dá.</param>
 public sealed record PreviaDoLoteDeRepasse(int Ano, int Mes, string? Impedimento, IReadOnlyList<RepasseProntoNoLote> Prontos, IReadOnlyList<RepasseForaDoLote> DeFora)
 {
+    /// <summary>Lote do dia (item 18 de financeiro-repasses.md); nulo no lote do mês.</summary>
+    public DateOnly? Dia { get; init; }
+
     public decimal Total => Prontos.Sum(p => p.Valor);
 }
 
@@ -69,6 +72,9 @@ public sealed record RepasseNoLote(Guid ProfissionalId, string Nome, DesfechoNoL
 /// <summary>O resultado do lote, profissional a profissional. Cada fechamento entrou inteiro ou não entrou.</summary>
 public sealed record ResultadoDoLoteDeRepasse(int Ano, int Mes, IReadOnlyList<RepasseNoLote> Itens)
 {
+    /// <summary>Lote do dia (item 18 de financeiro-repasses.md); nulo no lote do mês.</summary>
+    public DateOnly? Dia { get; init; }
+
     public int Fechados => Itens.Count(i => i.Desfecho == DesfechoNoLote.Fechado);
 
     public decimal TotalFechado => Itens.Where(i => i.Desfecho == DesfechoNoLote.Fechado).Sum(i => i.Valor);

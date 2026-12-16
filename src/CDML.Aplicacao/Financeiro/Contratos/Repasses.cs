@@ -121,7 +121,10 @@ public enum SituacaoDoRepasse
     Fechado = 2,
 
     /// <summary>Nada a fechar: só guias que ficaram de fora (sem regra ou à espera do convênio).</summary>
-    SemValor = 3
+    SemValor = 3,
+
+    /// <summary>No mês: tudo o que havia foi fechado por dia (item 18); fechar o mês não gera conta nova.</summary>
+    FechadoNoDia = 4
 }
 
 /// <summary>Um profissional na lista da competência.</summary>
@@ -137,6 +140,9 @@ public sealed record ProfissionalNoRepasse(Guid ProfissionalId, string Nome, str
 
     /// <summary>Atendimentos (particular, sessões e guias) que entram na prévia.</summary>
     public int Atendimentos { get; init; }
+
+    /// <summary>O que já foi fechado por dia neste mês (não entra de novo no mês: <see cref="Valor"/> é só o que falta).</summary>
+    public decimal FechadoNoDia { get; init; }
 }
 
 /// <summary>A competência inteira: os indicadores e a lista de profissionais com repasse.</summary>
@@ -156,7 +162,11 @@ public sealed record ResumoDosRepasses(
     int GuiasQueFicam,
     int GuiasSemRegra,
     int GuiasSemProfissionalCadastrado,
-    IReadOnlyList<ProfissionalNoRepasse> Profissionais);
+    IReadOnlyList<ProfissionalNoRepasse> Profissionais)
+{
+    /// <summary>A soma dos fechamentos do dia vigentes deste mês (item 18): já pagos ou a pagar, fora do "a fechar" do mês.</summary>
+    public decimal FechadoPorDia { get; init; }
+}
 
 /// <summary>Uma linha do "de onde veio": os atendimentos de um procedimento num convênio, pela mesma regra.</summary>
 /// <param name="Origem">O procedimento ("Consulta em consultório").</param>
@@ -223,6 +233,11 @@ public sealed record PreviaDoRepasse(
 
     /// <summary>Os ajustes ainda não fechados (cancelam-se com motivo).</summary>
     public IReadOnlyList<AjusteNaTela> Ajustes { get; init; } = [];
+
+    /// <summary>Os fechamentos do dia vigentes do profissional neste mês (item 18): o que eles levaram não entra no mês.</summary>
+    public IReadOnlyList<FechamentoDoDia> FechadosNoDia { get; init; } = [];
+
+    public decimal TotalFechadoNoDia => FechadosNoDia.Sum(f => f.Total);
 
     /// <summary>Nome de cada convênio, para o demonstrativo.</summary>
     public IReadOnlyDictionary<Guid, string> Convenios { get; init; } = new Dictionary<Guid, string>();
@@ -295,4 +310,24 @@ public interface IServicoDeRepasses
 
     /// <summary>Cancela, com motivo, um ajuste que ainda não entrou em fechamento. Pede Financeiro.FecharRepasses.</summary>
     Task<Resultado> CancelarAjusteAsync(Guid ajusteId, string? motivo, CancellationToken ct = default);
+
+    // ── Repasse do dia (item 18): o particular atendido e pago no dia, pelo mesmo motor; o estorno é o mesmo EstornarFechamentoAsync ──
+
+    /// <summary>Os profissionais com particular no dia: o que falta fechar e o que já foi fechado. Pede Financeiro.Ver.</summary>
+    Task<ResumoDoDia> ResumirDiaAsync(DateOnly dia, CancellationToken ct = default);
+
+    /// <summary>O repasse de um profissional no dia; nulo quando o profissional não existe. Pede Financeiro.Ver.</summary>
+    Task<PreviaDoDia?> CalcularPreviaDoDiaAsync(Guid profissionalId, DateOnly dia, CancellationToken ct = default);
+
+    /// <summary>
+    /// Fecha o que falta do dia: grava as linhas e a conta a pagar no mesmo salvamento. Pode fechar o dia de hoje e fechar de novo
+    /// depois (só o que entrou depois). O mesmo atendimento nunca entra em dois fechamentos (dia ou mês). Pede Financeiro.FecharRepasses.
+    /// </summary>
+    Task<Resultado<Guid>> FecharDiaAsync(PedidoDeFechamentoDoDia pedido, CancellationToken ct = default);
+
+    /// <summary>A prévia do lote do dia (quem está pronto e quem fica de fora). Pede Financeiro.Ver; não grava nada.</summary>
+    Task<PreviaDoLoteDeRepasse> PreverLoteDoDiaAsync(DateOnly dia, CancellationToken ct = default);
+
+    /// <summary>Fecha o dia em lote, cada um pelo mesmo fechamento do individual (idempotente pela chave). Pede Financeiro.FecharRepasses.</summary>
+    Task<Resultado<ResultadoDoLoteDeRepasse>> FecharDiaEmLoteAsync(PedidoDeFechamentoDoDiaEmLote pedido, CancellationToken ct = default);
 }

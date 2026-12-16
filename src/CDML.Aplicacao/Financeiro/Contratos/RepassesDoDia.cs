@@ -1,0 +1,64 @@
+using CDML.Dominio.Financeiro;
+
+namespace CDML.Aplicacao.Financeiro;
+
+// ═════════════ Repasse do dia (docs/decisoes/financeiro-repasses.md, item 18) ═════════════
+
+/// <summary>Um profissional na lista do dia: o que falta fechar e o que já foi fechado no dia.</summary>
+/// <param name="AFechar">O particular atendido e pago no dia que ainda não entrou em fechamento nenhum (dia ou mês).</param>
+/// <param name="Fechado">A soma dos fechamentos vigentes (não estornados) deste dia.</param>
+/// <param name="Atendimentos">Linhas que entram agora (o "a fechar").</param>
+/// <param name="Fechamentos">Quantos fechamentos vigentes o dia já tem (o segundo leva só o que entrou depois do primeiro).</param>
+public sealed record ProfissionalNoDia(Guid ProfissionalId, string Nome, string? Especialidade, decimal AFechar, decimal Fechado, int Atendimentos, int Fechamentos)
+{
+    public SituacaoDoRepasse Situacao => AFechar > 0 ? SituacaoDoRepasse.AFechar : Fechado > 0 ? SituacaoDoRepasse.Fechado : SituacaoDoRepasse.SemValor;
+}
+
+/// <summary>O dia inteiro: os indicadores e os profissionais com particular atendido e pago no dia.</summary>
+/// <param name="Impedimento">Por que o dia ainda não fecha (dia que ainda não chegou); nulo quando dá.</param>
+public sealed record ResumoDoDia(DateOnly Dia, decimal AFechar, decimal Fechado, int ProfissionaisAFechar, string? Impedimento, IReadOnlyList<ProfissionalNoDia> Profissionais);
+
+/// <summary>Um fechamento do dia já feito: quem, quando, a conta a pagar e as linhas que levou.</summary>
+public sealed record FechamentoDoDia(Guid FechamentoId, DateOnly Dia, decimal Total, DateTimeOffset FechadoEm, string FechadoPor, Guid TituloId, DateOnly? Vencimento, IReadOnlyList<LinhaDaProducao> Producao);
+
+/// <summary>
+/// O repasse de um profissional num dia: o que falta fechar (calculado agora, pelo mesmo motor do mês) e os fechamentos do dia.
+/// </summary>
+/// <param name="AFechar">Cada linha que entra no próximo fechamento do dia: particular, sessão de pacote e abatimento de estorno.</param>
+/// <param name="Total">A soma de <paramref name="AFechar"/>: o valor do próximo fechamento do dia.</param>
+/// <param name="DeFora">O particular do dia que fica de fora, por motivo, em frase (sem regra, à espera do pagamento).</param>
+/// <param name="Impedimento">Por que não dá para fechar agora (dia que não chegou, nada a fechar); nulo quando dá.</param>
+/// <param name="QuemRecebe">Vazio quando o profissional já está ligado a um cadastro para pagamento; senão, as opções.</param>
+/// <param name="Categorias">Vazio quando o plano de contas já tem a categoria de repasses; senão, as opções.</param>
+/// <param name="Fechamentos">Os fechamentos vigentes do dia, do mais recente ao mais antigo.</param>
+/// <param name="Estornados">Os fechamentos do dia que foram estornados, com quem, quando e por quê.</param>
+public sealed record PreviaDoDia(
+    Guid ProfissionalId,
+    string Nome,
+    string? Especialidade,
+    DateOnly Dia,
+    string RegraEmFrase,
+    IReadOnlyList<LinhaDaProducao> AFechar,
+    decimal Total,
+    IReadOnlyList<ForaDoRepasse> DeFora,
+    string? Impedimento,
+    IReadOnlyList<OpcaoDeLista> QuemRecebe,
+    IReadOnlyList<OpcaoDeLista> Categorias,
+    IReadOnlyList<FechamentoDoDia> Fechamentos,
+    IReadOnlyList<RepasseEstornado> Estornados)
+{
+    public decimal Fechado => Fechamentos.Sum(f => f.Total);
+
+    public SituacaoDoRepasse Situacao => Total > 0 ? SituacaoDoRepasse.AFechar : Fechamentos.Count > 0 ? SituacaoDoRepasse.Fechado : SituacaoDoRepasse.SemValor;
+}
+
+/// <summary>O pedido de fechamento do dia. Quem recebe e a categoria só vão quando o sistema ainda não sabe.</summary>
+/// <param name="Vencimento">A conta a pagar vence no próprio dia por padrão (ou hoje, se o dia já passou).</param>
+public sealed record PedidoDeFechamentoDoDia(Guid ProfissionalId, DateOnly Dia, DateOnly? Vencimento, Guid? ContraparteId = null, Guid? CategoriaId = null);
+
+/// <summary>
+/// O lote do dia: o mesmo do mês (<see cref="PedidoDeFechamentoEmLote"/>), por dia. A prévia e o resultado são os mesmos tipos
+/// do lote do mês, com <see cref="PreviaDoLoteDeRepasse.Dia"/> e <see cref="ResultadoDoLoteDeRepasse.Dia"/> preenchidos.
+/// </summary>
+public sealed record PedidoDeFechamentoDoDiaEmLote(DateOnly Dia, DateOnly? Vencimento, IReadOnlyList<Guid> Profissionais, Guid? ChaveDeIdempotencia = null,
+    IReadOnlyDictionary<Guid, decimal>? ValoresDaPrevia = null);
