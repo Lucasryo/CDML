@@ -72,7 +72,8 @@ public partial class ContaNaCorrecaoNoBancoTests
         var posterior = await FecharDoDiaAsync(c, c.Profissional);
 
         var bloqueado = await repasses.EstornarFechamentoAsync(original, "Reabrir o original (fictício)");
-        (bloqueado.Sucesso, bloqueado.Mensagem).Should().Be((false, "Reabra antes o fechamento de 12/11/2026, que abateu um item deste."));
+        bloqueado.Sucesso.Should().BeFalse();
+        bloqueado.Mensagem.Should().MatchRegex(@"^Reabra antes o fechamento de 12/11/2026 feito por Renata Gestora em \d{2}/\d{2}/\d{4} às \d{2}:\d{2}: ele descontou um atendimento deste\.$");
         (await TotalVigenteAsync(c, c.Profissional)).Should().Be(120m, "o bloqueio não grava nada");
 
         (await repasses.EstornarFechamentoAsync(posterior, "Reabrir o posterior (fictício)")).Sucesso.Should().BeTrue();
@@ -101,7 +102,8 @@ public partial class ContaNaCorrecaoNoBancoTests
         mes.Sucesso.Should().BeTrue(mes.Mensagem);
 
         var bloqueado = await repasses.EstornarFechamentoAsync(original, "Reabrir o original (fictício)");
-        (bloqueado.Sucesso, bloqueado.Mensagem).Should().Be((false, "Reabra antes o fechamento de novembro de 2026, que abateu um item deste."));
+        bloqueado.Sucesso.Should().BeFalse();
+        bloqueado.Mensagem.Should().MatchRegex(@"^Reabra antes o fechamento de novembro de 2026 feito por Renata Gestora em \d{2}/\d{2}/\d{4} às \d{2}:\d{2}: ele descontou um atendimento deste\.$");
 
         (await repasses.EstornarFechamentoAsync(mes.Valor, "Reabrir o mês (fictício)")).Sucesso.Should().BeTrue();
         var agora = await repasses.EstornarFechamentoAsync(original, "Reabrir o original (fictício)");

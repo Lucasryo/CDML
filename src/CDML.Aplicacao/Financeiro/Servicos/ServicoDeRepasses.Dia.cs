@@ -103,9 +103,11 @@ public sealed partial class ServicoDeRepasses
         }
 
         var ultimo = (await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => posteriores.Contains(f.Id)).OrderByDescending(f => f.FechadoEm)
-            .Select(f => new { f.Dia, f.Ano, f.Mes }), ct).ConfigureAwait(false))[0];
+            .Select(f => new { f.Dia, f.Ano, f.Mes, f.FechadoPorNome, f.FechadoEm }), ct).ConfigureAwait(false))[0];
         var qual = ultimo.Dia is { } dia ? $"{dia:dd/MM/yyyy}" : GuardiaoDoPeriodo.NomeDoMes(ultimo.Ano, ultimo.Mes).ToLower(PtBr);
-        throw new RegraVioladaException($"Reabra antes o fechamento de {qual}, que abateu um item deste.", "fechamento");
+        // Quem e a hora, como na lista: dois fechamentos do mesmo dia têm a mesma data.
+        var quando = ultimo.FechadoEm.ToOffset(DiaEmBrasilia.Deslocamento).ToString("dd/MM/yyyy 'às' HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        throw new RegraVioladaException($"Reabra antes o fechamento de {qual} feito por {ultimo.FechadoPorNome} em {quando}: ele descontou um atendimento deste.", "fechamento");
     }
 
     /// <summary>Dois fechamentos ao mesmo tempo com o mesmo atendimento: o banco aceita um só.</summary>
