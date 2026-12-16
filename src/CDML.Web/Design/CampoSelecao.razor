@@ -2,7 +2,7 @@
 <Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@Erro" Opcional="@Opcional" Classe="@Classe">
     <span class="select"><select class="entrada" id="@Id" aria-describedby="@Campo.Descricao(Id, Dica, Erro)" aria-invalid="@(Erro is not null ? "true" : null)"
             @onchange="e => ValorChanged.InvokeAsync(string.IsNullOrEmpty(e.Value?.ToString()) ? null : e.Value!.ToString())" @attributes="Atributos">
-        @if (Valor is null) {<option value="" selected>@Escolha</option>}
+        @if (Valor is null || Limpavel) {<option value="" selected="@(Valor is null)">@Escolha</option>}
         @foreach (var o in Opcoes)
         {
             <option value="@o.Valor" selected="@(o.Valor == Valor)">@o.Rotulo</option>
@@ -20,6 +20,8 @@
     [Parameter] public string? Dica { get; set; }
     [Parameter] public string? Erro { get; set; }
     [Parameter] public bool Opcional { get; set; }
+    /// <summary>Filtro: a opção de "escolha" (Todos) continua na lista depois de escolhido um valor, para dar para voltar.</summary>
+    [Parameter] public bool Limpavel { get; set; }
     [Parameter] public string? Classe { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 }
