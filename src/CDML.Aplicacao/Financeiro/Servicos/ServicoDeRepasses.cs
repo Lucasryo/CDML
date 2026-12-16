@@ -56,8 +56,15 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
         var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo).OrderBy(p => p.Nome).Select(p => new OpcaoDeLista(p.Id, p.Nome, null)), ct).ConfigureAwait(false);
         var convenios = (await NomesDosConveniosAsync(ct).ConfigureAwait(false))
             .Select(c => new OpcaoDeLista(c.Key, c.Value)).OrderBy(c => c.Rotulo, StringComparer.Create(PtBr, ignoreCase: true)).ToList();
-        return new OpcoesDeRegraDeRepasse(profissionais, convenios, await ProcedimentosParaRegraAsync(ct).ConfigureAwait(false));
+        return new OpcoesDeRegraDeRepasse(profissionais, convenios, await ProcedimentosParaRegraAsync(ct).ConfigureAwait(false))
+        {
+            ConveniosDoBalcao = await ConveniosDoBalcaoAsync(ct).ConfigureAwait(false),
+        };
     }
+
+    /// <summary>Os convênios sem guia (cartão ou assistência): o atendimento deles é particular no dinheiro.</summary>
+    private async Task<IReadOnlyList<Guid>> ConveniosDoBalcaoAsync(CancellationToken ct) =>
+        await Dados.ListarAsync(Dados.Ler<ConvenioDeFaturamento>().Where(c => !c.EhOperadoraAns).Select(c => c.Id), ct).ConfigureAwait(false);
 
     /// <summary>
     /// Todos os procedimentos que a clínica usa, sem repetição (rodada v86; antes só a TUSS dos convênios, e a clínica é particular):
@@ -133,11 +140,13 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             var codigo = codigoEscolhido ?? string.Empty;
             string? descricao = null;
             var origem = regra.Origem;
-            if (tipoDeAtendimentoId is not null || natureza is not null)
+            if (tipoDeAtendimentoId is not null || natureza is not null || (regra.ConvenioId is not null && regra.TipoDoAtendimento is not null))
             {
-                if (origem == OrigemDaRegra.Convenio || regra.ConvenioId is not null)
+                // v120: vale no particular e no convênio sem guia (cartão ou assistência), que paga no balcão. Guia não tem tipo.
+                if (regra.ConvenioId is { } doTipo ? !(await ConveniosDoBalcaoAsync(ct).ConfigureAwait(false)).Contains(doTipo) : origem == OrigemDaRegra.Convenio)
                 {
-                    throw new RegraVioladaException("Tipo de atendimento só vale para o particular: escolha \"Só o particular\" ou um procedimento TUSS.", "procedimento");
+                    throw new RegraVioladaException("Tipo de atendimento só vale para o particular e para convênio sem guia: escolha esse convênio, \"Só o particular\" ou um procedimento TUSS.",
+                        "procedimento");
                 }
 
                 if (natureza is not null && regra.TipoDoAtendimento is { } outro && outro != natureza)
@@ -145,7 +154,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
                     throw new RegraVioladaException("O procedimento e o atendimento escolhidos são diferentes: deixe um só.", "procedimento");
                 }
 
-                origem = OrigemDaRegra.Particular; // tipo de atendimento só existe no balcão
+                if (regra.ConvenioId is null) origem = OrigemDaRegra.Particular; // tipo de atendimento só existe no balcão
             }
 
             if (tipoDeAtendimentoId is { } tipoId)
@@ -548,11 +557,11 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
     {
         var procedimento = r.CodigoDoProcedimento is null ? (r.TipoDeAtendimentoId is null ? null : r.DescricaoDoProcedimento ?? "Tipo de atendimento")
             : r.DescricaoDoProcedimento ?? r.CodigoDoProcedimento;
+        procedimento ??= r.TipoDoAtendimento is { } t ? NomeDoTipo(t) : null;
         var convenio = r.ConvenioId is { } id ? convenios.GetValueOrDefault(id, "Convênio") : null;
         if (r.Origem == OrigemDaRegra.Particular)
         {
-            var tipo = r.TipoDoAtendimento is { } t ? NomeDoTipo(t) : null;
-            return (procedimento ?? tipo) is { } alvo ? $"Particular · {alvo}" : "Todo o particular";
+            return procedimento is { } alvo ? $"Particular · {alvo}" : "Todo o particular";
         }
 
         if (r.Origem == OrigemDaRegra.Convenio && procedimento is null && convenio is null)

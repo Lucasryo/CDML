@@ -108,7 +108,11 @@ public static class EscolhaDoProcedimento
 }
 
 /// <summary>O que o formulário de regra oferece: profissionais ativos, convênios e procedimentos das tabelas de preço.</summary>
-public sealed record OpcoesDeRegraDeRepasse(IReadOnlyList<OpcaoDeLista> Profissionais, IReadOnlyList<OpcaoDeLista> Convenios, IReadOnlyList<OpcaoDeProcedimento> Procedimentos);
+public sealed record OpcoesDeRegraDeRepasse(IReadOnlyList<OpcaoDeLista> Profissionais, IReadOnlyList<OpcaoDeLista> Convenios, IReadOnlyList<OpcaoDeProcedimento> Procedimentos)
+{
+    /// <summary>Os convênios sem guia (pagam no balcão): a regra deles aceita tipo de atendimento e é calculada sobre o que entrou.</summary>
+    public IReadOnlyList<Guid> ConveniosDoBalcao { get; init; } = [];
+}
 
 // ═════════════ Repasse da competência ═════════════
 

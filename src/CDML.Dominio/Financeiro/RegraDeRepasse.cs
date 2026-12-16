@@ -183,12 +183,12 @@ public sealed class RegraDeRepasse
             throw new RegraVioladaException("Regra do particular não tem convênio: tire o convênio ou escolha \"Convênio\".", "convenio");
         }
 
-        if (dados.TipoDoAtendimento is not null && dados.Origem != OrigemDaRegra.Particular)
+        if (dados.TipoDoAtendimento is not null && dados.Origem != OrigemDaRegra.Particular && dados.ConvenioId is null)
         {
             throw new RegraVioladaException("O tipo do atendimento (consulta, retorno, exame) só vale para regra do particular.", "tipo");
         }
 
-        if (dados.TipoDeAtendimentoId is not null && dados.Origem != OrigemDaRegra.Particular)
+        if (dados.TipoDeAtendimentoId is not null && dados.Origem != OrigemDaRegra.Particular && dados.ConvenioId is null)
         {
             throw new RegraVioladaException("O tipo de atendimento da agenda só vale para regra do particular.", "procedimento");
         }
@@ -221,6 +221,7 @@ public sealed class RegraDeRepasse
     /// <summary>A regra alcança um procedimento de uma guia deste convênio? (O profissional e a data conferem à parte.)</summary>
     public bool Alcanca(Guid convenioId, string codigoDoProcedimento) =>
         Origem != OrigemDaRegra.Particular
+        && TipoDoAtendimento is null && TipoDeAtendimentoId is null // guia não tem tipo de atendimento: essa regra é só do balcão
         && (ConvenioId is null || ConvenioId == convenioId)
         && (CodigoDoProcedimento is null || CodigoDoProcedimento == Procedimento.LimparCodigo(codigoDoProcedimento));
 
@@ -294,6 +295,8 @@ public sealed class RegraDeRepasse
     /// </summary>
     public string EmFrase() => (ConvenioId is not null ? OrigemDaRegra.Convenio : Origem) switch
     {
+        // v120: convênio com tipo de atendimento só existe no balcão (cartão ou assistência sem guia).
+        OrigemDaRegra.Convenio when ConvenioId is not null && (TipoDoAtendimento is not null || TipoDeAtendimentoId is not null) => EmFraseNaTabelaDoConvenio(),
         OrigemDaRegra.Particular => EmFraseNoParticular(),
         OrigemDaRegra.Convenio => $"{EmFraseNoConvenio()} nos convênios",
         _ => Tipo == TipoDeRepasse.Percentual

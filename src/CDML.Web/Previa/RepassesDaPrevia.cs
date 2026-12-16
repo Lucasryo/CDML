@@ -22,6 +22,7 @@ public sealed class RepassesDaPrevia : IRepasses
     private readonly Dictionary<Guid, RepasseFechado> _fechados = [];
     private readonly Dictionary<Guid, List<RepasseEstornado>> _estornados = [];
     private readonly Dictionary<Guid, ResultadoDoLoteDeRepasse> _lotes = [];
+    private static readonly Guid TipoDeExameDaPrevia = Guid.Parse("00000000-0000-0000-0000-0000000000b1");
     private readonly OpcoesDeRegraDeRepasse _opcoes;
 
     public RepassesDaPrevia(IRelogio relogio, CadastrosDoFaturamentoDaPrevia cadastros)
@@ -77,8 +78,13 @@ public sealed class RepassesDaPrevia : IRepasses
         _opcoes = new OpcoesDeRegraDeRepasse(
             [new(rafael, "Dr. Rafael Moura", "Urologia"), new(helena, "Dra. Helena Prado", "Clínica geral"), new(bruna, "Bruna Teixeira", "Psicologia")],
             [new(Guid.Parse("00000000-0000-0000-0000-0000000000a1"), "Convênio Fictício A"), new(Guid.Parse("00000000-0000-0000-0000-0000000000a2"), "Convênio Fictício B"),
-                new(Guid.Parse("00000000-0000-0000-0000-0000000000a3"), "Operadora Exemplo")],
-            [new("10101012", "Consulta em consultório"), new("40101010", "Eletrocardiograma"), new("50000470", "Sessão de psicoterapia")]);
+                new(Guid.Parse("00000000-0000-0000-0000-0000000000a3"), "Operadora Exemplo"),
+                new(Guid.Parse("00000000-0000-0000-0000-0000000000a4"), "Assistência Exemplo")],
+            [new(EscolhaDoProcedimento.DoTipo(TipoDeExameDaPrevia), "Ultrassom Exemplo", GrupoDoProcedimento.TipoDeAtendimento, "Tipo de atendimento", NoParticular: true, NoConvenio: false),
+                new("10101012", "Consulta em consultório"), new("40101010", "Eletrocardiograma"), new("50000470", "Sessão de psicoterapia")])
+        {
+            ConveniosDoBalcao = [Guid.Parse("00000000-0000-0000-0000-0000000000a4")],
+        };
     }
 
     public async Task<ResumoDosRepasses> ResumirAsync(int ano, int mes, CancellationToken ct = default)
@@ -253,11 +259,15 @@ public sealed class RepassesDaPrevia : IRepasses
         if (FormularioDeRepasse.FaltandoNaRegra(regra) is { } faltando) return faltando;
         var nova = FormularioDeRepasse.Nova(regra);
         var procedimento = _opcoes.Procedimentos.FirstOrDefault(p => p.Codigo == nova.CodigoDoProcedimento)?.Descricao;
+        var (codigo, tipoDeAtendimentoId, natureza) = EscolhaDoProcedimento.Ler(nova.CodigoDoProcedimento);
+        if (tipoDeAtendimentoId is not null && (nova.ConvenioId is { } comGuia ? !_opcoes.ConveniosDoBalcao.Contains(comGuia) : nova.Origem == OrigemDaRegra.Convenio))
+            return CadastrosDoFaturamentoDaPrevia.Erro("Procedimento", "Tipo de atendimento só vale para o particular e para convênio sem guia.");
         RegraDeRepasse criada;
         try
         {
             // As recusas de valor são as do domínio (as mesmas frases da produção).
-            criada = RegraDeRepasse.Criar(new DadosDaRegraDeRepasse(nova.ProfissionalId, nova.ConvenioId, nova.CodigoDoProcedimento, procedimento, nova.Tipo, nova.Valor, nova.Base, nova.VigenteDe),
+            criada = RegraDeRepasse.Criar(new DadosDaRegraDeRepasse(nova.ProfissionalId, nova.ConvenioId, codigo, procedimento, nova.Tipo, nova.Valor, nova.Base, nova.VigenteDe,
+                tipoDeAtendimentoId is not null && nova.ConvenioId is null ? OrigemDaRegra.Particular : nova.Origem, natureza, nova.CalculoDoParticular, tipoDeAtendimentoId),
                 new Autor(null, BancoDaPrevia.Usuaria), _agora);
         }
         catch (RegraVioladaException e)

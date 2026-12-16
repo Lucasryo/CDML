@@ -108,6 +108,51 @@ public class RegrasDeRepasseDoProfissionalTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public async Task Convenio_sem_guia_deixa_escolher_o_tipo_de_atendimento_e_o_convenio_com_guia_nao()
+    {
+        var bruna = await ProfissionalDaPreviaAsync("Bruna Teixeira");
+        var repasses = Services.GetRequiredService<IRepasses>();
+        var opcoes = await repasses.OpcoesDeRegraAsync();
+        var semGuia = opcoes.ConveniosDoBalcao.Should().ContainSingle().Subject;
+        var comGuia = opcoes.Convenios.First(c => c.Id != semGuia).Id;
+        var tipo = opcoes.Procedimentos.First(p => p.Grupo == GrupoDoProcedimento.TipoDeAtendimento);
+        var t = Abrir(bruna);
+        NaFila(t, () => t.Find("[data-acao=nova-regra]").Click());
+        Esperar(t, () => t.FindAll("#rg-convenio").Count == 1);
+
+        void Escolher(string campo, string valor)
+        {
+            NaFila(t, () => t.Find($"#{campo}").Click());
+            NaFila(t, () => t.Find($"[data-escolha-popout={campo}] [data-opcao='{valor}']").Click());
+        }
+
+        // Sem guia: paga no balcão. O tipo de atendimento aparece, o "faturado" não.
+        Escolher("rg-convenio", semGuia.ToString());
+        Esperar(t, () => t.FindAll("#rg-calculo").Count == 1);
+        t.FindAll("#rg-base").Should().BeEmpty();
+        Escolher("rg-procedimento", tipo.Codigo);
+
+        // Trocar para o convênio com guia tira o tipo escolhido e devolve o "Sobre".
+        Escolher("rg-convenio", comGuia.ToString());
+        Esperar(t, () => t.FindAll("#rg-base").Count == 1);
+        t.FindAll("#rg-calculo").Should().BeEmpty();
+        Texto(t.Find("#rg-procedimento")).Should().NotContain(tipo.Descricao);
+        NaFila(t, () => t.Find("#rg-procedimento").Click());
+        t.FindAll($"[data-escolha-popout=rg-procedimento] [data-opcao='{tipo.Codigo}']").Should().BeEmpty();
+        NaFila(t, () => t.Find("#rg-procedimento").Click());
+
+        Escolher("rg-convenio", semGuia.ToString());
+        Escolher("rg-procedimento", tipo.Codigo);
+        NaFila(t, () => t.Find("#rg-tipo-ValorFixo").Click());
+        Esperar(t, () => t.FindAll("#rg-valor").Count == 1);
+        t.Find("#rg-valor").Change("81,00");
+        t.Find("#rg-de").Change("01/12/2026");
+        NaFila(t, () => t.Find("[data-acao=salvar-regra]").Click());
+        Esperar(t, () => t.FindAll("[data-form-da-regra]").Count == 0);
+        (await repasses.RegrasAsync(true)).Should().Contain(r => r.ProfissionalId == bruna && r.Valor == 81m && r.Alcance.StartsWith(tipo.Descricao, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Quem_nao_configura_repasse_ve_as_regras_sem_as_acoes()
     {
         Services.AddScoped<IUsuarioAtual>(_ => new SoVe());
