@@ -347,7 +347,8 @@ public sealed partial class ServicoDeProfissionaisDuplicados(IDadosDoFinanceiro 
             return $"{sai.Nome} tem paciente na clínica agora: junte depois do atendimento.";
         }
 
-        var fechados = await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => (f.ProfissionalId == fica.Id || f.ProfissionalId == sai.Id) && f.EstornadoEm == null)
+        // Só o fechamento do mês é um por profissional e mês (índice único); os do dia (item 18) passam juntos sem conflito.
+        var fechados = await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => (f.ProfissionalId == fica.Id || f.ProfissionalId == sai.Id) && f.Dia == null && f.EstornadoEm == null)
             .Select(f => new { f.ProfissionalId, f.Ano, f.Mes }), ct).ConfigureAwait(false);
         if (fechados.GroupBy(f => (f.Ano, f.Mes)).FirstOrDefault(g => g.Select(x => x.ProfissionalId).Distinct().Count() > 1) is { } mes)
         {

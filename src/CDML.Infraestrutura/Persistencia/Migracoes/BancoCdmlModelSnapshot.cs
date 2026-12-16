@@ -4423,6 +4423,9 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
                     b.Property<Guid>("ContraparteId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateOnly?>("Dia")
+                        .HasColumnType("date");
+
                     b.Property<DateTimeOffset?>("EstornadoEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -4475,10 +4478,12 @@ namespace CDML.Infraestrutura.Persistencia.Migracoes
 
                     b.HasIndex("Ano", "Mes");
 
+                    b.HasIndex("ProfissionalId", "Dia");
+
                     b.HasIndex("ProfissionalId", "Ano", "Mes")
                         .IsUnique()
                         .HasDatabaseName("IX_FechamentosDeRepasse_UmPorProfissionalEMes")
-                        .HasFilter("\"EstornadoEm\" IS NULL");
+                        .HasFilter("\"EstornadoEm\" IS NULL AND \"Dia\" IS NULL");
 
                     b.ToTable("FechamentosDeRepasse", "cdml");
                 });
