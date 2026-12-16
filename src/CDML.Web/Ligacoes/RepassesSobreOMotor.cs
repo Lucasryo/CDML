@@ -72,6 +72,7 @@ public sealed class RepassesSobreOMotor(IServicoDeRepasses repasses) : IRepasses
 internal static class FormularioDeRepasse
 {
     public const string Fechado = "Repasse fechado. A conta a pagar foi gerada.";
+    public const string FechadoAguardando = "Repasse fechado. A conta a pagar foi gerada e aguarda aprovação.";
     public const string Estornado = "Fechamento estornado. A conta a pagar foi cancelada e o repasse voltou a fechar.";
     public const string RegraIncluida = "Regra de repasse cadastrada.";
     public const string RegraEncerrada = "Regra encerrada. O que já foi fechado não muda.";

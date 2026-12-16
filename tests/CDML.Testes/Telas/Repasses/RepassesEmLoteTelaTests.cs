@@ -48,8 +48,8 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
         popout.ClassList.Should().Contain("modal--acao").And.Contain("modal--detalhe", "telas grandes: o lote abre no pop-out grande");
         popout.QuerySelector("h2")!.TextContent.Should().Be("Fechar o mês em lote");
         t.FindAll("[data-lote-pronto]").Select(Texto).Should().Equal(
-            "RMDr. Rafael Moura 93 R$810,00 R$6.101,68 R$6.911,68",
-            "HPDra. Helena Prado 67 R$630,00 R$4.515,00 R$5.145,00");
+            "RMDr. Rafael Moura 93R$810,00R$6.101,68 R$6.911,68",
+            "HPDra. Helena Prado 67R$630,00R$4.515,00 R$5.145,00");
         t.FindAll("[data-lote-prontos] tfoot td").Select(Texto).Should().Equal("2 contas a pagar a gerar", "R$ 12.056,68");
         var fora = t.Find("[data-lote-de-fora]");
         fora.GetAttribute("data-lote-de-fora").Should().Be(nameof(MotivoDeFicarForaDoLote.JaFechado));
@@ -84,7 +84,7 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
         var pergunta = Services.GetRequiredService<Dialogos>().Atual!;
         pergunta.Titulo.Should().Be("Fechar 2 repasses de outubro de 2026");
         pergunta.Texto.Replace(' ', ' ').Should().Be("Gera 2 contas a pagar, R$ 12.056,68 no total, com vencimento em 25/11/2026. Depois de fechado, cada repasse só muda reabrindo o mês dele.");
-        pergunta.Perigo.Should().BeTrue();
+        pergunta.Perigo.Should().BeFalse();
         var botao = t.Find("[data-acao=confirmar-lote]");
         botao.GetAttribute("aria-disabled").Should().Be("true", "duplo clique não fecha o lote duas vezes");
         botao.GetAttribute("aria-busy").Should().BeNull("UX 8: com a confirmação ainda aberta nada está sendo fechado");

@@ -15,6 +15,9 @@ namespace CDML.Web.Previa;
 /// </summary>
 public sealed class RepassesDoDiaDaPrevia : IRepassesDoDia
 {
+    /// <summary>Limite de aprovação inventado da prévia: mostra as duas frases, a da conta liberada e a da que aguarda.</summary>
+    private const decimal LimiteDeAprovacao = 200m;
+
     private readonly object _trava = new();
     private readonly IRelogio _relogio;
     private readonly List<Pessoa> _pessoas;
@@ -142,7 +145,8 @@ public sealed class RepassesDoDiaDaPrevia : IRepassesDoDia
                 else
                 {
                     var f = Fechar(id, pedido.Dia, aFechar, _relogio.Agora, BancoDaPrevia.Usuaria, pedido.Vencimento!.Value);
-                    itens.Add(new RepasseNoLote(id, pessoa.Nome, DesfechoNoLote.Fechado, valor, f.FechamentoId, $"Fechado: conta a pagar de {Formato.Dinheiro(valor)} gerada."));
+                    itens.Add(new RepasseNoLote(id, pessoa.Nome, DesfechoNoLote.Fechado, valor, f.FechamentoId,
+                        $"Fechado: conta a pagar de {Formato.Dinheiro(valor)} gerada{(f.AguardaAprovacao ? " e aguarda aprovação" : string.Empty)}."));
                 }
             }
 
@@ -176,13 +180,24 @@ public sealed class RepassesDoDiaDaPrevia : IRepassesDoDia
         lock (_trava) return _fechamentos.Where(f => _donoDoFechamento[f.FechamentoId] == profissionalId && f.Dia.Year == ano && f.Dia.Month == mes).OrderByDescending(f => f.FechadoEm).ToList();
     }
 
+    /// <summary>O que ainda está aberto nos dias do mês: o motor de verdade conta no "A fechar" do mês.</summary>
+    internal IReadOnlyList<LinhaDaProducao> AbertosNoMes(Guid profissionalId, int ano, int mes)
+    {
+        lock (_trava) return _itens.Where(i => i.Profissional == profissionalId && i.Dia.Year == ano && i.Dia.Month == mes && i.Fechamento is null).Select(i => i.Linha).OrderBy(l => l.Data).ToList();
+    }
+
     private List<Item> AFechar(Guid profissionalId, DateOnly dia) => _itens.Where(i => i.Profissional == profissionalId && i.Dia == dia && i.Fechamento is null).ToList();
 
     private List<FechamentoDoDia> Vigentes(Guid profissionalId, DateOnly dia) => _fechamentos.Where(f => f.Dia == dia && _donoDoFechamento[f.FechamentoId] == profissionalId).ToList();
 
     private FechamentoDoDia Fechar(Guid profissionalId, DateOnly dia, IReadOnlyList<Item> itens, DateTimeOffset quando, string quem, DateOnly vencimento)
     {
-        var f = new FechamentoDoDia(Guid.NewGuid(), dia, itens.Sum(i => i.Linha.Valor), quando, quem, Guid.NewGuid(), vencimento, itens.Select(i => i.Linha).ToList());
+        var total = itens.Sum(i => i.Linha.Valor);
+        var f = new FechamentoDoDia(Guid.NewGuid(), dia, total, quando, quem, Guid.NewGuid(), vencimento, itens.Select(i => i.Linha).ToList())
+        {
+            AguardaAprovacao = total > LimiteDeAprovacao,
+            Conta = $"Repasse do dia {dia:dd/MM/yyyy} · {_pessoas.First(p => p.Id == profissionalId).Nome}",
+        };
         foreach (var i in itens) i.Fechamento = f.FechamentoId;
         _fechamentos.Add(f);
         _donoDoFechamento[f.FechamentoId] = profissionalId;

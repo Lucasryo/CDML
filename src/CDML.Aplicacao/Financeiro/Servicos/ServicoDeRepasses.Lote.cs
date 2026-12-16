@@ -128,6 +128,7 @@ public sealed partial class ServicoDeRepasses
             var nomes = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => confirmados.Contains(p.Id)).Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false))
                 .ToDictionary(p => p.Id, p => p.Nome);
             var lote = new LoteEmCurso(confirmados.Count, marca);
+            var limite = (await ConfiguracaoAsync(ct).ConfigureAwait(false)).LimiteDeAprovacao;
             var itens = new List<RepasseNoLote>();
             foreach (var id in confirmados)
             {
@@ -137,7 +138,7 @@ public sealed partial class ServicoDeRepasses
                 if (vigente is not null)
                 {
                     itens.Add(doMesmoLote.Contains(vigente.Id)
-                        ? new RepasseNoLote(id, nome, DesfechoNoLote.Fechado, vigente.Total, vigente.Id, FraseDeFechado(vigente.Total))
+                        ? new RepasseNoLote(id, nome, DesfechoNoLote.Fechado, vigente.Total, vigente.Id, FraseDeFechado(vigente.Total, limite))
                         : new RepasseNoLote(id, nome, DesfechoNoLote.JaFechado, vigente.Total, vigente.Id,
                             $"Já estava fechado por {vigente.FechadoPorNome} em {DiaEmBrasilia.De(vigente.FechadoEm):dd/MM/yyyy}: este lote não mexeu nele."));
                     continue;
@@ -154,12 +155,14 @@ public sealed partial class ServicoDeRepasses
                 var um = await ExecutarAsync(PermissoesDoFinanceiro.FecharRepasses,
                     () => FecharUmAsync(new PedidoDeFechamentoDeRepasse(id, pedido.Ano, pedido.Mes, pedido.Vencimento), lote, ct, daPrevia), ct).ConfigureAwait(false);
                 itens.Add(um.Sucesso
-                    ? new RepasseNoLote(id, nome, DesfechoNoLote.Fechado, um.Valor.Total, um.Valor.FechamentoId, FraseDeFechado(um.Valor.Total))
+                    ? new RepasseNoLote(id, nome, DesfechoNoLote.Fechado, um.Valor.Total, um.Valor.FechamentoId, FraseDeFechado(um.Valor.Total, limite))
                     : new RepasseNoLote(id, nome, DesfechoNoLote.Recusado, 0m, null, um.Mensagem ?? "Não foi fechado."));
             }
 
             return new ResultadoDoLoteDeRepasse(pedido.Ano, pedido.Mes, itens);
         }, ct);
 
-    private static string FraseDeFechado(decimal total) => $"Fechado: conta a pagar de {Moeda(total)} gerada.";
+    /// <summary>Acima do limite de aprovação a conta nasce esperando quem aprova: a frase diz, para ninguém a procurar como liberada.</summary>
+    private static string FraseDeFechado(decimal total, decimal? limite) =>
+        $"Fechado: conta a pagar de {Moeda(total)} gerada{(limite is { } teto && total > teto ? " e aguarda aprovação" : string.Empty)}.";
 }

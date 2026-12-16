@@ -105,13 +105,14 @@ public sealed partial class ServicoDeRepasses
             var nomes = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => confirmados.Contains(p.Id)).Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false))
                 .ToDictionary(p => p.Id, p => p.Nome);
             var lote = new LoteEmCurso(confirmados.Count, marca);
+            var limite = (await ConfiguracaoAsync(ct).ConfigureAwait(false)).LimiteDeAprovacao;
             var itens = new List<RepasseNoLote>();
             foreach (var id in confirmados)
             {
                 var nome = nomes.GetValueOrDefault(id, "Profissional");
                 if (doMesmoLote.TryGetValue(id, out var feito))
                 {
-                    itens.Add(new RepasseNoLote(id, nome, DesfechoNoLote.Fechado, feito.Total, feito.Id, FraseDeFechado(feito.Total)));
+                    itens.Add(new RepasseNoLote(id, nome, DesfechoNoLote.Fechado, feito.Total, feito.Id, FraseDeFechado(feito.Total, limite)));
                     continue;
                 }
 
@@ -126,7 +127,7 @@ public sealed partial class ServicoDeRepasses
                 var um = await ExecutarAsync(PermissoesDoFinanceiro.FecharRepasses,
                     () => FecharDiaUmAsync(new PedidoDeFechamentoDoDia(id, dia, pedido.Vencimento), lote, ct, daPrevia), ct).ConfigureAwait(false);
                 itens.Add(um.Sucesso
-                    ? new RepasseNoLote(id, nome, DesfechoNoLote.Fechado, um.Valor.Total, um.Valor.FechamentoId, FraseDeFechado(um.Valor.Total))
+                    ? new RepasseNoLote(id, nome, DesfechoNoLote.Fechado, um.Valor.Total, um.Valor.FechamentoId, FraseDeFechado(um.Valor.Total, limite))
                     : new RepasseNoLote(id, nome, um.Mensagem == FraseTudoFechadoNoDia ? DesfechoNoLote.JaFechado : DesfechoNoLote.Recusado, 0m, null, um.Mensagem ?? "Não foi fechado."));
             }
 

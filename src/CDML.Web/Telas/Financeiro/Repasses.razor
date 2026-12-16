@@ -24,7 +24,7 @@
         @* Repasses em lote (docs/decisoes/repasses-em-lote.md): a ação principal da lista abre a prévia do lote; nada grava sem ela. *@
         @if (_loteLigado && EhDia)
         {
-            <Botao Tipo="principal" Icone="check" OnClick="() => _loteDoDiaAberto = true" Desabilitado="@(!PodeFechar)" Dica="@(PodeFechar ? null : "Só a gestora fecha o repasse")" data-acao="abrir-lote-do-dia">Fechar o dia em lote</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="() => _loteDoDiaAberto = true" Desabilitado="@(!PodeFechar || _profissionaisAFecharNoDia == 0)" Dica="@(!PodeFechar ? "Só a gestora fecha o repasse" : _profissionaisAFecharNoDia == 0 ? "Não há nada a fechar neste dia." : null)" data-acao="abrir-lote-do-dia">Fechar o dia em lote</Botao>
         }
         else if (_loteLigado)
         {
@@ -40,7 +40,7 @@
     {
         <div class="linha g-8" data-escolha-do-dia>
             <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => IrParaODia(_dia.AddDays(-1))" RotuloAcessivel="Dia anterior" data-acao="dia-anterior" />
-            <EscolhaDoDia Id="repasses-dia" Dia="_dia" Rotulo="@_dia.ToString("ddd, dd/MM", Formato.PtBr).Replace(".", string.Empty, StringComparison.Ordinal)" RotuloAcessivel="@Formato.DiaPorExtenso(_dia)" OnEscolher="IrParaODia" />
+            <EscolhaDoDia Id="repasses-dia" Dia="_dia" Rotulo="@_dia.ToString("ddd, dd/MM", Formato.PtBr).Replace(".", string.Empty, StringComparison.Ordinal)" RotuloAcessivel="@Formato.DiaPorExtenso(_dia)" OnEscolher="IrParaODia" Maximo="Relogio.Hoje" />
             <Botao Tipo="icone" Compacto="true" Icone="direita" OnClick="() => IrParaODia(_dia.AddDays(1))" Desabilitado="@(_dia >= Relogio.Hoje)" RotuloAcessivel="Próximo dia" data-acao="dia-seguinte" />
             @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="() => IrParaODia(Relogio.Hoje)" data-acao="dia-hoje">Hoje</Botao>}
         </div>
@@ -53,7 +53,7 @@
 
 @if (EhDia)
 {
-    <RepassesDoDia Dia="_dia" LoteAberto="_loteDoDiaAberto" OnFecharLote="() => _loteDoDiaAberto = false" />
+    <RepassesDoDia Dia="_dia" LoteAberto="_loteDoDiaAberto" OnFecharLote="() => _loteDoDiaAberto = false" OnAFechar="n => _profissionaisAFecharNoDia = n" />
 }
 else
 {
@@ -115,7 +115,7 @@ else
                                 <td class="num" data-rotulo="Convênio"><Valor Quantia="p.DoConvenio" /></td>
                                 <td class="num forte" data-rotulo="Repasse"><Valor Quantia="p.Valor" /></td>
                                 @(porDia ? FechadoPorDia(p.FechadoNoDia) : null)
-                                <td><Selo Texto="@RotuloDaSituacao(p.Situacao)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.GuiasSemRegra > 0) {<span class="t-12 suave"> · @Formato.Quantos(p.GuiasSemRegra, "atendimento sem regra", "atendimentos sem regra")</span>}</td>
+                                <td><Selo Texto="@RotuloDoMes(p.Situacao, p.FechadoNoDia)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.GuiasSemRegra > 0) {<span class="t-12 suave"> · @Formato.Quantos(p.GuiasSemRegra, "atendimento sem regra", "atendimentos sem regra")</span>}</td>
                             </tr>
                         }
                     </tbody>
@@ -153,7 +153,7 @@ else
                     break;
                 default:
                     var d = _detalhe.Dado!;
-                    <div class="linha g-8 entre"><p class="suave" data-regra>@d.RegraEmFrase</p><Selo Texto="@RotuloDaSituacao(d.Situacao)" Tipo="@TipoDoSelo(d.Situacao)" /></div>
+                    <div class="linha g-8 entre"><p class="suave" data-regra>@d.RegraEmFrase</p><Selo Texto="@RotuloDoMes(d.Situacao, d.TotalFechadoNoDia)" Tipo="@TipoDoSelo(d.Situacao)" /></div>
                     <FaixaDeIndicadores Colunas="4" Rotulo="Números do repasse do profissional">
                         <Indicador Rotulo="Repasse do particular" Indice="0" Apoio="@ApoioDoParticular(d)"><span data-total-particular><Valor Quantia="d.TotalDoParticular" /></span></Indicador>
                         <Indicador Rotulo="Repasse do convênio" Indice="1" Apoio="@Formato.Quantos(d.Origens.Sum(o => o.Guias), "guia", "guias")"><span data-total-convenio><Valor Quantia="d.TotalDoConvenio" /></span></Indicador>
@@ -202,7 +202,7 @@ else
                             </table>
                         </div></div>
                     }
-                    @if (d.Producao.Count == 0 && d.Origens.Count == 0) {<p class="suave">Nenhum atendimento entrou no repasse deste mês.</p>}
+                    @if (d.Producao.Count == 0 && d.Origens.Count == 0) {<p class="suave" data-nada-no-mes>@(d.FechadosNoDia.Count > 0 ? "Nenhum atendimento ficou para o mês." : "Nenhum atendimento entrou no repasse deste mês.")</p>}
 
                     @foreach (var f in d.DeFora.Concat(d.ParticularDeFora))
                     {
@@ -233,7 +233,7 @@ else
                             <ul class="lista-curta">
                                 @foreach (var fd in d.FechadosNoDia.OrderBy(x => x.Dia))
                                 {
-                                    <li @key="fd.FechamentoId" class="lista-curta__linha" data-fechado-no-dia="@fd.Dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)">
+                                    <li @key="fd.FechamentoId" class="lista-curta__linha lista-curta__linha--3" data-fechado-no-dia="@fd.Dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)">
                                         <span class="lista-curta__texto"><span class="forte">Dia @Formato.Data(fd.Dia)</span><span class="t-12 suave">Fechado por @fd.FechadoPor em @Formato.DataHora(fd.FechadoEm)</span></span>
                                         <span class="lista-curta__valor"><Valor Quantia="fd.Total" /></span>
                                         <Botao Tipo="texto" Compacto="true" Href="@($"repasses?visao=dia&dia={fd.Dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}")" data-acao="ver-o-dia">Ver o dia</Botao></li>
@@ -245,8 +245,8 @@ else
                     {
                         <Aviso Tipo="sucesso" data-fechado>
                             <ChildContent><strong>Fechado por @fechado.FechadoPor em @Formato.DataHora(fechado.FechadoEm).</strong>
-                                A conta a pagar foi gerada@(fechado.Vencimento is { } venc ? $", com vencimento em {Formato.Data(venc)}" : "") e segue em Contas a pagar até o pagamento ser registrado.</ChildContent>
-                            <Acao><span class="linha g-8 linha--quebra fim"><Botao Tipo="texto" Compacto="true" Href="pagar">Contas a pagar</Botao>
+                                @FraseDaConta(fechado)</ChildContent>
+                            <Acao><span class="linha g-8 linha--quebra fim"><Botao Tipo="texto" Compacto="true" Href="@CDML.Web.Ligacoes.FormularioDoRepasseDoDia.LinkDaConta(fechado.Conta, fechado.Vencimento, fechado.Paga, Relogio.Hoje)" data-acao="mes-conta-a-pagar">Ver a conta a pagar</Botao>
                                 @if (PodeFechar) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirEstorno(fechado)" data-acao="estornar-fechamento">Reabrir o mês</Botao>}</span></Acao></Aviso>
                     }
                     else if (d.Impedimento is not null)
@@ -359,6 +359,7 @@ else
     private ResultadoDaAcao? _rFechar;
 
     private bool _loteAberto, _loteDoDiaAberto;
+    private int _profissionaisAFecharNoDia;
 
     private RepasseFechado? _estornando;
     private string? _motivoDoEstorno;
@@ -402,6 +403,7 @@ else
         var (visao, dia) = VisaoDaUrl();
         if (visao == _visao && (visao == "mes" || dia == _dia)) return;
         _escolhido = null; _loteAberto = false; _loteDoDiaAberto = false;
+        if (dia != _dia) _profissionaisAFecharNoDia = 0;
         (_visao, _dia) = (visao, dia);
         if (!EhDia) await CarregarMesAsync();
     }
@@ -418,7 +420,8 @@ else
         var novo = visao == "dia" ? "dia" : "mes";
         if (novo == _visao) return;
         _visao = novo; _escolhido = null; _loteAberto = false; _loteDoDiaAberto = false;
-        if (EhDia) _dia = Relogio.Hoje;
+        if (EhDia) { _dia = Relogio.Hoje; _profissionaisAFecharNoDia = 0; }
+        else _periodo = Periodo.DoMes(_dia.Year, _dia.Month);   // o Mês abre no mês do dia em vista
         GuardarNaUrl();
         if (!EhDia) await CarregarMesAsync();
     }
@@ -427,6 +430,7 @@ else
     {
         _dia = dia > Relogio.Hoje ? Relogio.Hoje : dia;
         _loteDoDiaAberto = false;
+        _profissionaisAFecharNoDia = 0;
         GuardarNaUrl();
     }
 
@@ -504,12 +508,14 @@ else
         }
 
         if (!await Dialogos.ConfirmarAsync($"Fechar o repasse de {NomeDoMes} de {d.Nome}",
-                $"Gera a conta a pagar de {Formato.Dinheiro(d.Total)}, com vencimento em {Formato.Data(vencimento)}. Depois de fechado, o repasse não muda.", "Fechar e gerar conta a pagar", perigo: true)) return;
+                $"Gera a conta a pagar de {Formato.Dinheiro(d.Total)}, com vencimento em {Formato.Data(vencimento)}. Depois de fechado, o valor só muda reabrindo o mês.", "Fechar e gerar conta a pagar")) return;
         _rFechar = await Servico.FecharAsync(pedido);
         if (!_rFechar.Ok) return;
-        Notificacoes.Sucesso(_rFechar.Mensagem);
+        var mensagem = _rFechar.Mensagem;
         _rFechar = null; _vencimento = null; _quemRecebe = null; _categoria = null;
         await CarregarMesAsync();
+        var aguarda = _detalhe.Dado is { } lido && lido.ProfissionalId == id && lido.Fechamento?.AguardaAprovacao == true;
+        Notificacoes.Sucesso(aguarda ? CDML.Web.Ligacoes.FormularioDeRepasse.FechadoAguardando : mensagem);
     }
 
     // ───────────── O mês em lote (docs/decisoes/repasses-em-lote.md): a prévia, a chave e o resultado ficam em LoteDosRepasses ─────────────
@@ -539,6 +545,15 @@ else
     private static string RotuloDaSituacao(SituacaoDoRepasse s) => RepassesDoDia.RotuloDaSituacao(s);   // um selo só para o mês e o dia ("Fechado por dia")
 
     private static string TipoDoSelo(SituacaoDoRepasse s) => RepassesDoDia.TipoDoSelo(s);
+
+    /// <summary>No mês, "A fechar" de quem já teve dia fechado diz que é em parte.</summary>
+    private static string RotuloDoMes(SituacaoDoRepasse s, decimal fechadoNoDia) =>
+        s == SituacaoDoRepasse.AFechar && fechadoNoDia > 0 ? "Fechado em parte" : RotuloDaSituacao(s);
+
+    private static string FraseDaConta(RepasseFechado f) =>
+        f.Paga ? "A conta a pagar já foi paga."
+        : "A conta a pagar foi gerada" + (f.Vencimento is { } v ? $", com vencimento em {Formato.Data(v)}," : string.Empty)
+            + (f.AguardaAprovacao ? " e aguarda aprovação." : " e segue em Contas a pagar até o pagamento ser registrado.");
 
     private static IReadOnlyList<Opcao> Opcoes(IReadOnlyList<OpcaoDeLista>? lista) => (lista ?? []).Select(o => new Opcao(o.Id.ToString(), o.Detalhe is null ? o.Rotulo : $"{o.Rotulo} · {o.Detalhe}")).ToList();
 
@@ -576,7 +591,7 @@ else
 
         @if (_estornando is not null)
         {
-            <p>A conta a pagar gerada é cancelada junto, e as guias voltam a poder entrar em um fechamento novo. O fechamento reaberto continua à vista, com o motivo.</p>
+            <p>A conta a pagar gerada é cancelada junto, e as guias voltam a poder entrar em um fechamento novo. O fechamento reaberto continua na lista, com o motivo.</p>
             @if (_rEstornar is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-estorno>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
             <CampoTexto Rotulo="Motivo" Id="es-motivo" @bind-Valor="_motivoDoEstorno" Maximo="500" Erro="@_rEstornar?.Erro("Motivo")" Exemplo="Regra cadastrada com o percentual errado" data-foco />
         }

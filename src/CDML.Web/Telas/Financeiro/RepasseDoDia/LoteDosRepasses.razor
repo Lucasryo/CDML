@@ -64,20 +64,20 @@
                             <h3 class="t-14 forte" id="lote-entram-titulo" data-lote-titulo="entram">@($"Entram no lote · {l.Prontos.Count.ToString("N0", Formato.PtBr)}")</h3>
                             <div class="tabela-caixa"><div class="tabela-rolagem">
                                 <table class="tabela" data-lote-prontos data-tabela-rotulada aria-labelledby="lote-entram-titulo">
-                                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Atendimentos</th><th scope="col" class="num">Particular</th>@if (MostrarConvenio) {<th scope="col" class="num">Convênio</th>}<th scope="col" class="num">Repasse</th></tr></thead>
+                                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Atendimentos</th>@if (MostrarConvenio) {<th scope="col" class="num">Particular</th><th scope="col" class="num">Convênio</th>}<th scope="col" class="num">Repasse</th></tr></thead>
                                     <tbody>
                                         @foreach (var p in l.Prontos)
                                         {
                                             <tr @key="p.ProfissionalId" data-lote-pronto="@p.Nome">
                                                 <td><span class="pessoa"><span class="iniciais" aria-hidden="true">@CDML.Web.Design.TitulosDoPopout.Iniciais(p.Nome)</span><Celula><span class="forte">@p.Nome</span></Celula></span></td>
                                                 <td class="num" data-rotulo="Atendimentos">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
-                                                <td class="num" data-rotulo="Particular"><Valor Quantia="p.DoParticular" /></td>
+                                                @if (MostrarConvenio) {<td class="num" data-rotulo="Particular"><Valor Quantia="p.DoParticular" /></td>}
                                                 @(MostrarConvenio ? Convenio(p.DoConvenio) : null)
                                                 <td class="num forte" data-rotulo="Repasse"><Valor Quantia="p.Valor" /></td>
                                             </tr>
                                         }
                                     </tbody>
-                                    <tfoot><tr class="lote__total"><td colspan="@(MostrarConvenio ? 4 : 3)">@Formato.Quantos(l.Prontos.Count, "conta a pagar a gerar", "contas a pagar a gerar")</td><td class="num" data-rotulo="Total" data-lote-total>@Formato.Dinheiro(l.Total)</td></tr></tfoot>
+                                    <tfoot><tr class="lote__total"><td colspan="@(MostrarConvenio ? 4 : 2)">@Formato.Quantos(l.Prontos.Count, "conta a pagar a gerar", "contas a pagar a gerar")</td><td class="num" data-rotulo="Total" data-lote-total>@Formato.Dinheiro(l.Total)</td></tr></tfoot>
                                 </table>
                             </div></div>
                             </div>
@@ -185,7 +185,7 @@
         if (_vencimento is { } vencimento &&
             !await Dialogos.ConfirmarAsync($"Fechar {Formato.Quantos(l.Prontos.Count, "repasse", "repasses")} de {NomeDoPeriodo}",
                 $"Gera {Formato.Quantos(l.Prontos.Count, "conta a pagar", "contas a pagar")}, {Formato.Dinheiro(l.Total)} no total, com vencimento em {Formato.Data(vencimento)}. Depois de fechado, cada repasse só muda reabrindo o {Unidade} dele.",
-                $"Fechar {Formato.Quantos(l.Prontos.Count, "repasse", "repasses")}", perigo: true)) return;
+                $"Fechar {Formato.Quantos(l.Prontos.Count, "repasse", "repasses")}")) return;
         RespostaDoLote resposta;
         // UX 8: "Fechando…" só enquanto o serviço grava, não enquanto a confirmação ainda pergunta.
         _fechando = true;

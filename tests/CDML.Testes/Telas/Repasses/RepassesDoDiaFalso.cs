@@ -26,6 +26,8 @@ internal sealed class RepassesDoDiaFalso(IRelogio relogio) : IRepassesDoDia, IRe
     private IRepasses _mes = null!;
 
     public bool ChegaOutroDepoisDeFechar { get; set; }
+    /// <summary>A conta do fechamento nasce acima do limite e espera aprovação.</summary>
+    public bool ContaAguarda { get; set; }
     public List<DateOnly> Lidos { get; } = [];
     public List<PedidoDeFechamentoDoDia> Pedidos { get; } = [];
     public List<PedidoDeFechamentoDoDiaEmLote> Lotes { get; } = [];
@@ -84,7 +86,7 @@ internal sealed class RepassesDoDiaFalso(IRelogio relogio) : IRepassesDoDia, IRe
             if (pedido.Vencimento is null)
                 return Task.FromResult(ResultadoDaAcao.Recusado("Informe o vencimento da conta a pagar.", new Dictionary<string, string> { ["Vencimento"] = "Informe o vencimento da conta a pagar." }));
             Fechar(pedido.ProfissionalId, pedido.Dia, pedido.Vencimento);
-            return Task.FromResult(ResultadoDaAcao.Feito("Dia fechado. A conta a pagar foi gerada."));
+            return Task.FromResult(ResultadoDaAcao.Feito("Dia fechado. A conta a pagar foi gerada.", _fechados[^1].F.FechamentoId));
         }
     }
 
@@ -93,7 +95,11 @@ internal sealed class RepassesDoDiaFalso(IRelogio relogio) : IRepassesDoDia, IRe
         var linhas = _aFechar.Where(x => x.Prof == prof && x.Dia == dia).ToList();
         _aFechar.RemoveAll(x => x.Prof == prof && x.Dia == dia);
         var total = linhas.Sum(x => x.Linha.Valor);
-        _fechados.Add((prof, new FechamentoDoDia(Guid.NewGuid(), dia, total, relogio.Agora, "Gestora de teste", Guid.NewGuid(), vencimento, linhas.Select(x => x.Linha).ToList())));
+        _fechados.Add((prof, new FechamentoDoDia(Guid.NewGuid(), dia, total, relogio.Agora, "Gestora de teste", Guid.NewGuid(), vencimento, linhas.Select(x => x.Linha).ToList())
+        {
+            AguardaAprovacao = ContaAguarda,
+            Conta = $"Repasse do dia {dia:dd/MM/yyyy} · {_nomes[prof]}",
+        }));
         if (ChegaOutroDepoisDeFechar) _aFechar.Add((prof, dia, Consulta(dia, "E", 100m, 50m)));
         return total;
     }

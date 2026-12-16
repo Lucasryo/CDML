@@ -103,3 +103,17 @@
   [data-escolha-do-dia] .recepcao-dia { flex: 1 1 0; min-width: 0; }
   [data-escolha-do-dia] .pagina__nav-dia { margin: 0; }
 }
+
+/* O calendário do dia abre pela direita do botão: à esquerda ele empurrava a página para o lado. No celular é folha. */
+[data-escolha-do-dia] .campo-data__painel { left: auto; right: 0; }
+
+@media (max-width: 767px) {
+  [data-escolha-do-dia] .campo-data__painel { left: 0; right: 0; }
+  /* A regra é uma frase: vai para baixo, na linha inteira; base e repasse ficam lado a lado. */
+  [data-linhas-do-dia] td[data-rotulo="Regra"] { grid-column: 1 / -1; order: 1; }
+  /* "· 1 fechado" desce inteiro, não parte no meio. */
+  [data-profissionais-do-dia] td .suave { white-space: nowrap; }
+  /* Fechamento: texto e valor na primeira linha, a ação embaixo. */
+  [data-fechamentos-do-dia] .lista-curta__linha--3, [data-fechados-no-dia] .lista-curta__linha--3 { grid-template-columns: minmax(0, 1fr) auto; }
+  [data-fechamentos-do-dia] .lista-curta__linha--3 > .botao, [data-fechados-no-dia] .lista-curta__linha--3 > .botao { grid-column: 1 / -1; justify-self: start; }
+}

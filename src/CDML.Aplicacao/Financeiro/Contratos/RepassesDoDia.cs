@@ -19,7 +19,16 @@ public sealed record ProfissionalNoDia(Guid ProfissionalId, string Nome, string?
 public sealed record ResumoDoDia(DateOnly Dia, decimal AFechar, decimal Fechado, int ProfissionaisAFechar, string? Impedimento, IReadOnlyList<ProfissionalNoDia> Profissionais);
 
 /// <summary>Um fechamento do dia já feito: quem, quando, a conta a pagar e as linhas que levou.</summary>
-public sealed record FechamentoDoDia(Guid FechamentoId, DateOnly Dia, decimal Total, DateTimeOffset FechadoEm, string FechadoPor, Guid TituloId, DateOnly? Vencimento, IReadOnlyList<LinhaDaProducao> Producao);
+public sealed record FechamentoDoDia(Guid FechamentoId, DateOnly Dia, decimal Total, DateTimeOffset FechadoEm, string FechadoPor, Guid TituloId, DateOnly? Vencimento, IReadOnlyList<LinhaDaProducao> Producao)
+{
+    /// <summary>A conta a pagar passou do limite e espera a aprovação de quem pode aprovar.</summary>
+    public bool AguardaAprovacao { get; init; }
+
+    public bool Paga { get; init; }
+
+    /// <summary>A descrição da conta a pagar: é por ela que "Ver a conta a pagar" a acha.</summary>
+    public string? Conta { get; init; }
+}
 
 /// <summary>
 /// O repasse de um profissional num dia: o que falta fechar (calculado agora, pelo mesmo motor do mês) e os fechamentos do dia.

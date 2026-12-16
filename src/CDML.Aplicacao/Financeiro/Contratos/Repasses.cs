@@ -189,7 +189,16 @@ public sealed record ForaDoRepasse(MotivoDeFicarDeFora Motivo, int Guias, decima
 }
 
 /// <summary>O fechamento já feito: quem, quando e a conta a pagar gerada.</summary>
-public sealed record RepasseFechado(Guid FechamentoId, DateTimeOffset FechadoEm, string FechadoPor, Guid TituloId, DateOnly? Vencimento);
+public sealed record RepasseFechado(Guid FechamentoId, DateTimeOffset FechadoEm, string FechadoPor, Guid TituloId, DateOnly? Vencimento)
+{
+    /// <summary>A conta a pagar passou do limite e espera a aprovação de quem pode aprovar.</summary>
+    public bool AguardaAprovacao { get; init; }
+
+    public bool Paga { get; init; }
+
+    /// <summary>A descrição da conta a pagar: é por ela que "Ver a conta a pagar" a acha.</summary>
+    public string? Conta { get; init; }
+}
 
 /// <summary>Um fechamento desta competência que foi estornado: continua à vista, com quem estornou e por quê.</summary>
 public sealed record RepasseEstornado(Guid FechamentoId, decimal Total, DateTimeOffset FechadoEm, string FechadoPor, DateTimeOffset EstornadoEm, string EstornadoPor, string Motivo);

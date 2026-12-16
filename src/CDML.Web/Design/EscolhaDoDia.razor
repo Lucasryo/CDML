@@ -21,7 +21,7 @@
         <div class="campo-data__painel" role="dialog" aria-modal="false" aria-label="Escolher o dia" data-calendario-de="@Id" @onkeydown="TeclaAsync">
             <div class="campo-data__cab-folha"><span class="t-16 forte">Escolher o dia</span><Botao Tipo="icone" Compacto="true" Icone="fechar" RotuloAcessivel="Fechar o calendário" OnClick="FecharAsync" /></div>
             <Calendario Id="@IdDoCalendario" Valor="Dia" ValorChanged="EscolherAsync" Rotulo="Escolher o dia" Inicio="Dia"
-                        SituacaoDoDia="SituacaoNaClinica" OnMesVisivel="MesVisivelAsync" OnFechar="FecharAsync" />
+                        Minimo="Minimo" Maximo="Maximo" SituacaoDoDia="SituacaoNaClinica" OnMesVisivel="MesVisivelAsync" OnFechar="FecharAsync" />
         </div>
     }
 </div>
@@ -41,6 +41,10 @@
 
     /// <summary>O dia escolhido (só quando é outro): a tela vai para ele (na semana, a semana dele).</summary>
     [Parameter] public EventCallback<DateOnly> OnEscolher { get; set; }
+
+    /// <summary>Os limites do que se pode escolher (nulos, sem limite): fora deles o dia aparece apagado.</summary>
+    [Parameter] public DateOnly? Minimo { get; set; }
+    [Parameter] public DateOnly? Maximo { get; set; }
 
     private string IdDoCalendario => $"{Id}-calendario";
     private bool _aberto, _focar;

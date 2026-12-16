@@ -93,7 +93,7 @@ public sealed class RepassesDaPrevia : IRepasses
     public async Task<ResumoDosRepasses> ResumirAsync(int ano, int mes, CancellationToken ct = default)
     {
         await Espera.Curta(ct);
-        if ((ano, mes) != _competencia) return FechadosSoPorDia(ano, mes);
+        if ((ano, mes) != _competencia) return SoDosDias(ano, mes);
         lock (_trava)
         {
             var linhas = _pessoas.Select(p => new ProfissionalNoRepasse(p.Id, p.Nome, p.Especialidade, p.Total, _fechados.ContainsKey(p.Id) ? SituacaoDoRepasse.Fechado : SituacaoDoRepasse.AFechar, 0)
@@ -112,12 +112,20 @@ public sealed class RepassesDaPrevia : IRepasses
         }
     }
 
-    /// <summary>Fora da competência da prévia, o mês só tem o que foi fechado por dia (o mês de hoje, depois de fechar um dia).</summary>
-    private ResumoDosRepasses FechadosSoPorDia(int ano, int mes)
+    /// <summary>Fora da competência da prévia, o mês tem o que veio dos dias: o fechado por dia e o que ficou aberto neles.</summary>
+    private ResumoDosRepasses SoDosDias(int ano, int mes)
     {
-        var linhas = _pessoas.Select(p => (p, Dia: _doDia?.FechadosNoMes(p.Id, ano, mes).Sum(f => f.Total) ?? 0m)).Where(x => x.Dia > 0)
-            .Select(x => new ProfissionalNoRepasse(x.p.Id, x.p.Nome, x.p.Especialidade, 0m, SituacaoDoRepasse.FechadoNoDia, 0) { FechadoNoDia = x.Dia }).ToList();
-        return new ResumoDosRepasses(ano, mes, 0, 0, 0, 0, null, 0, 0, 0, 0, linhas) { FechadoPorDia = linhas.Sum(l => l.FechadoNoDia) };
+        var linhas = _pessoas.Select(p => (p, Fechado: _doDia?.FechadosNoMes(p.Id, ano, mes).Sum(f => f.Total) ?? 0m, Abertos: _doDia?.AbertosNoMes(p.Id, ano, mes) ?? []))
+            .Where(x => x.Fechado > 0 || x.Abertos.Count > 0)
+            .Select(x => new ProfissionalNoRepasse(x.p.Id, x.p.Nome, x.p.Especialidade, x.Abertos.Sum(l => l.Valor),
+                x.Abertos.Count > 0 ? SituacaoDoRepasse.AFechar : SituacaoDoRepasse.FechadoNoDia, 0)
+            {
+                FechadoNoDia = x.Fechado,
+                DoParticular = x.Abertos.Sum(l => l.Valor),
+                Atendimentos = x.Abertos.Count,
+            }).ToList();
+        var total = linhas.Sum(l => l.Valor);
+        return new ResumoDosRepasses(ano, mes, total, total, linhas.Count(l => l.Valor > 0), 0, null, 0, 0, 0, 0, linhas) { FechadoPorDia = linhas.Sum(l => l.FechadoNoDia) };
     }
 
     public async Task<PreviaDoRepasse?> DetalharAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default)
@@ -128,8 +136,12 @@ public sealed class RepassesDaPrevia : IRepasses
             if (_pessoas.FirstOrDefault(p => p.Id == profissionalId) is not { } p) return null;
             var doDia = _doDia?.FechadosNoMes(p.Id, ano, mes) ?? [];
             if ((ano, mes) != _competencia)
-                return doDia.Count == 0 ? null : new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.FechadoNoDia, p.Regra, [], [], 0m,
-                    FechamentoDeRepasse.ImpedimentoDeData(ano, mes, _hoje), [], [], null) { FechadosNoDia = doDia };
+            {
+                var abertos = _doDia?.AbertosNoMes(p.Id, ano, mes) ?? [];
+                return doDia.Count == 0 && abertos.Count == 0 ? null : new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes,
+                    abertos.Count > 0 ? SituacaoDoRepasse.AFechar : SituacaoDoRepasse.FechadoNoDia, p.Regra, [], [], abertos.Sum(l => l.Valor),
+                    FechamentoDeRepasse.ImpedimentoDeData(ano, mes, _hoje), [], [], null) { FechadosNoDia = doDia, Producao = abertos };
+            }
             IReadOnlyList<RepasseEstornado> estornados = _estornados.TryGetValue(p.Id, out var lista) ? lista.ToList() : [];
             return _fechados.TryGetValue(p.Id, out var fechado)
                 ? new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.Fechado, p.Regra, p.Origens, [], p.Total, null, [], [], fechado)

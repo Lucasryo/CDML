@@ -137,8 +137,8 @@ public class RepassesTelaTests : ContextoDasTelas
         Esperar(t, () => Services.GetRequiredService<Dialogos>().Atual is not null);
         var pergunta = Services.GetRequiredService<Dialogos>().Atual!;
         pergunta.Titulo.Should().Be("Fechar o repasse de outubro de 2026 de Dr. Rafael Moura");
-        pergunta.Perigo.Should().BeTrue("fechar o repasse não tem volta sem estorno: a pergunta é de perigo, com o foco em Cancelar");
-        pergunta.Texto.Replace('\u00a0', ' ').Should().Be("Gera a conta a pagar de R$ 6.911,68, com vencimento em 25/11/2026. Depois de fechado, o repasse não muda.");
+        pergunta.Perigo.Should().BeFalse("fechar é o ato normal do mês e se desfaz reabrindo: a pergunta não usa o vermelho de perigo");
+        pergunta.Texto.Replace('\u00a0', ' ').Should().Be("Gera a conta a pagar de R$ 6.911,68, com vencimento em 25/11/2026. Depois de fechado, o valor só muda reabrindo o mês.");
         var botao = t.Find("[data-acao=fechar-repasse]");
         botao.GetAttribute("aria-busy").Should().Be("true", "enquanto roda, o botão fica ocupado");
         botao.GetAttribute("aria-disabled").Should().Be("true", "duplo clique não fecha duas vezes (o 2º clique é barrado; lição 37)");

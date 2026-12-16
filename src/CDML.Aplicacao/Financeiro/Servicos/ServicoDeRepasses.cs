@@ -313,14 +313,19 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
         var estornados = Estornados(doMes);
         var fechamento = doMes.FirstOrDefault(f => f.Vigente);
         var doDia = daCompetencia.Where(f => f.EhDoDia && f.Vigente).ToList();
-        var vencimentos = await VencimentosAsync([.. doDia.Select(f => f.TituloId), .. fechamento is null ? Array.Empty<Guid>() : [fechamento.TituloId]], ct).ConfigureAwait(false);
-        var fechadosNoDia = FechamentosDoDia(doDia, vencimentos);
+        var contas = await ContasDosRepassesAsync([.. doDia.Select(f => f.TituloId), .. fechamento is null ? Array.Empty<Guid>() : [fechamento.TituloId]], ct).ConfigureAwait(false);
+        var fechadosNoDia = FechamentosDoDia(doDia, contas);
         if (fechamento is not null)
         {
-            var vencimento = vencimentos.TryGetValue(fechamento.TituloId, out var v) ? v : (DateOnly?)null;
+            var conta = contas.GetValueOrDefault(fechamento.TituloId);
             return new PreviaDoRepasse(profissional.Id, profissional.Nome, null, ano, mes, SituacaoDoRepasse.Fechado, frase,
                 Origens(fechamento.Itens.Select(i => i.ComoLinha()), convenios), [], fechamento.Total, null, [], [],
-                new RepasseFechado(fechamento.Id, fechamento.FechadoEm, fechamento.FechadoPorNome, fechamento.TituloId, vencimento))
+                new RepasseFechado(fechamento.Id, fechamento.FechadoEm, fechamento.FechadoPorNome, fechamento.TituloId, conta?.Vencimento)
+                {
+                    AguardaAprovacao = conta?.AguardaAprovacao == true,
+                    Paga = conta?.Paga == true,
+                    Conta = conta?.Descricao,
+                })
             {
                 Estornados = estornados,
                 Producao = fechamento.Producao.Select(i => i.ComoLinha()).OrderBy(l => l.Data).ThenBy(l => l.Detalhe, StringComparer.Ordinal).ToList(),
@@ -610,22 +615,43 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
         return (quemRecebe, categorias);
     }
 
-    /// <summary>O vencimento da primeira parcela de cada conta a pagar, numa leitura só.</summary>
-    private async Task<Dictionary<Guid, DateOnly>> VencimentosAsync(IReadOnlyCollection<Guid> titulos, CancellationToken ct) =>
-        titulos.Count == 0
-            ? []
-            : (await Dados.ListarAsync(Dados.Ler<Parcela>().Where(p => titulos.Contains(p.TituloId)).Select(p => new { p.TituloId, p.Numero, p.Vencimento }), ct).ConfigureAwait(false))
-                .GroupBy(p => p.TituloId).ToDictionary(g => g.Key, g => g.OrderBy(p => p.Numero).First().Vencimento);
+    /// <summary>A conta a pagar de um fechamento, como a tela precisa dizê-la.</summary>
+    private sealed record ContaDoRepasse(DateOnly Vencimento, bool AguardaAprovacao, bool Paga, string Descricao);
+
+    /// <summary>As contas a pagar dos fechamentos (vencimento da primeira parcela, aprovação e pagamento), sem leitura em laço.</summary>
+    private async Task<Dictionary<Guid, ContaDoRepasse>> ContasDosRepassesAsync(IReadOnlyCollection<Guid> titulos, CancellationToken ct)
+    {
+        if (titulos.Count == 0)
+        {
+            return [];
+        }
+
+        var parcelas = await Dados.ListarAsync(Dados.Ler<Parcela>().Where(p => titulos.Contains(p.TituloId)), ct).ConfigureAwait(false);
+        var descricoes = (await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => titulos.Contains(t.Id)).Select(t => new { t.Id, t.Descricao }), ct).ConfigureAwait(false))
+            .ToDictionary(t => t.Id, t => t.Descricao);
+        var limite = (await ConfiguracaoAsync(ct).ConfigureAwait(false)).LimiteDeAprovacao;
+        return parcelas.GroupBy(p => p.TituloId).ToDictionary(g => g.Key, g => new ContaDoRepasse(
+            g.OrderBy(p => p.Numero).First().Vencimento,
+            g.Any(p => p.Aprovacao(NaturezaDoTitulo.Pagar, limite) == SituacaoDaAprovacao.Aguardando),
+            g.All(p => p.Saldo <= 0),
+            descricoes.GetValueOrDefault(g.Key, string.Empty)));
+    }
 
     private static List<RepasseEstornado> Estornados(IEnumerable<FechamentoDeRepasse> fechamentos) =>
         fechamentos.Where(f => !f.Vigente).OrderByDescending(f => f.EstornadoEm)
             .Select(f => new RepasseEstornado(f.Id, f.Total, f.FechadoEm, f.FechadoPorNome, f.EstornadoEm!.Value, f.EstornadoPorNome ?? string.Empty, f.MotivoDoEstorno ?? string.Empty)).ToList();
 
     /// <summary>Os fechamentos do dia vigentes, do mais recente ao mais antigo, com as linhas que levaram.</summary>
-    private static List<FechamentoDoDia> FechamentosDoDia(IEnumerable<FechamentoDeRepasse> fechamentos, IReadOnlyDictionary<Guid, DateOnly> vencimentos) =>
+    private static List<FechamentoDoDia> FechamentosDoDia(IEnumerable<FechamentoDeRepasse> fechamentos, IReadOnlyDictionary<Guid, ContaDoRepasse> contas) =>
         fechamentos.Where(f => f is { EhDoDia: true, Vigente: true }).OrderByDescending(f => f.FechadoEm)
-            .Select(f => new FechamentoDoDia(f.Id, f.Dia!.Value, f.Total, f.FechadoEm, f.FechadoPorNome, f.TituloId, vencimentos.TryGetValue(f.TituloId, out var v) ? v : null,
-                f.Producao.Select(i => i.ComoLinha()).OrderBy(l => l.Data).ThenBy(l => l.Detalhe, StringComparer.Ordinal).ToList()))
+            .Select(f => (Fechamento: f, Conta: contas.GetValueOrDefault(f.TituloId)))
+            .Select(x => new FechamentoDoDia(x.Fechamento.Id, x.Fechamento.Dia!.Value, x.Fechamento.Total, x.Fechamento.FechadoEm, x.Fechamento.FechadoPorNome, x.Fechamento.TituloId, x.Conta?.Vencimento,
+                x.Fechamento.Producao.Select(i => i.ComoLinha()).OrderBy(l => l.Data).ThenBy(l => l.Detalhe, StringComparer.Ordinal).ToList())
+            {
+                AguardaAprovacao = x.Conta?.AguardaAprovacao == true,
+                Paga = x.Conta?.Paga == true,
+                Conta = x.Conta?.Descricao,
+            })
             .ToList();
 
     private static (string Conselho, string Numero, string Uf) Registro(ProfissionalDaClinica p) => (p.Conselho, p.NumeroNoConselho, p.UfDoConselho);

@@ -22,11 +22,10 @@
         {
             <VistaNoLugar Id="reabrir-o-dia" Titulo="@($"Reabrir o dia {Formato.Data(Dia)}")" Subtitulo="@_detalhe.Dado?.Nome" OnVoltar="() => _reabrindo = null">
                 <ChildContent>
-                    <p>A conta a pagar de @Formato.Dinheiro(fechamento.Total) é cancelada junto, e os atendimentos dela voltam a ficar a fechar. O fechamento reaberto continua à vista, com o motivo.</p>
+                    <p>A conta a pagar de @Formato.Dinheiro(fechamento.Total) é cancelada junto, e os atendimentos dela voltam a ficar a fechar. O fechamento reaberto continua na lista, com o motivo.</p>
                     @if (_rReabrir is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-reabrir>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
                     <CampoTexto Rotulo="Motivo" Id="rd-motivo" @bind-Valor="_motivo" Maximo="500" Erro="@_rReabrir?.Erro("Motivo")" Exemplo="Atendimento lançado no dia errado" data-foco />
                 </ChildContent>
-                <Rodape><Botao Tipo="perigo" OnClick="ReabrirAsync" data-acao="confirmar-reabrir-o-dia">Reabrir o dia</Botao></Rodape>
             </VistaNoLugar>
         }
         else
@@ -57,14 +56,14 @@
                             <div class="tabela-caixa"><div class="tabela-rolagem">
                                 <table class="tabela" data-linhas-do-dia data-tabela-rotulada>
                                     <caption class="so-leitor">O que entra no fechamento do dia de @d.Nome</caption>
-                                    <thead><tr><th scope="col">Atendimento</th><th scope="col" class="num">Base</th><th scope="col" class="num">Regra</th><th scope="col" class="num">Repasse</th></tr></thead>
+                                    <thead><tr><th scope="col">Atendimento</th><th scope="col" class="num">Base</th><th scope="col">Regra</th><th scope="col" class="num">Repasse</th></tr></thead>
                                     <tbody>
                                         @foreach (var l in d.AFechar)
                                         {
                                             <tr @key="l.ChaveDeOrigem" data-linha-do-dia="@l.Origem">
                                                 <td class="quebra"><Celula Sub="@l.Detalhe">@l.Descricao</Celula></td>
                                                 <td class="num" data-rotulo="Base"><Valor Quantia="l.ValorBase" /></td>
-                                                <td class="num quebra" data-rotulo="Regra">@l.Regra</td>
+                                                <td class="quebra" data-rotulo="Regra">@l.Regra</td>
                                                 <td class="num forte" data-rotulo="Repasse"><Valor Quantia="l.Valor" /></td>
                                             </tr>
                                         }
@@ -111,15 +110,16 @@
                                 <ul class="lista-curta">
                                     @foreach (var f in d.Fechamentos)
                                     {
-                                        <li @key="f.FechamentoId" class="lista-curta__linha" data-fechamento-do-dia="@f.FechamentoId">
+                                        <li @key="f.FechamentoId" class="lista-curta__linha lista-curta__linha--3" data-fechamento-do-dia="@f.FechamentoId">
                                             <span class="lista-curta__texto"><span class="forte">Fechado por @f.FechadoPor em @Formato.DataHora(f.FechadoEm)</span>
-                                                <span class="t-12 suave">@Formato.Quantos(f.Producao.Count, "atendimento", "atendimentos")@(f.Vencimento is { } v ? $" · a conta a pagar vence em {Formato.Data(v)}" : string.Empty)</span></span>
+                                                <span class="t-12 suave">@Formato.Quantos(f.Producao.Count, "atendimento", "atendimentos")@SobreAConta(f)</span></span>
                                             <span class="lista-curta__valor"><Valor Quantia="f.Total" /></span>
-                                            @if (PodeFechar) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirReabrir(f)" data-acao="reabrir-o-dia">Reabrir o dia</Botao>}
+                                            @if (PodeFechar) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirReabrir(f)" data-acao="reabrir-o-dia">@RotuloDoReabrir</Botao>}
                                         </li>
                                     }
                                 </ul>
-                                <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Href="pagar" data-acao="dia-contas-a-pagar">Contas a pagar</Botao></div>
+                                @{ var conta = d.Fechamentos.FirstOrDefault(f => !f.Paga) ?? d.Fechamentos[0]; }
+                                <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Href="@CDML.Web.Ligacoes.FormularioDoRepasseDoDia.LinkDaConta(conta.Conta, conta.Vencimento, conta.Paga, Relogio.Hoje)" data-acao="dia-contas-a-pagar">@(d.Fechamentos.Count == 1 ? "Ver a conta a pagar" : "Ver as contas a pagar")</Botao></div>
                             </div>
                         }
 
@@ -143,7 +143,12 @@
         }
     </ChildContent>
     <Rodape>
-        @if (_reabrindo is null)
+        @if (_reabrindo is not null)
+        {
+            <Botao OnClick="() => _reabrindo = null">Voltar</Botao>
+            <Botao Tipo="perigo" OnClick="ReabrirAsync" data-acao="confirmar-reabrir-o-dia">@RotuloDoReabrir</Botao>
+        }
+        else
         {
             <Botao OnClick="FecharAsync">Voltar</Botao>
             @if (_detalhe.Dado is { Total: > 0, Impedimento: null } dp && dp.ProfissionalId == ProfissionalId && dp.Dia == Dia)
@@ -198,14 +203,23 @@
         // Sem vencimento não há o que confirmar: a frase volta junto do campo.
         if (_vencimento is { } vencimento &&
             !await Dialogos.ConfirmarAsync($"Fechar o dia {Formato.Data(Dia)} de {d.Nome}",
-                $"Gera a conta a pagar de {Formato.Dinheiro(d.Total)}, com vencimento em {Formato.Data(vencimento)}. Depois de fechado, o que ele levou só muda reabrindo o dia.", "Fechar o dia", perigo: true)) return;
+                $"Gera a conta a pagar de {Formato.Dinheiro(d.Total)}, com vencimento em {Formato.Data(vencimento)}. Depois de fechado, o valor só muda reabrindo o dia.", "Fechar o dia")) return;
         _rFechar = await Servico.FecharDiaAsync(pedido);
         if (!_rFechar.Ok) return;
-        Notificacoes.Sucesso(_rFechar.Mensagem);
+        var (mensagem, novo) = (_rFechar.Mensagem, _rFechar.Id);
         _rFechar = null; _quemRecebe = null; _categoria = null;
         await OnMudou.InvokeAsync();
         await CarregarAsync();
+        var aguarda = _detalhe.Dado?.Fechamentos.Any(f => f.FechamentoId == novo && f.AguardaAprovacao) == true;
+        Notificacoes.Sucesso(aguarda ? CDML.Web.Ligacoes.FormularioDoRepasseDoDia.FechadoAguardando : mensagem);
     }
+
+    /// <summary>Com mais de um fechamento no dia, o botão diz que reabre aquele, não o dia inteiro.</summary>
+    private string RotuloDoReabrir => _detalhe.Dado?.Fechamentos.Count > 1 ? "Reabrir este fechamento" : "Reabrir o dia";
+
+    private static string SobreAConta(FechamentoDoDia f) =>
+        f.Paga ? " · a conta a pagar já foi paga"
+        : (f.Vencimento is { } v ? $" · a conta a pagar vence em {Formato.Data(v)}" : " · a conta a pagar foi gerada") + (f.AguardaAprovacao ? " e aguarda aprovação" : string.Empty);
 
     private void AbrirReabrir(FechamentoDoDia f) { _reabrindo = f; _motivo = null; _rReabrir = null; }
 

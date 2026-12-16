@@ -19,11 +19,14 @@
             break;
         default:
             var r = _resumo.Dado!;
-            <FaixaDeIndicadores Colunas="3" Rotulo="Indicadores do repasse do dia">
-                <Indicador Rotulo="Repasse do dia" Apoio="@Formato.Quantos(r.Profissionais.Count, "profissional", "profissionais")" Indice="0"><Valor Quantia="r.AFechar + r.Fechado" Tamanho="medio" /></Indicador>
-                <Indicador Rotulo="A fechar" Apoio="@Formato.Quantos(r.ProfissionaisAFechar, "profissional", "profissionais")" Indice="1"><span data-dia-a-fechar><Valor Quantia="r.AFechar" Tamanho="medio" /></span></Indicador>
-                <Indicador Rotulo="Fechado no dia" Apoio="@Formato.Quantos(r.Profissionais.Sum(p => p.Fechamentos), "fechamento", "fechamentos")" Indice="2"><span data-dia-fechado><Valor Quantia="r.Fechado" Tamanho="medio" /></span></Indicador>
-            </FaixaDeIndicadores>
+            @if (r.Profissionais.Count > 0)
+            {
+                <FaixaDeIndicadores Colunas="3" Rotulo="Indicadores do repasse do dia">
+                    <Indicador Rotulo="Repasse do dia" Apoio="@Formato.Quantos(r.Profissionais.Count, "profissional", "profissionais")" Indice="0"><Valor Quantia="r.AFechar + r.Fechado" Tamanho="medio" /></Indicador>
+                    <Indicador Rotulo="A fechar" Apoio="@Formato.Quantos(r.ProfissionaisAFechar, "profissional", "profissionais")" Indice="1"><span data-dia-a-fechar><Valor Quantia="r.AFechar" Tamanho="medio" /></span></Indicador>
+                    <Indicador Rotulo="Fechado no dia" Apoio="@Formato.Quantos(r.Profissionais.Sum(p => p.Fechamentos), "fechamento", "fechamentos")" Indice="2"><span data-dia-fechado><Valor Quantia="r.Fechado" Tamanho="medio" /></span></Indicador>
+                </FaixaDeIndicadores>
+            }
             @if (r.Impedimento is not null)
             {
                 <Aviso data-impedimento-do-dia>@r.Impedimento</Aviso>
@@ -34,7 +37,7 @@
                 break;
             }
             <div class="tabela-caixa"><div class="tabela-rolagem">
-                <table class="tabela tabela--clicavel" data-profissionais-do-dia>
+                <table class="tabela tabela--clicavel" data-profissionais-do-dia data-tabela-rotulada>
                     <caption class="so-leitor">Repasse de cada profissional em @Formato.Data(Dia)</caption>
                     <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Atendimentos a fechar</th><th scope="col" class="num">A fechar</th><th scope="col" class="num">Fechado no dia</th><th scope="col">Situação</th></tr></thead>
                     <tbody>
@@ -43,10 +46,10 @@
                             <tr @key="p.ProfissionalId" data-linha-do-dia="@p.Nome" data-situacao="@p.Situacao" @onclick="() => _escolhido = p.ProfissionalId">
                                 <td><button type="button" class="link-linha" data-profissional-do-dia="@p.Nome" @onclick="() => _escolhido = p.ProfissionalId" @onclick:stopPropagation="true">
                                     <span class="pessoa"><span class="iniciais" aria-hidden="true">@CDML.Web.Design.TitulosDoPopout.Iniciais(p.Nome)</span><Celula><span class="forte">@p.Nome</span></Celula></span></button></td>
-                                <td class="num" data-rotulo="Atendimentos a fechar">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
+                                <td class="num" data-rotulo="Atendimentos">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
                                 <td class="num forte" data-rotulo="A fechar" data-a-fechar><Valor Quantia="p.AFechar" /></td>
                                 <td class="num" data-rotulo="Fechado no dia" data-fechado-no-dia><Valor Quantia="p.Fechado" /></td>
-                                <td><Selo Texto="@RotuloDaSituacao(p.Situacao)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.Fechamentos > 1) {<span class="t-12 suave"> · @Formato.Quantos(p.Fechamentos, "fechamento", "fechamentos")</span>}</td>
+                                <td><Selo Texto="@RotuloDaSituacao(p.Situacao)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.AFechar > 0 && p.Fechamentos > 0) {<span class="t-12 suave"> · @Formato.Quantos(p.Fechamentos, "fechado", "fechados")</span>}else if (p.Fechamentos > 1) {<span class="t-12 suave"> · @Formato.Quantos(p.Fechamentos, "fechamento", "fechamentos")</span>}</td>
                             </tr>
                         }
                     </tbody>
@@ -69,6 +72,8 @@
     /// <summary>O lote do dia, aberto pelo botão do topo da tela (Repasses.razor).</summary>
     [Parameter] public bool LoteAberto { get; set; }
     [Parameter] public EventCallback OnFecharLote { get; set; }
+    /// <summary>Quantos profissionais o dia lido tem a fechar: o botão do lote, no topo, só liga quando há algum.</summary>
+    [Parameter] public EventCallback<int> OnAFechar { get; set; }
 
     private readonly Leitura<ResumoDoDia> _resumo = new();
     private DateOnly? _lido;
@@ -83,8 +88,12 @@
         return CarregarAsync();
     }
 
-    private Task CarregarAsync() =>
-        _resumo.CarregarAsync(ct => Servico.ResumirDiaAsync(Dia, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Repasses: dia não lido"));
+    private async Task CarregarAsync()
+    {
+        var dia = Dia;
+        await _resumo.CarregarAsync(ct => Servico.ResumirDiaAsync(dia, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Repasses: dia não lido"));
+        if (_resumo is { Estado: EstadoDaLeitura.Pronto, Dado: { } r } && r.Dia == Dia) await OnAFechar.InvokeAsync(r.ProfissionaisAFechar);
+    }
 
     private Task<RespostaDoLote> FecharLoteAsync(LoteDosRepasses.Pedido p) =>
         Servico.FecharDiaEmLoteAsync(new PedidoDeFechamentoDoDiaEmLote(Dia, p.Vencimento, p.Profissionais, p.Chave, p.Valores));

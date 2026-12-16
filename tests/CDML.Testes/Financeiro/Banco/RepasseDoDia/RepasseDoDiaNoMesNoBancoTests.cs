@@ -140,6 +140,38 @@ public class RepasseDoDiaNoMesNoBancoTests
     }
 
     [FatoComBanco]
+    public async Task Medico_com_dia_fechado_e_atendimento_aberto_no_mes_corrente_segue_a_fechar()
+    {
+        await using var c = await CenarioDoRepasseDoDia.CriarAsync();
+        await c.AtendidoEPagoAsync(Dia11, 9);
+        await c.FecharDiaAsync(Dia11);
+        await c.AtendidoEPagoAsync(Hoje, 9);
+
+        var resumo = await c.Repasses.ResumirAsync(2026, 11);
+
+        resumo.Profissionais.Single(p => p.ProfissionalId == c.Medica).Should().BeEquivalentTo(new
+        {
+            Valor = 140m, FechadoNoDia = 140m, Situacao = SituacaoDoRepasse.AFechar,
+        }, "o que está aberto hoje não some atrás do dia já fechado");
+        (resumo.AFechar, resumo.ProfissionaisAFechar).Should().Be((140m, 1));
+    }
+
+    [FatoComBanco]
+    public async Task Conta_acima_do_limite_volta_marcada_como_aguardando_aprovacao()
+    {
+        await using var c = await CenarioDoRepasseDoDia.CriarAsync();
+        (await c.A.Servico<IServicoDeConfiguracaoDoFinanceiro>().SalvarAsync(new DadosDaConfiguracaoDoFinanceiro(100m, null, null, null, null, null))).Sucesso.Should().BeTrue();
+        await c.AtendidoEPagoAsync(Hoje, 9);
+        await c.FecharDiaAsync(Hoje);
+
+        var doDia = (await c.Repasses.CalcularPreviaDoDiaAsync(c.Medica, Hoje))!.Fechamentos.Should().ContainSingle().Subject;
+
+        (doDia.AguardaAprovacao, doDia.Paga).Should().Be((true, false));
+        var titulo = await c.A.Banco().Set<Titulo>().SingleAsync(t => t.Origem == OrigemDoTitulo.Repasse);
+        doDia.Conta.Should().Be(titulo.Descricao, "o link busca a conta por este texto");
+    }
+
+    [FatoComBanco]
     public async Task Convenio_nao_entra_no_dia_e_fecha_no_mes_sem_dobrar_o_particular()
     {
         await using var c = await CenarioDoRepasseDoDia.CriarAsync();

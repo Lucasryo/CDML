@@ -41,6 +41,7 @@ public sealed class RepassesDoDiaSobreOMotor(IServicoDeRepasses repasses) : IRep
 internal static class FormularioDoRepasseDoDia
 {
     public const string Fechado = "Dia fechado. A conta a pagar foi gerada.";
+    public const string FechadoAguardando = "Dia fechado. A conta a pagar foi gerada e aguarda aprovação.";
     public const string Reaberto = "Dia reaberto. A conta a pagar foi cancelada e os atendimentos voltaram a ficar a fechar.";
 
     public static ResultadoDaAcao? FaltandoNoFechamento(PedidoDeFechamentoDoDia pedido) =>
@@ -52,6 +53,13 @@ internal static class FormularioDoRepasseDoDia
     /// <summary>O motivo de reabrir o dia, antes de chamar o estorno (o do mês diria "o mês").</summary>
     public static ResultadoDaAcao? FaltandoNoReabrir(string? motivo) =>
         Traducao.Faltando((string.IsNullOrWhiteSpace(motivo), "Motivo", "Diga o motivo de reabrir o dia: fica na trilha, junto do fechamento."));
+
+    /// <summary>
+    /// "Ver a conta a pagar": Contas a pagar já na aba onde a conta está e com a busca pela descrição dela (no fragmento, que o
+    /// navegador não manda ao servidor).
+    /// </summary>
+    public static string LinkDaConta(string? conta, DateOnly? vencimento, bool paga, DateOnly hoje) =>
+        CDML.Web.Design.BuscaNoEndereco.Com(paga ? "pagar?situacao=paga" : vencimento < hoje ? "pagar?situacao=vencida" : "pagar", conta);
 
     /// <summary>O vencimento que a tela sugere: o próprio dia, ou hoje se o dia já passou (o motor recusa vencimento antes de hoje).</summary>
     public static DateOnly VencimentoSugerido(DateOnly dia, DateOnly hoje) => dia < hoje ? hoje : dia;

@@ -154,8 +154,8 @@ public class RepassesDoDiaTelaTests : ContextoDasTelas
         Esperar(t, () => Services.GetRequiredService<Dialogos>().Atual is not null);
         var pergunta = Services.GetRequiredService<Dialogos>().Atual!;
         pergunta.Titulo.Should().Be("Fechar o dia 12/11/2026 de Dra. Ana Lima");
-        pergunta.Perigo.Should().BeTrue();
-        pergunta.Texto.Replace(' ', ' ').Should().Be("Gera a conta a pagar de R$ 180,00, com vencimento em 12/11/2026. Depois de fechado, o que ele levou só muda reabrindo o dia.");
+        pergunta.Perigo.Should().BeFalse("fechar é o ato normal do dia: o vermelho fica para reabrir");
+        pergunta.Texto.Replace(' ', ' ').Should().Be("Gera a conta a pagar de R$ 180,00, com vencimento em 12/11/2026. Depois de fechado, o valor só muda reabrindo o dia.");
         camada.WaitForElement("[data-sim]").Click();
 
         Esperar(t, () => t.FindAll("[data-fechamentos-do-dia]").Count == 1);
@@ -165,6 +165,47 @@ public class RepassesDoDiaTelaTests : ContextoDasTelas
         t.FindAll("[data-acao=fechar-o-dia]").Should().BeEmpty("sem nada a fechar, o botão sai");
         Esperar(t, () => Linha(t, "Dra. Ana Lima") == "ALDra. Ana Lima 0 R$0,00 R$180,00 Fechado");
         Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto == "Dia fechado. A conta a pagar foi gerada.");
+    }
+
+    [Fact]
+    public void A_conta_que_aguarda_aprovacao_diz_isso_e_o_link_abre_nela()
+    {
+        _dia.ContaAguarda = true;
+        var t = AbrirNoDia();
+        ResponderSimATudo();
+        AbrirProfissional(t, "Dra. Ana Lima");
+
+        t.Find("[data-acao=fechar-o-dia]").Click();
+        Esperar(t, () => t.FindAll("[data-fechamentos-do-dia]").Count == 1);
+
+        Texto(t.Find("[data-fechamentos-do-dia]")).Should().Contain("a conta a pagar vence em 12/11/2026 e aguarda aprovação");
+        var link = t.Find("[data-acao=dia-contas-a-pagar]");
+        link.TextContent.Trim().Should().Be("Ver a conta a pagar");
+        Uri.UnescapeDataString(link.GetAttribute("href")!).Should().StartWith("pagar").And.Contain("#busca=Repasse do dia 12/11/2026 · Dra. Ana Lima");
+        Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto == "Dia fechado. A conta a pagar foi gerada e aguarda aprovação.");
+    }
+
+    [Fact]
+    public void O_calendario_nao_oferece_dia_que_nao_chegou()
+    {
+        var t = AbrirNoDia();
+
+        var calendario = t.FindComponent<EscolhaDoDia>().Instance;
+        calendario.Maximo.Should().Be(new DateOnly(2026, 11, 12));
+    }
+
+    [Fact]
+    public void Dia_sem_nada_nao_repete_zeros_e_o_lote_fica_desligado_dizendo_por_que()
+    {
+        UsarOFalso();
+        Nav.NavigateTo("repasses?visao=dia&dia=2026-11-10");
+        var t = RenderComponent<Tela>();
+        EsperarODia(t, "2026-11-10");
+
+        t.FindAll("[data-visao-dia] .indicador").Should().BeEmpty();
+        var lote = t.Find("[data-acao=abrir-lote-do-dia]");
+        lote.Travado().Should().BeTrue();
+        t.Markup.Should().Contain("Não há nada a fechar neste dia.");
     }
 
     [Fact]
@@ -195,7 +236,7 @@ public class RepassesDoDiaTelaTests : ContextoDasTelas
         Texto(t.Find("[data-total-a-fechar]")).Should().Be("R$50,00");
         Texto(t.Find("[data-total-fechado]")).Should().Be("R$180,00");
         t.FindAll("[data-acao=fechar-o-dia]").Should().ContainSingle("o que chegou depois fecha num segundo fechamento do dia");
-        Esperar(t, () => Linha(t, "Dra. Ana Lima") == "ALDra. Ana Lima 1 R$50,00 R$180,00 A fechar");
+        Esperar(t, () => Linha(t, "Dra. Ana Lima") == "ALDra. Ana Lima 1 R$50,00 R$180,00 A fechar · 1 fechado");
     }
 
     [Fact]
@@ -264,7 +305,7 @@ public class RepassesDoDiaTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-acao=abrir-lote-do-dia]").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=fechar-dia-em-lote] [data-lote-pronto]").Count == 1);
         t.Find("[data-flutuante=fechar-dia-em-lote] h2").TextContent.Should().Be("Fechar o dia em lote");
-        t.FindAll("[data-lote-prontos] thead th").Select(th => th.TextContent).Should().Equal("Profissional", "Atendimentos", "Particular", "Repasse");
+        t.FindAll("[data-lote-prontos] thead th").Select(th => th.TextContent).Should().Equal("Profissional", "Atendimentos", "Repasse");
         t.Find("#lote-vencimento").GetAttribute("value").Should().Be("12/11/2026");
         Texto(t.Find("[data-lote-de-fora]")).Should().Contain("Dr. Caio Reis");
 
@@ -288,8 +329,7 @@ public class RepassesDoDiaTelaTests : ContextoDasTelas
         Texto(t.Find("[data-fechado-por-dia-no-mes]")).Should().Be("Fechado por dia em novembro de 2026: R$ 540,00. Não entra de novo no fechamento do mês.");
         t.FindAll("[data-profissionais] thead th").Select(th => th.TextContent).Should().Contain("Fechado por dia");
         Texto(t.Find("[data-linha-profissional='Dr. Rafael Moura'] [data-fechado-por-dia]")).Should().Be("R$360,00");
-        Texto(t.Find("[data-linha-profissional='Dr. Rafael Moura'] .selo")).Should().Be("Fechado por dia");
-        t.Find("[data-linha-profissional='Dr. Rafael Moura'] .selo").ClassList.Should().Contain("selo--sucesso");
+        Texto(t.Find("[data-linha-profissional='Dr. Rafael Moura'] .selo")).Should().Be("Fechado em parte", "o médico tem dia fechado e ainda tem atendimento aberto neste mês");
 
         NaFila(t, () => t.Find("[data-profissional='Dr. Rafael Moura']").Click());
         Esperar(t, () => t.FindAll("[data-fechados-no-dia]").Count == 1);

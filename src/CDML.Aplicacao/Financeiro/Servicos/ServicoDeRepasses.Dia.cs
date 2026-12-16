@@ -57,8 +57,8 @@ public sealed partial class ServicoDeRepasses
         var convenios = await NomesDosConveniosAsync(ct).ConfigureAwait(false);
         var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == profissionalId), ct).ConfigureAwait(false);
         var doDia = await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.ProfissionalId == profissionalId && f.Dia == dia), ct).ConfigureAwait(false);
-        var vencimentos = await VencimentosAsync(doDia.Where(f => f.Vigente).Select(f => f.TituloId).ToList(), ct).ConfigureAwait(false);
-        var fechamentos = FechamentosDoDia(doDia, vencimentos);
+        var contas = await ContasDosRepassesAsync(doDia.Where(f => f.Vigente).Select(f => f.TituloId).ToList(), ct).ConfigureAwait(false);
+        var fechamentos = FechamentosDoDia(doDia, contas);
         var calculo = await CalcularDoDiaAsync(profissional.Id, dia, regras, ct).ConfigureAwait(false);
         var impedimento = FechamentoDeRepasse.ImpedimentoDoDia(dia, Hoje)
             ?? (calculo.Total > 0 ? null : fechamentos.Count > 0 ? FraseTudoFechadoNoDia : FraseNadaAFecharNoDia);
