@@ -35,7 +35,7 @@ public sealed partial class CentralDeRelatorios
         [
             DoItem("Venda de pacote", ls => Entrou(ls.Where(l => !l.ForaDoBalcao))),
             DoItem("Outras entradas (sem atendimento)", ls => Entrou(ls.Where(l => l.ForaDoBalcao))),
-            DoItem("Saídas do balcão", ls => LeituraDasEntradasESaidas.Totais(ls.Select(l => l.Lancamento)).Saiu),
+            DoItem("Saídas do balcão (saiu)", ls => LeituraDasEntradasESaidas.Totais(ls.Select(l => l.Lancamento)).Saiu),
         ]);
     }
 

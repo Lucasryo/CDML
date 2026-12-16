@@ -47,7 +47,7 @@ public class RdoPorProfissionalNoBancoTests
         Numero(doDois, "Recebido").Should().Be(200m);
         clinica.Tabelas.Should().NotContain(t => t.Titulo == "Fora do filtro (sem profissional)");
 
-        foreach (var (item, dia) in new[] { ("Venda de pacote", 900m), ("Outras entradas (sem atendimento)", 120m), ("Saídas do balcão", 30m) })
+        foreach (var (item, dia) in new[] { ("Venda de pacote", 900m), ("Outras entradas (sem atendimento)", 120m), ("Saídas do balcão (saiu)", 30m) })
         {
             Linha(doUm, "Fora do filtro (sem profissional)", item).Skip(1).Should().Equal(dia, dia);
             Linha(doDois, "Fora do filtro (sem profissional)", item).Skip(1).Should().Equal(dia, dia);
