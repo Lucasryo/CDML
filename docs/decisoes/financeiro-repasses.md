@@ -77,7 +77,9 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
     `Financeiro.FecharRepasses` (que também estorna o fechamento). As duas novas nascem só no perfil Gestor e chegam às instalações pelo
     mecanismo de permissões novas (`acesso preparar` / partida da aplicação).
 18. **Repasse do dia** (16/12/2026, pedido do dono: a clínica paga o repasse todo dia, a cada médico). Na mesma tela Repasses,
-    a escolha "Dia | Mês"; o Dia abre em hoje, com calendário para outro dia. Sem item novo no menu.
+    a escolha "Dia | Mês"; o Dia abre em hoje, com calendário para outro dia (até hoje: dia futuro não fecha). Sem item novo
+    no menu. A tela continua abrindo no Mês, como antes, para os links e os robôs de hoje não mudarem; o Dia fica guardado no
+    endereço (`?visao=dia&dia=aaaa-mm-dd`). O lote saiu de `Repasses.razor` para um componente usado pelo mês e pelo dia.
     - **O que entra no dia**: o particular cuja data de entrada é o dia (a mais tardia entre o atendimento e o pagamento; quem
       pagou ao marcar entra no dia do atendimento) e a sessão de pacote feita no dia. Só o que ainda não está em fechamento
       nenhum que vale, do dia ou do mês. Entra também o abatimento do recebimento estornado depois de fechado, com estorno feito
@@ -94,10 +96,13 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
     - **Vencimento**: obrigatório e não antes de hoje (a mesma regra do mês). A tela sugere o próprio dia, ou hoje se o dia já
       passou.
     - **O mês sem dobra**: a visão Mês soma à parte o que já foi fechado por dia e mostra como "a fechar" só o que falta. Se
-      tudo do mês já foi fechado por dia, o médico aparece como "Fechado no dia" e fechar o mês é recusado ("Não há valor de
-      repasse a fechar neste mês."), sem conta nova.
+      tudo do mês já foi fechado por dia, o médico aparece como "Fechado por dia" e fechar o mês é recusado ("Não há valor de
+      repasse a fechar neste mês: tudo já foi fechado por dia."), sem conta nova. Fechar o dia de novo sem nada novo também
+      recusa ("…neste dia: tudo já foi fechado. O que entrar depois aparece aqui como a fechar."). Dois envios ao mesmo tempo:
+      o banco recusa o segundo ("Este atendimento já entrou em outro fechamento. Recarregue a tela e confira.").
     - **Estorno**: o "Estornar fechamento" de sempre vale para o do dia, com quem, quando e por quê ("Este dia já foi reaberto
-      por…"). A conta é cancelada no mesmo salvamento e as linhas voltam para "a fechar". O estorno de recebimento depois do
+      por…"). A conta é cancelada no mesmo salvamento e as linhas voltam para "a fechar". A chave da conta do dia não é
+      liberada no cancelamento (a do mês é): ela já leva o id do fechamento, então nunca se repete. O estorno de recebimento depois do
       fechamento abate no próximo fechamento, como hoje.
     - **Lote do dia**: como o do mês (`PreverLoteDoDiaAsync`/`FecharDiaEmLoteAsync`), idempotente pela chave do pedido.
     - **Permissão**: a mesma do mês (ver = `Financeiro.Ver`; fechar e estornar = `Financeiro.FecharRepasses`).
@@ -212,9 +217,11 @@ Da entrega do mês:
 
 Repasse do dia (item 18), na entrega dos testes (16/12/2026):
 
-- Os testes de domínio do dia passam. Os de banco do dia (`Financeiro/Banco/RepasseDoDia/`) foram escritos contra o contrato
-  e compilam, mas caem com `NotImplementedException` até o serviço do dia (`ServicoDeRepasses.Dia.cs`) chegar. Quem integra
-  roda de novo e confere "Skipped: 0".
+- Os testes de domínio, de banco e de tela do dia passam com PostgreSQL 16 local. O robô do roteiro (com o passo do Dia)
+  compila e passa nas conferências, mas não rodou aqui: sem navegador instalado na máquina de trabalho. Fica para o CI.
+- A tela do dia foi conferida pelos testes de tela, não à mão num navegador (1366, 1024 e 390 não foram vistos).
+- A visão Dia calcula médico por médico, só os que tiveram movimento no dia; o médico que só tem abatimento pendente, sem
+  atendimento no dia, não aparece no dia (o abatimento entra no próximo fechamento, do dia ou do mês).
 - O balcão não recebe atendimento de dia que já passou: o único "pago num dia e atendido em outro" pelo balcão é o pago ao
   marcar. O "atendido num dia e pago em outro" está provado só no domínio.
 - Não foi medido o tempo da visão Dia com muitos médicos e muitos atendimentos no mesmo dia.
