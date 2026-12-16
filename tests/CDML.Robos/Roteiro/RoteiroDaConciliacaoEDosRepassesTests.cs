@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using CDML.Robos.Apoio;
 using FluentAssertions;
 using Microsoft.Playwright;
@@ -7,7 +9,7 @@ namespace CDML.Robos.Roteiro;
 
 /// <summary>
 /// O fim do mês do financeiro: conciliar o extrato (os pares sugeridos e a linha sem par que vira despesa) e fechar o
-/// repasse de um profissional, uma vez só. Tudo com clique duplo: dinheiro não lança duas vezes.
+/// repasse de um profissional, uma vez só, no mês e no dia. Tudo com clique duplo: dinheiro não lança duas vezes.
 /// </summary>
 public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
@@ -94,5 +96,64 @@ public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambie
         s.Passo("o profissional aparece Fechado, e só ele mudou");
         await Expect(p.Locator($"[data-linha-profissional='{nome}']")).ToContainTextAsync("Fechado");
         await Expect(linhas.Filter(new() { HasText = "Fechado" })).ToHaveCountAsync(fechados + 1);
+    });
+
+    /// <summary>
+    /// O repasse do dia (docs/decisoes/financeiro-repasses.md, item 18), na prévia: Repasses abre no Mês; "Dia" abre em hoje, com
+    /// a lista; um profissional a fechar fecha o dia com o vencimento sugerido (o próprio dia), uma vez só.
+    /// </summary>
+    [FatoDoRoteiro]
+    public Task Repasse_do_dia_fecha_o_dia_de_um_profissional_uma_vez_so() => RodarAsync("Roteiro · fechar o dia", async s =>
+    {
+        var p = s.Pagina;
+        try
+        {
+            // A prévia é uma só para todos os robôs: o dia fecha como Master, e o finally devolve o Master ao próximo.
+            await s.IrParaAsync("/previa/ver-como?perfil=master");
+            await s.IrParaAsync("/repasses");
+            s.Passo("Repasses abre no Mês, com a escolha Dia | Mês no alto");
+            await Expect(p.Locator("#repasses-visao-mes")).ToHaveAttributeAsync("aria-checked", "true");
+
+            s.Passo("Dia: abre em hoje, com a lista dos profissionais");
+            var hoje = Ajuda.Hoje.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            await p.Locator("#repasses-visao-dia").ClickAsync();
+            await Expect(p.Locator($"[data-visao-dia='{hoje}'] [data-profissionais-do-dia]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Expect(p).ToHaveURLAsync(new Regex($"visao=dia&dia={hoje}"));
+            await s.ConferirAsync("na visão Dia");
+            var fechados = await p.Locator("[data-linha-do-dia][data-situacao=Fechado]").CountAsync();
+
+            // Dra. Helena Prado, da semente do dia da prévia (duas consultas e uma sessão de pacote hoje): só este robô fecha o dia dela.
+            const string nome = "Dra. Helena Prado";
+            var linha = p.Locator($"[data-linha-do-dia='{nome}']");
+            await Expect(linha).ToHaveAttributeAsync("data-situacao", "AFechar");
+            s.Passo($"{nome}: o dia a fechar");
+            await linha.Locator("[data-profissional-do-dia]").ClickAsync();
+            // O título do pop-out é "Repasse do dia" até o detalhe chegar: espera o ESTADO (a regra) antes de conferir o nome.
+            var detalhe = p.Locator("[data-flutuante=repasse-do-dia]");
+            await Expect(detalhe.Locator("[data-detalhe-do-dia] [data-regra]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+            await Expect(detalhe.Locator("h2").First).ToHaveTextAsync(nome);
+            var vencimento = Ajuda.Hoje.ToString("dd/MM/yyyy", Ajuda.PtBr);
+            await Expect(p.Locator("#rd-vencimento")).ToHaveValueAsync(vencimento);
+
+            s.Passo($"{nome}: Fechar o dia, com o vencimento sugerido ({vencimento})");
+            await detalhe.GetByRole(AriaRole.Button, new() { Name = "Fechar o dia", Exact = true }).ClickAsync();
+            var confirmar = Ajuda.Confirmacao(p, "Fechar o dia");
+            await Expect(confirmar).ToContainTextAsync(vencimento);
+            s.Passo("clique DUPLO na confirmação");
+            await confirmar.GetByRole(AriaRole.Button, new() { Name = "Fechar o dia", Exact = true }).DblClickAsync();
+            await Expect(confirmar).ToBeHiddenAsync();
+            await Expect(detalhe.Locator("[data-fechamentos-do-dia] [data-fechamento-do-dia]")).ToHaveCountAsync(1);
+            await s.ConferirAsync("depois de fechar o dia");
+
+            s.Passo("o profissional aparece Fechado no dia, e só ele mudou");
+            await detalhe.GetByRole(AriaRole.Button, new() { Name = "Voltar", Exact = true }).ClickAsync();
+            await Expect(detalhe).ToBeHiddenAsync();
+            await Expect(linha).ToHaveAttributeAsync("data-situacao", "Fechado");
+            await Expect(p.Locator("[data-linha-do-dia][data-situacao=Fechado]")).ToHaveCountAsync(fechados + 1);
+        }
+        finally
+        {
+            await s.IrParaAsync("/previa/ver-como?perfil=master");
+        }
     });
 }
