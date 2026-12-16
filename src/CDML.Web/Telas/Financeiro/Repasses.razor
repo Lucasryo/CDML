@@ -365,7 +365,7 @@ else
     private ResultadoDaAcao? _rEstornar;
 
     [SupplyParameterFromQuery(Name = "mes")] public string? MesNaUrl { get; set; }
-    /// <summary>Item 18: ?visao=dia&amp;dia=aaaa-mm-dd abre a visão Dia naquele dia; sem nada, o Mês.</summary>
+    /// <summary>Item 18: a tela abre no Dia, em hoje (pedido do dono, 16/12); ?visao=mes (ou ?mes=) abre o Mês; ?dia=aaaa-mm-dd, aquele dia.</summary>
     [SupplyParameterFromQuery(Name = "visao")] public string? VisaoNaUrl { get; set; }
     [SupplyParameterFromQuery(Name = "dia")] public string? DiaNaUrl { get; set; }
     /// <summary>v93 (adendo C): a antiga visão "Regras de repasse" (?aba=regras) leva à Equipe, onde as regras ficam com cada profissional.</summary>
@@ -373,7 +373,7 @@ else
 
     private bool PodeFechar => Usuario.Pode(P.FecharRepasses);
     private static readonly IReadOnlyList<Opcao> Visoes = [new("dia", "Dia"), new("mes", "Mês")];
-    private string _visao = "mes";
+    private string _visao = "dia";
     private DateOnly _dia;
     private bool EhDia => _visao == "dia";
     /// <summary>Recurso "repasses-em-lote" (v115): desligado, o botão some; o serviço confere de novo. Na dúvida (leitura falhou), fica.</summary>
@@ -410,7 +410,7 @@ else
     private (string Visao, DateOnly Dia) VisaoDaUrl()
     {
         var dia = DateOnly.TryParseExact(DiaNaUrl, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) && d <= Relogio.Hoje ? d : Relogio.Hoje;
-        return (VisaoNaUrl == "dia" ? "dia" : "mes", dia);
+        return (VisaoNaUrl == "mes" || (VisaoNaUrl != "dia" && !string.IsNullOrEmpty(MesNaUrl)) ? "mes" : "dia", dia);
     }
 
     private async Task TrocarDeVisaoAsync(string? visao)
@@ -432,7 +432,7 @@ else
 
     private void GuardarNaUrl() => Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
     {
-        ["visao"] = EhDia ? "dia" : null,
+        ["visao"] = EhDia ? "dia" : "mes",
         ["dia"] = EhDia ? _dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : null,
     }), replace: true);
 

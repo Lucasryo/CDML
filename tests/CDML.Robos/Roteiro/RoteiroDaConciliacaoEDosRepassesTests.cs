@@ -70,7 +70,8 @@ public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambie
     {
         var p = s.Pagina;
         var vencimento = Ajuda.Hoje.AddDays(20).ToString("dd/MM/yyyy", Ajuda.PtBr);
-        await s.IrParaAsync("/repasses");
+        // A tela abre no Dia (dono, 16/12); o fechamento do mês fica em ?visao=mes, para onde a pendência do painel leva.
+        await s.IrParaAsync("/repasses?visao=mes");
         // Telas grandes (19/11): a lista na largura toda; clicar no profissional abre o pop-out grande dele.
         var linhas = p.Locator("[data-linha-profissional]");
         var fechados = await linhas.Filter(new() { HasText = "Fechado" }).CountAsync();
@@ -99,8 +100,8 @@ public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambie
     });
 
     /// <summary>
-    /// O repasse do dia (docs/decisoes/financeiro-repasses.md, item 18), na prévia: Repasses abre no Mês; "Dia" abre em hoje, com
-    /// a lista; um profissional a fechar fecha o dia com o vencimento sugerido (o próprio dia), uma vez só.
+    /// O repasse do dia (docs/decisoes/financeiro-repasses.md, item 18), na prévia: Repasses abre no Dia, em hoje, com a lista
+    /// (dono, 16/12); um profissional a fechar fecha o dia com o vencimento sugerido (o próprio dia), uma vez só.
     /// </summary>
     [FatoDoRoteiro]
     public Task Repasse_do_dia_fecha_o_dia_de_um_profissional_uma_vez_so() => RodarAsync("Roteiro · fechar o dia", async s =>
@@ -111,14 +112,10 @@ public sealed class RoteiroDaConciliacaoEDosRepassesTests(AmbienteDosRobos ambie
             // A prévia é uma só para todos os robôs: o dia fecha como Master, e o finally devolve o Master ao próximo.
             await s.IrParaAsync("/previa/ver-como?perfil=master");
             await s.IrParaAsync("/repasses");
-            s.Passo("Repasses abre no Mês, com a escolha Dia | Mês no alto");
-            await Expect(p.Locator("#repasses-visao-mes")).ToHaveAttributeAsync("aria-checked", "true");
-
-            s.Passo("Dia: abre em hoje, com a lista dos profissionais");
+            s.Passo("Repasses abre no Dia, em hoje, com a escolha Dia | Mês no alto e a lista dos profissionais");
             var hoje = Ajuda.Hoje.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            await p.Locator("#repasses-visao-dia").ClickAsync();
+            await Expect(p.Locator("#repasses-visao-dia")).ToHaveAttributeAsync("aria-checked", "true");
             await Expect(p.Locator($"[data-visao-dia='{hoje}'] [data-profissionais-do-dia]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
-            await Expect(p).ToHaveURLAsync(new Regex($"visao=dia&dia={hoje}"));
             await s.ConferirAsync("na visão Dia");
             var fechados = await p.Locator("[data-linha-do-dia][data-situacao=Fechado]").CountAsync();
 

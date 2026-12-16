@@ -20,6 +20,7 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
 {
     private IRenderedComponent<Tela> Abrir()
     {
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("repasses?visao=mes");   // a tela abre no Dia; estes testes são do Mês
         var t = RenderComponent<Tela>();
         Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("[data-profissional]").Count > 0);
         return t;

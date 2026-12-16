@@ -78,8 +78,9 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
     mecanismo de permissões novas (`acesso preparar` / partida da aplicação).
 18. **Repasse do dia** (16/12/2026, pedido do dono: a clínica paga o repasse todo dia, a cada médico). Na mesma tela Repasses,
     a escolha "Dia | Mês"; o Dia abre em hoje, com calendário para outro dia (até hoje: dia futuro não fecha). Sem item novo
-    no menu. A tela continua abrindo no Mês, como antes, para os links e os robôs de hoje não mudarem; o Dia fica guardado no
-    endereço (`?visao=dia&dia=aaaa-mm-dd`). O lote saiu de `Repasses.razor` para um componente usado pelo mês e pelo dia.
+    no menu. A tela abre no Dia, em hoje (decisão do dono, 16/12: o pagamento é diário); o Mês abre por `?visao=mes`
+    (ou `?mes=aaaa-mm`), e a pendência "repasses a fechar" do painel leva para lá. A escolha fica guardada no endereço
+    (`?visao=dia&dia=aaaa-mm-dd` ou `?visao=mes`). O lote saiu de `Repasses.razor` para um componente usado pelo mês e pelo dia.
     - **O que entra no dia**: o particular cuja data de entrada é o dia (a mais tardia entre o atendimento e o pagamento; quem
       pagou ao marcar entra no dia do atendimento) e a sessão de pacote feita no dia. Só o que ainda não está em fechamento
       nenhum que vale, do dia ou do mês. Entra também o abatimento do recebimento estornado depois de fechado, com estorno feito
@@ -109,8 +110,9 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
     - **O que não muda**: convênio só no mês; os fechamentos mensais antigos ficam com o dia vazio, continuam valendo e
       aparecem como hoje.
     - **Migração só aditiva**: uma coluna nova `Dia` (data, pode ser vazia) em `FechamentosDeRepasse`; os fechamentos antigos
-      ficam com ela vazia, que quer dizer "do mês". O índice "um por profissional e mês" é refeito com o filtro a mais. Nada é
-      apagado nem renomeado, e nenhum dado muda.
+      ficam com ela vazia, que quer dizer "do mês". O índice "um por profissional e mês" é refeito com o filtro a mais
+      (`"Dia" IS NULL`), na mesma transação da migração; o dono aceitou o índice refeito em 16/12. Nada é apagado nem
+      renomeado, e nenhum dado muda.
 
 ## Opções consideradas, nas quatro lentes
 

@@ -33,15 +33,17 @@ public class RepassesDoDiaTelaTests : ContextoDasTelas
     private IRenderedComponent<Tela> AbrirNoMes()
     {
         UsarOFalso();
+        Nav.NavigateTo("repasses?visao=mes");
         var t = RenderComponent<Tela>();
         Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("[data-profissional]").Count > 0);
         return t;
     }
 
+    /// <summary>Sem nada no endereço, a tela abre no Dia, em hoje (pedido do dono, 16/12).</summary>
     private IRenderedComponent<Tela> AbrirNoDia()
     {
-        var t = AbrirNoMes();
-        NaFila(t, () => t.Find("#repasses-visao-dia").Click());
+        UsarOFalso();
+        var t = RenderComponent<Tela>();
         EsperarODia(t, "2026-11-12");
         return t;
     }
@@ -62,26 +64,25 @@ public class RepassesDoDiaTelaTests : ContextoDasTelas
     private static string Texto(AngleSharp.Dom.IElement e) => System.Text.RegularExpressions.Regex.Replace(e.TextContent.Replace(' ', ' '), @"\s+", " ").Trim();
 
     [Fact]
-    public void Abre_no_mes_com_a_escolha_dia_ou_mes_no_alto()
+    public void O_mes_abre_pelo_endereco_com_a_escolha_dia_ou_mes_no_alto()
     {
         var t = AbrirNoMes();
 
         t.FindAll("#repasses-visao [role=radio]").Select(b => b.TextContent).Should().Equal("Dia", "Mês");
-        t.Find("#repasses-visao-mes").GetAttribute("aria-checked").Should().Be("true", "a tela abre no Mês, como sempre");
+        t.Find("#repasses-visao-mes").GetAttribute("aria-checked").Should().Be("true", "?visao=mes abre o Mês (a pendência do mês leva para cá)");
         t.Find("#repasses-mes option[selected]").TextContent.Should().Be("Outubro de 2026");
         t.FindAll("[data-visao-dia], [data-escolha-do-dia]").Should().BeEmpty();
         t.FindAll(".botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("abrir-lote");
-        _dia.Lidos.Should().BeEmpty("o dia só é lido quando a pessoa escolhe a visão Dia");
+        _dia.Lidos.Should().BeEmpty("no Mês, o dia não é lido");
     }
 
     [Fact]
-    public void Dia_abre_em_hoje_com_a_lista_e_o_endereco_guarda_a_escolha()
+    public void A_tela_abre_no_dia_de_hoje_com_a_lista_e_o_endereco_guarda_a_escolha()
     {
         var t = AbrirNoDia();
 
         t.Find("#repasses-visao-dia").GetAttribute("aria-checked").Should().Be("true");
-        t.Find("[data-escolha-do-dia] h2[data-dia]").GetAttribute("data-dia").Should().Be("2026-11-12", "o dia de partida é hoje, do relógio");
-        Nav.Uri.Should().Contain("visao=dia").And.Contain("dia=2026-11-12");
+        t.Find("[data-escolha-do-dia] h2[data-dia]").GetAttribute("data-dia").Should().Be("2026-11-12", "a tela abre no Dia, em hoje, do relógio");
         t.FindAll("#repasses-mes").Should().BeEmpty("no Dia, o calendário toma o lugar do mês");
         t.Find("[data-acao=dia-seguinte]").Travado().Should().BeTrue("o repasse do dia nasce do que já foi atendido e pago");
         t.FindAll("[data-acao=dia-hoje]").Should().BeEmpty();
@@ -99,7 +100,7 @@ public class RepassesDoDiaTelaTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("#repasses-visao-mes").Click());
         Esperar(t, () => t.FindAll("[data-profissional]").Count > 0 && t.FindAll("[data-visao-dia]").Count == 0);
-        Nav.Uri.Should().NotContain("visao=").And.NotContain("dia=", "no Mês, o endereço fica limpo");
+        Nav.Uri.Should().Contain("visao=mes").And.NotContain("dia=", "no Mês, o endereço guarda só a visão");
     }
 
     [Fact]
@@ -277,6 +278,7 @@ public class RepassesDoDiaTelaTests : ContextoDasTelas
     [Fact]
     public void O_mes_mostra_o_fechado_por_dia_com_o_selo_e_leva_ao_dia()
     {
+        Nav.NavigateTo("repasses?visao=mes");
         var t = RenderComponent<Tela>();
         Esperar(t, () => t.FindAll("[data-profissional]").Count > 0);
         t.FindAll("[data-fechado-por-dia-no-mes], [data-fechado-por-dia]").Should().BeEmpty("outubro não teve fechamento por dia");
