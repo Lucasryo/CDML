@@ -22,7 +22,7 @@ public class RepasseDoDiaProvasNoBancoTests
     {
         (await c.A.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(0);
         (await c.ContasDeRepasseAsync()).Should().Be(0);
-        (await c.A.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao.StartsWith("repasse."))).Should().Be(0, "recusa não deixa trilha de ato que não houve");
+        (await c.A.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.Acao.StartsWith("repasse.") && !r.Acao.StartsWith("repasse.regra."))).Should().Be(0, "recusa não deixa trilha de ato que não houve (a regra do cenário fica)");
         if (trilhaAntes is { } antes)
         {
             (await c.A.Banco().Set<RegistroDeAuditoria>().CountAsync()).Should().Be(antes);
@@ -84,7 +84,7 @@ public class RepasseDoDiaProvasNoBancoTests
         var f = await c.FecharDiaAsync(Hoje);
 
         var deNovo = await c.Repasses.FecharDiaAsync(new PedidoDeFechamentoDoDia(c.Medica, Hoje, Hoje));
-        (deNovo.Sucesso, deNovo.Mensagem).Should().Be((false, SemValorNoDia), "o segundo fechamento do dia sem nada novo não tem o que levar");
+        (deNovo.Sucesso, deNovo.Mensagem).Should().Be((false, "Não há valor de repasse a fechar neste dia: tudo já foi fechado. O que entrar depois aparece aqui como a fechar."), "o segundo fechamento do dia sem nada novo não tem o que levar");
         (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(1);
         (await c.ContasDeRepasseAsync()).Should().Be(1);
 

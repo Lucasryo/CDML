@@ -88,7 +88,7 @@ public class RepasseDoDiaNoMesNoBancoTests
 
         var mes = await c.Repasses.FecharAsync(new PedidoDeFechamentoDeRepasse(c.Medica, 2026, 11, DepoisDoMes));
 
-        (mes.Sucesso, mes.Mensagem).Should().Be((false, "Não há valor de repasse a fechar neste mês."));
+        (mes.Sucesso, mes.Mensagem).Should().Be((false, "Não há valor de repasse a fechar neste mês: tudo já foi fechado por dia."));
         (await c.ContasDeRepasseAsync()).Should().Be(contasAntes, "nenhuma conta nova");
         (await a.Banco().Set<FechamentoDeRepasse>().CountAsync(f => f.Dia == null)).Should().Be(0, "nenhum fechamento do mês");
         var lote = await c.Repasses.PreverLoteAsync(2026, 11);

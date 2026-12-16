@@ -168,7 +168,7 @@ public class RepasseDoDiaNoBancoTests
         estornado.Producao.Should().ContainSingle("nada se apaga").Which.EstornadoEm.Should().NotBeNull();
         var conta = await a.Banco().Set<Titulo>().SingleAsync(t => t.Id == f.TituloId);
         (conta.Cancelado, conta.CanceladoPorNome).Should().Be((true, "Helena Diretora"));
-        conta.ChaveDeOrigem.Should().Contain(":cancelado:", "a chave fica livre");
+        conta.ChaveDeOrigem.Should().Be(CenarioDoRepasseDoDia.ChaveDoDia(c.Medica, Hoje, f.Id), "a chave do dia leva o id do fechamento: não se repete e não precisa ser liberada");
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync(r => r.EntidadeId == f.Id && r.Acao == "repasse.estornado" && r.UsuarioNome == "Helena Diretora"
             && r.Motivo == "Fechei com o paciente errado")).Should().Be(1);
 
