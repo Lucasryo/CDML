@@ -156,10 +156,16 @@ public sealed partial class ServicoDeRepasses
             var repetido = false;
             if (r.DoExtra)
             {
-                var anterior = doExtra[r.AgendamentoId].Where(m => m < r.Momento).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
-                procs = daConta.Where(p => p.MarcadoEm > anterior && p.MarcadoEm <= r.Momento).ToList();
-                repetido = procs.Count == 0; // segunda parte do mesmo extra: o valor fixo já contou na primeira
-                if (repetido) procs = daConta;
+                // Recibo sem item novo (o mesmo extra recebido em partes): continua os itens do recibo anterior que teve itens,
+                // nunca os marcados depois dele. O valor fixo já contou lá.
+                var de = DateTimeOffset.MinValue;
+                foreach (var momento in doExtra[r.AgendamentoId].Where(m => m <= r.Momento).Distinct().Order())
+                {
+                    var novos = daConta.Where(p => p.MarcadoEm > de && p.MarcadoEm <= momento).ToList();
+                    repetido = novos.Count == 0;
+                    if (!repetido) procs = novos;
+                    de = momento;
+                }
             }
 
             var somaDosProcedimentos = procs.Sum(p => p.Valor);
