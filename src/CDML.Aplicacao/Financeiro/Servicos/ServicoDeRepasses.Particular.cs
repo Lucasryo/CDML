@@ -57,10 +57,10 @@ public sealed partial class ServicoDeRepasses
         var fim = FechamentoDeRepasse.FimDaCompetencia(ano, mes);
         var doConvenio = MotorDeRepasse.Calcular(profissional.Id, guiasPendentes, regras, fim);
         var fechadas = await ChavesFechadasAsync(profissional.Id, ct).ConfigureAwait(false);
-        var (producao, foraDoBalcao) = await ProducaoParticularAsync(profissional.Id, ano, mes, fechadas, ct).ConfigureAwait(false);
-        var sessoes = await SessoesAsync(profissional.Id, fim, fechadas, ct).ConfigureAwait(false);
+        var (producao, foraDoBalcao) = await ProducaoParticularAsync(profissional.Id, new DateOnly(ano, mes, 1), fim, fechadas, soDoDia: false, ct).ConfigureAwait(false);
+        var sessoes = await SessoesAsync(profissional.Id, fim.AddMonths(-MesesParaTras), fim, fechadas, ct).ConfigureAwait(false);
         var (linhas, deFora) = MotorDoRepasseParticular.Calcular(profissional.Id, producao, sessoes, regras, fim);
-        var abatimentos = await AbatimentosAsync(profissional.Id, fim, fechadas, ct).ConfigureAwait(false);
+        var abatimentos = await AbatimentosAsync(profissional.Id, fim, fechadas, comGlosa: true, ct).ConfigureAwait(false);
         var ajustes = await Dados.ListarAsync(Dados.Ler<AjusteDeRepasse>().Where(a => a.ProfissionalId == profissional.Id && a.Ano == ano && a.Mes == mes && a.CanceladoEm == null)
             .OrderBy(a => a.CriadoEm), ct).ConfigureAwait(false);
         var ajustesLivres = ajustes.Where(a => !fechadas.ContainsKey(a.ChaveDeOrigem)).ToList();
@@ -82,19 +82,28 @@ public sealed partial class ServicoDeRepasses
 
     /// <summary>
     /// O particular do profissional: os recebimentos vivos do balcão de atendimentos já feitos, ainda não repassados; e, para a
-    /// tela dizer a verdade, o atendido da competência sem dinheiro e o pago que ainda não foi atendido.
+    /// tela dizer a verdade, o atendido do período (de <paramref name="inicio"/> a <paramref name="fim"/>) sem dinheiro e o pago que
+    /// ainda não foi atendido. Com <paramref name="soDoDia"/> (o repasse do dia, item 18; início e fim são o dia), só os recebimentos
+    /// que podem entrar NAQUELE dia: pagos no dia, ou de atendimento no dia (a data de entrada é a mais tardia das duas).
     /// </summary>
-    private async Task<(List<ProducaoParticular> Producao, List<ParticularForaDoRepasse> DeFora)> ProducaoParticularAsync(Guid profissionalId, int ano, int mes, Dictionary<string, decimal> fechadas,
-        CancellationToken ct)
+    private async Task<(List<ProducaoParticular> Producao, List<ParticularForaDoRepasse> DeFora)> ProducaoParticularAsync(Guid profissionalId, DateOnly inicio, DateOnly fim,
+        Dictionary<string, decimal> fechadas, bool soDoDia, CancellationToken ct)
     {
-        var fim = FechamentoDeRepasse.FimDaCompetencia(ano, mes);
-        var inicio = new DateOnly(ano, mes, 1);
         var desde = inicio.AddMonths(-MesesParaTras);
+        var pares = from r in Dados.Ler<RecebimentoNoBalcao>()
+                    join a in Dados.Ler<Agendamento>() on r.AgendamentoId equals a.Id
+                    where a.ProfissionalId == profissionalId && a.ConvenioId == null && r.EstornadoEm == null && r.Data <= fim && r.Data >= desde
+                    select new { r, a };
+        if (soDoDia)
+        {
+            pares = pares.Where(x => x.r.Data == fim || x.a.Data == fim);
+        }
+
         var recebimentos = await Dados.ListarAsync(
-            from r in Dados.Ler<RecebimentoNoBalcao>()
-            join a in Dados.Ler<Agendamento>() on r.AgendamentoId equals a.Id
+            from x in pares
+            let r = x.r
+            let a = x.a
             join t in Dados.Ler<Titulo>() on r.TituloId equals t.Id
-            where a.ProfissionalId == profissionalId && a.ConvenioId == null && r.EstornadoEm == null && r.Data <= fim && r.Data >= desde
             select new { r.Id, r.AgendamentoId, r.PacienteId, r.Numero, RecebidoEm = r.Data, r.ValorDaTabela, r.Valor, r.Desconto, a.Data, a.Tipo, a.CodigoDoProcedimento, a.Situacao, a.AtendidoEm, a.TipoDeAtendimentoId, a.TabelaDoConvenioId,
                 Momento = r.RecebidoEm, DoExtra = t.ChaveDeOrigem != null && t.ChaveDeOrigem.EndsWith(":extra") },
             ct).ConfigureAwait(false);
@@ -185,9 +194,10 @@ public sealed partial class ServicoDeRepasses
         return (producao, deFora);
     }
 
-    private async Task<List<SessaoDePacoteNaProducao>> SessoesAsync(Guid profissionalId, DateOnly fim, Dictionary<string, decimal> fechadas, CancellationToken ct)
+    /// <summary>As sessões de pacote realizadas de <paramref name="de"/> a <paramref name="ate"/>, com o pacote pago, ainda não repassadas.</summary>
+    private async Task<List<SessaoDePacoteNaProducao>> SessoesAsync(Guid profissionalId, DateOnly de, DateOnly ate, Dictionary<string, decimal> fechadas, CancellationToken ct)
     {
-        var sessoes = (await pacotes.RealizadasAsync(fim.AddMonths(-MesesParaTras), fim, profissionalId, ct).ConfigureAwait(false))
+        var sessoes = (await pacotes.RealizadasAsync(de, ate, profissionalId, ct).ConfigureAwait(false))
             .Where(s => s.ProfissionalId == profissionalId && s.PacotePago && !fechadas.ContainsKey($"pacote:{s.ConsumoId:N}")).ToList();
         if (sessoes.Count == 0)
         {
@@ -207,9 +217,10 @@ public sealed partial class ServicoDeRepasses
 
     /// <summary>
     /// O que já foi repassado e depois perdeu o dinheiro: recebimento do particular estornado e glosa em guia repassada sobre o
-    /// faturado. Abate no próximo fechamento, uma vez só (a chave "abate:"/"glosa:" fica no fechamento).
+    /// faturado. Abate no próximo fechamento, uma vez só (a chave "abate:"/"glosa:" fica no fechamento). O repasse do dia (item 18)
+    /// leva só o estorno do particular (<paramref name="comGlosa"/> falso): a glosa de convênio fica no mês.
     /// </summary>
-    private async Task<List<LinhaDaProducao>> AbatimentosAsync(Guid profissionalId, DateOnly fim, Dictionary<string, decimal> fechadas, CancellationToken ct)
+    private async Task<List<LinhaDaProducao>> AbatimentosAsync(Guid profissionalId, DateOnly fim, Dictionary<string, decimal> fechadas, bool comGlosa, CancellationToken ct)
     {
         var abatimentos = new List<LinhaDaProducao>();
         var particulares = await Dados.ListarAsync(
@@ -234,6 +245,11 @@ public sealed partial class ServicoDeRepasses
                         $"Recebimento estornado: {estorno.MotivoDoEstorno ?? "sem motivo"}"));
                 }
             }
+        }
+
+        if (!comGlosa)
+        {
+            return abatimentos;
         }
 
         var doFaturado = await Dados.ListarAsync(

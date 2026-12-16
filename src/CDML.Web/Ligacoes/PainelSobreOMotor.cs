@@ -79,7 +79,7 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Apl
             "fechar-mes" => ("atencao", "fechamento"),
             "configurar-pix" => ("info", "configuracao/a-clinica/recebimentos"),
             "glosas-com-prazo" => ("atencao", "faturamento/glosas"),
-            "repasses-a-fechar" => ("atencao", "repasses"),
+            "repasses-a-fechar" => ("atencao", "repasses?visao=mes"),
             "atendidos-sem-conta" => ("atencao", "receber"),
             "devolver-a-pacientes" => ("atencao", "receber"),
             "pagar-vencendo" => ("atencao", "pagar"),

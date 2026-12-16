@@ -39,7 +39,7 @@ public sealed partial class ServicoDeRepasses
         var ligados = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => ids.Contains(p.Id) && p.ContraparteId != null).Select(p => p.Id), ct).ConfigureAwait(false))
             .ToHashSet();
         var temCategoria = await CategoriaDeRepassesAsync(ct).ConfigureAwait(false) is not null;
-        var fechados = (await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.Ano == ano && f.Mes == mes && f.EstornadoEm == null)
+        var fechados = (await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.Ano == ano && f.Mes == mes && f.Dia == null && f.EstornadoEm == null)
             .Select(f => new { f.ProfissionalId, f.FechadoPorNome, f.FechadoEm }), ct).ConfigureAwait(false)).ToDictionary(f => f.ProfissionalId);
 
         var prontos = new List<RepasseProntoNoLote>();
@@ -53,6 +53,10 @@ public sealed partial class ServicoDeRepasses
                     deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.Valor, MotivoDeFicarForaDoLote.JaFechado, quem is null
                         ? "Já fechado neste mês. A conta a pagar está em Contas a pagar."
                         : $"Já fechado por {quem.FechadoPorNome} em {DiaEmBrasilia.De(quem.FechadoEm):dd/MM/yyyy}. A conta a pagar está em Contas a pagar."));
+                    break;
+                case SituacaoDoRepasse.FechadoNoDia:
+                    deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.FechadoNoDia, MotivoDeFicarForaDoLote.JaFechado,
+                        "Tudo deste mês já foi fechado por dia. As contas a pagar estão em Contas a pagar."));
                     break;
                 case SituacaoDoRepasse.SemValor:
                     deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.Valor, MotivoDeFicarForaDoLote.SemValor, p.GuiasSemRegra > 0
@@ -112,7 +116,7 @@ public sealed partial class ServicoDeRepasses
             if (marca is not null)
             {
                 var vigentesDoMes = await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>()
-                    .Where(f => f.Ano == pedido.Ano && f.Mes == pedido.Mes && f.EstornadoEm == null && confirmados.Contains(f.ProfissionalId)).Select(f => (Guid?)f.Id), ct)
+                    .Where(f => f.Ano == pedido.Ano && f.Mes == pedido.Mes && f.Dia == null && f.EstornadoEm == null && confirmados.Contains(f.ProfissionalId)).Select(f => (Guid?)f.Id), ct)
                     .ConfigureAwait(false);
                 if (vigentesDoMes.Count > 0)
                 {
@@ -128,7 +132,7 @@ public sealed partial class ServicoDeRepasses
             foreach (var id in confirmados)
             {
                 var nome = nomes.GetValueOrDefault(id, "Profissional");
-                var vigente = await Dados.PrimeiroAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.ProfissionalId == id && f.Ano == pedido.Ano && f.Mes == pedido.Mes && f.EstornadoEm == null)
+                var vigente = await Dados.PrimeiroAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.ProfissionalId == id && f.Ano == pedido.Ano && f.Mes == pedido.Mes && f.Dia == null && f.EstornadoEm == null)
                     .Select(f => new { f.Id, f.Total, f.FechadoPorNome, f.FechadoEm }), ct).ConfigureAwait(false);
                 if (vigente is not null)
                 {

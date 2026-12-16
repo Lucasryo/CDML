@@ -18,9 +18,16 @@ namespace CDML.Testes.Telas;
 /// </summary>
 public class RepassesTelaTests : ContextoDasTelas
 {
+    /// <summary>Renderiza no Mês, sem esperar a lista (a tela abre no Dia; estes testes são do Mês).</summary>
+    private IRenderedComponent<Tela> NoMes()
+    {
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("repasses?visao=mes");
+        return RenderComponent<Tela>();
+    }
+
     private IRenderedComponent<Tela> Abrir()
     {
-        var t = RenderComponent<Tela>();
+        var t = NoMes();
         Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("[data-profissional]").Count > 0);
         return t;
     }
@@ -184,7 +191,7 @@ public class RepassesTelaTests : ContextoDasTelas
     {
         var falso = new RepassesComContaPaga();
         Services.AddSingleton<IRepasses>(falso);
-        var t = RenderComponent<Tela>();
+        var t = NoMes();
         Esperar(t, () => t.FindAll("[data-profissional]").Count > 0);
         NaFila(t, () => t.Find("[data-profissional]").Click());
         Esperar(t, () => t.FindAll("[data-fechado]").Count == 1);
@@ -230,7 +237,7 @@ public class RepassesTelaTests : ContextoDasTelas
     [Fact]
     public void Carregando_vazio_e_falha_tem_caras_diferentes()
     {
-        var t = RenderComponent<Tela>();
+        var t = NoMes();
         t.FindAll("[data-estado=carregando]").Should().ContainSingle("antes de a competência chegar, a tela mostra que está calculando");
         t.Markup.Should().Contain("Calculando os repasses…");
         t.FindAll("[data-estado=vazio], [data-estado=falha]").Should().BeEmpty();
@@ -248,7 +255,7 @@ public class RepassesTelaTests : ContextoDasTelas
     {
         var falho = new RepassesQueFalham();
         Services.AddSingleton<IRepasses>(falho);
-        var t = RenderComponent<Tela>();
+        var t = NoMes();
 
         Esperar(t, () => t.FindAll("[data-estado=falha]").Count == 1);
         t.Find("[data-estado=falha] h2").TextContent.Should().Be("Falha ao calcular os repasses");

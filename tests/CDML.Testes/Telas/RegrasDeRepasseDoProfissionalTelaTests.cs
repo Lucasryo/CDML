@@ -179,6 +179,7 @@ public class RegrasDeRepasseDoProfissionalTelaTests : ContextoDasTelas
     [Fact]
     public void Repasses_fica_so_com_o_fechamento_e_a_visao_antiga_de_regras_leva_a_equipe()
     {
+        Nav.NavigateTo("repasses?visao=mes");
         var t = RenderComponent<CDML.Web.Telas.Financeiro.Repasses>();
         Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("[data-profissional]").Count > 0);
         t.FindAll("#aba-regras, [data-acao=nova-regra], [data-regra-de], [role=tablist]").Should().BeEmpty("as regras saíram da tela de Repasses");

@@ -8,7 +8,8 @@ Onde mora: `src/CDML.Dominio/Financeiro/RegraDeRepasse.cs` (regra e `MotorDeRepa
 `src/CDML.Web/Telas/Financeiro/Repasses.razor`.
 
 Testes: `tests/CDML.Testes/Financeiro/Dominio/RepasseTests.cs`, `tests/CDML.Testes/Financeiro/Banco/RepassesTests.cs`,
-`tests/CDML.Testes/Telas/RepassesTelaTests.cs`, `tests/CDML.Testes/Telas/RepassesSobreOMotorTests.cs`.
+`tests/CDML.Testes/Telas/RepassesTelaTests.cs`, `tests/CDML.Testes/Telas/RepassesSobreOMotorTests.cs`; o repasse do dia (item 18) em
+`tests/CDML.Testes/Financeiro/Dominio/RepasseDoDiaTests.cs` e `tests/CDML.Testes/Financeiro/Banco/RepasseDoDia/`.
 
 ## O que foi decidido pelo dono
 
@@ -75,6 +76,43 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
 17. **Permissões**: ver = `Financeiro.Ver`; regras = `Financeiro.ConfigurarRepasses`; fechar =
     `Financeiro.FecharRepasses` (que também estorna o fechamento). As duas novas nascem só no perfil Gestor e chegam às instalações pelo
     mecanismo de permissões novas (`acesso preparar` / partida da aplicação).
+18. **Repasse do dia** (16/12/2026, pedido do dono: a clínica paga o repasse todo dia, a cada médico). Na mesma tela Repasses,
+    a escolha "Dia | Mês"; o Dia abre em hoje, com calendário para outro dia (até hoje: dia futuro não fecha). Sem item novo
+    no menu. A tela abre no Dia, em hoje (decisão do dono, 16/12: o pagamento é diário); o Mês abre por `?visao=mes`
+    (ou `?mes=aaaa-mm`), e a pendência "repasses a fechar" do painel leva para lá. A escolha fica guardada no endereço
+    (`?visao=dia&dia=aaaa-mm-dd` ou `?visao=mes`). O lote saiu de `Repasses.razor` para um componente usado pelo mês e pelo dia.
+    - **O que entra no dia**: o particular cuja data de entrada é o dia (a mais tardia entre o atendimento e o pagamento; quem
+      pagou ao marcar entra no dia do atendimento) e a sessão de pacote feita no dia. Só o que ainda não está em fechamento
+      nenhum que vale, do dia ou do mês. Entra também o abatimento do recebimento estornado depois de fechado, com estorno feito
+      até o dia e ainda não abatido. O cálculo é o MESMO do mês (`MotorDoRepasseParticular.CalcularDoDia` chama o `Calcular`):
+      nenhuma regra paralela.
+    - **O que não entra no dia**: guia de convênio, glosa e ajuste manual. Esses continuam só no mês.
+    - **Pode fechar o dia de hoje.** O que for atendido e pago depois aparece "a fechar" e vai num fechamento novo do mesmo
+      dia, só com o que faltou. Pode haver vários fechamentos que valem do mesmo dia para o mesmo médico.
+    - **Nunca duas vezes o mesmo atendimento**, nem dia com dia nem dia com mês. A aplicação tira do cálculo as chaves já
+      fechadas; o banco recusa a chave repetida pelo índice único de chave de origem das linhas (o que já existia). O índice
+      "um fechamento por profissional e mês" passa a valer só para o fechamento do mês (filtro `"Dia" IS NULL`).
+    - **A conta a pagar do dia**: a mesma do mês (origem Repasse, quem recebe, categoria 5.01, trilha no mesmo salvamento), com
+      a chave `repasse:{profissional}:{aaaa-mm-dd}:{fechamento}`. A do mês continua `repasse:{profissional}:{aaaa-mm}`.
+    - **Vencimento**: obrigatório e não antes de hoje (a mesma regra do mês). A tela sugere o próprio dia, ou hoje se o dia já
+      passou.
+    - **O mês sem dobra**: a visão Mês soma à parte o que já foi fechado por dia e mostra como "a fechar" só o que falta. Se
+      tudo do mês já foi fechado por dia, o médico aparece como "Fechado por dia" e fechar o mês é recusado ("Não há valor de
+      repasse a fechar neste mês: tudo já foi fechado por dia."), sem conta nova. Fechar o dia de novo sem nada novo também
+      recusa ("…neste dia: tudo já foi fechado. O que entrar depois aparece aqui como a fechar."). Dois envios ao mesmo tempo:
+      o banco recusa o segundo ("Este atendimento já entrou em outro fechamento. Recarregue a tela e confira.").
+    - **Estorno**: o "Estornar fechamento" de sempre vale para o do dia, com quem, quando e por quê ("Este dia já foi reaberto
+      por…"). A conta é cancelada no mesmo salvamento e as linhas voltam para "a fechar". A chave da conta do dia não é
+      liberada no cancelamento (a do mês é): ela já leva o id do fechamento, então nunca se repete. O estorno de recebimento depois do
+      fechamento abate no próximo fechamento, como hoje.
+    - **Lote do dia**: como o do mês (`PreverLoteDoDiaAsync`/`FecharDiaEmLoteAsync`), idempotente pela chave do pedido.
+    - **Permissão**: a mesma do mês (ver = `Financeiro.Ver`; fechar e estornar = `Financeiro.FecharRepasses`).
+    - **O que não muda**: convênio só no mês; os fechamentos mensais antigos ficam com o dia vazio, continuam valendo e
+      aparecem como hoje.
+    - **Migração só aditiva**: uma coluna nova `Dia` (data, pode ser vazia) em `FechamentosDeRepasse`; os fechamentos antigos
+      ficam com ela vazia, que quer dizer "do mês". O índice "um por profissional e mês" é refeito com o filtro a mais
+      (`"Dia" IS NULL`), na mesma transação da migração; o dono aceitou o índice refeito em 16/12. Nada é apagado nem
+      renomeado, e nenhum dado muda.
 
 ## Opções consideradas, nas quatro lentes
 
@@ -108,6 +146,15 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
 | Deixar cancelar e refletir "conta cancelada" no Repasses | Dois jeitos de desfazer, com resultados diferentes | Um estado a mais (fechado sem conta) em toda leitura | Guias presas num fechamento sem conta, até alguém notar | Selo e aviso novos |
 | Cancelar por lá estornando o fechamento junto | Um clique | Contas a pagar passaria a conhecer o repasse e a pedir a permissão dele | Estorno de repasse sem a pessoa perceber que estornou | — |
 
+### Repasse do dia: como pagar todo dia sem pagar duas vezes (item 18)
+
+| Opção | 🧑‍💻 UX | 🛠️ DX | 🤝 CX | 🎨 UI |
+|---|---|---|---|---|
+| **Fechamento do dia no mesmo `FechamentoDeRepasse`, com o dia preenchido; o mês ignora o que o dia levou** ✅ | Uma tela, "Dia \| Mês"; fechar o dia é o mesmo gesto do mês; o que entra depois aparece "a fechar" | Um motor e uma tabela; a garantia de "uma vez só" é o índice de chave de origem que já existe; uma coluna nova, vazia nos antigos | O médico recebe todo dia; nenhum atendimento é pago duas vezes; o mês antigo não muda | A mesma lista, o mesmo detalhe em pop-out grande e o mesmo rodapé |
+| Tabela nova só para o repasse do dia | Igual para quem usa | Duas tabelas, duas trilhas, e o "não pagar duas vezes" teria de cruzar as duas | Risco de pagar no dia e no mês se uma das conferências falhar | — |
+| Pagar adiantado por dia e acertar no fim do mês | Dois números para conferir (adiantado e acerto) | Um cálculo a mais, o do acerto | O médico vê dois lançamentos por atendimento | Mais uma coluna e um aviso |
+| Fechar o mês todo dia (reabrir e fechar de novo) | Estorno todo dia; a trilha fica poluída | Usa o que existe, mas contra a regra do mês terminado | Conta a pagar cancelada e refeita todo dia | — |
+
 ### O fechamento estornado, onde fica
 
 | Opção | 🧑‍💻 UX | 🛠️ DX | 🤝 CX | 🎨 UI |
@@ -116,6 +163,19 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
 | Só na trilha de auditoria | Ninguém acha | Nada a fazer | Parece que o fechamento sumiu | — |
 
 ## As quatro lentes da entrega
+
+Do repasse do dia (item 18):
+
+- 🧑‍💻 **UX** — A mesma porta: Repasses, com "Dia | Mês". O dia abre em hoje. Fechar o dia é um clique por médico, ou o lote.
+  Frases curtas: "Não há valor de repasse a fechar neste dia.", "O dia … ainda não chegou…", "Este dia já foi reaberto por…".
+- 🛠️ **DX** — Uma regra, um lugar: o dia chama o mesmo `Calcular` do mês. A garantia de "uma vez só" está no banco. Testes de
+  domínio sem banco e de banco com o serviço real, com as provas negativas (sem regra, sem valor, duas vezes, dia futuro, sem
+  permissão, convênio fora do dia, mês sem dobra, mês antigo igual).
+- 🤝 **CX** — O médico recebe todo dia. A produção em uso não perde nada: a migração só acrescenta. Os fechamentos de antes
+  continuam iguais.
+- 🎨 **UI** — A mesma lista, o mesmo pop-out grande e o mesmo rodapé do mês, com o calendário padrão para escolher o dia.
+
+Da entrega do mês:
 
 - 🧑‍💻 **UX** — Uma porta: `/repasses`, com duas visões (competência e regras). A competência abre no mês que já dá
   para fechar. Um botão principal por vista ("Fechar e gerar conta a pagar"; na outra, "Nova regra"), que fica
@@ -156,6 +216,20 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
   período fechado (reabrir o mês antes), como qualquer cancelamento de conta.
 
 ## O que não foi verificado
+
+Repasse do dia (item 18), na entrega dos testes (16/12/2026):
+
+- Os testes de domínio, de banco e de tela do dia passam com PostgreSQL 16 local. O robô do roteiro (com o passo do Dia)
+  compila e passa nas conferências, mas não rodou aqui: sem navegador instalado na máquina de trabalho. Fica para o CI.
+- A tela do dia foi conferida pelos testes de tela, não à mão num navegador (1366, 1024 e 390 não foram vistos).
+- A visão Dia calcula médico por médico, só os que tiveram movimento no dia; o médico que só tem abatimento pendente, sem
+  atendimento no dia, não aparece no dia (o abatimento entra no próximo fechamento, do dia ou do mês).
+- O balcão não recebe atendimento de dia que já passou: o único "pago num dia e atendido em outro" pelo balcão é o pago ao
+  marcar. O "atendido num dia e pago em outro" está provado só no domínio.
+- Não foi medido o tempo da visão Dia com muitos médicos e muitos atendimentos no mesmo dia.
+- A migração da coluna `Dia` e do índice refeito não foi aplicada sobre uma cópia de banco com dados.
+
+Da entrega do mês:
 
 - A tela foi vista em 1366 e 1024 px a partir do HTML que o teste de tela gera, com o CSS do sistema, **fora
   da moldura real e sem interação** (sem navegador ligado ao servidor): foco, hover, leitor de tela e a

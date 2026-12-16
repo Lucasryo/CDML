@@ -211,6 +211,22 @@ public static class MotorDoRepasseParticular
         return (linhas, deFora);
     }
 
+    /// <summary>
+    /// O repasse do dia (item 18 de financeiro-repasses.md): o MESMO cálculo de <see cref="Calcular"/>, só com o que entrou NAQUELE dia
+    /// (particular cuja <see cref="DataDeEntrada"/> é o dia e sessão de pacote realizada no dia). Nenhuma regra paralela.
+    /// </summary>
+    public static (IReadOnlyList<LinhaDaProducao> Linhas, IReadOnlyList<ParticularForaDoRepasse> DeFora) CalcularDoDia(
+        Guid profissionalId,
+        IEnumerable<ProducaoParticular> producao,
+        IEnumerable<SessaoDePacoteNaProducao> sessoes,
+        IReadOnlyCollection<RegraDeRepasse> regras,
+        DateOnly dia)
+    {
+        ArgumentNullException.ThrowIfNull(producao);
+        ArgumentNullException.ThrowIfNull(sessoes);
+        return Calcular(profissionalId, producao.Where(p => DataDeEntrada(p) == dia), sessoes.Where(s => s.Data == dia), regras, dia);
+    }
+
     /// <summary>O estorno de uma linha já fechada: a mesma linha com o valor negativo, para abater no próximo fechamento.</summary>
     public static LinhaDaProducao Abater(LinhaDaProducao fechada, OrigemDaProducao motivo, DateOnly data, string detalhe)
     {

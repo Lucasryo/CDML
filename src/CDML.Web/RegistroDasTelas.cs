@@ -118,6 +118,7 @@ public static class RegistroDasTelas
         Ligar<ILotesNaTela, Ligacoes.LotesSobreOMotor>(servicos);
         Ligar<IIndicadoresNaTela, Ligacoes.IndicadoresSobreOMotor>(servicos);
         Ligar<IRepasses, Ligacoes.RepassesSobreOMotor>(servicos);
+        Ligar<IRepassesDoDia, Ligacoes.RepassesDoDiaSobreOMotor>(servicos);
         Ligar<IPacientesNaTela, Ligacoes.PacientesSobreOMotor>(servicos);
         Ligar<IAgendaNaTela, Ligacoes.AgendaSobreOMotor>(servicos);
         Ligar<IFilaNaTela, Ligacoes.FilaSobreOMotor>(servicos);
@@ -307,6 +308,8 @@ public static class RegistroDasTelas
         servicos.AddScoped<ILotesNaTela, LotesDaPrevia>();
         servicos.TryAddSingleton<IGeradorDeLoteTiss, CDML.Integracoes.Tiss.GeradorDeLoteTiss>();
         servicos.AddScoped<IIndicadoresNaTela, IndicadoresDaPrevia>();
+        servicos.AddSingleton<RepassesDoDiaDaPrevia>();
+        servicos.AddSingleton<IRepassesDoDia>(sp => sp.GetRequiredService<RepassesDoDiaDaPrevia>());
         servicos.AddSingleton<IRepasses, RepassesDaPrevia>();
         servicos.TryAddSingleton<IGeradorDePix, PixDaPrevia>();
         // A recepção na prévia roda o MOTOR de verdade (serviços da recepção e o rascunho da guia) sobre dados fictícios em memória.
