@@ -63,6 +63,81 @@ public static class RepasseDaCorrecao
         return retirados;
     }
 
+    /// <summary>
+    /// v120: os fechamentos (que não este) que já descontaram, por correção do médico, um atendimento pago neste. Só conta o
+    /// desconto que sobra: ida e volta que se anulam não seguram a reabertura.
+    /// </summary>
+    public static async Task<List<Guid>> FechamentosQueAbateramAsync(IDadosDoFinanceiro dados, FechamentoDeRepasse fechamento, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(fechamento);
+        var abateram = new List<Guid>();
+        foreach (var atendimento in Atendimentos(fechamento))
+        {
+            var (ajustes, emFechamento) = await DoProfissionalAsync(dados, atendimento, fechamento, ct).ConfigureAwait(false);
+            var fechados = ajustes.Where(x => emFechamento.ContainsKey(x.ChaveDeOrigem)).ToList();
+            if (fechados.Sum(x => x.Valor) != 0)
+            {
+                abateram.AddRange(fechados.Select(x => emFechamento[x.ChaveDeOrigem]));
+            }
+        }
+
+        return abateram;
+    }
+
+    /// <summary>
+    /// v120: ao reabrir o fechamento, o desconto da correção que ainda não entrou em fechamento nenhum deixa de valer (o item volta a
+    /// não estar pago). Se parte do atendimento continua paga em outro fechamento e ele é de outro médico, o desconto é refeito só
+    /// sobre essa parte. Sem salvar (no mesmo salvamento da reabertura).
+    /// </summary>
+    public static async Task AcertarNaReaberturaAsync(IDadosDoFinanceiro dados, FechamentoDeRepasse fechamento, DateOnly hoje, Autor autor, DateTimeOffset agora, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        ArgumentNullException.ThrowIfNull(fechamento);
+        var (de, este) = (fechamento.ProfissionalId, fechamento.Id);
+        foreach (var atendimento in Atendimentos(fechamento))
+        {
+            var (ajustes, emFechamento) = await DoProfissionalAsync(dados, atendimento, fechamento, ct).ConfigureAwait(false);
+            var soltos = ajustes.Where(x => !emFechamento.ContainsKey(x.ChaveDeOrigem)).Select(x => x.Id).ToList();
+            if (soltos.Count == 0) continue;
+            foreach (var ajuste in await dados.ListarAsync(dados.Consultar<AjusteDeRepasse>().Where(x => soltos.Contains(x.Id)), ct).ConfigureAwait(false))
+            {
+                ajuste.Cancelar("O fechamento que pagou o atendimento foi reaberto", autor, agora);
+                dados.Adicionar(RegistroDeAuditoria.Novo("repasse.ajuste.cancelado", nameof(AjusteDeRepasse), ajuste.Id,
+                    $"Ajuste de {Dinheiro.Formatar(ajuste.Valor)} cancelado", ajuste.MotivoDoCancelamento, autor, agora));
+            }
+
+            var a = await dados.PrimeiroAsync(dados.Ler<Agendamento>().Where(x => x.Id == atendimento), ct).ConfigureAwait(false);
+            if (a is null || a.ProfissionalId == de) continue;
+            var resta = (await dados.ListarAsync(
+                from item in dados.Ler<ItemDaProducaoNoFechamento>()
+                join f in dados.Ler<FechamentoDeRepasse>() on item.FechamentoId equals f.Id
+                where item.AgendamentoId == atendimento && f.ProfissionalId == de && f.Id != este && item.EstornadoEm == null && f.EstornadoEm == null
+                    && (item.Origem == OrigemDaProducao.Particular || item.Origem == OrigemDaProducao.SessaoDePacote || item.Origem == OrigemDaProducao.EstornoDoParticular)
+                select item.Valor, ct).ConfigureAwait(false)).Sum();
+            if (resta <= 0) continue;
+            var novo = await RepasseDaTroca.AjustarAsync(dados, de, -resta, $"{Origem(a)}: atendimento de outro profissional", hoje, autor, agora, ct).ConfigureAwait(false);
+            dados.Adicionar(RegistroDeAuditoria.Novo(Acao, nameof(Agendamento), a.Id, $"Repasse: ajuste de {Dinheiro.Formatar(-resta)} refeito na reabertura", novo.Id.ToString("N"), autor, agora));
+        }
+    }
+
+    private static List<Guid> Atendimentos(FechamentoDeRepasse f) => f.Producao.Select(i => i.AgendamentoId).OfType<Guid>().Distinct().ToList();
+
+    /// <summary>Os ajustes de correção do profissional deste fechamento, e em que outro fechamento que vale cada um já entrou.</summary>
+    private static async Task<(List<AjusteDeRepasse> Ajustes, Dictionary<string, Guid> EmFechamento)> DoProfissionalAsync(IDadosDoFinanceiro dados, Guid agendamentoId,
+        FechamentoDeRepasse fechamento, CancellationToken ct)
+    {
+        var ajustes = (await AjustesAsync(dados, agendamentoId, ct).ConfigureAwait(false)).Where(x => x.ProfissionalId == fechamento.ProfissionalId).ToList();
+        if (ajustes.Count == 0) return (ajustes, []);
+        var (chaves, este) = (ajustes.Select(x => x.ChaveDeOrigem).ToList(), fechamento.Id);
+        var emFechamento = (await dados.ListarAsync(
+            from item in dados.Ler<ItemDaProducaoNoFechamento>()
+            join f in dados.Ler<FechamentoDeRepasse>() on item.FechamentoId equals f.Id
+            where chaves.Contains(item.ChaveDeOrigem) && item.EstornadoEm == null && f.EstornadoEm == null && f.Id != este
+            select new { item.ChaveDeOrigem, f.Id }, ct).ConfigureAwait(false)).ToDictionary(x => x.ChaveDeOrigem, x => x.Id, StringComparer.Ordinal);
+        return (ajustes, emFechamento);
+    }
+
     private static string Origem(Agendamento a) => $"Correção do atendimento de {a.Data:dd/MM/yyyy}";
 
     private static async Task<List<AjusteDeRepasse>> AjustesAsync(IDadosDoFinanceiro dados, Guid agendamentoId, CancellationToken ct)

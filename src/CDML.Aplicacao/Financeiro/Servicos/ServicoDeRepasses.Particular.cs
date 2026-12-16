@@ -57,8 +57,8 @@ public sealed partial class ServicoDeRepasses
         var fim = FechamentoDeRepasse.FimDaCompetencia(ano, mes);
         var doConvenio = MotorDeRepasse.Calcular(profissional.Id, guiasPendentes, regras, fim);
         var fechadas = await ChavesFechadasAsync(profissional.Id, ct).ConfigureAwait(false);
-        var (producao, foraDoBalcao) = await ProducaoParticularAsync(profissional.Id, new DateOnly(ano, mes, 1), fim, fechadas, soDoDia: false, ct).ConfigureAwait(false);
-        var sessoes = await SessoesAsync(profissional.Id, fim.AddMonths(-MesesParaTras), fim, fechadas, ct).ConfigureAwait(false);
+        var (producao, foraDoBalcao, deOutros) = await ProducaoParticularAsync(profissional.Id, new DateOnly(ano, mes, 1), fim, fechadas, soDoDia: false, ct).ConfigureAwait(false);
+        var (sessoes, sessoesDeOutros) = await SessoesAsync(profissional.Id, fim.AddMonths(-MesesParaTras), fim, fechadas, ct).ConfigureAwait(false);
         var (linhas, deFora) = MotorDoRepasseParticular.Calcular(profissional.Id, producao, sessoes, regras, fim);
         var abatimentos = await AbatimentosAsync(profissional.Id, fim, fechadas, comGlosa: true, ct).ConfigureAwait(false);
         var ajustes = await Dados.ListarAsync(Dados.Ler<AjusteDeRepasse>().Where(a => a.ProfissionalId == profissional.Id && a.Ano == ano && a.Mes == mes && a.CanceladoEm == null)
@@ -67,7 +67,7 @@ public sealed partial class ServicoDeRepasses
         return (doConvenio with
         {
             Producao = [.. linhas, .. abatimentos, .. ajustesLivres.Select(a => a.ComoLinha())],
-            ParticularDeFora = [.. deFora, .. foraDoBalcao],
+            ParticularDeFora = [.. deFora, .. foraDoBalcao, .. deOutros, .. sessoesDeOutros],
         }, ajustesLivres);
     }
 
@@ -80,13 +80,47 @@ public sealed partial class ServicoDeRepasses
             select new { item.ChaveDeOrigem, item.ValorBase }, ct).ConfigureAwait(false))
             .GroupBy(i => i.ChaveDeOrigem, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(i => i.ValorBase), StringComparer.Ordinal);
 
+    /// <summary>A linha de um atendimento deste profissional que está no repasse fechado de outro (médico corrigido depois).</summary>
+    private sealed record DeOutroProfissional(string Nome, DateOnly FechadoEm, decimal ValorBase);
+
+    /// <summary>
+    /// Das chaves que este cálculo levaria, as que estão em fechamento que vale de OUTRO profissional. O banco aceita cada chave uma
+    /// vez só: sem tirá-las aqui, o fechamento inteiro seria recusado.
+    /// </summary>
+    private async Task<Dictionary<string, DeOutroProfissional>> ChavesDeOutrosAsync(Guid profissionalId, List<string> chaves, CancellationToken ct)
+    {
+        if (chaves.Count == 0)
+        {
+            return [];
+        }
+
+        var itens = await Dados.ListarAsync(
+            from item in Dados.Ler<ItemDaProducaoNoFechamento>()
+            join f in Dados.Ler<FechamentoDeRepasse>() on item.FechamentoId equals f.Id
+            where chaves.Contains(item.ChaveDeOrigem) && item.EstornadoEm == null && f.EstornadoEm == null && f.ProfissionalId != profissionalId
+            select new { item.ChaveDeOrigem, item.ValorBase, f.ProfissionalId, f.FechadoEm }, ct).ConfigureAwait(false);
+        if (itens.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = itens.Select(i => i.ProfissionalId).Distinct().ToList();
+        var nomes = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => ids.Contains(p.Id)).Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false))
+            .ToDictionary(p => p.Id, p => p.Nome);
+        return itens.ToDictionary(i => i.ChaveDeOrigem, i => new DeOutroProfissional(nomes.GetValueOrDefault(i.ProfissionalId, "outro profissional"), DiaEmBrasilia.De(i.FechadoEm), i.ValorBase),
+            StringComparer.Ordinal);
+    }
+
+    private static ParticularForaDoRepasse NoRepasseDeOutro(Guid agendamentoId, string paciente, DateOnly data, DeOutroProfissional outro, decimal valor) =>
+        new(agendamentoId, paciente, data, valor, MotivoDoParticularDeFora.EmRepasseDeOutro, null) { OutroProfissional = outro.Nome, OutroFechadoEm = outro.FechadoEm };
+
     /// <summary>
     /// O particular do profissional: os recebimentos vivos do balcão de atendimentos já feitos, ainda não repassados; e, para a
     /// tela dizer a verdade, o atendido do período (de <paramref name="inicio"/> a <paramref name="fim"/>) sem dinheiro e o pago que
     /// ainda não foi atendido. Com <paramref name="soDoDia"/> (o repasse do dia, item 18; início e fim são o dia), só os recebimentos
     /// que podem entrar NAQUELE dia: pagos no dia, ou de atendimento no dia (a data de entrada é a mais tardia das duas).
     /// </summary>
-    private async Task<(List<ProducaoParticular> Producao, List<ParticularForaDoRepasse> DeFora)> ProducaoParticularAsync(Guid profissionalId, DateOnly inicio, DateOnly fim,
+    private async Task<(List<ProducaoParticular> Producao, List<ParticularForaDoRepasse> DeFora, List<ParticularForaDoRepasse> DeOutros)> ProducaoParticularAsync(Guid profissionalId, DateOnly inicio, DateOnly fim,
         Dictionary<string, decimal> fechadas, bool soDoDia, CancellationToken ct)
     {
         var desde = inicio.AddMonths(-MesesParaTras);
@@ -140,13 +174,33 @@ public sealed partial class ServicoDeRepasses
             : (await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => pacientes.Contains(c.Id)).Select(c => new { c.Id, c.Nome }), ct).ConfigureAwait(false)).ToDictionary(c => c.Id, c => c.Nome);
         string Paciente(Guid id) => nomes.GetValueOrDefault(id, "Paciente");
 
+        // v120: o médico corrigido depois do fechamento. O que está no repasse de outro fica de fora (e conta como já repassado do
+        // recibo, para nunca passar do dinheiro dele).
+        var candidatas = recebimentos.SelectMany(r => procedimentos[r.AgendamentoId].Select(p => $"particular:{r.Id:N}:{p.Id:N}").Prepend($"particular:{r.Id:N}:consulta"))
+            .Where(chave => !fechadas.ContainsKey(chave)).ToList();
+        var deOutro = await ChavesDeOutrosAsync(profissionalId, candidatas, ct).ConfigureAwait(false);
+
         var producao = new List<ProducaoParticular>();
         var deFora = new List<ParticularForaDoRepasse>();
+        var deOutros = new List<ParticularForaDoRepasse>();
         foreach (var r in recebimentos)
         {
             // v120: o repasse fecha por item; o recibo volta só com o que ainda falta.
             var prefixo = $"particular:{r.Id:N}:";
             var jaRepassados = fechadas.Where(f => f.Key.StartsWith(prefixo, StringComparison.Ordinal)).ToDictionary(f => f.Key[prefixo.Length..], f => f.Value, StringComparer.Ordinal);
+            var comOutro = deOutro.Where(d => d.Key.StartsWith(prefixo, StringComparison.Ordinal)).ToList();
+            foreach (var (chave, outro) in comOutro)
+            {
+                jaRepassados[chave[prefixo.Length..]] = outro.ValorBase;
+            }
+
+            var entrada = r.RecebidoEm > r.Data ? r.RecebidoEm : r.Data;
+            if (entrada <= fim && (!soDoDia || entrada == fim))
+            {
+                deOutros.AddRange(comOutro.GroupBy(d => (d.Value.Nome, d.Value.FechadoEm))
+                    .Select(g => NoRepasseDeOutro(r.AgendamentoId, Paciente(r.PacienteId), r.Data, g.First().Value, g.Sum(x => x.Value.ValorBase))));
+            }
+
             var atendido = jaRepassados.Count > 0 || r.Situacao == SituacaoDoAgendamento.Atendido || r.AtendidoEm is not null || finalizados.Contains(r.AgendamentoId);
             if (!atendido)
             {
@@ -191,28 +245,32 @@ public sealed partial class ServicoDeRepasses
         }
 
         deFora.AddRange(atendidosSemDinheiro.Select(a => new ParticularForaDoRepasse(a.Id, Paciente(a.PacienteId), a.Data, 0m, MotivoDoParticularDeFora.AguardandoPagamento, null)));
-        return (producao, deFora);
+        return (producao, deFora, deOutros);
     }
 
     /// <summary>As sessões de pacote realizadas de <paramref name="de"/> a <paramref name="ate"/>, com o pacote pago, ainda não repassadas.</summary>
-    private async Task<List<SessaoDePacoteNaProducao>> SessoesAsync(Guid profissionalId, DateOnly de, DateOnly ate, Dictionary<string, decimal> fechadas, CancellationToken ct)
+    private async Task<(List<SessaoDePacoteNaProducao> Sessoes, List<ParticularForaDoRepasse> DeOutros)> SessoesAsync(Guid profissionalId, DateOnly de, DateOnly ate, Dictionary<string, decimal> fechadas, CancellationToken ct)
     {
         var sessoes = (await pacotes.RealizadasAsync(de, ate, profissionalId, ct).ConfigureAwait(false))
             .Where(s => s.ProfissionalId == profissionalId && s.PacotePago && !fechadas.ContainsKey($"pacote:{s.ConsumoId:N}")).ToList();
         if (sessoes.Count == 0)
         {
-            return [];
+            return ([], []);
         }
 
+        var deOutro = await ChavesDeOutrosAsync(profissionalId, sessoes.Select(s => $"pacote:{s.ConsumoId:N}").ToList(), ct).ConfigureAwait(false);
         var ids = sessoes.Select(s => s.PacienteId).Distinct().ToList();
         var nomes = (await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => ids.Contains(c.Id)).Select(c => new { c.Id, c.Nome }), ct).ConfigureAwait(false)).ToDictionary(c => c.Id, c => c.Nome);
         // O tipo de atendimento e a tabela de cada sessão: a regra por tipo e a do convênio sem guia valem também no pacote.
         var agendamentos = sessoes.Select(s => s.AgendamentoId).Distinct().ToList();
         var daAgenda = (await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => agendamentos.Contains(a.Id))
             .Select(a => new { a.Id, a.TipoDeAtendimentoId, a.TabelaDoConvenioId }), ct).ConfigureAwait(false)).ToDictionary(a => a.Id);
-        return sessoes.Select(s => new SessaoDePacoteNaProducao(s.ConsumoId, s.AgendamentoId, nomes.GetValueOrDefault(s.PacienteId, "Paciente"), s.Data, s.Pacote, s.CodigoDoProcedimento, s.Tipo, s.ValorDaSessao,
-                daAgenda.GetValueOrDefault(s.AgendamentoId)?.TipoDeAtendimentoId, daAgenda.GetValueOrDefault(s.AgendamentoId)?.TabelaDoConvenioId))
+        var deOutros = sessoes.Where(s => deOutro.ContainsKey($"pacote:{s.ConsumoId:N}"))
+            .Select(s => NoRepasseDeOutro(s.AgendamentoId, nomes.GetValueOrDefault(s.PacienteId, "Paciente"), s.Data, deOutro[$"pacote:{s.ConsumoId:N}"], s.ValorDaSessao))
             .ToList();
+        return (sessoes.Where(s => !deOutro.ContainsKey($"pacote:{s.ConsumoId:N}")).Select(s => new SessaoDePacoteNaProducao(s.ConsumoId, s.AgendamentoId, nomes.GetValueOrDefault(s.PacienteId, "Paciente"), s.Data, s.Pacote, s.CodigoDoProcedimento, s.Tipo, s.ValorDaSessao,
+                daAgenda.GetValueOrDefault(s.AgendamentoId)?.TipoDeAtendimentoId, daAgenda.GetValueOrDefault(s.AgendamentoId)?.TabelaDoConvenioId))
+            .ToList(), deOutros);
     }
 
     /// <summary>

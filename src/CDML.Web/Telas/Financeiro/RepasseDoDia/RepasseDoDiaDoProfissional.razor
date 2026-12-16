@@ -79,10 +79,10 @@
 
                         @foreach (var f in d.DeFora)
                         {
-                            <Aviso Tipo="@(f.MotivoDoParticular == MotivoDoParticularDeFora.SemRegra ? "atencao" : "info")" data-fora="@f.Motivo">@f.Frase</Aviso>
+                            <Aviso Tipo="@(f.MotivoDoParticular is MotivoDoParticularDeFora.SemRegra or MotivoDoParticularDeFora.EmRepasseDeOutro ? "atencao" : "info")" data-fora="@f.Motivo" data-fora-particular="@f.MotivoDoParticular">@f.Frase</Aviso>
                         }
 
-                        @if (d.Total > 0 && d.Impedimento is not null)
+                        @if (d.Total != 0 && d.Impedimento is not null)
                         {
                             <Aviso data-impedimento>@d.Impedimento</Aviso>
                         }

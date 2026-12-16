@@ -87,11 +87,24 @@ public enum MotivoDoParticularDeFora
     AguardandoPagamento = 2,
 
     /// <summary>Pago antes, mas ainda não atendido: entra no mês do atendimento.</summary>
-    AguardandoAtendimento = 3
+    AguardandoAtendimento = 3,
+
+    /// <summary>
+    /// O atendimento (ou parte dele) está no repasse fechado de outro profissional (médico corrigido depois): só passa para este
+    /// quando aquele fechamento for reaberto. Nunca entra em dois.
+    /// </summary>
+    EmRepasseDeOutro = 4
 }
 
 /// <summary>Um atendimento particular que não entrou, com o valor e o motivo.</summary>
-public sealed record ParticularForaDoRepasse(Guid AgendamentoId, string Paciente, DateOnly Data, decimal Valor, MotivoDoParticularDeFora Motivo, string? ItemSemRegra);
+public sealed record ParticularForaDoRepasse(Guid AgendamentoId, string Paciente, DateOnly Data, decimal Valor, MotivoDoParticularDeFora Motivo, string? ItemSemRegra)
+{
+    /// <summary>Só no <see cref="MotivoDoParticularDeFora.EmRepasseDeOutro"/>: de quem é o repasse fechado que leva o atendimento.</summary>
+    public string? OutroProfissional { get; init; }
+
+    /// <summary>O dia em que aquele repasse foi fechado.</summary>
+    public DateOnly? OutroFechadoEm { get; init; }
+}
 
 /// <summary>
 /// O cálculo do repasse do particular, num lugar só (docs/decisoes/financeiro-repasse-completo.md):

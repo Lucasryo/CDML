@@ -349,7 +349,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             Producao = calculo.Producao.OrderBy(l => l.Data).ThenBy(l => l.Detalhe, StringComparer.Ordinal).ToList(),
             Guias = calculo.Linhas,
             TotalDoConvenio = calculo.TotalDoConvenio,
-            ParticularDeFora = ParticularDeFora(calculo.ParticularDeFora, "mês"),
+            ParticularDeFora = ParticularDeFora(calculo.ParticularDeFora, "mês", profissional.Nome),
             Ajustes = ajustes.Select(a => new AjusteNaTela(a.Id, a.Valor, a.Motivo, a.CriadoPorNome, a.CriadoEm)).ToList(),
             FechadosNoDia = fechadosNoDia,
             Convenios = convenios,
@@ -524,6 +524,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
         {
             var fechamento = await ObterAsync(Dados.Consultar<FechamentoDeRepasse>().Where(f => f.Id == fechamentoId), "Fechamento não encontrado: recarregue a tela.", null, ct).ConfigureAwait(false);
             fechamento.Estornar(motivo, Autor, Agora);
+            await RecusarSeAbatidoDepoisAsync(fechamento, ct).ConfigureAwait(false);
             var nome = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == fechamento.ProfissionalId).Select(p => p.Nome), ct).ConfigureAwait(false) ?? "profissional";
 
             // A conta a pagar sai junto, pelo cancelamento de título que o motor já tem. Com pagamento vivo, nada é estornado.
@@ -553,6 +554,8 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             Auditar("repasse.estornado", nameof(FechamentoDeRepasse), fechamento.Id,
                 $"Fechamento do repasse {QualRepasse(fechamento)} de {nome} estornado: {Moeda(fechamento.Total)}, {OrigensEmFrase(guias, doParticular)} {(guias + doParticular == 1 ? "volta" : "voltam")} a poder entrar em outro fechamento",
                 fechamento.MotivoDoEstorno);
+            // v120: o ajuste da correção do médico que ainda não entrou em fechamento sai junto: o item dele deixa de estar pago.
+            await RepasseDaCorrecao.AcertarNaReaberturaAsync(Dados, fechamento, Hoje, Autor, Agora, ct).ConfigureAwait(false);
             try
             {
                 await Dados.SalvarAsync(ct).ConfigureAwait(false);
@@ -733,8 +736,9 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             .OrderByDescending(o => o.Valor).ThenBy(o => o.Origem, StringComparer.Create(PtBr, ignoreCase: true)).ToList();
 
     /// <param name="periodo">"mês" ou "dia": quando entra o que espera o pagamento ou o atendimento.</param>
-    private static List<ForaDoRepasse> ParticularDeFora(IReadOnlyList<ParticularForaDoRepasse> deFora, string periodo) =>
-        deFora.GroupBy(g => g.Motivo).OrderBy(g => g.Key).Select(g =>
+    /// <param name="nome">O profissional do cálculo: para quem passa o que está no repasse de outro.</param>
+    private static List<ForaDoRepasse> ParticularDeFora(IReadOnlyList<ParticularForaDoRepasse> deFora, string periodo, string nome) =>
+        deFora.Where(g => g.Motivo != MotivoDoParticularDeFora.EmRepasseDeOutro).GroupBy(g => g.Motivo).OrderBy(g => g.Key).Select(g =>
         {
             var n = g.Count();
             var valor = g.Sum(x => x.Valor);
@@ -752,7 +756,11 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
                 _ => $"{Moeda(valor)} em {atendimentos} {Plural.Palavra(n, "pago", "pagos")} antes, ainda sem atendimento. {Plural.Palavra(n, "Entra", "Entram")} no {periodo} do atendimento.",
             };
             return new ForaDoRepasse(MotivoDeFicarDeFora.SemRegra, n, valor, frase) { DoParticular = true, MotivoDoParticular = g.Key };
-        }).ToList();
+        }).Concat(deFora.Where(g => g.Motivo == MotivoDoParticularDeFora.EmRepasseDeOutro).OrderBy(g => g.Data).ThenBy(g => g.Paciente, StringComparer.Ordinal).Select(g =>
+            // Um aviso por atendimento: a pessoa precisa saber qual é, para saber que fechamento reabrir.
+            new ForaDoRepasse(MotivoDeFicarDeFora.SemRegra, 1, g.Valor,
+                $"{g.Paciente} · {g.Data:dd/MM/yyyy}. Este atendimento está no repasse de {g.OutroProfissional} fechado em {g.OutroFechadoEm:dd/MM/yyyy}. Reabra aquele fechamento para ele passar para {nome}.")
+            { DoParticular = true, MotivoDoParticular = g.Motivo })).ToList();
 
     /// <summary>"12/11/2026" ou "de 03/11 a 28/11/2026": os dias dos atendimentos de um grupo.</summary>
     private static string Periodo(IEnumerable<DateOnly> dias)

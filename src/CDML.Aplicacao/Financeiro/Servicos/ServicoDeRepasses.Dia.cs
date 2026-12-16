@@ -61,10 +61,10 @@ public sealed partial class ServicoDeRepasses
         var fechamentos = FechamentosDoDia(doDia, contas);
         var calculo = await CalcularDoDiaAsync(profissional.Id, dia, regras, ct).ConfigureAwait(false);
         var impedimento = FechamentoDeRepasse.ImpedimentoDoDia(dia, Hoje)
-            ?? (calculo.Total > 0 ? null : fechamentos.Count > 0 ? FraseTudoFechadoNoDia : FraseNadaAFecharNoDia);
+            ?? (calculo.Total > 0 ? null : calculo.Total < 0 ? FraseDiaNegativo : fechamentos.Count > 0 ? FraseTudoFechadoNoDia : FraseNadaAFecharNoDia);
         var (quemRecebe, categorias) = await OpcoesParaPagarAsync(profissional, ct).ConfigureAwait(false);
         return new PreviaDoDia(profissional.Id, profissional.Nome, null, dia, RegraEmFrase(regras, convenios, dia, $"em {dia:dd/MM/yyyy}"),
-            calculo.Producao.OrderBy(l => l.Data).ThenBy(l => l.Detalhe, StringComparer.Ordinal).ToList(), calculo.Total, ParticularDeFora(calculo.ParticularDeFora, "dia"),
+            calculo.Producao.OrderBy(l => l.Data).ThenBy(l => l.Detalhe, StringComparer.Ordinal).ToList(), calculo.Total, ParticularDeFora(calculo.ParticularDeFora, "dia", profissional.Nome),
             impedimento, quemRecebe, categorias, fechamentos, Estornados(doDia));
     }
 
@@ -76,6 +76,37 @@ public sealed partial class ServicoDeRepasses
 
     /// <summary>O dia já foi fechado e nada entrou depois: o que for atendido e pago agora aparece como "a fechar".</summary>
     internal const string FraseTudoFechadoNoDia = "Não há valor de repasse a fechar neste dia: tudo já foi fechado. O que entrar depois aparece aqui como a fechar.";
+
+    /// <summary>Estorno maior que o recebido no dia: não há conta a pagar negativa; o abatimento entra no fechamento do mês.</summary>
+    internal const string FraseDiaNegativo = "O dia ficou negativo (estorno maior que o recebido) e entra no fechamento do mês.";
+
+    /// <summary>
+    /// v120: reabrir um fechamento que já teve item abatido num fechamento posterior (estorno, glosa ou médico corrigido) soltaria o
+    /// original com o desconto valendo. Reabre-se o posterior antes (a frase diz qual: o mais recente primeiro).
+    /// </summary>
+    private async Task RecusarSeAbatidoDepoisAsync(FechamentoDeRepasse fechamento, CancellationToken ct)
+    {
+        var chaves = fechamento.Producao.Select(i => $"abate:{i.ChaveDeOrigem}")
+            .Concat(fechamento.Itens.Where(i => i.Base == BaseDoRepasse.Faturado).Select(i => $"glosa:{i.GuiaId:N}").Distinct()).ToList();
+        var id = fechamento.Id;
+        var posteriores = chaves.Count == 0
+            ? []
+            : await Dados.ListarAsync(
+                from item in Dados.Ler<ItemDaProducaoNoFechamento>()
+                join f in Dados.Ler<FechamentoDeRepasse>() on item.FechamentoId equals f.Id
+                where chaves.Contains(item.ChaveDeOrigem) && item.EstornadoEm == null && f.EstornadoEm == null && f.Id != id
+                select f.Id, ct).ConfigureAwait(false);
+        posteriores.AddRange(await RepasseDaCorrecao.FechamentosQueAbateramAsync(Dados, fechamento, ct).ConfigureAwait(false));
+        if (posteriores.Count == 0)
+        {
+            return;
+        }
+
+        var ultimo = (await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => posteriores.Contains(f.Id)).OrderByDescending(f => f.FechadoEm)
+            .Select(f => new { f.Dia, f.Ano, f.Mes }), ct).ConfigureAwait(false))[0];
+        var qual = ultimo.Dia is { } dia ? $"{dia:dd/MM/yyyy}" : GuardiaoDoPeriodo.NomeDoMes(ultimo.Ano, ultimo.Mes).ToLower(PtBr);
+        throw new RegraVioladaException($"Reabra antes o fechamento de {qual}, que abateu um item deste.", "fechamento");
+    }
 
     /// <summary>Dois fechamentos ao mesmo tempo com o mesmo atendimento: o banco aceita um só.</summary>
     internal const string FraseAtendimentoJaFechado = "Este atendimento já entrou em outro fechamento. Recarregue a tela e confira.";
@@ -100,7 +131,12 @@ public sealed partial class ServicoDeRepasses
         var vencimento = ConferirVencimento(pedido.Vencimento);
         var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == profissional.Id), ct).ConfigureAwait(false);
         var calculo = await CalcularDoDiaAsync(profissional.Id, dia, regras, ct).ConfigureAwait(false);
-        if (calculo.Total <= 0)
+        if (calculo.Total < 0)
+        {
+            throw new RegraVioladaException(FraseDiaNegativo, "dia");
+        }
+
+        if (calculo.Total == 0)
         {
             var id = profissional.Id;
             var jaFechado = await Dados.ExisteAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.ProfissionalId == id && f.Dia == dia && f.EstornadoEm == null), ct).ConfigureAwait(false);
@@ -138,14 +174,14 @@ public sealed partial class ServicoDeRepasses
     private async Task<CalculoDeRepasse> CalcularDoDiaAsync(Guid profissionalId, DateOnly dia, IReadOnlyCollection<RegraDeRepasse> regras, CancellationToken ct)
     {
         var fechadas = await ChavesFechadasAsync(profissionalId, ct).ConfigureAwait(false);
-        var (producao, foraDoBalcao) = await ProducaoParticularAsync(profissionalId, dia, dia, fechadas, soDoDia: true, ct).ConfigureAwait(false);
-        var sessoes = await SessoesAsync(profissionalId, dia, dia, fechadas, ct).ConfigureAwait(false);
+        var (producao, foraDoBalcao, deOutros) = await ProducaoParticularAsync(profissionalId, dia, dia, fechadas, soDoDia: true, ct).ConfigureAwait(false);
+        var (sessoes, sessoesDeOutros) = await SessoesAsync(profissionalId, dia, dia, fechadas, ct).ConfigureAwait(false);
         var (linhas, deFora) = MotorDoRepasseParticular.CalcularDoDia(profissionalId, producao, sessoes, regras, dia);
         var abatimentos = await AbatimentosAsync(profissionalId, dia, fechadas, comGlosa: false, ct).ConfigureAwait(false);
         return new CalculoDeRepasse([], [])
         {
             Producao = [.. linhas, .. abatimentos],
-            ParticularDeFora = [.. deFora, .. foraDoBalcao.Where(f => f.Data == dia)],
+            ParticularDeFora = [.. deFora, .. foraDoBalcao.Where(f => f.Data == dia), .. deOutros, .. sessoesDeOutros],
         };
     }
 
