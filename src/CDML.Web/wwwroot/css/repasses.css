@@ -68,6 +68,7 @@
 .demonstrativo__tabela th:last-child, .demonstrativo__tabela td:last-child { padding-right: 0; }
 .demonstrativo__tabela thead th { font-weight: var(--peso-forte); color: var(--cor-texto-suave); }
 .demonstrativo__tabela .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.demonstrativo__tabela .data { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .demonstrativo__tabela tfoot th, .demonstrativo__tabela tfoot td { font-weight: var(--peso-forte); border-bottom: 0; }
 .demonstrativo__lista { margin: 0; padding-left: var(--esp-16); display: flex; flex-direction: column; gap: var(--esp-4); }
 
@@ -120,7 +121,9 @@
 .pessoa-do-repasse:hover { background: var(--cor-hover); }
 .pessoa-do-repasse:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: calc(var(--traco-2) * -1); }
 .pessoa-do-repasse--ativa { background: var(--cor-acao-suave); color: var(--cor-acao-texto); font-weight: var(--peso-forte); }
-.valor-herdado { display: inline-flex; flex-direction: column; align-items: flex-end; color: var(--cor-texto-suave); }
+.valor-herdado { display: inline-flex; flex-direction: column; align-items: flex-end; padding: 0 var(--esp-8); border: var(--traco-1) solid transparent; color: var(--cor-texto-suave); font-variant-numeric: tabular-nums; }
+/* Número é dado: na coluna, o valor próprio (editável) e o herdado alinham os dois à direita. */
+[data-valores-do-repasse] .tabela td.col-preco .preco-celula--texto { align-items: flex-end; text-align: right; }
 
 @media (max-width: 1023px) {
   .valores-do-repasse__grade { grid-template-columns: minmax(0, 1fr); }
@@ -130,4 +133,11 @@
 
 @media (pointer: coarse), (max-width: 1023px) {
   .pessoa-do-repasse { min-height: var(--controle-48); }
+}
+
+@media (max-width: 767px) {
+  /* No cartão do celular, cada valor leva o nome da coluna em cima (particular ou convênio), como em Serviços e preços. */
+  [data-valores-do-repasse] .tabela td.col-preco { flex: 1 1 calc(50% - var(--esp-8)); width: auto; min-width: 0; text-align: left; }
+  [data-valores-do-repasse] .tabela td.col-preco[data-coluna]::before { content: attr(data-coluna); display: block; font-size: var(--texto-12); line-height: var(--linha-16); color: var(--cor-texto-suave); }
+  [data-valores-do-repasse] .tabela td.col-preco .preco-celula--texto, [data-valores-do-repasse] .valor-herdado { align-items: flex-start; text-align: left; padding: 0; }
 }
