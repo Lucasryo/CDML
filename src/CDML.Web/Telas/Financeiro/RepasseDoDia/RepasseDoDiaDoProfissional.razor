@@ -35,11 +35,11 @@
         {
             <VistaNoLugar Id="corrigir-valor" Titulo="Corrigir valor" Subtitulo="@($"{corr.Linha.Descricao} · {corr.Linha.Detalhe}")" OnVoltar="FecharVista">
                 <ChildContent>
-                    <p>Hoje esta linha dá <span class="forte" data-valor-atual>@Formato.Dinheiro(corr.Atual)</span> (@corr.Linha.Regra). Ela fica como está: a diferença entra logo abaixo, como correção com motivo, no mesmo fechamento.</p>
+                    <p>Calculado: <span class="forte" data-valor-atual>@Formato.Dinheiro(corr.Atual)</span> · @corr.Linha.Regra</p>
                     @if (_rCorrigir is { Ok: false } recusa && recusa.Erro("Valor") is null && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-corrigir>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
                     <div class="grade grade--2">
-                        <CampoDinheiro Rotulo="O certo é" Id="rd-certo" @bind-Valor="_certo" Erro="@_rCorrigir?.Erro("Valor")" data-foco />
-                        <CampoTexto Rotulo="Motivo" Id="rd-motivo-correcao" @bind-Valor="_motivo" Maximo="300" Erro="@_rCorrigir?.Erro("Motivo")" Exemplo="Valor por atendimento, não por procedimento" />
+                        <CampoDinheiro Rotulo="O certo é" Id="rd-certo" @bind-Valor="_certo" @bind-Valor:after="LimparRecusa" Erro="@_rCorrigir?.Erro("Valor")" data-foco />
+                        <CampoTexto Rotulo="Motivo" Id="rd-motivo-correcao" @bind-Valor="_motivo" @bind-Valor:after="LimparRecusa" Maximo="300" Erro="@_rCorrigir?.Erro("Motivo")" Exemplo="Valor por atendimento, não por item" />
                     </div>
                     @if (_certo is { } certo && certo != corr.Atual) {<p class="suave" data-diferenca>Diferença: <span class="forte">@ComSinal(certo - corr.Atual)</span></p>}
                 </ChildContent>
@@ -47,11 +47,11 @@
         }
         else if (_desfazendo is { } desf)
         {
-            <VistaNoLugar Id="desfazer-correcao" Titulo="Desfazer a correção" Subtitulo="@_detalhe.Dado?.Nome" OnVoltar="FecharVista">
+            <VistaNoLugar Id="desfazer-correcao" Titulo="Desfazer a correção" Subtitulo="@LinhaCorrigida(desf)" OnVoltar="FecharVista">
                 <ChildContent>
                     <p>A correção de @ComSinal(desf.Valor), feita por @desf.CriadoPor, sai do fechamento do dia. Ela fica na trilha, com os dois motivos.</p>
                     @if (_rCorrigir is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-desfazer>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
-                    <CampoTexto Rotulo="Motivo" Id="rd-motivo-desfazer" @bind-Valor="_motivo" Maximo="300" Erro="@_rCorrigir?.Erro("Motivo")" Exemplo="Corrigido na linha errada" data-foco />
+                    <CampoTexto Rotulo="Motivo" Id="rd-motivo-desfazer" @bind-Valor="_motivo" @bind-Valor:after="LimparRecusa" Maximo="300" Erro="@_rCorrigir?.Erro("Motivo")" Exemplo="Corrigido na linha errada" data-foco />
                 </ChildContent>
             </VistaNoLugar>
         }
@@ -264,6 +264,13 @@
     private Task FecharAsync() { _reabrindo = null; FecharVista(); return OnFechar.InvokeAsync(); }
 
     private void FecharVista() { _corrigindo = null; _desfazendo = null; _rCorrigir = null; }
+
+    /// <summary>A frase vermelha some assim que a pessoa mexe no campo: a tela não mente até o próximo clique.</summary>
+    private void LimparRecusa() => _rCorrigir = null;
+
+    /// <summary>A linha que a correção corrigiu ("Exame · Paciente · recibo"); o profissional já está no título do pop-out.</summary>
+    private string? LinhaCorrigida(CorrecaoDoDia c) =>
+        _detalhe.Dado?.AFechar.FirstOrDefault(l => l.ChaveDeOrigem == c.ChaveDaLinha) is { } l ? $"{l.Descricao} · {l.Detalhe}" : null;
 
     private void AbrirCorrigir(PreviaDoDia d, LinhaDaProducao l) { FecharVista(); _corrigindo = (l, CorrecaoNaTela.Atual(d, l)); _certo = null; _motivo = null; }
 

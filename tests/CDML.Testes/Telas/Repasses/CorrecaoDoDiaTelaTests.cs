@@ -50,12 +50,13 @@ public class CorrecaoDoDiaTelaTests : ContextoDasTelas
         t.Find("#rd-certo-erro").TextContent.Should().Be("Informe o valor certo da linha.");
 
         t.Find("#rd-certo").Change("60,00");
+        t.FindAll("#rd-certo-erro, #rd-motivo-correcao-erro").Should().BeEmpty("a frase vermelha some assim que a pessoa mexe no campo");
         Texto(t.Find("[data-diferenca]")).Should().Be("Diferença: −R$ 30,00");
-        t.Find("#rd-motivo-correcao").Input("Valor por atendimento, não por procedimento");
+        t.Find("#rd-motivo-correcao").Input("Valor por atendimento, não por item");
         t.Find("[data-acao=confirmar-corrigir-valor]").Click();
         Esperar(t, () => t.FindAll("[data-no-lugar=corrigir-valor]").Count == 0 && t.FindAll("[data-correcao]").Count == 1);
 
-        _dia.Correcoes[^1].Should().Match<PedidoDeCorrecaoDoDia>(p => p.ValorCerto == 60m && p.ValorVisto == 90m && p.Motivo == "Valor por atendimento, não por procedimento");
+        _dia.Correcoes[^1].Should().Match<PedidoDeCorrecaoDoDia>(p => p.ValorCerto == 60m && p.ValorVisto == 90m && p.Motivo == "Valor por atendimento, não por item");
         var linhas = t.FindAll("[data-linhas-do-dia] tbody tr");
         linhas.Should().HaveCount(3);
         linhas[1].HasAttribute("data-correcao").Should().BeTrue("a correção fica logo abaixo da linha que ela corrige");
@@ -77,6 +78,7 @@ public class CorrecaoDoDiaTelaTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("[data-acao=desfazer-correcao]").Click());
         Esperar(t, () => t.FindAll("[data-no-lugar=desfazer-correcao]").Count == 1);
+        Texto(t.Find("[data-no-lugar=desfazer-correcao]")).Should().Contain("Consulta particular · Paciente", "o subtítulo diz a linha corrigida");
         t.Find("[data-acao=confirmar-desfazer-correcao]").Click();
         Esperar(t, () => t.FindAll("#rd-motivo-desfazer-erro").Count == 1);
         _dia.Desfeitas.Should().ContainSingle().Which.Item2.Should().BeNull();
