@@ -705,3 +705,11 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - Regra: quem mexe em ocupação, vagas ou na grade (`AgendaDoProfissional.Horarios`) roda também `FullyQualifiedName~PassoDosLivres`. Se o arquivo só CONTA vagas, entra em `ContamVagas` com o porquê; se OFERECE horário, usa `ProcuraDeHorario.Passos/Livres`.
 - Como provar: `FullyQualifiedName~PassoDosLivres`; sem a linha nova em `ContamVagas`, `Nenhum_ponto_que_oferece_horario_chama_o_passo_da_grade` acusa o arquivo.
 
+
+## 108. Robô de "devolver" ou "desfazer" na prévia única: o paciente que ele pega pode já ter algo lançado por outro robô
+- O que aconteceu (CI da rodada v120, PR #38): `DevolverAEsperaTests` caiu nos 3 tamanhos esperando "{nome} voltou à espera." no aviso. Sozinho, passava 3/3. O `CopilotoDoConsultorio` roda antes na mesma prévia e deixa um pedido de exame no atendimento em curso do próximo do Meu dia (é o objeto dele). A tela recusou certo ("Não dá para devolver à espera: o atendimento já tem pedido de exame..."), e o robô só esperava o sucesso. A ida ao "/" no rastro é o `finally` do robô. Nada mudou no código, nem na junção.
+- Por que não apareceu antes: o robô novo nunca tinha rodado no CI (regra de CI uma vez só), e na máquina rodou só com o próprio filtro.
+- Regra:
+  - Robô cuja ação depende de o dado estar "limpo" (devolver, desfazer, cancelar) lê o estado antes de agir. Se outro robô já lançou algo e só aquele dado pode ser usado (B22: um atendimento em curso por médico), o robô confere a recusa com a frase, sem gravar nada, e sai. Finalizar ou apagar para abrir caminho muda o dado dos robôs seguintes.
+  - Na máquina, rode o robô novo junto dos robôs da mesma tela que vêm antes dele na ordem do CI (alfabética), não só sozinho.
+- Como provar: `FullyQualifiedName~CopilotoDoConsultorioTests|FullyQualifiedName~DevolverAEsperaTests` no mesmo processo. Sem o caminho da recusa, os 3 tamanhos do `DevolverAEspera` caem com o mesmo aviso ausente do CI.

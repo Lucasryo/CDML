@@ -101,6 +101,28 @@ public sealed class DevolverAEsperaTests(AmbienteDosRobos ambiente) : RoboBase(a
                 await Expect(devolverNoMeuDia).ToHaveCountAsync(0, new() { Timeout = 15_000 });
             }
 
+            async Task DevolucaoRecusadaAsync(string nome)
+            {
+                s.Passo($"Continuar {nome}, que já tem algo lançado: Devolver à espera recusa com a frase");
+                await Ajuda.AbrirAtendimentoAsync(p, p.Locator("main [data-proximo] [data-acao=atender-proximo]:not([disabled])"));
+                var texto = p.Locator("#at-texto");
+                await Expect(texto).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                var antes = await texto.InputValueAsync();
+                await Expect(devolverNoAtendimento).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                await ConferirAsync("atendimento");
+                await devolverNoAtendimento.ClickAsync();
+                var confirmar = Ajuda.Confirmacao(p, "Devolver");
+                await Expect(confirmar).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                await confirmar.GetByRole(AriaRole.Button, new() { Name = "Devolver à espera", Exact = true }).ClickAsync();
+                await Expect(p.Locator("[data-pilha-de-avisos]").GetByText("Não dá para devolver à espera: o atendimento já tem").First)
+                    .ToBeVisibleAsync(new() { Timeout = 15_000 });
+                Assert.Contains("/consultorio/atendimento/", p.Url, StringComparison.Ordinal);
+                await Expect(texto).ToHaveValueAsync(antes);
+                await Expect(p.Locator("[data-pilha-de-avisos]").GetByText($"{nome} voltou à espera.")).ToHaveCountAsync(0);
+                await MeuDiaAsync();
+                await Expect(devolverNoMeuDia).ToHaveCountAsync(0);
+            }
+
             try
             {
                 await p.GotoAsync("/previa/ver-como?perfil=profissional");
@@ -124,6 +146,15 @@ public sealed class DevolverAEsperaTests(AmbienteDosRobos ambiente) : RoboBase(a
                 // pede o atendimento; a tela do atendimento o cria).
                 var atender = heroi.Locator("[data-acao=atender-proximo]:not([disabled])");
                 if (await atender.CountAsync() == 0) { falhas.Add($"Meu dia sem o Atender do próximo nem o atalho de devolver (destaque: {nome})"); return; }
+                if ((await atender.InnerTextAsync()).Contains("Continuar", StringComparison.Ordinal))
+                {
+                    // Lição 108 do CI: em curso SEM o atalho do Meu dia = já tem algo lançado (no CI, o pedido de exame do Copiloto, que
+                    // roda antes na mesma prévia). Só ele pode ser atendido (B22), e finalizar mudaria o dado de outros robôs: confere a
+                    // recusa sem gravar nada (nada digitado) e sai. O caminho feliz fica coberto aqui quando a prévia está limpa, e pelos
+                    // testes DevolverAEspera com banco.
+                    await DevolucaoRecusadaAsync(nome);
+                    return;
+                }
                 s.Passo($"Atender {nome} (por engano)");
                 await Ajuda.AbrirAtendimentoAsync(p, atender);
                 var texto = p.Locator("#at-texto");
