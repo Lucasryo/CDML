@@ -698,3 +698,10 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - Por que não apareceu antes: nenhum teste nem robô tirava o filtro que tinha posto.
 - Regra: filtro com "Todos"/"Todas" usa `Limpavel="true"`; robô de filtro escolhe um valor E volta para Todos, conferindo o total.
 - Como provar: `FullyQualifiedName~Rdo_filtrado`; sem o `Limpavel`, o último passo cai em "did not find some options".
+
+## 107. Arquivo novo que conta vagas precisa entrar na lista de quem conta vagas
+- O que aconteceu (v120): o RDO por profissional (`CentralDeRelatorios.RdoFiltrado.cs`) chama `.Horarios(` da grade para medir a ocupação. O guarda `PassoDosLivresTests` só aceita isso de quem está na lista `ContamVagas`, e o arquivo novo não estava lá: o CI da rodada caiu nesse único teste.
+- Por que não apareceu antes: os testes locais do ramo rodaram só com o filtro do RDO e do financeiro; o guarda fica em `CDML.Testes.Recepcao`.
+- Regra: quem mexe em ocupação, vagas ou na grade (`AgendaDoProfissional.Horarios`) roda também `FullyQualifiedName~PassoDosLivres`. Se o arquivo só CONTA vagas, entra em `ContamVagas` com o porquê; se OFERECE horário, usa `ProcuraDeHorario.Passos/Livres`.
+- Como provar: `FullyQualifiedName~PassoDosLivres`; sem a linha nova em `ContamVagas`, `Nenhum_ponto_que_oferece_horario_chama_o_passo_da_grade` acusa o arquivo.
+
