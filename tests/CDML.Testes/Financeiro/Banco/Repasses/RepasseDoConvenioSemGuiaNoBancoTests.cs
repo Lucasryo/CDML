@@ -83,7 +83,7 @@ public class RepasseDoConvenioSemGuiaNoBancoTests
             (recusada.Sucesso, recusada.Campo).Should().Be((false, "procedimento"), "o convênio que gera guia não tem tipo de atendimento");
         }
 
-        (await repasses.ListarRegrasAsync()).Should().Contain(r => r.Alcance == "Ultrassom fictício · Assistência Fictícia" && r.Regra.EndsWith("70,00 por atendimento pela regra do convênio"))
+        (await repasses.ListarRegrasAsync()).Should().Contain(r => r.Alcance == "Ultrassom fictício · Assistência Fictícia" && r.Regra.EndsWith("70,00 por item pela regra do convênio"))
             .And.Contain(r => r.Alcance == "Retorno · Assistência Fictícia");
 
         // 2. O dia: um ultrassom particular, um pela assistência com curativo, e dois retornos de pacote (um na tabela da assistência).

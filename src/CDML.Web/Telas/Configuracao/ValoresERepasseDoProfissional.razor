@@ -50,9 +50,12 @@
                         <CampoTexto Rotulo="Percentual" Id="vp-percentual" Valor="@_percentual" ValorChanged="TrocarPercentualAsync" Numerico="true" Maximo="6" Exemplo="50"
                                     Dica="De 0,01 a 100, sem o sinal de %." Erro="@Erro("ValorDoRepasse")" Selo="@SeloDoRepasse" />
                     }
-                    else if (_tipo == nameof(TipoDeRepasse.ValorFixo))
+                    else if (_tipo is nameof(TipoDeRepasse.ValorFixo) or nameof(TipoDeRepasse.ValorFixoPorAtendimento))
                     {
-                        <CampoDinheiro Rotulo="Valor por atendimento" Id="vp-fixo" Valor="@_fixo" ValorChanged="TrocarFixoAsync" Erro="@Erro("ValorDoRepasse")" Selo="@SeloDoRepasse" />
+                        @* v121: o valor por item dizia "por atendimento" e pagava cada item; agora cada um diz o que paga. *@
+                        <CampoDinheiro Rotulo="@(_tipo == nameof(TipoDeRepasse.ValorFixo) ? "Valor por item" : "Valor por atendimento")" Id="vp-fixo" Valor="@_fixo" ValorChanged="TrocarFixoAsync"
+                                       Dica="@(_tipo == nameof(TipoDeRepasse.ValorFixo) ? "Conta a consulta e cada procedimento." : "Uma vez por atendimento, quantos procedimentos ele tiver.")"
+                                       Erro="@Erro("ValorDoRepasse")" Selo="@SeloDoRepasse" />
                     }
                 </div>
             </div>
@@ -71,7 +74,8 @@
     private const string Depois = "depois";
 
     private static readonly IReadOnlyList<Opcao> TiposDoRepasse =
-        [new(nameof(TipoDeRepasse.Percentual), "%"), new(nameof(TipoDeRepasse.ValorFixo), "R$ por atendimento"), new(Depois, "Depois")];
+        [new(nameof(TipoDeRepasse.Percentual), "%"), new(nameof(TipoDeRepasse.ValorFixo), "R$ por item"), new(nameof(TipoDeRepasse.ValorFixoPorAtendimento), "R$ por atendimento"),
+         new(Depois, "Depois")];
 
     [Parameter] public Guid? ProfissionalId { get; set; }
 
@@ -137,7 +141,7 @@
             var valor = Valores?.TipoDoRepasse is not null ? Valores.ValorDoRepasse : _vigenteValor;
             _tipo = tipo?.ToString() ?? Depois;
             _percentual = tipo == TipoDeRepasse.Percentual ? valor?.ToString("0.##", Formato.PtBr) : null;
-            _fixo = tipo == TipoDeRepasse.ValorFixo ? valor : null;
+            _fixo = tipo is TipoDeRepasse.ValorFixo or TipoDeRepasse.ValorFixoPorAtendimento ? valor : null;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -215,12 +219,13 @@
         {
             nameof(TipoDeRepasse.Percentual) => TipoDeRepasse.Percentual,
             nameof(TipoDeRepasse.ValorFixo) => TipoDeRepasse.ValorFixo,
+            nameof(TipoDeRepasse.ValorFixoPorAtendimento) => TipoDeRepasse.ValorFixoPorAtendimento,
             _ => null,
         };
         var valor = tipo switch
         {
             TipoDeRepasse.Percentual => Formato.LerDinheiro(_percentual),
-            TipoDeRepasse.ValorFixo => _fixo,
+            TipoDeRepasse.ValorFixo or TipoDeRepasse.ValorFixoPorAtendimento => _fixo,
             _ => null,
         };
         var novo = new ValoresDoProfissional(PodePreco ? Do(_consulta, _vigenteConsulta) : null, PodePreco ? Do(_retorno, _vigenteRetorno) : null,

@@ -34,6 +34,9 @@ internal sealed class RepassesDoDiaFalso(IRelogio relogio) : IRepassesDoDia, IRe
     public List<PedidoDeFechamentoDoDia> Pedidos { get; } = [];
     public List<PedidoDeFechamentoDoDiaEmLote> Lotes { get; } = [];
     public List<(Guid, string?)> Reaberturas { get; } = [];
+    public List<PedidoDeCorrecaoDoDia> Correcoes { get; } = [];
+    public List<(Guid, string?)> Desfeitas { get; } = [];
+    private readonly List<(Guid Prof, DateOnly Dia, CorrecaoDoDia C)> _correcoes = [];
 
     public RepassesDoDiaFalso Sobre(IRepasses mes)
     {
@@ -76,7 +79,44 @@ internal sealed class RepassesDoDiaFalso(IRelogio relogio) : IRepassesDoDia, IRe
             return Task.FromResult<PreviaDoDia?>(new PreviaDoDia(profissionalId, nome, null, dia, "Regra do particular: 50% do líquido.", linhas, linhas.Sum(l => l.Valor), [],
                 linhas.Count == 0 ? "Não há valor de repasse a fechar neste dia." : null, [],
                 _fechados.Where(x => x.Prof == profissionalId && x.F.Dia == dia).Select(x => x.F).OrderByDescending(f => f.FechadoEm).ToList(),
-                _reabertos.Where(x => x.Prof == profissionalId && x.Dia == dia).Select(x => x.E).ToList()));
+                _reabertos.Where(x => x.Prof == profissionalId && x.Dia == dia).Select(x => x.E).ToList())
+            {
+                Correcoes = _correcoes.Where(x => x.Prof == profissionalId && x.Dia == dia && linhas.Any(l => l.ChaveDeOrigem == x.C.ChaveDoAjuste)).Select(x => x.C).ToList(),
+            });
+        }
+    }
+
+    /// <summary>A correção como o serviço a grava: a linha fica, a diferença entra como linha de ajuste do dia.</summary>
+    public Task<ResultadoDaAcao> CorrigirLinhaAsync(PedidoDeCorrecaoDoDia pedido, CancellationToken ct = default)
+    {
+        lock (_trava)
+        {
+            Correcoes.Add(pedido);
+            if (pedido.ValorCerto is null || string.IsNullOrWhiteSpace(pedido.Motivo))
+                return Task.FromResult(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string>
+                    { [pedido.ValorCerto is null ? "Valor" : "Motivo"] = pedido.ValorCerto is null ? "Informe o valor certo da linha." : "Diga o motivo da correção: sai no demonstrativo do profissional." }));
+            var linha = _aFechar.First(x => x.Linha.ChaveDeOrigem == pedido.ChaveDaLinha).Linha;
+            var atual = linha.Valor + _correcoes.Where(x => x.C.ChaveDaLinha == pedido.ChaveDaLinha).Sum(x => x.C.Valor);
+            if (atual != pedido.ValorVisto)
+                return Task.FromResult(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Linha"] = "O valor desta linha mudou desde que a tela foi aberta: recarregue e confira." }));
+            var ajuste = AjusteDeRepasse.CorrigirLinhaDoDia(pedido.ProfissionalId, pedido.Dia, pedido.ChaveDaLinha, atual, pedido.ValorCerto.Value, pedido.Motivo, new Autor(null, "Gestora de teste"), relogio.Agora);
+            _aFechar.Add((pedido.ProfissionalId, pedido.Dia, ajuste.ComoLinha()));
+            _correcoes.Add((pedido.ProfissionalId, pedido.Dia, new CorrecaoDoDia(ajuste.Id, pedido.ChaveDaLinha, ajuste.ChaveDeOrigem, ajuste.Valor, ajuste.Motivo, ajuste.CriadoPorNome, ajuste.CriadoEm)));
+            return Task.FromResult(ResultadoDaAcao.Feito("Valor corrigido. A correção entra no fechamento do dia, com o motivo.", ajuste.Id));
+        }
+    }
+
+    public Task<ResultadoDaAcao> DesfazerCorrecaoAsync(Guid ajusteId, string? motivo, CancellationToken ct = default)
+    {
+        lock (_trava)
+        {
+            Desfeitas.Add((ajusteId, motivo));
+            if (string.IsNullOrWhiteSpace(motivo))
+                return Task.FromResult(ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Motivo"] = "Diga o motivo de desfazer a correção: fica na trilha." }));
+            var c = _correcoes.First(x => x.C.AjusteId == ajusteId);
+            _correcoes.Remove(c);
+            _aFechar.RemoveAll(x => x.Linha.ChaveDeOrigem == c.C.ChaveDoAjuste);
+            return Task.FromResult(ResultadoDaAcao.Feito("Correção desfeita. Fica na trilha, com o motivo."));
         }
     }
 

@@ -144,8 +144,8 @@ public class RepassesDoDiaTelaTests : ContextoDasTelas
 
         t.Find("[data-flutuante=repasse-do-dia]").TextContent.Should().Contain("Dia 12/11/2026");
         t.FindAll("[data-linhas-do-dia] tbody tr").Select(Texto).Should().Equal(
-            "Consulta particularPaciente A · recibo 1 R$180,00 50% do líquido do particular R$90,00",
-            "Consulta particularPaciente B · recibo 2 R$180,00 50% do líquido do particular R$90,00");
+            "Consulta particularPaciente A · recibo 1 R$180,00 50% do líquido do particular R$90,00Corrigir valor",
+            "Consulta particularPaciente B · recibo 2 R$180,00 50% do líquido do particular R$90,00Corrigir valor");
         t.Find("#rd-vencimento").GetAttribute("value").Should().Be("12/11/2026", "o vencimento vem sugerido: o próprio dia");
         t.FindAll("#rd-quem, #rd-categoria").Should().BeEmpty("quem recebe ninguém escolhe, e a categoria só aparece quando o sistema não sabe");
         t.FindAll("[data-fechamentos-do-dia], [data-acao=reabrir-o-dia]").Should().BeEmpty();

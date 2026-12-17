@@ -92,7 +92,7 @@ public class RepasseTests
     {
         Regra(60m, sobre: BaseDoRepasse.Recebido).EmFrase().Should().Be("60% do recebido nos convênios e do líquido no particular", "a regra para os dois diz os dois");
         Regra(37.5m).EmFrase().Should().Be("37,5% do faturado nos convênios e do líquido no particular");
-        Regra(50m, TipoDeRepasse.ValorFixo).EmFrase().Should().Be("R$ 50,00 por procedimento faturado nos convênios e por atendimento particular");
+        Regra(50m, TipoDeRepasse.ValorFixo).EmFrase().Should().Be("R$ 50,00 por procedimento faturado nos convênios e por item no particular (consulta e cada procedimento)");
         var especifica = Regra(40m, convenio: ConvenioAlfa, procedimento: "4030.4361");
         especifica.CodigoDoProcedimento.Should().Be(Exame);
         especifica.Especificidade.Should().Be(19, "procedimento (16) + convênio (2) + origem convênio (1): continua acima da regra só de convênio");

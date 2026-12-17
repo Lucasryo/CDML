@@ -65,13 +65,16 @@ public sealed partial class ServicoDeRepasses
         var doDia = await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.ProfissionalId == profissionalId && f.Dia == dia), ct).ConfigureAwait(false);
         var contas = await ContasDosRepassesAsync(doDia.Where(f => f.Vigente).Select(f => f.TituloId).ToList(), ct).ConfigureAwait(false);
         var fechamentos = FechamentosDoDia(doDia, contas);
-        var calculo = await CalcularDoDiaAsync(profissional.Id, dia, regras, ct).ConfigureAwait(false);
+        var (calculo, ajustes) = await CalcularDoDiaComAjustesAsync(profissional.Id, dia, regras, ct).ConfigureAwait(false);
         var impedimento = FechamentoDeRepasse.ImpedimentoDoDia(dia, Hoje)
             ?? (calculo.Total > 0 ? await CadastroDesativadoAsync(profissional, ct).ConfigureAwait(false) : calculo.Total < 0 ? FraseDiaNegativo : fechamentos.Count > 0 ? FraseTudoFechadoNoDia : FraseNadaAFecharNoDia);
         var categorias = await CategoriasParaPagarAsync(ct).ConfigureAwait(false);
         return new PreviaDoDia(profissional.Id, profissional.Nome, null, dia, RegraEmFrase(regras, convenios, dia, $"em {dia:dd/MM/yyyy}"),
             calculo.Producao.OrderBy(l => l.Data).ThenBy(l => l.Detalhe, StringComparer.Ordinal).ToList(), calculo.Total, ParticularDeFora(calculo.ParticularDeFora, "dia", profissional.Nome),
-            impedimento, categorias, fechamentos, Estornados(doDia));
+            impedimento, categorias, fechamentos, Estornados(doDia))
+        {
+            Correcoes = ajustes.Select(a => new CorrecaoDoDia(a.Id, a.ChaveDaLinha ?? string.Empty, a.ChaveDeOrigem, a.Valor, a.Motivo, a.CriadoPorNome, a.CriadoEm)).ToList(),
+        };
     }
 
     public Task<Resultado<Guid>> FecharDiaAsync(PedidoDeFechamentoDoDia pedido, CancellationToken ct = default) =>
@@ -178,20 +181,27 @@ public sealed partial class ServicoDeRepasses
     /// <summary>
     /// O cálculo do dia de um profissional, pelo motor do mês: o particular cuja data de entrada é o dia e as sessões de pacote do
     /// dia, sem as chaves já fechadas (dia ou mês), mais o estorno de recebimento de linha já fechada (feito até o dia e ainda não
-    /// abatido). Guia de convênio, glosa e ajuste ficam no mês.
+    /// abatido). Guia de convênio, glosa e ajuste do mês ficam no mês; a correção do dia (v121) entra aqui.
     /// </summary>
-    private async Task<CalculoDeRepasse> CalcularDoDiaAsync(Guid profissionalId, DateOnly dia, IReadOnlyCollection<RegraDeRepasse> regras, CancellationToken ct)
+    private async Task<CalculoDeRepasse> CalcularDoDiaAsync(Guid profissionalId, DateOnly dia, IReadOnlyCollection<RegraDeRepasse> regras, CancellationToken ct) =>
+        (await CalcularDoDiaComAjustesAsync(profissionalId, dia, regras, ct).ConfigureAwait(false)).Calculo;
+
+    /// <summary>O cálculo do dia e as correções do dia que entram nele (ainda fora de fechamento).</summary>
+    private async Task<(CalculoDeRepasse Calculo, List<AjusteDeRepasse> Ajustes)> CalcularDoDiaComAjustesAsync(Guid profissionalId, DateOnly dia,
+        IReadOnlyCollection<RegraDeRepasse> regras, CancellationToken ct)
     {
         var fechadas = await ChavesFechadasAsync(profissionalId, ct).ConfigureAwait(false);
         var (producao, foraDoBalcao, deOutros) = await ProducaoParticularAsync(profissionalId, dia, dia, fechadas, soDoDia: true, ct).ConfigureAwait(false);
         var (sessoes, sessoesDeOutros) = await SessoesAsync(profissionalId, dia, dia, fechadas, ct).ConfigureAwait(false);
         var (linhas, deFora) = MotorDoRepasseParticular.CalcularDoDia(profissionalId, producao, sessoes, regras, dia);
         var abatimentos = await AbatimentosAsync(profissionalId, dia, fechadas, comGlosa: false, ct).ConfigureAwait(false);
-        return new CalculoDeRepasse([], [])
+        var ajustes = (await Dados.ListarAsync(Dados.Ler<AjusteDeRepasse>().Where(a => a.ProfissionalId == profissionalId && a.Dia == dia && a.CanceladoEm == null)
+            .OrderBy(a => a.CriadoEm), ct).ConfigureAwait(false)).Where(a => !fechadas.ContainsKey(a.ChaveDeOrigem)).ToList();
+        return (new CalculoDeRepasse([], [])
         {
-            Producao = [.. linhas, .. abatimentos],
+            Producao = [.. linhas, .. abatimentos, .. ajustes.Select(a => a.ComoLinha())],
             ParticularDeFora = [.. deFora, .. foraDoBalcao.Where(f => f.Data == dia), .. deOutros, .. sessoesDeOutros],
-        };
+        }, ajustes);
     }
 
     /// <summary>

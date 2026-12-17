@@ -52,6 +52,15 @@ public sealed record ProducaoParticular(
 
     /// <summary>v120: os itens deste recibo que já estão em repasse fechado (chave do item → base fechada).</summary>
     public IReadOnlyDictionary<string, decimal> ItensJaRepassados { get; init; } = new Dictionary<string, decimal>();
+
+    /// <summary>v121: o recibo do extra (procedimento acrescentado depois de a consulta ter sido paga).</summary>
+    public bool DoExtra { get; init; }
+
+    /// <summary>
+    /// v121: o recibo que paga a regra de valor por atendimento: o primeiro da consulta, ainda sem nada repassado. O complemento,
+    /// o extra e o recibo já repassado em parte não pagam de novo (o atendimento já contou).
+    /// </summary>
+    public bool PagaPorAtendimento => !Complemento && !DoExtra && ItensJaRepassados.Count == 0;
 }
 
 /// <summary>Uma sessão de pacote realizada com o dinheiro do pacote já recebido (vem da porta dos pacotes).</summary>
@@ -168,6 +177,7 @@ public static class MotorDoRepasseParticular
             var jaRepassados = p.ItensJaRepassados;
             var consumido = jaRepassados.Values.Sum();
             var semRegra = new List<(string Descricao, decimal Valor)>();
+            var porAtendimentoPagas = new HashSet<Guid>();
             for (var i = 0; i < itens.Count; i++)
             {
                 var item = itens[i];
@@ -189,10 +199,16 @@ public static class MotorDoRepasseParticular
                 }
 
                 consumido += valorBase;
-                var valor = regra.Tipo == TipoDeRepasse.Percentual
-                    ? Dinheiro.Arredondar(valorBase * regra.Valor / 100m)
-                    : valorBase <= 0 || p.Complemento ? 0m : Dinheiro.Arredondar(regra.Valor * item.Quantidade);
-                var frase = p.Complemento && regra.Tipo != TipoDeRepasse.Percentual ? "valor fixo já contado no primeiro recibo do atendimento"
+                // v121: o valor por atendimento conta uma vez (por regra) no recibo que paga o atendimento; os outros itens levam zero.
+                var porAtendimentoJaContado = regra.Tipo == TipoDeRepasse.ValorFixoPorAtendimento && (!p.PagaPorAtendimento || valorBase <= 0 || !porAtendimentoPagas.Add(regra.Id));
+                var valor = regra.Tipo switch
+                {
+                    TipoDeRepasse.Percentual => Dinheiro.Arredondar(valorBase * regra.Valor / 100m),
+                    TipoDeRepasse.ValorFixoPorAtendimento => porAtendimentoJaContado ? 0m : Dinheiro.Arredondar(regra.Valor),
+                    _ => valorBase <= 0 || p.Complemento ? 0m : Dinheiro.Arredondar(regra.Valor * item.Quantidade),
+                };
+                var frase = porAtendimentoJaContado ? "valor por atendimento já contado neste atendimento"
+                    : p.Complemento && regra.Tipo == TipoDeRepasse.ValorFixo ? "valor fixo já contado no primeiro recibo do atendimento"
                     : regra.ConvenioId is null ? regra.EmFraseNoParticular() : regra.EmFraseNaTabelaDoConvenio();
                 linhas.Add(new LinhaDaProducao(OrigemDaProducao.Particular, $"particular:{p.RecebimentoId:N}:{item.Chave}", p.AgendamentoId, p.DataDoAtendimento,
                     item.Descricao, $"{p.Paciente} · recibo {p.Recibo}", item.Quantidade, valorBase, regra.Id, regra.Tipo, regra.Valor, frase, valor));
@@ -339,6 +355,46 @@ public sealed class AjusteDeRepasse
 
     public string ChaveDeOrigem => $"ajuste:{Id:N}";
 
+    /// <summary>
+    /// v121: o ajuste do dia (o "Corrigir valor" de uma linha do repasse do dia). Entra no fechamento daquele dia; se o dia não for
+    /// fechado, entra no do mês, uma vez só (a chave do ajuste é única nos fechamentos). Nulo: o ajuste do mês, como antes.
+    /// </summary>
+    public DateOnly? Dia { get; private set; }
+
+    /// <summary>v121: a linha corrigida (a chave de origem dela, como "particular:…:consulta"); nula no ajuste do mês.</summary>
+    public string? ChaveDaLinha { get; private set; }
+
+    /// <summary>
+    /// v121: a correção de uma linha do repasse do dia. A diferença entre o certo e o que a linha dá hoje vira um ajuste com motivo:
+    /// a linha original fica como está (nada se apaga) e a trilha diz quem corrigiu, de quanto para quanto e por quê.
+    /// </summary>
+    public static AjusteDeRepasse CorrigirLinhaDoDia(Guid profissionalId, DateOnly dia, string chaveDaLinha, decimal atual, decimal certo, string? motivo, Autor autor,
+        DateTimeOffset agora)
+    {
+        if (string.IsNullOrWhiteSpace(chaveDaLinha) || chaveDaLinha.Length > 120)
+        {
+            throw new RegraVioladaException("Esta linha não foi achada: recarregue a tela.", "linha");
+        }
+
+        if (certo < 0 || !Dinheiro.TemDuasCasas(certo))
+        {
+            throw new RegraVioladaException("Informe o valor certo (zero ou mais, duas casas).", "valor");
+        }
+
+        if (certo == atual)
+        {
+            throw new RegraVioladaException($"A linha já dá {Dinheiro.Formatar(atual)}: não há o que corrigir.", "valor");
+        }
+
+        var ajuste = Criar(profissionalId, dia.Year, dia.Month, certo - atual, motivo, autor, agora);
+        ajuste.Dia = dia;
+        ajuste.ChaveDaLinha = chaveDaLinha;
+        return ajuste;
+    }
+
+    /// <summary>v121: só se corrige o que o motor calculou (particular e sessão); estorno e glosa já são correção, e ajuste se desfaz.</summary>
+    public static bool Corrigivel(OrigemDaProducao origem) => origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote;
+
     public static AjusteDeRepasse Criar(Guid profissionalId, int ano, int mes, decimal valor, string? motivo, Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(autor);
@@ -395,8 +451,8 @@ public sealed class AjusteDeRepasse
         MotivoDoCancelamento = motivo.Trim().Length > 300 ? motivo.Trim()[..300] : motivo.Trim();
     }
 
-    public LinhaDaProducao ComoLinha() => new(OrigemDaProducao.Ajuste, ChaveDeOrigem, null, FechamentoDeRepasse.FimDaCompetencia(Ano, Mes), "Ajuste", $"{Motivo} · {CriadoPorNome}",
-        1, Valor, null, null, null, "ajuste com motivo", Valor);
+    public LinhaDaProducao ComoLinha() => new(OrigemDaProducao.Ajuste, ChaveDeOrigem, null, Dia ?? FechamentoDeRepasse.FimDaCompetencia(Ano, Mes),
+        Dia is null ? "Ajuste" : "Correção do valor", $"{Motivo} · {CriadoPorNome}", 1, Valor, null, null, null, Dia is null ? "ajuste com motivo" : "correção com motivo", Valor);
 }
 
 /// <summary>

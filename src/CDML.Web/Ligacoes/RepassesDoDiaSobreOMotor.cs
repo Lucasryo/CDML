@@ -23,6 +23,16 @@ public sealed class RepassesDoDiaSobreOMotor(IServicoDeRepasses repasses) : IRep
             ?? Traducao.Criado(await repasses.FecharDiaAsync(pedido, ct), FormularioDoRepasseDoDia.Fechado);
     }
 
+    public async Task<ResultadoDaAcao> CorrigirLinhaAsync(PedidoDeCorrecaoDoDia pedido, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        return FormularioDoRepasseDoDia.FaltandoNaCorrecao(pedido)
+            ?? Traducao.Criado(await repasses.CorrigirLinhaDoDiaAsync(pedido, ct), FormularioDoRepasseDoDia.Corrigido);
+    }
+
+    public async Task<ResultadoDaAcao> DesfazerCorrecaoAsync(Guid ajusteId, string? motivo, CancellationToken ct = default) =>
+        FormularioDoRepasseDoDia.FaltandoNoDesfazer(motivo) ?? Traducao.Acao(await repasses.CancelarAjusteAsync(ajusteId, motivo, ct), FormularioDoRepasseDoDia.Desfeito);
+
     public Task<PreviaDoLoteDeRepasse> PreverLoteDoDiaAsync(DateOnly dia, CancellationToken ct = default) => repasses.PreverLoteDoDiaAsync(dia, ct);
 
     public async Task<RespostaDoLote> FecharDiaEmLoteAsync(PedidoDeFechamentoDoDiaEmLote pedido, CancellationToken ct = default)
@@ -45,6 +55,19 @@ internal static class FormularioDoRepasseDoDia
     public const string Fechado = "Dia fechado. A conta a pagar foi gerada.";
     public const string FechadoAguardando = "Dia fechado. A conta a pagar foi gerada e aguarda aprovação.";
     public const string Reaberto = "Dia reaberto. A conta a pagar foi cancelada e os atendimentos voltaram a ficar a fechar.";
+    public const string Corrigido = "Valor corrigido. A correção entra no fechamento do dia, com o motivo.";
+    /// <summary>A frase do serviço quando o recálculo não dá o valor que a tela mostrava (a prévia repete).</summary>
+    public const string LinhaMudou = "O valor desta linha mudou desde que a tela foi aberta: recarregue e confira.";
+    public const string Desfeito = "Correção desfeita. Fica na trilha, com o motivo.";
+
+    /// <summary>v121: o valor certo e o motivo da correção, antes de chamar o serviço.</summary>
+    public static ResultadoDaAcao? FaltandoNaCorrecao(PedidoDeCorrecaoDoDia pedido) =>
+        Traducao.Faltando((pedido.ValorCerto is null, "Valor", "Informe o valor certo da linha."),
+            (string.IsNullOrWhiteSpace(pedido.Motivo), "Motivo", "Diga o motivo da correção: sai no demonstrativo do profissional."));
+
+    /// <summary>v121: o motivo de desfazer uma correção.</summary>
+    public static ResultadoDaAcao? FaltandoNoDesfazer(string? motivo) =>
+        Traducao.Faltando((string.IsNullOrWhiteSpace(motivo), "Motivo", "Diga o motivo de desfazer a correção: fica na trilha."));
 
     public static ResultadoDaAcao? FaltandoNoFechamento(PedidoDeFechamentoDoDia pedido) =>
         Traducao.Faltando((pedido.Vencimento is null, "Vencimento", "Informe o vencimento da conta a pagar."));

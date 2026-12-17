@@ -3,13 +3,19 @@ using CDML.Dominio.Faturamento;
 
 namespace CDML.Dominio.Financeiro;
 
-/// <summary>Como a regra calcula: uma parte do valor, ou um valor combinado por procedimento realizado.</summary>
+/// <summary>Como a regra calcula: uma parte do valor, ou um valor combinado por item ou por atendimento.</summary>
 public enum TipoDeRepasse
 {
     Percentual = 1,
 
-    /// <summary>Valor fixo por procedimento realizado (vezes a quantidade na guia).</summary>
-    ValorFixo = 2
+    /// <summary>Valor fixo por item: na guia, cada procedimento (vezes a quantidade); no particular, a consulta e cada procedimento.</summary>
+    ValorFixo = 2,
+
+    /// <summary>
+    /// v121 (dono): valor fixo uma vez por atendimento particular, quantos itens ele tiver. Só do balcão: a guia não usa
+    /// (docs/decisoes/financeiro-repasses.md, item 8).
+    /// </summary>
+    ValorFixoPorAtendimento = 3
 }
 
 /// <summary>Sobre o que a regra incide e, por isso, QUANDO o repasse passa a ser devido.</summary>
@@ -99,7 +105,7 @@ public sealed class RegraDeRepasse
 
     public TipoDeRepasse Tipo { get; private set; }
 
-    /// <summary>O percentual (Tipo = Percentual) ou o valor em reais por procedimento (Tipo = ValorFixo).</summary>
+    /// <summary>O percentual (Tipo = Percentual), o valor em reais por item (ValorFixo) ou por atendimento (ValorFixoPorAtendimento).</summary>
     public decimal Valor { get; private set; }
 
     public BaseDoRepasse Base { get; private set; }
@@ -163,9 +169,17 @@ public sealed class RegraDeRepasse
 
         if (dados.Valor <= 0 || !Dinheiro.TemDuasCasas(dados.Valor))
         {
-            throw new RegraVioladaException(dados.Tipo == TipoDeRepasse.Percentual
-                ? "Informe o percentual (maior que zero, até duas casas)."
-                : "Informe o valor por procedimento (maior que zero, duas casas).", "valor");
+            throw new RegraVioladaException(dados.Tipo switch
+            {
+                TipoDeRepasse.Percentual => "Informe o percentual (maior que zero, até duas casas).",
+                TipoDeRepasse.ValorFixoPorAtendimento => "Informe o valor por atendimento (maior que zero, duas casas).",
+                _ => "Informe o valor por item (maior que zero, duas casas).",
+            }, "valor");
+        }
+
+        if (dados.Tipo == TipoDeRepasse.ValorFixoPorAtendimento && (dados.ConvenioId is not null || dados.Origem != OrigemDaRegra.Particular))
+        {
+            throw new RegraVioladaException("O valor por atendimento só vale para o particular: no convênio, use % ou R$ por item.", "tipo");
         }
 
         if (dados.Tipo == TipoDeRepasse.Percentual && dados.Valor > 100m)
@@ -221,6 +235,7 @@ public sealed class RegraDeRepasse
     /// <summary>A regra alcança um procedimento de uma guia deste convênio? (O profissional e a data conferem à parte.)</summary>
     public bool Alcanca(Guid convenioId, string codigoDoProcedimento) =>
         Origem != OrigemDaRegra.Particular
+        && Tipo != TipoDeRepasse.ValorFixoPorAtendimento // só do balcão
         && TipoDoAtendimento is null && TipoDeAtendimentoId is null // guia não tem tipo de atendimento: essa regra é só do balcão
         && (ConvenioId is null || ConvenioId == convenioId)
         && (CodigoDoProcedimento is null || CodigoDoProcedimento == Procedimento.LimparCodigo(codigoDoProcedimento));
@@ -283,12 +298,14 @@ public sealed class RegraDeRepasse
         _ => Base == BaseDoRepasse.Recebido && valorBase <= 0 ? 0m : Dinheiro.Arredondar(Valor * quantidade),
     };
 
-    /// <summary>"60%" ou "R$ 50,00 por procedimento".</summary>
-    public static string ValorEmTexto(TipoDeRepasse tipo, decimal valor) => tipo == TipoDeRepasse.Percentual
-        ? valor.ToString("0.##", PtBr) + "%"
-        : Dinheiro.Formatar(valor) + " por procedimento";
+    /// <summary>"60%", "R$ 50,00 por procedimento" (o da guia) ou "R$ 80,00 por atendimento".</summary>
+    public static string ValorEmTexto(TipoDeRepasse tipo, decimal valor) => tipo switch
+    {
+        TipoDeRepasse.Percentual => valor.ToString("0.##", PtBr) + "%",
+        TipoDeRepasse.ValorFixoPorAtendimento => Dinheiro.Formatar(valor) + " por atendimento",
+        _ => Dinheiro.Formatar(valor) + " por procedimento",
+    };
 
-    /// <summary>"60% do recebido", "R$ 50,00 por procedimento faturado"; no particular, "50% do líquido" ou "R$ 40,00 por atendimento".</summary>
     /// <summary>
     /// A regra em frase, dizendo sempre de onde vem a produção: "60% do faturado nos convênios", "50% do líquido do particular",
     /// "60% do faturado nos convênios e do líquido no particular".
@@ -301,17 +318,23 @@ public sealed class RegraDeRepasse
         OrigemDaRegra.Convenio => $"{EmFraseNoConvenio()} nos convênios",
         _ => Tipo == TipoDeRepasse.Percentual
             ? $"{EmFraseNoConvenio()} nos convênios e do {(CalculoDoParticular == CalculoDoParticular.Bruto ? "bruto" : "líquido")} no particular"
-            : $"{EmFraseNoConvenio()} nos convênios e por atendimento particular",
+            : $"{EmFraseNoConvenio()} nos convênios e por item no particular (consulta e cada procedimento)",
     };
 
     private string EmFraseNoConvenio() => Tipo == TipoDeRepasse.Percentual
         ? $"{ValorEmTexto(Tipo, Valor)} do {(Base == BaseDoRepasse.Faturado ? "faturado" : "recebido")}"
         : $"{ValorEmTexto(Tipo, Valor)} {(Base == BaseDoRepasse.Faturado ? "faturado" : "recebido")}";
 
-    /// <summary>"50% do líquido do particular", "R$ 40,00 por atendimento particular".</summary>
-    public string EmFraseNoParticular() => Tipo == TipoDeRepasse.Percentual
-        ? $"{ValorEmTexto(Tipo, Valor)} do {(CalculoDoParticular == CalculoDoParticular.Bruto ? "bruto" : "líquido")} do particular"
-        : $"{Dinheiro.Formatar(Valor)} por atendimento particular";
+    /// <summary>
+    /// "50% do líquido do particular", "R$ 40,00 por item (consulta e cada procedimento)" ou "R$ 80,00 por atendimento particular".
+    /// v121: o valor por item dizia "por atendimento" e pagava por item; a frase agora diz o que o cálculo faz.
+    /// </summary>
+    public string EmFraseNoParticular() => Tipo switch
+    {
+        TipoDeRepasse.Percentual => $"{ValorEmTexto(Tipo, Valor)} do {(CalculoDoParticular == CalculoDoParticular.Bruto ? "bruto" : "líquido")} do particular",
+        TipoDeRepasse.ValorFixoPorAtendimento => $"{Dinheiro.Formatar(Valor)} por atendimento particular",
+        _ => $"{Dinheiro.Formatar(Valor)} por item (consulta e cada procedimento)",
+    };
 
     /// <summary>
     /// v114: a regra do convênio sem ANS aplicada ao atendimento que foi pela tabela dele (particular no dinheiro): a linha do
@@ -319,7 +342,7 @@ public sealed class RegraDeRepasse
     /// </summary>
     public string EmFraseNaTabelaDoConvenio() => Tipo == TipoDeRepasse.Percentual
         ? $"{ValorEmTexto(Tipo, Valor)} do {(CalculoDoParticular == CalculoDoParticular.Bruto ? "bruto" : "líquido")} pela regra do convênio"
-        : $"{Dinheiro.Formatar(Valor)} por atendimento pela regra do convênio";
+        : $"{Dinheiro.Formatar(Valor)} por item pela regra do convênio";
 }
 
 

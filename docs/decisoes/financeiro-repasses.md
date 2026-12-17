@@ -39,7 +39,11 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
    - glosa dada como perda: a base é o que o convênio pagou, repartido entre os procedimentos da guia na
      proporção do valor de cada um (centavo para baixo, sobra no primeiro, como nas parcelas).
 8. **Valor fixo é por procedimento realizado** (vezes a quantidade na guia). Sobre o recebido, só é devido se o
-   procedimento recebeu alguma coisa.
+   procedimento recebeu alguma coisa. Na tela da regra, o rótulo diz "Valor fixo por item: consulta e cada procedimento".
+   **Valor fixo por atendimento** (v121, 17/12/2026, pedido do dono): só no particular, paga UMA vez por atendimento, na
+   primeira linha do recibo principal que a regra alcança; os demais itens do mesmo atendimento dão 0 por essa regra.
+   Complemento, extra e recibo já repassado em parte não pagam o atendimento de novo. Convênio recusa essa regra (o convênio
+   paga por guia e procedimento). As regras que já existem continuam por item: nenhum valor muda.
 9. **Arredondamento**: o de `financeiro-arredondamento.md`. Percentual calculado procedimento a procedimento,
    com arredondamento comercial em duas casas; o total é a soma das linhas (pode diferir em centavos do
    percentual aplicado sobre a soma das bases, e é a soma das linhas que vale).
@@ -89,7 +93,16 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
       nenhum que vale, do dia ou do mês. Entra também o abatimento do recebimento estornado depois de fechado, com estorno feito
       até o dia e ainda não abatido. O cálculo é o MESMO do mês (`MotorDoRepasseParticular.CalcularDoDia` chama o `Calcular`):
       nenhuma regra paralela.
-    - **O que não entra no dia**: guia de convênio, glosa e ajuste manual. Esses continuam só no mês.
+    - **O que não entra no dia**: guia de convênio, glosa e ajuste manual do mês. Esses continuam só no mês. A correção do
+      dia (abaixo) é o único ajuste que entra no dia.
+    - **Corrigir valor** (v121, 17/12/2026): na linha a fechar do particular ou da sessão de pacote, por quem pode fechar,
+      em dia até hoje e mês não fechado. A pessoa diz "O certo é: R$ ___" e o motivo (obrigatório, sai no demonstrativo). A
+      linha calculada fica como está; a diferença entra logo abaixo como um ajuste com `Dia` e a chave da linha
+      (`ChaveDaLinha`), com trilha no mesmo salvamento. O pedido leva o valor que a pessoa viu: se a linha mudou, recusa
+      ("O valor desta linha mudou…"). Uma segunda correção parte do valor já corrigido. "Desfazer" cancela o ajuste com
+      motivo; nada se apaga. A correção entra num fechamento só: o do dia (pela chave `ajuste:{id}`); se o dia não for
+      fechado, ela vai ao mês, uma vez. Correção já fechada só sai reabrindo o fechamento. Se o recibo da linha for
+      estornado depois, a correção continua: quem fecha a desfaz.
     - **Pode fechar o dia de hoje.** O que for atendido e pago depois aparece "a fechar" e vai num fechamento novo do mesmo
       dia, só com o que faltou. Pode haver vários fechamentos que valem do mesmo dia para o mesmo médico.
     - **Nunca duas vezes o mesmo atendimento**, nem dia com dia nem dia com mês. A aplicação tira do cálculo as chaves já
@@ -115,7 +128,8 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
     - **Migração só aditiva**: uma coluna nova `Dia` (data, pode ser vazia) em `FechamentosDeRepasse`; os fechamentos antigos
       ficam com ela vazia, que quer dizer "do mês". O índice "um por profissional e mês" é refeito com o filtro a mais
       (`"Dia" IS NULL`), na mesma transação da migração; o dono aceitou o índice refeito em 16/12. Nada é apagado nem
-      renomeado, e nenhum dado muda.
+      renomeado, e nenhum dado muda. A v121 acrescenta em `AjustesDeRepasse` as colunas `Dia` (data, pode ser vazia) e
+      `ChaveDaLinha` (texto até 120, pode ser vazia); o ajuste antigo fica com as duas vazias, que quer dizer "do mês".
 
 ## Opções consideradas, nas quatro lentes
 

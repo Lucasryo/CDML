@@ -352,6 +352,13 @@ public interface IServicoDeRepasses
     Task<PreviaDoDia?> CalcularPreviaDoDiaAsync(Guid profissionalId, DateOnly dia, CancellationToken ct = default);
 
     /// <summary>
+    /// v121: corrige o valor de uma linha a fechar do dia: a diferença vira ajuste com motivo (trilha no mesmo salvamento). Recusa o
+    /// mês já fechado, o dia que não chegou e o valor que mudou desde a tela. Desfaz-se com <see cref="CancelarAjusteAsync"/>.
+    /// Pede Financeiro.FecharRepasses.
+    /// </summary>
+    Task<Resultado<Guid>> CorrigirLinhaDoDiaAsync(PedidoDeCorrecaoDoDia pedido, CancellationToken ct = default);
+
+    /// <summary>
     /// Fecha o que falta do dia: grava as linhas e a conta a pagar no mesmo salvamento. Pode fechar o dia de hoje e fechar de novo
     /// depois (só o que entrou depois). O mesmo atendimento nunca entra em dois fechamentos (dia ou mês). Pede Financeiro.FecharRepasses.
     /// </summary>
