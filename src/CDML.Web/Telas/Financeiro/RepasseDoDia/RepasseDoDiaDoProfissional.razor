@@ -91,16 +91,18 @@
                         {
                             <Aviso data-impedimento>@d.Impedimento</Aviso>
                         }
+                        else if (d.Total > 0 && PodeFechar && _conferencia is { } conferencia)
+                        {
+                            <PassosDoFechamento Conferencia="conferencia" Campos="CamposDoFechamento(d)" LinkDaRegra="@($"configuracao/equipe?profissional={d.ProfissionalId}&aba=valores")" />
+                        }
                         else if (d.Total > 0 && PodeFechar)
                         {
-                            @if (_rFechar is { Ok: false } recusa && recusa.Erro("Vencimento") is null && recusa.Erro("Categoria") is null) {<Aviso Tipo="erro" data-recusa>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
-                            <div class="grade grade--3" data-campos-do-fechamento>
-                                <CampoData Rotulo="Vencimento da conta a pagar" Id="rd-vencimento" @bind-Valor="_vencimento" Erro="@_rFechar?.Erro("Vencimento")" />
-                                @if (d.Categorias.Count > 0 || _rFechar?.Erro("Categoria") is not null)
-                                {
-                                    <CampoSelecao Rotulo="Categoria no plano de contas" Id="rd-categoria" Opcoes="@Opcoes(d.Categorias)" @bind-Valor="_categoria" Erro="@_rFechar?.Erro("Categoria")" />
-                                }
-                            </div>
+                            @CamposDoFechamento(d)
+                        }
+
+                        @if (_pronto is { } pronto && _conferido is { } conferido)
+                        {
+                            <PassosDoFechamento Conferencia="conferido" Pronto="pronto" />
                         }
 
                         @if (d.Fechamentos.Count > 0)
@@ -153,7 +155,7 @@
             <Botao OnClick="FecharAsync">Voltar</Botao>
             @if (_detalhe.Dado is { Total: > 0, Impedimento: null } dp && dp.ProfissionalId == ProfissionalId && dp.Dia == Dia)
             {
-                <Botao Tipo="principal" Icone="check" OnClick="FecharDiaAsync" Desabilitado="@(!PodeFechar)" Dica="@(PodeFechar ? null : "Só a gestora fecha o repasse")" data-acao="fechar-o-dia">Fechar o dia</Botao>
+                <Botao Tipo="principal" Icone="check" OnClick="FecharDiaAsync" Desabilitado="@(!PodeFechar || _conferencia is { PodeFechar: false })" Dica="@(!PodeFechar ? "Só a gestora fecha o repasse" : _conferencia is { PodeFechar: false } nao ? nao.Titulo : null)" data-acao="fechar-o-dia">Fechar o dia</Botao>
             }
         }
     </Rodape>
@@ -172,6 +174,8 @@
     private DateOnly? _vencimento;
     private string? _categoria;
     private ResultadoDaAcao? _rFechar;
+    private ConferenciaDoRepasse? _conferencia, _conferido;   // issue #10: a conferência antes de fechar e a do fechamento que acabou de sair
+    private ContaGeradaNoFechamento? _pronto;
     private FechamentoDoDia? _reabrindo;
     private string? _motivo;
     private ResultadoDaAcao? _rReabrir;
@@ -185,13 +189,20 @@
         if (_lido == (id, Dia)) return Task.CompletedTask;
         _lido = (id, Dia);
         _vencimento = CDML.Web.Ligacoes.FormularioDoRepasseDoDia.VencimentoSugerido(Dia, Relogio.Hoje);
-        _categoria = null; _rFechar = null; _reabrindo = null;
+        _categoria = null; _rFechar = null; _reabrindo = null; _pronto = null; _conferido = null;
         return CarregarAsync();
     }
 
-    private Task CarregarAsync() => _lido is not { } l
-        ? Task.CompletedTask
-        : _detalhe.CarregarAsync(ct => Servico.DetalharDiaAsync(l.Id, l.Dia, ct), d => d is null, () => Relogio.Agora, ex => Log.LogError(ex, "Repasses: dia do profissional não lido"));
+    private async Task CarregarAsync()
+    {
+        if (_lido is not { } l) return;
+        await _detalhe.CarregarAsync(ct => Servico.DetalharDiaAsync(l.Id, l.Dia, ct), d => d is null, () => Relogio.Agora, ex => Log.LogError(ex, "Repasses: dia do profissional não lido"));
+        // Depois do detalhe, em sequência: a conferência antes de fechar o dia (issue #10).
+        _conferencia = _detalhe.Dado is { Total: > 0, Impedimento: null } && PodeFechar
+            ? await PassosDoFechamentoNaTela.ConferirAsync(ct => Servico.ConferirDiaAsync(l.Id, l.Dia, ct), ex => Log.LogError(ex, "Repasses: conferência antes de fechar não lida"))
+            : null;
+        if (_conferencia is not null) _categoria ??= PassosDoFechamentoNaTela.CategoriaSugerida(_detalhe.Dado!.Categorias);
+    }
 
     private Task FecharAsync() { _reabrindo = null; return OnFechar.InvokeAsync(); }
 
@@ -205,11 +216,13 @@
                 $"Gera a conta a pagar de {Formato.Dinheiro(d.Total)}, com vencimento em {Formato.Data(vencimento)}. Depois de fechado, o valor só muda reabrindo o dia.", "Fechar o dia")) return;
         _rFechar = await Servico.FecharDiaAsync(pedido);
         if (!_rFechar.Ok) return;
-        var (mensagem, novo) = (_rFechar.Mensagem, _rFechar.Id);
+        var (mensagem, novo, conferido) = (_rFechar.Mensagem, _rFechar.Id, _conferencia);
         _rFechar = null; _categoria = null;
         await OnMudou.InvokeAsync();
         await CarregarAsync();
         var aguarda = _detalhe.Dado?.Fechamentos.Any(f => f.FechamentoId == novo && f.AguardaAprovacao) == true;
+        if (conferido is not null && _detalhe.Dado?.Fechamentos.FirstOrDefault(f => f.FechamentoId == novo) is { } feito)
+            (_conferido, _pronto) = (conferido, PassosDoFechamentoNaTela.Pronto(feito, Relogio.Hoje));
         Notificacoes.Sucesso(aguarda ? CDML.Web.Ligacoes.FormularioDoRepasseDoDia.FechadoAguardando : mensagem);
     }
 
@@ -233,6 +246,19 @@
         await OnMudou.InvokeAsync();
         await CarregarAsync();
     }
+
+    /// <summary>Vencimento e categoria do fechamento do dia: dentro do passo "Confirmar" ou, sem conferência, como sempre.</summary>
+    private RenderFragment CamposDoFechamento(PreviaDoDia d) => __builder =>
+    {
+        @if (_rFechar is { Ok: false } recusa && recusa.Erro("Vencimento") is null && recusa.Erro("Categoria") is null) {<Aviso Tipo="erro" data-recusa>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
+        <div class="grade grade--3" data-campos-do-fechamento>
+            <CampoData Rotulo="Vencimento da conta a pagar" Id="rd-vencimento" @bind-Valor="_vencimento" Erro="@_rFechar?.Erro("Vencimento")" />
+            @if (d.Categorias.Count > 0 || _rFechar?.Erro("Categoria") is not null)
+            {
+                <CampoSelecao Rotulo="Categoria no plano de contas" Id="rd-categoria" Opcoes="@Opcoes(d.Categorias)" @bind-Valor="_categoria" Erro="@_rFechar?.Erro("Categoria")" />
+            }
+        </div>
+    };
 
     private static IReadOnlyList<Opcao> Opcoes(IReadOnlyList<OpcaoDeLista>? lista) => (lista ?? []).Select(o => new Opcao(o.Id.ToString(), o.Detalhe is null ? o.Rotulo : $"{o.Rotulo} · {o.Detalhe}")).ToList();
 }

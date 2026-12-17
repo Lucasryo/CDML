@@ -121,6 +121,9 @@ public class RepassesTelaTests : ContextoDasTelas
         AbrirProfissional(t, "Dr. Rafael Moura");
         var camada = RenderComponent<CamadaDeDialogos>();
 
+        // Issue #10: o vencimento já vem preenchido (o próximo dia 10); apagado, a recusa volta junto do campo.
+        t.Find("#rp-vencimento").GetAttribute("value").Should().Be("10/12/2026");
+        t.Find("#rp-vencimento").Change("");
         t.Find("[data-acao=fechar-repasse]").Click();
         Esperar(t, () => t.FindAll("#rp-vencimento-erro").Count == 1);
         t.Find("#rp-vencimento-erro").TextContent.Should().Be("Informe o vencimento da conta a pagar.");
@@ -144,8 +147,8 @@ public class RepassesTelaTests : ContextoDasTelas
         botao.GetAttribute("aria-disabled").Should().Be("true", "duplo clique não fecha duas vezes (o 2º clique é barrado; lição 37)");
         camada.WaitForElement("[data-sim]").Click();
 
-        Esperar(t, () => t.FindAll("[data-fechado]").Count == 1);
-        t.Find("[data-fechado]").TextContent.Should().Contain("com vencimento em 25/11/2026");
+        Esperar(t, () => t.FindAll("[data-pronto]").Count == 1);
+        t.Find("[data-pronto]").TextContent.Should().Contain("com vencimento em 25/11/2026", "o passo Pronto do fechamento guiado mostra a conta gerada");
         t.FindAll("[data-acao=fechar-repasse]").Should().BeEmpty();
         Linha(t, "Dr. Rafael Moura").Should().Contain("Fechado");
         t.FindAll(".indicador").Select(Texto).Should().Contain(["A fechar R$5.145,001 profissional", "Fechado, a pagar R$9.601,68vence em 20/11/2026", "Fica para o próximo R$0,000 guias ainda não pagas pelo convênio"]);

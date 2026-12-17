@@ -156,6 +156,7 @@ public sealed partial class ServicoDeRepasses
             throw new RegraVioladaException(PedidoDeFechamentoEmLote.FraseValorMudou, "profissionais");
         }
 
+        await RecusarNaConferenciaAsync(calculo, ct).ConfigureAwait(false);   // issue #10: o bloqueio da conferência, de novo no servidor
         var (contraparteId, categoriaId) = await QuemRecebeECategoriaAsync(profissional, pedido.CategoriaId, ct).ConfigureAwait(false);
         var competencia = await CompetenciaDaContaAsync(dia.Year, dia.Month, "dia", ct).ConfigureAwait(false);
         var fechamento = FechamentoDeRepasse.FecharDia(profissional.Id, dia, calculo, contraparteId, Hoje, Autor, Agora);

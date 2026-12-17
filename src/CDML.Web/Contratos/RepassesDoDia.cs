@@ -17,6 +17,9 @@ public interface IRepassesDoDia
     /// <summary>Grava o fechamento do dia e a conta a pagar juntos, ou nada. Erros por campo: Vencimento, Contraparte, Categoria, Dia.</summary>
     Task<ResultadoDaAcao> FecharDiaAsync(PedidoDeFechamentoDoDia pedido, CancellationToken ct = default);
 
+    /// <summary>Conferir antes de fechar o dia (issue #10); nulo, a tela segue como antes.</summary>
+    Task<ConferenciaDoRepasse?> ConferirDiaAsync(Guid profissionalId, DateOnly dia, CancellationToken ct = default) => Task.FromResult<ConferenciaDoRepasse?>(null);
+
     Task<PreviaDoLoteDeRepasse> PreverLoteDoDiaAsync(DateOnly dia, CancellationToken ct = default);
 
     /// <summary>Fecha o dia em lote. A recusa do lote inteiro volta em <see cref="RespostaDoLote.Acao"/> (Vencimento, Dia, Profissionais).</summary>
