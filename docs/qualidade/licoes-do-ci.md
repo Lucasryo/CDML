@@ -763,3 +763,16 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - Regra: depois de um clique que navega, espere o estado na própria página (`WaitForFunctionAsync` com `location.pathname`, ou um
   elemento da tela seguinte), nunca o evento de carga. Network idle continua proibido no Blazor.
 - Como provar: `CDML_ROBOS=carga-ci`, `FullyQualifiedName~CargaNoCiTests` (no CI).
+
+## 114. Arquivo novo solto na pasta da frente: o `conferir-pastas` barra antes dos robôs
+- O que aconteceu (v120, issue #10): a ficha impressa e a conferência do repasse entraram com os arquivos novos direto em
+  `Recepcao/`, `Telas/Recepcao/` e `Banco/`. O CI caiu só no `conferir-pastas`; build e testes locais não pegam isso.
+- Regra: recurso novo nasce na pasta dele (`Recepcao/FichaImpressa/`, `Telas/RepasseGuiado/`), sem trocar o namespace.
+- Como provar: `python3 tools/conferir-pastas.py` antes do commit, junto das outras conferências.
+
+## 115. Permissão nova com perfil de partida: o teste do catálogo tem a lista de cada perfil
+- O que aconteceu (v120, issue #10): `Recepcao.ImprimirFicha` nasceu ligada para a Recepção, e
+  `PermissoesNoCatalogoTests.Recepcao_nasce_com_o_balcao...` caiu com "1 item a mais". O filtro local da ficha não rodava a
+  pasta `Fundacao/`.
+- Regra: quem cria permissão com `PerfisDePartida` muda, no mesmo commit, a lista do perfil no teste do catálogo, com o porquê.
+- Como provar: `FullyQualifiedName~PermissoesNoCatalogo` junto do filtro da mudança.
