@@ -18,6 +18,8 @@ public sealed class ValoresDoRepasseTests(AmbienteDosRobos ambiente) : RoboBase(
     {
         var p = s.Pagina;
         var falhas = new List<string>();
+        // A página do robô nasce em branco (CI v121): o "ver como" Master leva ao Início, com o menu.
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
         try
         {
             foreach (var (largura, altura) in Larguras)

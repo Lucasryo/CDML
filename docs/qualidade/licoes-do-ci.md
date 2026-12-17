@@ -796,3 +796,9 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   (`dotnet ef migrations add EtapaNN... -o Persistencia/Migracoes`), confere que o `Up` só tem `AddColumn`/`CreateTable`
   e só então faz o push. Antes do commit, rode TODOS os `tools/conferir-*.py`, não só segredos e grade.
 - Como provar: `dotnet ef migrations has-pending-model-changes` sem pendência, e `for t in tools/conferir-*.py; do python3 $t; done`.
+
+## 118. Robô novo começa pela página em branco: abra uma tela antes do menu
+
+- **Sintoma (v121):** `Timeout 30000ms exceeded … waiting for Locator("[data-menu-do-sistema] [data-setor]")`, com `Endereço na falha: about:blank` e nenhuma navegação.
+- **Causa:** o `RodarAsync` entrega a página do robô vazia; `Menu.IrAsync` e `Ajuda.PelaPortaAsync` procuram o menu, mas nada foi aberto.
+- **Regra:** a primeira linha do corpo do robô abre uma tela, como `await s.IrParaAsync("/previa/ver-como?perfil=master");`, que leva ao Início com o menu e fixa o perfil (lição do `AnexoNaFichaTests`).

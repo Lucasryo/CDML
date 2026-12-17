@@ -21,6 +21,8 @@ public sealed partial class DemonstrativoDoRepasseEmPdfTests(AmbienteDosRobos am
         var p = s.Pagina;
         var falhas = new List<string>();
 
+        // A página do robô nasce em branco (CI v121: o menu nunca apareceu): o "ver como" Master leva ao Início, com o menu.
+        await s.IrParaAsync("/previa/ver-como?perfil=master");
         s.Passo("Financeiro > Repasses: o demonstrativo do mês na linha do profissional");
         await Menu.IrAsync(s, "Financeiro", "Repasses");
         await s.EsperarAsync();
