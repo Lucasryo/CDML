@@ -786,3 +786,13 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - Regra: em cartão ou célula estreita, texto com nome de pessoa não leva `.num` sozinho; ou quebra (`white-space: normal;
   overflow-wrap: anywhere`) ou corta com reticências. Item de grade leva `min-width: 0`.
 - Como provar: o robô da tela em 390 com dado que já existe no banco (um exame anexado), não só a tela vazia.
+
+## 117. Entidade com campo novo sem migração: o sistema nem sobe
+
+- O que aconteceu (v121): `AjustesDeRepasse.Dia` e `ChaveDaLinha` entraram no modelo, e a migração ficou para o Chefe
+  gerar na rodada. Sem ela, a prévia e os robôs caem já na entrada com `PendingModelChangesWarning`. Na mesma rodada, 6
+  arquivos novos ficaram soltos em pastas cheias e o `conferir-pastas` barrou de novo (lição 114).
+- Regra: quem muda o modelo escreve no prontos.md "precisa de migração: <tabela.coluna>". O Chefe gera a migração
+  (`dotnet ef migrations add EtapaNN... -o Persistencia/Migracoes`), confere que o `Up` só tem `AddColumn`/`CreateTable`
+  e só então faz o push. Antes do commit, rode TODOS os `tools/conferir-*.py`, não só segredos e grade.
+- Como provar: `dotnet ef migrations has-pending-model-changes` sem pendência, e `for t in tools/conferir-*.py; do python3 $t; done`.
