@@ -1555,6 +1555,12 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: calc(var(
 .campo-escolha__valor > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .popout--escolha { width: max(100%, var(--larg-popout)); max-width: var(--larg-popout-max); padding: var(--esp-16); gap: var(--esp-8); }
 .popout--escolha-grade { width: max(100%, var(--larg-popout-max)); }
+/* v122 (print do dono, iPhone, 17/12): no celular a escolha é a folha de baixo, solta 8 px das duas bordas; a largura de 400 daqui
+   vinha depois da regra da folha e empurrava a folha para fora da tela (o fechar sumia). Cada opção, 48 de toque. */
+@media (max-width: 599px) {
+  .popout--escolha, .popout--escolha-grade { width: auto; max-width: none; }
+  .campo-escolha__opcao { min-height: var(--controle-48); }
+}
 .campo-escolha__busca { position: relative; display: block; }
 .campo-escolha__busca > .icone { position: absolute; left: var(--esp-16); top: 50%; transform: translateY(-50%); color: var(--cor-texto-suave); pointer-events: none; }
 .campo-escolha__busca > .entrada { padding-left: var(--esp-40); }

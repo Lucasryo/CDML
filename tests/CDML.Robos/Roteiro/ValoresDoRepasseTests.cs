@@ -5,13 +5,13 @@ using static Microsoft.Playwright.Assertions;
 namespace CDML.Robos.Roteiro;
 
 /// <summary>
-/// v121 (dono, 17/12/2026): Financeiro › Repasses › Valores do repasse, pelo menu e pela pílula da porta, em 1366, 1024 e 390. A lista
-/// de profissionais ao lado (no celular, em cima), a tabela na largura que sobra, nada passando da tela; muda um valor na célula e a
+/// v121 (dono, 17/12/2026): Financeiro › Repasses › Valores do repasse, pelo menu e pela pílula da porta, em 1366, 1024, 768 e 390. A lista
+/// de profissionais ao lado (abaixo de 1024, o campo de escolha), a tabela na largura que sobra, nada passando da tela; muda um valor na célula e a
 /// célula fica própria. Com CDML_CAPTURAS, guarda as capturas (valores-do-repasse-{largura}.png).
 /// </summary>
 public sealed class ValoresDoRepasseTests(AmbienteDosRobos ambiente) : RoboBase(ambiente)
 {
-    private static readonly (int Largura, int Altura)[] Larguras = [(1366, 900), (1024, 768), (390, 844)];
+    private static readonly (int Largura, int Altura)[] Larguras = [(1366, 900), (1024, 768), (768, 1024), (390, 844)];
 
     [FatoDoRoteiro]
     public Task Valores_do_repasse_abre_pelo_menu_e_muda_na_celula() => RodarAsync("Roteiro · valores do repasse", async s =>
@@ -32,10 +32,15 @@ public sealed class ValoresDoRepasseTests(AmbienteDosRobos ambiente) : RoboBase(
                 await s.EsperarAsync();
                 var sobra = await p.EvaluateAsync<int>("() => document.documentElement.scrollWidth - window.innerWidth");
                 if (sobra > 1) falhas.Add($"{largura}: a página passa {sobra} px da tela");
+                // v122 (dono, 17/12, iPhone): abaixo de 1024 o profissional é o campo de escolha, nunca as pílulas empilhadas.
+                var campoVisivel = await p.Locator("#vr-profissional").IsVisibleAsync();
+                var listaVisivel = await p.Locator(".valores-do-repasse__pessoas").IsVisibleAsync();
+                if (largura < 1024 && (!campoVisivel || listaVisivel)) falhas.Add($"{largura}: o profissional não está no campo de escolha");
+                if (largura >= 1024 && (campoVisivel || !listaVisivel)) falhas.Add($"{largura}: a lista de profissionais não está ao lado");
                 if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } pasta)
                 {
                     Directory.CreateDirectory(pasta);
-                    await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"valores-do-repasse-{largura}.png"), FullPage = true });
+                    await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, $"valores-do-repasse-{largura}.png"), FullPage = false });
                 }
             }
 
@@ -50,7 +55,7 @@ public sealed class ValoresDoRepasseTests(AmbienteDosRobos ambiente) : RoboBase(
             await Expect(celula).ToContainTextAsync("45%");
             if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } saida)
             {
-                await p.ScreenshotAsync(new() { Path = Path.Combine(saida, "valores-do-repasse-salvo-1366.png"), FullPage = true });
+                await p.ScreenshotAsync(new() { Path = Path.Combine(saida, "valores-do-repasse-salvo-1366.png"), FullPage = false });
             }
         }
         finally

@@ -91,4 +91,21 @@ public class ValoresDoRepasseTelaTests : ContextoDasTelas
         Celula(t, "Consulta clínica", "particular").GetAttribute("data-propria").Should().BeNull("só o primeiro tem valor próprio na consulta");
         Texto(Celula(t, "Consulta clínica", "particular")).Should().Contain("50%");
     }
+
+    [Fact]
+    public void No_celular_o_campo_de_escolha_mostra_o_escolhido_e_troca_de_profissional()
+    {
+        // v122 (dono, 17/12, iPhone): abaixo de 1024 a lista ao lado some (CSS) e o campo de escolha com busca leva ao mesmo lugar.
+        var t = Abrir();
+        var ativa = t.Find(".pessoa-do-repasse[aria-current=true]").GetAttribute("data-profissional");
+        t.Find("#vr-profissional").TextContent.Should().Contain(ativa);
+        var nome = t.FindAll(".pessoa-do-repasse:not([aria-current])")[0].GetAttribute("data-profissional")!;
+
+        NaFila(t, () => t.Find("#vr-profissional").Click());
+        Esperar(t, () => t.FindAll("[data-escolha-busca]").Count == 1);
+        NaFila(t, () => t.FindAll("[data-escolha-popout=vr-profissional] [role=option]").Single(o => o.TextContent.Contains(nome, StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll($".pessoa-do-repasse[aria-current=true][data-profissional='{nome}']").Count == 1
+            && t.FindAll("[data-valores-do-repasse][data-lido=sim]").Count == 1);
+        t.Find("#vr-profissional").TextContent.Should().Contain(nome);
+    }
 }
