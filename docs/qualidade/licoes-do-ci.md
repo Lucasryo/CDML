@@ -802,3 +802,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - **Sintoma (v121):** `Timeout 30000ms exceeded … waiting for Locator("[data-menu-do-sistema] [data-setor]")`, com `Endereço na falha: about:blank` e nenhuma navegação.
 - **Causa:** o `RodarAsync` entrega a página do robô vazia; `Menu.IrAsync` e `Ajuda.PelaPortaAsync` procuram o menu, mas nada foi aberto.
 - **Regra:** a primeira linha do corpo do robô abre uma tela, como `await s.IrParaAsync("/previa/ver-como?perfil=master");`, que leva ao Início com o menu e fixa o perfil (lição do `AnexoNaFichaTests`).
+
+## 119. Teste de corrida aceita as duas frases de quem perde (v121)
+`Duplo_envio_ao_mesmo_tempo_fecha_uma_vez_so` esperava só "já foi fechado". O envio que lê a prévia antes do vencedor gravar
+e a conferência depois cai em "em outro fechamento", que também é a recusa certa. Em teste de corrida, confira o que não pode
+acontecer (dois fechamentos, duas contas) e aceite cada frase legítima de recusa; nunca uma frase só.

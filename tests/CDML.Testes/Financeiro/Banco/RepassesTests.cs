@@ -338,7 +338,9 @@ public class RepassesTests
         var respostas = await Task.WhenAll(servicos.Select(s => Task.Run(() => s.FecharAsync(pedido))));
 
         respostas.Count(r => r.Sucesso).Should().Be(1, "só um dos envios fecha");
-        respostas.Where(r => !r.Sucesso).Select(r => r.Mensagem).Should().OnlyContain(m => m!.Contains("já foi fechado", StringComparison.Ordinal));
+        // Quem perde a corrida lê o mês já fechado ou, se leu a prévia antes do vencedor gravar, os atendimentos já no outro fechamento.
+        respostas.Where(r => !r.Sucesso).Select(r => r.Mensagem).Should().OnlyContain(m =>
+            m!.Contains("já foi fechado", StringComparison.Ordinal) || m.Contains("em outro fechamento", StringComparison.Ordinal));
         (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(1);
         (await a.Banco().Set<Titulo>().CountAsync(t => t.Origem == OrigemDoTitulo.Repasse)).Should().Be(1);
         (await a.Banco().Set<ItemDoFechamentoDeRepasse>().CountAsync()).Should().Be(2);

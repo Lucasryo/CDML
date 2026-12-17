@@ -186,7 +186,7 @@ public static class RegrasDaConferencia
             itens.Add(new(NivelDaConferencia.Aviso, AssuntoDaConferencia.SemRegra,
                 retornos == 1
                     ? "Este retorno usa a regra geral do profissional. Falta uma regra para Retorno?"
-                    : $"{retornos} retornos pagam o mesmo que a consulta. Falta uma regra para Retorno?"));
+                    : $"{retornos} retornos usam a regra geral do profissional. Falta uma regra para Retorno?"));
         }
     }
 
