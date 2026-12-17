@@ -139,6 +139,12 @@ public sealed record ProfissionalNoRepasse(Guid ProfissionalId, string Nome, str
     /// <summary>Quantos dos <see cref="GuiasSemRegra"/> são de convênio (os demais são do particular): a tela diz qual é.</summary>
     public int SemRegraDoConvenio { get; init; }
 
+    /// <summary>Quantos atendimentos do particular são de antes de a regra dele começar (não são "sem regra": falta nada a cadastrar).</summary>
+    public int AntesDaRegra { get; init; }
+
+    /// <summary>O primeiro dia em que a regra do particular dele vale, quando há atendimento de antes dela.</summary>
+    public DateOnly? RegraDesde { get; init; }
+
     /// <summary>Há valor a fechar, mas o cadastro para pagamento foi desativado: é o que ainda trava, dito na linha.</summary>
     public bool CadastroDesativado { get; init; }
 

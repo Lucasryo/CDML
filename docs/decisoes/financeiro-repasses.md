@@ -57,7 +57,7 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
     fechada no financeiro, como no recebível do convênio). A alçada de aprovação vale como em qualquer conta.
 13. **Quem recebe o sistema resolve** (v120, 17/12/2026): quem fecha não escolhe. Se o profissional ainda não tem
     cadastro para pagamento, o próprio fechamento (dia, mês e os dois lotes) liga o único cadastro ativo do tipo
-    Profissional com o mesmo nome, ou cria um com o nome dele (o cadastro de profissional não guarda CPF nem CNPJ).
+    Profissional com o mesmo nome que nenhum outro profissional usa (dois com o mesmo nome são pessoas diferentes; com mais de um livre, não adivinha), ou cria um com o nome dele (o cadastro de profissional não guarda CPF nem CNPJ).
     Cadastro, ligação, conta a pagar e trilha entram no mesmo salvamento. Só trava o cadastro ligado que foi
     desativado, dito na linha antes de confirmar. Só a categoria é perguntada, quando o plano de contas não tem a de
     repasses.

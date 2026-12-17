@@ -199,7 +199,7 @@ public class RepassesEmLoteTests
         await using var a = c.A;
         var cadastroDoBruno = (await a.Banco().Set<ProfissionalDaClinica>().SingleAsync(p => p.Id == c.Bruno)).ContraparteId!.Value;
         (await a.Servico<IServicoDeContrapartes>().DefinirAtivaAsync(cadastroDoBruno, false)).Sucesso.Should().BeTrue();
-        const string desativado = "O cadastro de Dr. Bruno Lote Fictício para pagamento está desativado: reative em Cadastros › Clientes e fornecedores.";
+        const string desativado = "O cadastro de Dr. Bruno Lote Fictício para pagamento está desativado: reative em Configuração › Financeiro: cadastros › aba Clientes e fornecedores.";
 
         var previa = await a.Servico<IServicoDeRepasses>().PreverLoteAsync(2026, 10);
         previa.Prontos.Select(p => p.ProfissionalId).Should().BeEquivalentTo([c.Ana, c.Caio]);

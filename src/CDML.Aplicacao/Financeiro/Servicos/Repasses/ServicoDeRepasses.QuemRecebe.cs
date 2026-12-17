@@ -34,8 +34,16 @@ public sealed partial class ServicoDeRepasses
     /// <summary>Liga ao único cadastro ativo de profissional com o mesmo nome; sem ele (ou com mais de um), cria. Não salva.</summary>
     private async Task<Contraparte> LigarCadastroDePagamentoAsync(ProfissionalDaClinica profissional, CancellationToken ct)
     {
-        var ativos = await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Profissional && c.Ativa), ct).ConfigureAwait(false);
-        var comEsteNome = ativos.Where(c => string.Equals(c.Nome, profissional.Nome, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+        // Só serve o homônimo que nenhum OUTRO profissional usa: dois profissionais com o mesmo nome são pessoas diferentes, e o
+        // repasse de um nunca vai para o cadastro do outro. O banco já entrega só os cadastros de
+        // profissional, ativos e livres (uma leitura por fechamento, não todos os cadastros); o EF não traduz comparação de texto sem
+        // diferenciar maiúscula, então o nome se confere nesse resto pequeno.
+        var nome = profissional.Nome;
+        var id = profissional.Id;
+        var candidatos = await Dados.ListarAsync(Dados.Ler<Contraparte>()
+            .Where(c => c.Tipo == TipoDeContraparte.Profissional && c.Ativa
+                && !Dados.Ler<ProfissionalDaClinica>().Any(p => p.ContraparteId == c.Id && p.Id != id)), ct).ConfigureAwait(false);
+        var comEsteNome = candidatos.Where(c => string.Equals(c.Nome, nome, StringComparison.OrdinalIgnoreCase)).ToList();
         Contraparte cadastro;
         if (comEsteNome.Count == 1)
         {
@@ -83,5 +91,5 @@ public sealed partial class ServicoDeRepasses
     }
 
     private static string FraseCadastroDesativado(string nome) =>
-        $"O cadastro de {nome} para pagamento está desativado: reative em Cadastros › Clientes e fornecedores.";
+        $"O cadastro de {nome} para pagamento está desativado: reative em Configuração › Financeiro: cadastros › aba Clientes e fornecedores.";
 }

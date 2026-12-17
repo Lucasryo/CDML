@@ -262,13 +262,19 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
                 profissionaisAFechar++;
             }
 
-            var particularSemRegra = calculo.ParticularDeFora.Count(x => x.Motivo == MotivoDoParticularDeFora.SemRegra);
+            // Quem já tem regra do particular que só começa depois: o que veio antes dela não pede regra nova, só é dito.
+            var semRegraDoParticular = calculo.ParticularDeFora.Where(x => x.Motivo == MotivoDoParticularDeFora.SemRegra).ToList();
+            var comecaEm = regras.Where(r => r.ProfissionalId == p.Id && r.Origem != OrigemDaRegra.Convenio).Select(r => (DateOnly?)r.VigenteDe).Min();
+            var antes = comecaEm is { } desde ? semRegraDoParticular.Count(x => x.Data < desde) : 0;
+            var particularSemRegra = semRegraDoParticular.Count - antes;
             guiasSemRegra += particularSemRegra;
             var situacao = calculo.Total > 0 ? SituacaoDoRepasse.AFechar : fechadoNoDia > 0 ? SituacaoDoRepasse.FechadoNoDia : SituacaoDoRepasse.SemValor;
             linhas.Add(new ProfissionalNoRepasse(p.Id, p.Nome, null, calculo.Total, situacao, semRegra + particularSemRegra)
             {
                 FechadoNoDia = fechadoNoDia,
                 SemRegraDoConvenio = semRegra,
+                AntesDaRegra = antes,
+                RegraDesde = antes > 0 ? comecaEm : null,
                 CadastroDesativado = calculo.Total > 0 && desativados.ContainsKey(p.Id),
                 DoParticular = calculo.TotalDoParticular,
                 DoConvenio = calculo.TotalDoConvenio,

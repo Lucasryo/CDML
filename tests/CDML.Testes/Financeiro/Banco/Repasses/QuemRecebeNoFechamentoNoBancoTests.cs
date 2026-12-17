@@ -90,7 +90,7 @@ public class QuemRecebeNoFechamentoNoBancoTests
         await using var c = await CenarioDoRepasseDoDia.CriarAsync();
         await c.AtendidoEPagoAsync(Hoje, 9);
         (await c.A.Servico<IServicoDeContrapartes>().DefinirAtivaAsync(c.QuemRecebe, false)).Sucesso.Should().BeTrue();
-        var frase = $"O cadastro de {CenarioDoRepasseDoDia.MedicaNaGuia.Nome} para pagamento está desativado: reative em Cadastros › Clientes e fornecedores.";
+        var frase = $"O cadastro de {CenarioDoRepasseDoDia.MedicaNaGuia.Nome} para pagamento está desativado: reative em Configuração › Financeiro: cadastros › aba Clientes e fornecedores.";
 
         (await c.Repasses.ResumirDiaAsync(Hoje)).Profissionais.Single(p => p.ProfissionalId == c.Medica).Motivo.Should().Be("cadastro para pagamento desativado");
         (await c.Repasses.CalcularPreviaDoDiaAsync(c.Medica, Hoje))!.Impedimento.Should().Be(frase);
