@@ -148,6 +148,9 @@ public sealed class RegraDeRepasse
     public int Especificidade => (CodigoDoProcedimento is null ? 0 : 16) + (TipoDeAtendimentoId is null ? 0 : 8) + (TipoDoAtendimento is null ? 0 : 4)
         + (ConvenioId is null ? 0 : 2) + (Origem == OrigemDaRegra.Todas ? 0 : 1);
 
+    /// <summary>v121: a regra não fala de procedimento, tipo de atendimento nem natureza: vale para tudo do profissional (ou do convênio).</summary>
+    public bool EhGeral => CodigoDoProcedimento is null && TipoDeAtendimentoId is null && TipoDoAtendimento is null;
+
     public static RegraDeRepasse Criar(DadosDaRegraDeRepasse dados, Autor autor, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(dados);

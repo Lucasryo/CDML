@@ -84,7 +84,20 @@ public sealed record LinhaDaProducao(
     TipoDeRepasse? TipoDaRegra,
     decimal? ValorDaRegra,
     string Regra,
-    decimal Valor);
+    decimal Valor)
+{
+    /// <summary>
+    /// v121: o que foi feito, para achar o mesmo item repetido: o tipo de atendimento do agendamento (o cadastro da clínica), senão
+    /// o código do procedimento, senão a descrição. A descrição da consulta é só a natureza ("Exame"), igual para todo exame.
+    /// </summary>
+    public string? OQueFoiFeito { get; init; }
+
+    /// <summary>v121: a natureza do agendamento (consulta, retorno, exame), na linha da consulta e da sessão; nula no procedimento.</summary>
+    public TipoDeAgendamento? Natureza { get; init; }
+
+    /// <summary>v121: a regra usada não fala de tipo de atendimento, natureza nem procedimento (a geral do profissional).</summary>
+    public bool PelaRegraGeral { get; init; }
+}
 
 /// <summary>Por que um atendimento particular ficou de fora: nunca um palpite.</summary>
 public enum MotivoDoParticularDeFora
@@ -211,7 +224,12 @@ public static class MotorDoRepasseParticular
                     : p.Complemento && regra.Tipo == TipoDeRepasse.ValorFixo ? "valor fixo já contado no primeiro recibo do atendimento"
                     : regra.ConvenioId is null ? regra.EmFraseNoParticular() : regra.EmFraseNaTabelaDoConvenio();
                 linhas.Add(new LinhaDaProducao(OrigemDaProducao.Particular, $"particular:{p.RecebimentoId:N}:{item.Chave}", p.AgendamentoId, p.DataDoAtendimento,
-                    item.Descricao, $"{p.Paciente} · recibo {p.Recibo}", item.Quantidade, valorBase, regra.Id, regra.Tipo, regra.Valor, frase, valor));
+                    item.Descricao, $"{p.Paciente} · recibo {p.Recibo}", item.Quantidade, valorBase, regra.Id, regra.Tipo, regra.Valor, frase, valor)
+                {
+                    OQueFoiFeito = item.TipoDeAtendimentoId?.ToString("N") ?? item.Codigo ?? item.Descricao,
+                    Natureza = item.Tipo,
+                    PelaRegraGeral = regra.EhGeral,
+                });
             }
 
             if (semRegra.Count > 0)
@@ -234,7 +252,12 @@ public static class MotorDoRepasseParticular
                 ? Dinheiro.Arredondar(s.ValorDaSessao * regra.Valor / 100m)
                 : s.ValorDaSessao <= 0 ? 0m : Dinheiro.Arredondar(regra.Valor);
             linhas.Add(new LinhaDaProducao(OrigemDaProducao.SessaoDePacote, $"pacote:{s.ConsumoId:N}", s.AgendamentoId, s.Data, $"Sessão · {s.Pacote}", s.Paciente, 1,
-                s.ValorDaSessao, regra.Id, regra.Tipo, regra.Valor, regra.ConvenioId is null ? regra.EmFraseNoParticular() : regra.EmFraseNaTabelaDoConvenio(), valor));
+                s.ValorDaSessao, regra.Id, regra.Tipo, regra.Valor, regra.ConvenioId is null ? regra.EmFraseNoParticular() : regra.EmFraseNaTabelaDoConvenio(), valor)
+            {
+                OQueFoiFeito = s.TipoDeAtendimentoId?.ToString("N") ?? s.Codigo ?? s.Pacote,
+                Natureza = s.Tipo,
+                PelaRegraGeral = regra.EhGeral,
+            });
         }
 
         return (linhas, deFora);
