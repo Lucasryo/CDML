@@ -286,4 +286,18 @@ public class TrocaDeAtendimentoRepasseNoBancoTests
         (await troca.PreverTrocaAsync(pago, c.Sem)).Valor!.PedeOGerente.Should().BeNull();
         (await troca.TrocarAsync(pago, c.Sem)).Valor!.ADevolver.Should().Be(70m);
     }
+
+    /// <summary>v122: a linha do repasse diz o nome do atendimento cobrado, o mesmo que a recepção mostra (não só "Consulta").</summary>
+    [FatoComBanco]
+    public async Task A_linha_do_repasse_diz_o_nome_do_atendimento()
+    {
+        var c = await ComRegrasAsync(TipoDeRepasse.Percentual, 30m, 30m);
+        await using var a = c.A;
+        var ag = await MarcarAsync(c, Hoje, 9, 0, c.Com);
+        await ChegarEPagarAsync(c, ag, 250m);
+        (await a.Servico<IServicoDoAtendimento>().MarcarAtendidoAsync(ag)).Sucesso.Should().BeTrue();
+
+        (await PreviaAsync(c))!.Producao.Where(l => l.Origem == OrigemDaProducao.Particular && l.AgendamentoId == ag).Select(l => l.Descricao)
+            .Should().Equal("Consulta com preventivo");
+    }
 }
