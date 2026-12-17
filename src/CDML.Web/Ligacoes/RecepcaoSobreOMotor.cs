@@ -25,6 +25,8 @@ public sealed class PacientesSobreOMotor(IServicoDePacientes servico, IServicoDe
 
     public Task<FichaDoPaciente?> ObterAsync(Guid pacienteId, CancellationToken ct = default) => servico.ObterAsync(pacienteId, ct);
 
+    public Task<Resultado<FichaImpressa>> ImprimirFichaAsync(Guid pacienteId, CancellationToken ct = default) => servico.ImprimirFichaAsync(pacienteId, ct);
+
     public Task<IReadOnlyList<ConvenioDaRecepcao>> ConveniosAsync(CancellationToken ct = default) => servico.ConveniosAsync(ct);
 
     public Task<Guid?> ConvenioDaUltimaVezAsync(Guid pacienteId, CancellationToken ct = default) => servico.ConvenioDaUltimaVezAsync(pacienteId, ct);

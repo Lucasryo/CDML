@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Filtros;
+using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Recepcao;
 using CDML.Dominio.Recepcao;
 
@@ -17,6 +18,9 @@ public interface IPacientesNaTela
     Task<ListaDePacientes> ListarAsync(PedidoDaListaDePacientes pedido, CancellationToken ct = default);
 
     Task<FichaDoPaciente?> ObterAsync(Guid pacienteId, CancellationToken ct = default);
+
+    /// <summary>A ficha cadastral para imprimir: grava "ficha impressa" na trilha.</summary>
+    Task<Resultado<FichaImpressa>> ImprimirFichaAsync(Guid pacienteId, CancellationToken ct = default);
 
     Task<IReadOnlyList<ConvenioDaRecepcao>> ConveniosAsync(CancellationToken ct = default);
 
