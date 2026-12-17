@@ -41,8 +41,8 @@ jobs:
       CDML_ROBOS_MINUTOS: ${{ inputs.minutos || '20' }}
       CDML_ROBOS_SEMENTE: ${{ inputs.semente }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Build
@@ -58,7 +58,7 @@ jobs:
         run: python3 tools/robos-para-issues.py TestResults/robos
       - name: Relatório, capturas e registro do servidor
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: robo-explorador
           path: TestResults/robos
