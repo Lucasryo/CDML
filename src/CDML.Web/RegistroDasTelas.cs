@@ -77,6 +77,8 @@ public static class RegistroDasTelas
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Radar.IRadarDoDia, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));   // v111
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Radar.IMesQueVemAi, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));   // v111
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Gestao.IResultadoEProjecao, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));   // v122
+        servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Gestao.IProducaoEAgenda, CDML.Aplicacao.Analise.Relatorios.CentralDeRelatorios>(sp)));   // v122
         servicos.TryAddScoped<CDML.Aplicacao.Analise.Resumo.ServicoDoResumoDaGestao>();
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Analise.Resumo.IResumoDaGestao, CDML.Aplicacao.Analise.Resumo.ServicoDoResumoDaGestao>(sp)));   // v115
         servicos.Replace(ServiceDescriptor.Scoped(sp => Ligacoes.PorOperacao.Criar<CDML.Aplicacao.Financeiro.Estoque.IServicoDeEstoque, CDML.Aplicacao.Financeiro.Estoque.ServicoDeEstoque>(sp)));
@@ -322,6 +324,8 @@ public static class RegistroDasTelas
         servicos.AddScoped<CDML.Aplicacao.Analise.Relatorios.ICentralDeRelatorios>(sp => sp.GetRequiredService<RecepcaoDaPrevia>().Relatorios(sp));
         servicos.AddScoped<CDML.Aplicacao.Analise.Radar.IRadarDoDia>(sp => (CDML.Aplicacao.Analise.Radar.IRadarDoDia)sp.GetRequiredService<RecepcaoDaPrevia>().Relatorios(sp));   // v111
         servicos.AddScoped<CDML.Aplicacao.Analise.Radar.IMesQueVemAi>(sp => (CDML.Aplicacao.Analise.Radar.IMesQueVemAi)sp.GetRequiredService<RecepcaoDaPrevia>().Relatorios(sp));   // v111
+        servicos.AddScoped<CDML.Aplicacao.Analise.Gestao.IResultadoEProjecao>(sp => (CDML.Aplicacao.Analise.Gestao.IResultadoEProjecao)sp.GetRequiredService<RecepcaoDaPrevia>().Relatorios(sp));   // v122
+        servicos.AddScoped<CDML.Aplicacao.Analise.Gestao.IProducaoEAgenda>(sp => (CDML.Aplicacao.Analise.Gestao.IProducaoEAgenda)sp.GetRequiredService<RecepcaoDaPrevia>().Relatorios(sp));   // v122
         // v115: o resumo do dia da gestão junta o motor real (RDO, painel, glosas, repasses); a prévia em memória mistura serviços falsos
         // (o painel daqui não é o do motor), e os números não bateriam (lição B4). Sem o serviço, o Início não desenha o resumo.
         servicos.RemoveAll<CDML.Aplicacao.Analise.Resumo.IResumoDaGestao>();

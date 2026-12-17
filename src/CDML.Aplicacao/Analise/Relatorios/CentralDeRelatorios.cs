@@ -35,7 +35,8 @@ public sealed partial class CentralDeRelatorios(
     IConsultasDoFaturamento faturamento,
     IServicoDaRetencao retencao,
     ICalendarioDeDiasUteis? calendario = null,
-    CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null)
+    CDML.Aplicacao.Recursos.IServicoDeRecursos? recursos = null,
+    IServicoDeRepasses? repasses = null)
     : ServicoDoFinanceiro(dados, usuario, relogio), ICentralDeRelatorios
 {
     public const int MaximoDeDias = 366;
@@ -179,65 +180,10 @@ public sealed partial class CentralDeRelatorios(
 
     private async Task<Montado> ProducaoAsync(PedidoDeRelatorio p, AcessoAosRelatorios acesso, CancellationToken ct)
     {
-        var agenda = (await AgendaAsync(p, ct).ConfigureAwait(false)).Where(a => a.Situacao == SituacaoDoAgendamento.Atendido).ToList();
-        var nomes = await NomesDosProfissionaisAsync(agenda.Select(a => a.ProfissionalId), ct).ConfigureAwait(false);
         var veDinheiro = acesso.VeDinheiro || acesso.SoOProprio;
-
-        // Produzido: a conta lançada do atendimento particular (o título que o balcão cria) e o valor da guia do convênio.
-        var chaves = agenda.Where(a => a.ConvenioId is null).ToDictionary(a => ServicoDoBalcao.ChaveDoAtendimento(a.Id), a => a.Id);
-        var chavesLista = chaves.Keys.ToList();
-        var contas = (await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => t.CanceladoEm == null && t.ChaveDeOrigem != null && chavesLista.Contains(t.ChaveDeOrigem))
-                .Select(t => new { Chave = t.ChaveDeOrigem!, Valor = t.Parcelas.Sum(x => x.Valor) }), ct).ConfigureAwait(false))
-            .GroupBy(t => chaves[t.Chave]).ToDictionary(g => g.Key, g => g.Sum(t => t.Valor));
-        var guiasIds = agenda.Where(a => a.GuiaId is not null).Select(a => a.GuiaId!.Value).ToList();
-        var guias = (await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => guiasIds.Contains(g.Id) && g.Situacao != SituacaoDaGuia.Cancelada), ct).ConfigureAwait(false))
-            .ToDictionary(g => g.Id, g => g.Valor);
-        decimal? Produzido(LinhaDaAgenda a) => a.ConvenioId is null
-            ? contas.TryGetValue(a.Id, out var v) ? v : null
-            : a.GuiaId is { } gid && guias.TryGetValue(gid, out var gv) ? gv : null;
-
-        // Recebido no período, pela mesma conta dos Indicadores: o balcão pela data do recebimento (estorno fora, desconto
-        // descontado), por profissional do atendimento; e o convênio pelo retorno registrado da guia no período.
-        var recebidoParticular = new Dictionary<Guid, decimal>();
         // v114: o recebido do balcão não se separa por assistência: com esse filtro, a coluna fica sem número (e o aviso diz).
         var semRecebido = p.Pagamento == PagamentoDoRelatorio.Assistencia;
-        if (p.Pagamento is PagamentoDoRelatorio.Todos or PagamentoDoRelatorio.Particular && veDinheiro)
-        {
-            var ind = await IndicadoresDoParticularSemBarreiraAsync(p, ct).ConfigureAwait(false);
-            foreach (var x in ind)
-            {
-                recebidoParticular[x.Key] = x.Value;
-            }
-        }
-
-        var recebidoConvenio = new Dictionary<Guid, decimal>();
-        if (p.Pagamento is PagamentoDoRelatorio.Todos or PagamentoDoRelatorio.Convenio && veDinheiro)
-        {
-            var pagas = await Dados.ListarAsync(Dados.Ler<Guia>().Where(g => g.Situacao != SituacaoDaGuia.Cancelada && g.RetornoEm != null && g.RetornoEm >= p.Inicio && g.RetornoEm <= p.Fim
-                    && g.ValorPago != null && g.ProfissionalId != null && (p.ProfissionalId == null || g.ProfissionalId == p.ProfissionalId))
-                .Select(g => new { g.ProfissionalId, g.ValorPago }), ct).ConfigureAwait(false);
-            foreach (var g in pagas.GroupBy(g => g.ProfissionalId!.Value))
-            {
-                recebidoConvenio[g.Key] = g.Sum(x => x.ValorPago!.Value);
-            }
-        }
-
-        var ids = agenda.Select(a => a.ProfissionalId).Concat(recebidoParticular.Keys).Concat(recebidoConvenio.Keys).Distinct().ToList();
-        foreach (var id in ids.Where(i => !nomes.ContainsKey(i)))
-        {
-            nomes[id] = (await NomesDosProfissionaisAsync([id], ct).ConfigureAwait(false)).GetValueOrDefault(id, "Profissional");
-        }
-
-        var linhas = ids.Select(id =>
-        {
-            var doProf = agenda.Where(a => a.ProfissionalId == id).ToList();
-            var consultas = doProf.Count(a => a.Tipo is TipoDeAgendamento.Consulta or TipoDeAgendamento.Retorno);
-            var exames = doProf.Count(a => a.Tipo == TipoDeAgendamento.Exame);
-            var semConta = doProf.Count(a => Produzido(a) is null);
-            var produzido = doProf.Sum(a => Produzido(a) ?? 0m);
-            var recebido = recebidoParticular.GetValueOrDefault(id) + recebidoConvenio.GetValueOrDefault(id);
-            return (Nome: nomes.GetValueOrDefault(id, "Profissional"), consultas, exames, semConta, produzido, recebido);
-        }).OrderByDescending(x => x.consultas + x.exames).ThenBy(x => x.Nome, StringComparer.Create(PtBr, true)).ToList();
+        var (linhas, atendidos) = await ProducaoPorProfissionalAsync(p, veDinheiro, ct).ConfigureAwait(false);
 
         var colunas = new List<ColunaDoRelatorio> { new("Profissional"), new("Consultas e retornos", TipoDaColuna.Inteiro), new("Exames e procedimentos", TipoDaColuna.Inteiro) };
         if (veDinheiro)
@@ -247,31 +193,31 @@ public sealed partial class CentralDeRelatorios(
 
         IReadOnlyList<object?> Celulas(string nome, int c, int e, int s, decimal prod, decimal rec) =>
             veDinheiro ? [nome, c, e, s, prod, semRecebido ? null : rec] : [nome, c, e];
-        var tabela = new TabelaDoRelatorio("Por profissional", colunas, linhas.Select(x => Celulas(x.Nome, x.consultas, x.exames, x.semConta, x.produzido, x.recebido)).ToList(),
-            Celulas("Total", linhas.Sum(x => x.consultas), linhas.Sum(x => x.exames), linhas.Sum(x => x.semConta), linhas.Sum(x => x.produzido), linhas.Sum(x => x.recebido)),
+        var tabela = new TabelaDoRelatorio("Por profissional", colunas, linhas.Select(x => Celulas(x.Nome, x.Consultas, x.Exames, x.SemConta, x.Produzido, x.Recebido)).ToList(),
+            Celulas("Total", linhas.Sum(x => x.Consultas), linhas.Sum(x => x.Exames), linhas.Sum(x => x.SemConta), linhas.Sum(x => x.Produzido), linhas.Sum(x => x.Recebido)),
             "Nenhum atendimento no período.");
 
         var numeros = new List<NumeroDoRelatorio>
         {
-            new("Atendimentos", agenda.Count, TipoDaColuna.Inteiro, $"{Quantos(linhas.Sum(x => x.consultas), "consulta ou retorno", "consultas e retornos")}, {Quantos(linhas.Sum(x => x.exames), "exame", "exames")}"),
+            new("Atendimentos", atendidos, TipoDaColuna.Inteiro, $"{Quantos(linhas.Sum(x => x.Consultas), "consulta ou retorno", "consultas e retornos")}, {Quantos(linhas.Sum(x => x.Exames), "exame", "exames")}"),
         };
         var avisos = new List<string>();
         if (veDinheiro)
         {
-            numeros.Add(new("Produzido", linhas.Sum(x => x.produzido), TipoDaColuna.Dinheiro, "conta lançada do particular e valor da guia do convênio"));
-            if (!semRecebido) numeros.Add(new("Recebido dos atendimentos", linhas.Sum(x => x.recebido), TipoDaColuna.Dinheiro, "balcão pela data do recebimento; convênio pelo retorno da guia"));
+            numeros.Add(new("Produzido", linhas.Sum(x => x.Produzido), TipoDaColuna.Dinheiro, "conta lançada do particular e valor da guia do convênio"));
+            if (!semRecebido) numeros.Add(new("Recebido dos atendimentos", linhas.Sum(x => x.Recebido), TipoDaColuna.Dinheiro, "balcão pela data do recebimento; convênio pelo retorno da guia"));
             else avisos.Add("O recebido não é separado por assistência: veja o Financeiro sem esse filtro.");
             // G23: o "Entrou" do Início, dos Indicadores e do Fluxo, pela mesma regra (BaseDeLeitura.EntrouNoPeriodo). O recebido
             // dos atendimentos é a parte dele ligada a um atendimento; a diferença (conta a receber avulsa, outra receita) fica escrita.
             if (acesso.VeDinheiro && !acesso.SoOProprio && p.ProfissionalId is null && p.Pagamento == PagamentoDoRelatorio.Todos)
             {
                 var entrou = await Dados.SomarAsync(BaseDeLeitura.EntrouNoPeriodo(Dados.Ler<Movimento>(), p.Inicio, p.Fim).Select(m => m.Valor), ct).ConfigureAwait(false);
-                var foraDosAtendimentos = entrou - linhas.Sum(x => x.recebido);
+                var foraDosAtendimentos = entrou - linhas.Sum(x => x.Recebido);
                 numeros.Add(new("Entrou na clínica", entrou, TipoDaColuna.Dinheiro, foraDosAtendimentos > 0
                     ? $"{Dinheiro(foraDosAtendimentos)} não vieram de atendimento"
                     : "tudo veio de atendimento"));
             }
-            var semConta = linhas.Sum(x => x.semConta);
+            var semConta = linhas.Sum(x => x.SemConta);
             if (semConta > 0)
             {
                 avisos.Add($"{Quantos(semConta, "atendimento ainda não tem", "atendimentos ainda não têm")} valor lançado (conta do balcão ou guia): não entram no produzido.");

@@ -269,7 +269,8 @@ public sealed partial class RecepcaoDaPrevia
             new CDML.Aplicacao.Financeiro.Servicos.RelatoriosDoFinanceiro(dados, usuario, relogio, _calendario),
             new CDML.Aplicacao.Faturamento.Servicos.ConsultasDoFaturamento(dados, usuario, relogio),
             new CDML.Aplicacao.Recepcao.Retencao.ServicoDaRetencao(dados, usuario, relogio, _calendario, new WhatsAppDaPrevia.EnvioDaPrevia()),
-            recursos: sp.GetService<CDML.Aplicacao.Recursos.IServicoDeRecursos>());
+            recursos: sp.GetService<CDML.Aplicacao.Recursos.IServicoDeRecursos>(),
+            repasses: sp.GetService<CDML.Aplicacao.Financeiro.IServicoDeRepasses>());
     }
 
     /// <summary>O estoque na prévia: o motor de verdade sobre os insumos fictícios.</summary>

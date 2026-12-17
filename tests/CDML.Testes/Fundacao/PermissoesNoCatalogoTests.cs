@@ -24,6 +24,7 @@ public class PermissoesNoCatalogoTests
         [typeof(PermissoesDaRecepcao)],
         [typeof(PermissoesDoParticular)],
         [typeof(PermissoesDasPendencias)],
+        [typeof(CDML.Aplicacao.Gestao.PermissoesDaGestao)],
     ];
 
     [Theory]

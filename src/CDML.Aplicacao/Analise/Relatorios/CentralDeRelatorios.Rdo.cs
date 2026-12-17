@@ -102,8 +102,8 @@ public sealed partial class CentralDeRelatorios
     /// <summary>Ticket médio (Chefe, 26/11/2026): o faturado dos realizados com valor maior que zero ÷ quantos são; sem nenhum, sem dado.</summary>
     private static decimal? TicketDe(IEnumerable<HorarioDoRdo> realizados)
     {
-        var comValor = realizados.Where(h => h.NoDivisor).ToList();
-        return comValor.Count == 0 ? null : Math.Round(comValor.Sum(h => h.Faturado ?? 0m) / comValor.Count, 2, MidpointRounding.AwayFromZero);
+        // v122: a regra mora em RegrasDaGestao.Ticket (o ranking da gestão usa a mesma).
+        return CDML.Aplicacao.Analise.Gestao.RegrasDaGestao.Ticket(realizados.Where(h => h.Realizado).Select(h => (h.Faturado, h.Modalidade == ModalidadeSessaoDePacote)));
     }
 
     private static decimal Sinal(EntradaOuSaida l) => l.Lancamento.Tipo == TipoDoLancamentoDoDia.Estorno ? -l.Lancamento.Valor : l.Lancamento.Valor;
@@ -542,7 +542,7 @@ public sealed partial class CentralDeRelatorios
         return civis.ToDictionary(c => c.Id, c => Paciente.NomeParaChamar(c.Nome, sociais.GetValueOrDefault(c.Id)));
     }
 
-    private static decimal? Pct(decimal parte, decimal todo) => todo == 0 ? null : Math.Round(parte * 100m / todo, 1, MidpointRounding.AwayFromZero);
+    private static decimal? Pct(decimal parte, decimal todo) => CDML.Aplicacao.Analise.Gestao.RegrasDaGestao.Percentual(parte, todo);
 
     private static string Hora(DateTimeOffset em, bool umDia)
     {
