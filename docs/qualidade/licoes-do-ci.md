@@ -753,3 +753,13 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - Regra: robô prepara o próprio estado. Se não acha o que abrir, faz o passo que cria (aqui, atende o próximo), nunca espera que
   outro robô o tenha feito.
 - Como provar: `FullyQualifiedName~DevolverAEspera|FullyQualifiedName~PainelDoPaciente`, nessa ordem, na mesma prévia.
+
+## 113. `WaitForURLAsync` depois do clique: quando o endereço já mudou, ele espera um evento que pode ter passado
+- O que aconteceu (v120, issue #3): a carga da rodada caiu no 1º login (`CargaDaHomologacaoTests.EntrarAsync`), com 30 s
+  estourados em `WaitForLoadStateAsync` e só "NetworkIdle event fired" no registro do Playwright. Não era lentidão nem carga: os
+  logins são um por vez, antes dos 15 usuários.
+- Causa: no Playwright .NET 1.63, se o endereço já casa quando `WaitForURLAsync` começa, ele chama `WaitForLoadStateAsync`, e
+  `WaitUntil = Commit` vira "load". Se o "load" chega entre a conferência e a inscrição no evento, a espera fica presa até o prazo.
+- Regra: depois de um clique que navega, espere o estado na própria página (`WaitForFunctionAsync` com `location.pathname`, ou um
+  elemento da tela seguinte), nunca o evento de carga. Network idle continua proibido no Blazor.
+- Como provar: `CDML_ROBOS=carga-ci`, `FullyQualifiedName~CargaNoCiTests` (no CI).
