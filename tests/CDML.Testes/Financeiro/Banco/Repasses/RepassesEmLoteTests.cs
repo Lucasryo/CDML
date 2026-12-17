@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Cadastros;
 using CDML.Aplicacao.Faturamento;
 using CDML.Aplicacao.Financeiro;
 using CDML.Dominio.Cadastros;
@@ -27,8 +28,8 @@ public class RepassesEmLoteTests
     private sealed record Cenario(AmbienteComBanco A, Guid Convenio, Guid Paciente, Guid Ana, Guid Bruno, Guid Caio, Guid Davi);
 
     /// <summary>
-    /// Quatro profissionais com uma consulta (R$ 150,00) baixada em outubro: Ana (60%) e Bruno (50%) prontos; Caio (40%) sem cadastro
-    /// para pagamento; Davi sem regra.
+    /// Quatro profissionais com uma consulta (R$ 150,00) baixada em outubro: Ana (60%), Bruno (50%) e Caio (40%) prontos, Caio ainda sem
+    /// cadastro para pagamento (o lote cria e liga); Davi sem regra.
     /// </summary>
     private static async Task<Cenario> OutubroAsync()
     {
@@ -104,13 +105,10 @@ public class RepassesEmLoteTests
         var previa = await a.Servico<IServicoDeRepasses>().PreverLoteAsync(2026, 10);
 
         previa.Impedimento.Should().BeNull();
-        previa.Prontos.Select(p => (p.ProfissionalId, p.Valor)).Should().BeEquivalentTo([(c.Ana, 90m), (c.Bruno, 75m)]);
-        previa.Total.Should().Be(165m);
-        previa.DeFora.Select(f => (f.ProfissionalId, f.Motivo, f.Valor)).Should().Equal(
-            (c.Davi, MotivoDeFicarForaDoLote.SemValor, 0m),
-            (c.Caio, MotivoDeFicarForaDoLote.SemQuemRecebe, 60m));
+        previa.Prontos.Select(p => (p.ProfissionalId, p.Valor)).Should().BeEquivalentTo([(c.Ana, 90m), (c.Bruno, 75m), (c.Caio, 60m)]);
+        previa.Total.Should().Be(225m);
+        previa.DeFora.Select(f => (f.ProfissionalId, f.Motivo, f.Valor)).Should().Equal((c.Davi, MotivoDeFicarForaDoLote.SemValor, 0m));
         previa.DeFora[0].Frase.Should().Be("Sem valor a fechar: 1 atendimento sem regra de repasse. Cadastre a regra no profissional (Equipe › Valores e repasse).");
-        previa.DeFora[1].Frase.Should().Be("Ainda não está ligado a um cadastro para pagamento: feche pelo repasse dele, escolhendo quem recebe.");
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync()).Should().Be(trilhaAntes, "a prévia não grava nada");
 
         // Os números são os da prévia individual: a mesma conta, num lugar só.
@@ -138,19 +136,20 @@ public class RepassesEmLoteTests
         var r = await a.Servico<IServicoDeRepasses>().FecharEmLoteAsync(pedido);
 
         r.Sucesso.Should().BeTrue(r.Mensagem);
-        r.Valor!.Itens.Select(i => (i.ProfissionalId, i.Desfecho, i.Valor)).Should().BeEquivalentTo([(c.Ana, DesfechoNoLote.Fechado, 90m), (c.Bruno, DesfechoNoLote.Fechado, 75m)]);
-        (r.Valor!.Fechados, r.Valor.TotalFechado, r.Valor.Recusados).Should().Be((2, 165m, 0));
+        r.Valor!.Itens.Select(i => (i.ProfissionalId, i.Desfecho, i.Valor)).Should().BeEquivalentTo([(c.Ana, DesfechoNoLote.Fechado, 90m), (c.Bruno, DesfechoNoLote.Fechado, 75m), (c.Caio, DesfechoNoLote.Fechado, 60m)]);
+        (r.Valor!.Fechados, r.Valor.TotalFechado, r.Valor.Recusados).Should().Be((3, 225m, 0));
         r.Valor!.Itens.Single(i => i.ProfissionalId == c.Ana).Frase.Should().Be("Fechado: conta a pagar de R$ 90,00 gerada.");
 
         var fechamentos = await a.Banco().Set<FechamentoDeRepasse>().ToListAsync();
         fechamentos.Select(f => (f.ProfissionalId, f.Total, f.FechadoPorNome, f.FechadoPorId)).Should().BeEquivalentTo(
-            [(c.Ana, 90m, "Renata Gestora", a.Usuario.Id), (c.Bruno, 75m, "Renata Gestora", a.Usuario.Id)]);
+            [(c.Ana, 90m, "Renata Gestora", a.Usuario.Id), (c.Bruno, 75m, "Renata Gestora", a.Usuario.Id), (c.Caio, 60m, "Renata Gestora", a.Usuario.Id)]);
         r.Valor!.Itens.Select(i => i.FechamentoId).Should().BeEquivalentTo(fechamentos.Select(f => (Guid?)f.Id));
         var titulos = await a.Banco().Set<Titulo>().Where(t => t.Origem == OrigemDoTitulo.Repasse).ToListAsync();
         titulos.Select(t => (t.Descricao, t.ValorTotal, t.CriadoPorNome)).Should().BeEquivalentTo(
         [
             ("Repasse de outubro de 2026 · Dra. Ana Lote Fictícia", 90m, "Renata Gestora"),
             ("Repasse de outubro de 2026 · Dr. Bruno Lote Fictício", 75m, "Renata Gestora"),
+            ("Repasse de outubro de 2026 · Dr. Caio Sem Cadastro", 60m, "Renata Gestora"),
         ]);
         titulos.Should().OnlyContain(t => fechamentos.Any(f => f.TituloId == t.Id));
 
@@ -161,28 +160,35 @@ public class RepassesEmLoteTests
             trilha.Select(t => t.Acao).Should().Equal("repasse.fechado", "titulo.lancado", "repasse.fechado.em.lote");
             trilha.Should().OnlyContain(t => t.UsuarioId == a.Usuario.Id && t.UsuarioNome == "Renata Gestora");
             trilha[2].Motivo.Should().Be($"lote:{chave:N}");
-            trilha[2].Resumo.Should().EndWith("fechado no lote (2 profissionais confirmados)");
+            trilha[2].Resumo.Should().EndWith("fechado no lote (3 profissionais confirmados)");
         }
+
+        // Caio não tinha cadastro para pagamento: o lote criou um, ligou e deixou a trilha, no mesmo salvamento.
+        var cadastroDoCaio = await a.Banco().Set<Contraparte>().SingleAsync(x => x.Tipo == TipoDeContraparte.Profissional && x.Nome == Caio.Nome);
+        (await a.Banco().Set<ProfissionalDaClinica>().SingleAsync(p => p.Id == c.Caio)).ContraparteId.Should().Be(cadastroDoCaio.Id);
+        titulos.Single(t => t.ValorTotal == 60m).ContraparteId.Should().Be(cadastroDoCaio.Id);
+        (await a.Banco().Set<RegistroDeAuditoria>().SingleAsync(t => t.EntidadeId == cadastroDoCaio.Id)).Resumo
+            .Should().Be("Cadastro para pagamento de Dr. Caio Sem Cadastro criado pelo fechamento por Renata Gestora");
 
         // O mesmo pedido de novo (duplo envio, resposta perdida): o mesmo resultado, nada gravado de novo.
         var trilhaAntes = await a.Banco().Set<RegistroDeAuditoria>().CountAsync();
         var deNovo = await a.Servico<IServicoDeRepasses>().FecharEmLoteAsync(pedido);
         deNovo.Sucesso.Should().BeTrue(deNovo.Mensagem);
         deNovo.Valor!.Itens.Should().BeEquivalentTo(r.Valor!.Itens);
-        (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(2);
-        (await a.Banco().Set<Titulo>().CountAsync(t => t.Origem == OrigemDoTitulo.Repasse)).Should().Be(2);
+        (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(3);
+        (await a.Banco().Set<Titulo>().CountAsync(t => t.Origem == OrigemDoTitulo.Repasse)).Should().Be(3);
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync()).Should().Be(trilhaAntes);
 
         // Outra chave (outro lote): quem já estava fechado volta como "já estava fechado", sem gravar.
         var outro = await a.Servico<IServicoDeRepasses>().FecharEmLoteAsync(pedido with { ChaveDeIdempotencia = Guid.NewGuid() });
         outro.Valor!.Itens.Should().OnlyContain(i => i.Desfecho == DesfechoNoLote.JaFechado);
         outro.Valor!.Itens[0].Frase.Should().Be("Já estava fechado por Renata Gestora em 12/11/2026: este lote não mexeu nele.");
-        (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(2);
+        (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(3);
 
         // Depois do lote, a prévia mostra os dois como já fechados e não sobra ninguém pronto.
         var depois = await a.Servico<IServicoDeRepasses>().PreverLoteAsync(2026, 10);
         depois.Prontos.Should().BeEmpty();
-        depois.DeFora.Where(f => f.Motivo == MotivoDeFicarForaDoLote.JaFechado).Select(f => f.ProfissionalId).Should().BeEquivalentTo([c.Ana, c.Bruno]);
+        depois.DeFora.Where(f => f.Motivo == MotivoDeFicarForaDoLote.JaFechado).Select(f => f.ProfissionalId).Should().BeEquivalentTo([c.Ana, c.Bruno, c.Caio]);
         depois.DeFora.First(f => f.Motivo == MotivoDeFicarForaDoLote.JaFechado).Frase.Should().Be("Já fechado por Renata Gestora em 12/11/2026. A conta a pagar está em Contas a pagar.");
     }
 
@@ -191,18 +197,24 @@ public class RepassesEmLoteTests
     {
         var c = await OutubroAsync();
         await using var a = c.A;
+        var cadastroDoBruno = (await a.Banco().Set<ProfissionalDaClinica>().SingleAsync(p => p.Id == c.Bruno)).ContraparteId!.Value;
+        (await a.Servico<IServicoDeContrapartes>().DefinirAtivaAsync(cadastroDoBruno, false)).Sucesso.Should().BeTrue();
+        const string desativado = "O cadastro de Dr. Bruno Lote Fictício para pagamento está desativado: reative em Configuração › Financeiro: cadastros › aba Clientes e fornecedores.";
 
-        var r = await a.Servico<IServicoDeRepasses>().FecharEmLoteAsync(new PedidoDeFechamentoEmLote(2026, 10, Vencimento, [c.Ana, c.Caio, c.Davi], Guid.NewGuid(),
-            new Dictionary<Guid, decimal> { [c.Ana] = 90m, [c.Caio] = 60m, [c.Davi] = 0m }));
+        var previa = await a.Servico<IServicoDeRepasses>().PreverLoteAsync(2026, 10);
+        previa.Prontos.Select(p => p.ProfissionalId).Should().BeEquivalentTo([c.Ana, c.Caio]);
+        previa.DeFora.Single(f => f.ProfissionalId == c.Bruno).Should().BeEquivalentTo(new { Motivo = MotivoDeFicarForaDoLote.CadastroDesativado, Frase = desativado });
+
+        var r = await a.Servico<IServicoDeRepasses>().FecharEmLoteAsync(new PedidoDeFechamentoEmLote(2026, 10, Vencimento, [c.Ana, c.Bruno, c.Davi], Guid.NewGuid(),
+            new Dictionary<Guid, decimal> { [c.Ana] = 90m, [c.Bruno] = 75m, [c.Davi] = 0m }));
 
         r.Sucesso.Should().BeTrue(r.Mensagem);
         r.Valor!.Itens.Select(i => (i.ProfissionalId, i.Desfecho)).Should().Equal(
-            (c.Ana, DesfechoNoLote.Fechado), (c.Caio, DesfechoNoLote.Recusado), (c.Davi, DesfechoNoLote.Recusado));
-        r.Valor!.Itens[1].Frase.Should().Be("Escolha quem recebe: Dr. Caio Sem Cadastro ainda não está ligado a um cadastro para pagamento.");
+            (c.Ana, DesfechoNoLote.Fechado), (c.Bruno, DesfechoNoLote.Recusado), (c.Davi, DesfechoNoLote.Recusado));
+        r.Valor!.Itens[1].Frase.Should().Be(desativado);
         r.Valor!.Itens[2].Frase.Should().Be("Não há valor de repasse a fechar neste mês.");
         (await a.Banco().Set<FechamentoDeRepasse>().Select(f => f.ProfissionalId).ToListAsync()).Should().Equal(c.Ana);
         (await a.Banco().Set<Titulo>().CountAsync(t => t.Origem == OrigemDoTitulo.Repasse)).Should().Be(1, "o recusado não deixa conta pela metade");
-        (await a.Banco().Set<ProfissionalDaClinica>().SingleAsync(p => p.Id == c.Caio)).ContraparteId.Should().BeNull();
     }
 
     [FatoComBanco]
@@ -223,7 +235,7 @@ public class RepassesEmLoteTests
         a.Usuario.EntrarComoFinanceiro();
         var semPermissao = await repasses().FecharEmLoteAsync(new PedidoDeFechamentoEmLote(2026, 10, Vencimento, [c.Ana]));
         (semPermissao.Motivo, semPermissao.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só a gestora fecha o repasse e gera a conta a pagar."));
-        (await repasses().PreverLoteAsync(2026, 10)).Prontos.Should().HaveCount(2, "ver a prévia pede só Financeiro.Ver");
+        (await repasses().PreverLoteAsync(2026, 10)).Prontos.Should().HaveCount(3, "ver a prévia pede só Financeiro.Ver");
 
         (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(0);
         (await a.Banco().Set<Titulo>().CountAsync(t => t.Origem == OrigemDoTitulo.Repasse)).Should().Be(0);
@@ -240,16 +252,18 @@ public class RepassesEmLoteTests
     {
         var c = await OutubroAsync();
         await using var a = c.A;
-        var pedido = new PedidoDeFechamentoEmLote(2026, 10, Vencimento, [c.Ana, c.Bruno], Guid.NewGuid(), new Dictionary<Guid, decimal> { [c.Ana] = 90m, [c.Bruno] = 75m });
+        var pedido = new PedidoDeFechamentoEmLote(2026, 10, Vencimento, [c.Ana, c.Bruno, c.Caio], Guid.NewGuid(),
+            new Dictionary<Guid, decimal> { [c.Ana] = 90m, [c.Bruno] = 75m, [c.Caio] = 60m });
 
         var servicos = Enumerable.Range(0, 3).Select(_ => a.Servico<IServicoDeRepasses>()).ToList(); // um escopo (uma "tela") por envio
         var respostas = await Task.WhenAll(servicos.Select(s => Task.Run(() => s.FecharEmLoteAsync(pedido))));
 
         respostas.Should().OnlyContain(r => r.Sucesso);
-        (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(2);
-        (await a.Banco().Set<Titulo>().CountAsync(t => t.Origem == OrigemDoTitulo.Repasse)).Should().Be(2);
-        respostas.SelectMany(r => r.Valor!.Itens).Where(i => i.Desfecho == DesfechoNoLote.Fechado).Select(i => i.FechamentoId).Distinct().Should().HaveCount(2,
+        (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(3);
+        (await a.Banco().Set<Titulo>().CountAsync(t => t.Origem == OrigemDoTitulo.Repasse)).Should().Be(3);
+        respostas.SelectMany(r => r.Valor!.Itens).Where(i => i.Desfecho == DesfechoNoLote.Fechado).Select(i => i.FechamentoId).Distinct().Should().HaveCount(3,
             "cada repasse foi fechado por um só envio; os outros envios só o reconhecem");
+        (await a.Banco().Set<Contraparte>().CountAsync(x => x.Nome == Caio.Nome)).Should().Be(1, "três envios juntos não criam três cadastros");
     }
 
     [FatoComBanco]

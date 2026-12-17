@@ -1,0 +1,238 @@
+@namespace CDML.Web.Telas.Financeiro
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Financeiro
+@using MotivoDoParticularDeFora = CDML.Dominio.Financeiro.MotivoDoParticularDeFora
+@inject IRepassesDoDia Servico
+@inject IRepasses Repasses
+@inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject Dialogos Dialogos
+@inject ILogger<RepasseDoDiaDoProfissional> Log
+@* O repasse de um profissional num dia (docs/decisoes/financeiro-repasses.md, item 18), no pop-out grande: as linhas que entram,
+   o vencimento já sugerido (o próprio dia, ou hoje se o dia passou), a categoria só quando o sistema não sabe (como no mês;
+   quem recebe o fechamento resolve sozinho), os fechamentos do dia com quem e quando, e "Reabrir o dia" (o mesmo estorno do mês, com motivo), aberto NO LUGAR: nunca
+   pop-out sobre pop-out. A tela só desenha: o cálculo e as recusas vêm do serviço. Fechar e reabrir pedem Financeiro.FecharRepasses. *@
+
+<Flutuante Aberto="ProfissionalId is not null" OnFechar="FecharAsync" Id="repasse-do-dia" Tipo="modal modal--acao modal--detalhe" RotuloDoFechar="Voltar à lista"
+           Titulo="@(_detalhe.Dado?.Nome ?? "Repasse do dia")" Subtitulo="@($"Dia {Formato.Data(Dia)}")">
+    <Miniatura>@CDML.Web.Design.TitulosDoPopout.Iniciais(_detalhe.Dado?.Nome ?? "?")</Miniatura>
+    <ChildContent>
+        @if (_reabrindo is { } fechamento)
+        {
+            <VistaNoLugar Id="reabrir-o-dia" Titulo="@($"Reabrir o dia {Formato.Data(Dia)}")" Subtitulo="@_detalhe.Dado?.Nome" OnVoltar="() => _reabrindo = null">
+                <ChildContent>
+                    <p>A conta a pagar de @Formato.Dinheiro(fechamento.Total) é cancelada junto, e os atendimentos dela voltam a ficar a fechar. O fechamento reaberto continua na lista, com o motivo.</p>
+                    @if (_rReabrir is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-reabrir>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
+                    <CampoTexto Rotulo="Motivo" Id="rd-motivo" @bind-Valor="_motivo" Maximo="500" Erro="@_rReabrir?.Erro("Motivo")" Exemplo="Atendimento lançado no dia errado" data-foco />
+                </ChildContent>
+            </VistaNoLugar>
+        }
+        else
+        {
+            <section class="pilha g-24" aria-label="Repasse do dia do profissional escolhido" data-detalhe-do-dia>
+                @switch (_detalhe.Estado)
+                {
+                    case EstadoDaLeitura.Carregando when _detalhe.Dado is null || _detalhe.Dado.ProfissionalId != ProfissionalId || _detalhe.Dado.Dia != Dia:
+                        <p class="so-leitor" role="status">Calculando o repasse do dia…</p>
+                        <div data-estado="carregando"><Esqueleto Tamanho="medio" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+                        break;
+                    case EstadoDaLeitura.Falha:
+                        <FalhaAoCarregar Titulo="Falha ao calcular o repasse do dia" Texto="O repasse deste profissional no dia não foi lido. Nada foi fechado nem alterado." OnTentarDeNovo="CarregarAsync" Quando="_detalhe.FalhouEm" />
+                        break;
+                    case EstadoDaLeitura.Vazio:
+                        <EstadoVazio Titulo="Profissional não encontrado" Texto="O cadastro deste profissional não existe mais. Recarregue o dia." />
+                        break;
+                    default:
+                        var d = _detalhe.Dado!;
+                        <div class="linha g-8 entre"><p class="suave" data-regra>@d.RegraEmFrase</p><Selo Texto="@RepassesDoDia.RotuloDaSituacao(d.Situacao)" Tipo="@RepassesDoDia.TipoDoSelo(d.Situacao)" /></div>
+                        <FaixaDeIndicadores Colunas="2" Rotulo="Números do repasse do dia">
+                            <Indicador Rotulo="A fechar" Indice="0" Apoio="@Formato.Quantos(d.AFechar.Count, "atendimento", "atendimentos")"><span class="forte" data-total-a-fechar><Valor Quantia="d.Total" /></span></Indicador>
+                            <Indicador Rotulo="Fechado no dia" Indice="1" Apoio="@Formato.Quantos(d.Fechamentos.Count, "fechamento", "fechamentos")"><span data-total-fechado><Valor Quantia="d.Fechado" /></span></Indicador>
+                        </FaixaDeIndicadores>
+
+                        @if (d.AFechar.Count > 0)
+                        {
+                            <div class="tabela-caixa"><div class="tabela-rolagem">
+                                <table class="tabela" data-linhas-do-dia data-tabela-rotulada>
+                                    <caption class="so-leitor">O que entra no fechamento do dia de @d.Nome</caption>
+                                    <thead><tr><th scope="col">Atendimento</th><th scope="col" class="num">Base</th><th scope="col">Regra</th><th scope="col" class="num">Repasse</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var l in d.AFechar)
+                                        {
+                                            <tr @key="l.ChaveDeOrigem" data-linha-do-dia="@l.Origem">
+                                                <td class="quebra"><Celula Sub="@l.Detalhe">@l.Descricao</Celula></td>
+                                                <td class="num" data-rotulo="Base"><Valor Quantia="l.ValorBase" /></td>
+                                                <td class="quebra" data-rotulo="Regra">@l.Regra</td>
+                                                <td class="num forte" data-rotulo="Repasse"><Valor Quantia="l.Valor" /></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                    <tfoot><tr><td colspan="3">A fechar no dia</td><td class="num" data-rotulo="Total">@Formato.Dinheiro(d.Total)</td></tr></tfoot>
+                                </table>
+                            </div></div>
+                        }
+                        else if (d.Fechamentos.Count == 0)
+                        {
+                            <p class="suave" data-nada-a-fechar>Nenhum atendimento entrou no repasse deste dia.</p>
+                        }
+
+                        @foreach (var f in d.DeFora)
+                        {
+                            <Aviso Tipo="@(f.MotivoDoParticular is MotivoDoParticularDeFora.SemRegra or MotivoDoParticularDeFora.EmRepasseDeOutro ? "atencao" : "info")" data-fora="@f.Motivo" data-fora-particular="@f.MotivoDoParticular">@f.Frase</Aviso>
+                        }
+
+                        @if (d.DeFora.Any(f => f.MotivoDoParticular == MotivoDoParticularDeFora.SemRegra))
+                        {
+                            <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Href="@($"configuracao/equipe?profissional={d.ProfissionalId}&aba=valores")" data-acao="regra-do-profissional">Cadastrar a regra de @d.Nome</Botao></div>
+                        }
+
+                        @if (d.Total != 0 && d.Impedimento is not null)
+                        {
+                            <Aviso data-impedimento>@d.Impedimento</Aviso>
+                        }
+                        else if (d.Total > 0 && PodeFechar)
+                        {
+                            @if (_rFechar is { Ok: false } recusa && recusa.Erro("Vencimento") is null && recusa.Erro("Categoria") is null) {<Aviso Tipo="erro" data-recusa>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
+                            <div class="grade grade--3" data-campos-do-fechamento>
+                                <CampoData Rotulo="Vencimento da conta a pagar" Id="rd-vencimento" @bind-Valor="_vencimento" Erro="@_rFechar?.Erro("Vencimento")" />
+                                @if (d.Categorias.Count > 0 || _rFechar?.Erro("Categoria") is not null)
+                                {
+                                    <CampoSelecao Rotulo="Categoria no plano de contas" Id="rd-categoria" Opcoes="@Opcoes(d.Categorias)" @bind-Valor="_categoria" Erro="@_rFechar?.Erro("Categoria")" />
+                                }
+                            </div>
+                        }
+
+                        @if (d.Fechamentos.Count > 0)
+                        {
+                            <div class="pilha g-8" data-fechamentos-do-dia>
+                                <h3 class="t-14 forte">@(d.Fechamentos.Count == 1 ? "Fechamento do dia" : "Fechamentos do dia")</h3>
+                                <ul class="lista-curta">
+                                    @foreach (var f in d.Fechamentos)
+                                    {
+                                        <li @key="f.FechamentoId" class="lista-curta__linha lista-curta__linha--3" data-fechamento-do-dia="@f.FechamentoId">
+                                            <span class="lista-curta__texto"><span class="forte">Fechado por @f.FechadoPor em @Formato.DataHora(f.FechadoEm)</span>
+                                                <span class="t-12 suave">@Formato.Quantos(f.Producao.Count, "atendimento", "atendimentos")@SobreAConta(f)</span></span>
+                                            <span class="lista-curta__valor"><Valor Quantia="f.Total" /></span>
+                                            @if (PodeFechar) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirReabrir(f)" data-acao="reabrir-o-dia">@RotuloDoReabrir</Botao>}
+                                        </li>
+                                    }
+                                </ul>
+                                @{ var conta = d.Fechamentos.FirstOrDefault(f => !f.Paga) ?? d.Fechamentos[0]; }
+                                <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Href="@CDML.Web.Ligacoes.FormularioDoRepasseDoDia.LinkDaConta(conta.Conta, conta.Vencimento, conta.Paga, Relogio.Hoje)" data-acao="dia-contas-a-pagar">@(d.Fechamentos.Count == 1 ? "Ver a conta a pagar" : "Ver as contas a pagar")</Botao></div>
+                            </div>
+                        }
+
+                        @if (d.Estornados.Count > 0)
+                        {
+                            <div class="repasses__estornos" data-reabertos-do-dia>
+                                <h3 class="t-14 forte">@(d.Estornados.Count == 1 ? "Fechamento reaberto" : "Fechamentos reabertos")</h3>
+                                <ul>
+                                    @foreach (var e in d.Estornados)
+                                    {
+                                        <li @key="e.FechamentoId"><Selo Texto="Reaberto" />
+                                            <span>Fechamento de @Formato.Dinheiro(e.Total), feito por @e.FechadoPor em @Formato.DataHora(e.FechadoEm),
+                                                reaberto por @e.EstornadoPor em @Formato.DataHora(e.EstornadoEm). Motivo: @e.Motivo</span></li>
+                                    }
+                                </ul>
+                            </div>
+                        }
+                        break;
+                }
+            </section>
+        }
+    </ChildContent>
+    <Rodape>
+        @if (_reabrindo is not null)
+        {
+            <Botao OnClick="() => _reabrindo = null">Voltar</Botao>
+            <Botao Tipo="perigo" OnClick="ReabrirAsync" data-acao="confirmar-reabrir-o-dia">@RotuloDoReabrir</Botao>
+        }
+        else
+        {
+            <Botao OnClick="FecharAsync">Voltar</Botao>
+            @if (_detalhe.Dado is { Total: > 0, Impedimento: null } dp && dp.ProfissionalId == ProfissionalId && dp.Dia == Dia)
+            {
+                <Botao Tipo="principal" Icone="check" OnClick="FecharDiaAsync" Desabilitado="@(!PodeFechar)" Dica="@(PodeFechar ? null : "Só a gestora fecha o repasse")" data-acao="fechar-o-dia">Fechar o dia</Botao>
+            }
+        }
+    </Rodape>
+</Flutuante>
+
+@code {
+    /// <summary>O profissional escolhido na lista do dia; nulo, o pop-out fica fechado.</summary>
+    [Parameter] public Guid? ProfissionalId { get; set; }
+    [Parameter, EditorRequired] public DateOnly Dia { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>Fechou ou reabriu: a lista do dia relê.</summary>
+    [Parameter] public EventCallback OnMudou { get; set; }
+
+    private readonly Leitura<PreviaDoDia?> _detalhe = new();
+    private (Guid Id, DateOnly Dia)? _lido;
+    private DateOnly? _vencimento;
+    private string? _categoria;
+    private ResultadoDaAcao? _rFechar;
+    private FechamentoDoDia? _reabrindo;
+    private string? _motivo;
+    private ResultadoDaAcao? _rReabrir;
+
+    private bool PodeFechar => Usuario.Pode(P.FecharRepasses);
+
+    /// <summary>Outro profissional ou outro dia: o formulário volta ao começo, com o vencimento sugerido, e o repasse é lido.</summary>
+    protected override Task OnParametersSetAsync()
+    {
+        if (ProfissionalId is not { } id) { _lido = null; _reabrindo = null; return Task.CompletedTask; }
+        if (_lido == (id, Dia)) return Task.CompletedTask;
+        _lido = (id, Dia);
+        _vencimento = CDML.Web.Ligacoes.FormularioDoRepasseDoDia.VencimentoSugerido(Dia, Relogio.Hoje);
+        _categoria = null; _rFechar = null; _reabrindo = null;
+        return CarregarAsync();
+    }
+
+    private Task CarregarAsync() => _lido is not { } l
+        ? Task.CompletedTask
+        : _detalhe.CarregarAsync(ct => Servico.DetalharDiaAsync(l.Id, l.Dia, ct), d => d is null, () => Relogio.Agora, ex => Log.LogError(ex, "Repasses: dia do profissional não lido"));
+
+    private Task FecharAsync() { _reabrindo = null; return OnFechar.InvokeAsync(); }
+
+    private async Task FecharDiaAsync()
+    {
+        if (_detalhe.Dado is not { } d || ProfissionalId is not { } id) return;
+        var pedido = new PedidoDeFechamentoDoDia(id, Dia, _vencimento, Guid.TryParse(_categoria, out var categoria) ? categoria : null);
+        // Sem vencimento não há o que confirmar: a frase volta junto do campo.
+        if (_vencimento is { } vencimento &&
+            !await Dialogos.ConfirmarAsync($"Fechar o dia {Formato.Data(Dia)} de {d.Nome}",
+                $"Gera a conta a pagar de {Formato.Dinheiro(d.Total)}, com vencimento em {Formato.Data(vencimento)}. Depois de fechado, o valor só muda reabrindo o dia.", "Fechar o dia")) return;
+        _rFechar = await Servico.FecharDiaAsync(pedido);
+        if (!_rFechar.Ok) return;
+        var (mensagem, novo) = (_rFechar.Mensagem, _rFechar.Id);
+        _rFechar = null; _categoria = null;
+        await OnMudou.InvokeAsync();
+        await CarregarAsync();
+        var aguarda = _detalhe.Dado?.Fechamentos.Any(f => f.FechamentoId == novo && f.AguardaAprovacao) == true;
+        Notificacoes.Sucesso(aguarda ? CDML.Web.Ligacoes.FormularioDoRepasseDoDia.FechadoAguardando : mensagem);
+    }
+
+    /// <summary>Com mais de um fechamento no dia, o botão diz que reabre aquele, não o dia inteiro.</summary>
+    private string RotuloDoReabrir => _detalhe.Dado?.Fechamentos.Count > 1 ? "Reabrir este fechamento" : "Reabrir o dia";
+
+    private static string SobreAConta(FechamentoDoDia f) =>
+        f.Paga ? " · a conta a pagar já foi paga"
+        : (f.Vencimento is { } v ? $" · a conta a pagar vence em {Formato.Data(v)}" : " · a conta a pagar foi gerada") + (f.AguardaAprovacao ? " e aguarda aprovação" : string.Empty);
+
+    private void AbrirReabrir(FechamentoDoDia f) { _reabrindo = f; _motivo = null; _rReabrir = null; }
+
+    /// <summary>Reabrir o dia é o mesmo estorno do mês (IRepasses.EstornarAsync); a frase do motivo em branco fala do dia.</summary>
+    private async Task ReabrirAsync()
+    {
+        if (_reabrindo is not { } f) return;
+        _rReabrir = CDML.Web.Ligacoes.FormularioDoRepasseDoDia.FaltandoNoReabrir(_motivo) ?? await Repasses.EstornarAsync(f.FechamentoId, _motivo);
+        if (!_rReabrir.Ok) return;
+        Notificacoes.Sucesso(CDML.Web.Ligacoes.FormularioDoRepasseDoDia.Reaberto);
+        _reabrindo = null;
+        await OnMudou.InvokeAsync();
+        await CarregarAsync();
+    }
+
+    private static IReadOnlyList<Opcao> Opcoes(IReadOnlyList<OpcaoDeLista>? lista) => (lista ?? []).Select(o => new Opcao(o.Id.ToString(), o.Detalhe is null ? o.Rotulo : $"{o.Rotulo} · {o.Detalhe}")).ToList();
+}

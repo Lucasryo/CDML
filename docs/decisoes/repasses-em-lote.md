@@ -27,7 +27,8 @@ do CDML (`financeiro-repasses.md`), e nada de marca, texto ou tela de outro prod
    fora, com o motivo em frase e a saída:
    - **já fechado** (por quem e quando);
    - **sem valor** (só atendimentos sem regra, à espera do pagamento, ou ajuste que zera);
-   - **sem cadastro para pagamento** (feche pelo repasse dele, escolhendo quem recebe);
+   - **cadastro para pagamento desativado** (reative em Cadastros › Clientes e fornecedores). Quem ainda não tem cadastro
+     entra no lote: o fechamento liga ou cria o cadastro (`financeiro-repasses.md`, item 13);
    - **plano de contas sem a categoria de repasses** (feche pelo repasse dele, escolhendo a categoria).
    O lote só inclui os prontos. Mês que não terminou mostra o impedimento e não oferece a ação.
 2. **Uma regra, um lugar.** A prévia lê o resumo da competência (`ResumirAsync`, a mesma conta da lista). O lote fecha cada
@@ -85,8 +86,7 @@ só acontece por corrida (outra pessoa, outro ato no mesmo minuto), e mesmo assi
 
 ## O que ficou de fora
 
-- Escolher no lote quem recebe e a categoria (para quem não tem cadastro para pagamento, ou plano sem a categoria): esses casos
-  seguem pelo fechamento individual, que já pergunta.
+- Escolher no lote a categoria (plano sem a categoria de repasses): esse caso segue pelo fechamento individual, que já pergunta.
 - Desmarcar um profissional pronto na prévia: o lote leva todos os prontos. Quem não deve entrar fica para o individual depois
   de um ajuste ou do estorno.
 - Aviso de repasse a fechar no painel (regra de UX 6) continua pendente, como em `financeiro-repasses.md`.

@@ -12,7 +12,11 @@ namespace CDML.Aplicacao.Analise.Relatorios;
 /// <b>Acumulado</b> (do dia 1º do mês, ou do início do período, até o Dia), com o % quando é valor; 11 blocos (CONTRATO.md do caixa simples). Definições do Chefe:
 /// <list type="bullet">
 /// <item>Agendados = marcados menos cancelados (falta e encaixe contam). Ocupados = agendados. Realizados = atendidos.</item>
-/// <item>Ocupação = ocupados ÷ horários ofertados na grade (sem bloqueio nem feriado); o encaixe não soma na oferta; pode passar de 100%.</item>
+/// <item>Ocupação = ocupados ÷ horários ofertados na grade (sem bloqueio nem feriado); o encaixe não soma na oferta; pode passar de 100%.
+/// Sem filtro, a oferta é o horário da clínica de todo profissional ativo; com um profissional, só nos dias em que há alguém marcado
+/// com o profissional (<see cref="OfertaDaGradeAsync"/>).</item>
+/// <item>Com filtro (profissional, tipo ou pagamento), o dinheiro é só o ligado aos atendimentos do filtro; o que não tem
+/// atendimento (venda de pacote, outras entradas e saídas) fica à parte, na tabela "Fora do filtro".</item>
 /// <item>% falta = faltas ÷ agendados; % cancelamento = cancelados ÷ (agendados + cancelados).</item>
 /// <item>Recebido = TODA entrada do período (decisão do Chefe, 26/11/2026): as do balcão (<see cref="LeituraDasEntradasESaidas"/>, a
 /// conta da tela Entradas e saídas e do Início) mais as que entram por Contas a receber, convênio ou outra receita
@@ -138,10 +142,23 @@ public sealed partial class CentralDeRelatorios
 
         var linhas = await LeituraDasEntradasESaidas.DoPeriodoAsync(Dados, carga.Inicio, carga.Fim, ct).ConfigureAwait(false);
         linhas.AddRange(await EntradasForaDoBalcaoAsync(carga.Inicio, carga.Fim, ct).ConfigureAwait(false));
-        var ligados = linhas.Where(l => l.AgendamentoId is not null).Select(l => l.AgendamentoId!.Value).Distinct().ToList();
+        // O desconto de 100% não deixa linha de entrada: o atendimento dele também entra na leitura.
+        var descontos = (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.Data >= desde && r.Data <= dia && r.EstornadoEm == null && r.Desconto > 0)
+            .Select(r => new { r.Data, r.Desconto, r.AgendamentoId }), ct).ConfigureAwait(false)).ToList();
+        var ligados = linhas.Where(l => l.AgendamentoId is not null).Select(l => l.AgendamentoId!.Value).Concat(descontos.Select(x => x.AgendamentoId)).Distinct().ToList();
         var atendimentos = (await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => ligados.Contains(a.Id))
             .Select(a => new { a.Id, a.ProfissionalId, a.Data, a.Tipo, a.ConvenioId }), ct).ConfigureAwait(false))
             .ToDictionary(a => a.Id, a => new AtendimentoDoRecebimento(a.ProfissionalId, a.Data, a.Tipo, a.ConvenioId));
+
+        // Com filtro, o dinheiro é o dos atendimentos do filtro (v120); o que não tem atendimento é guardado para a tabela à parte.
+        var filtrado = TemFiltroDeAgenda(p);
+        var semAtendimento = linhas.Where(l => l.AgendamentoId is null).ToList();
+        if (filtrado)
+        {
+            var doFiltro = await AtendimentosDoFiltroAsync(ligados, p, ct).ConfigureAwait(false);
+            linhas = linhas.Where(l => l.AgendamentoId is { } id && doFiltro.Contains(id)).ToList();
+            descontos = descontos.Where(x => doFiltro.Contains(x.AgendamentoId)).ToList();
+        }
 
         var profIds = horarios.Select(h => h.A.ProfissionalId).Concat(ofertados.Keys.Select(k => k.Profissional)).Concat(atendimentos.Values.Select(a => a.ProfissionalId)).Distinct().ToList();
         var profs = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(x => profIds.Contains(x.Id)).Select(x => new { x.Id, x.Nome }), ct)
@@ -173,7 +190,7 @@ public sealed partial class CentralDeRelatorios
             new("Faltas", periodo.Faltas, TipoDaColuna.Inteiro, Pct(periodo.Faltas, periodo.Agendados) is { } pf ? $"{pf.ToString("0.0", PtBr)}% dos agendados" : "sem agendado"),
             new("Cancelamentos", periodo.Cancelados, TipoDaColuna.Inteiro, Pct(periodo.Cancelados, periodo.Agendados + periodo.Cancelados) is { } pc ? $"{pc.ToString("0.0", PtBr)}% dos marcados" : null),
             new("Encaixes", periodo.NaoCancelados.Count(h => h.A.Encaixe), TipoDaColuna.Inteiro),
-            new("Ocupação", periodo.Ocupacao, TipoDaColuna.Percentual, periodo.Ofertados == 0 ? "sem horário ofertado na grade" : $"{periodo.Agendados} de {Quantos(periodo.Ofertados, "horário ofertado", "horários ofertados")}"),
+            new("Ocupação", periodo.Ocupacao, TipoDaColuna.Percentual, periodo.Ofertados == 0 ? p.ProfissionalId is null ? "sem horário ofertado na grade" : "nenhum dia com marcação no período" : $"{periodo.Agendados} de {Quantos(periodo.Ofertados, "horário ofertado", "horários ofertados")}"),
             new("Faturado", periodo.Faturado, TipoDaColuna.Dinheiro, semValor > 0 ? Quantos(semValor, "atendimento sem valor", "atendimentos sem valor") : umDia ? $"{Dinheiro(acc.Faturado)} no mês até o dia" : "dos atendimentos realizados"),
             // Q15 (Chefe, 07/12/2026): o Recebido se divide em "no balcão" (o "Entrou no balcão" de Entradas e saídas) e "fora do balcão"
             // (Contas a receber, convênio, outra receita); as duas partes somam o total.
@@ -211,6 +228,7 @@ public sealed partial class CentralDeRelatorios
         porForma.Add(Linha("Convênio a faturar", ConvenioAFaturar(d), ConvenioAFaturar(acc), null));
         tabelas.Add(new TabelaDoRelatorio("Recebimentos por forma", [new ColunaDoRelatorio("Forma"), .. colunasValor], porForma,
             Linha("Total recebido", d.Recebido, acc.Recebido, acc.Recebido == 0 ? null : 100m)));
+        if (filtrado) tabelas.Add(ForaDoFiltro(semAtendimento, dia, desde));
 
         // Bloco 3. Frequência e ocupação.
         IReadOnlyList<object?> Item(string rotulo, Func<Corte, object?> valor, TipoDaColuna tipo) =>
@@ -267,8 +285,6 @@ public sealed partial class CentralDeRelatorios
             QtdValor("Total agendado", c => c.NaoCancelados, h => h.Previsao?.Valor)));
 
         // Bloco 8. Desconto e estorno.
-        var descontos = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.Data >= desde && r.Data <= dia && r.EstornadoEm == null && r.Desconto > 0)
-            .Select(r => new { r.Data, r.Desconto }), ct).ConfigureAwait(false);
         // v118 (A9): o desfazer (valor negativo) tira um da contagem, como já tira o valor.
         int EstornosQtd(Corte c) => Math.Max(0, c.Linhas.Where(l => l.Lancamento.Tipo == TipoDoLancamentoDoDia.Estorno).GroupBy(l => l.Lancamento.Id)
             .Sum(g => g.First().Lancamento.Valor < 0 ? -1 : 1));
@@ -333,7 +349,8 @@ public sealed partial class CentralDeRelatorios
                 ("Valor", TipoDaColuna.Dinheiro)),
             saidas.Select(l => (IReadOnlyList<object?>)Linha(Hora(l.Lancamento.Em, umDia), l.Lancamento.Descricao, l.Lancamento.Categoria, NomeDaForma(l.Lancamento.Forma),
                 l.Lancamento.LancadoPor, l.Lancamento.Valor)).ToList(),
-            Linha("Total", null, null, null, null, saidas.Sum(l => l.Lancamento.Valor)), "Nenhuma saída no período."));
+            Linha("Total", null, null, null, null, saidas.Sum(l => l.Lancamento.Valor)),
+            filtrado ? "Saída do balcão não tem profissional: veja na tabela “Fora do filtro” ou tire o filtro." : "Nenhuma saída no período."));
         var devedores = periodo.Realizados.Where(h => h.Previsao?.AReceber is > 0m).OrderBy(h => h.A.Data).ThenBy(h => h.A.Inicio).ToList();
         var nomesDosDevedores = await NomesDosPacientesAsync(devedores.Select(h => h.A.PacienteId), ct).ConfigureAwait(false);
         tabelas.Add(new TabelaDoRelatorio("A receber do período",
@@ -352,21 +369,22 @@ public sealed partial class CentralDeRelatorios
                 porDia, Linha("Total", periodo.Realizados.Count, periodo.Ocupacao, periodo.Faturado, periodo.Recebido)));
         }
 
-        var ponte = PonteDoRecebido(periodo, DoProprioPeriodo(periodo), DeAntes(periodo), AoMarcar(periodo) + Pacotes(periodo), EstornosValor(periodo),
-            p.ProfissionalId is null && p.TipoDeAtendimentoId is null && p.Pagamento == PagamentoDoRelatorio.Todos);
+        var ponte = PonteDoRecebido(periodo, DoProprioPeriodo(periodo), DeAntes(periodo), AoMarcar(periodo) + Pacotes(periodo), EstornosValor(periodo));
         var avisos = new List<string>
         {
             umDia ? $"Dia: {dia:dd/MM/yyyy}. Acumulado: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}." : $"Mês: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}.",
             "Ticket médio: faturado ÷ atendimentos realizados com valor maior que zero; sessão de pacote e convênio sem valor ficam fora.",
             "Segmentação: Primeira vez é o primeiro atendimento realizado do paciente; todo outro é Retorno (Retorno + Primeira vez = Total realizado). Particular, assistências (que são particulares), convênios e Pacote também somam o Total realizado.",
             "Faturado (produzido): o valor dos atendimentos realizados. No particular, a conta do atendimento (tabela ou ajuste); sessão de pacote, o preço do pacote ÷ sessões, quando a sessão foi usada; no convênio, o valor da guia ou, sem guia, o preço do convênio.",
-            "Ocupação: horários ocupados (agendados) ÷ horários ofertados na grade (sem bloqueio nem feriado). O encaixe conta como ocupado e não aumenta a oferta; pode passar de 100%. A falta ocupa; o cancelado libera.",
+            p.ProfissionalId is null
+                ? "Ocupação: horários ocupados (agendados) ÷ horários ofertados na grade (sem bloqueio nem feriado). O encaixe conta como ocupado e não aumenta a oferta; pode passar de 100%. A falta ocupa; o cancelado libera."
+                : FraseDaOcupacaoDoProfissional,
             "Frequência: Horários ofertados = Ocupados na grade + Vagos. Encaixes, sem horário e o que passa da oferta ficam à parte (Agendados = Ocupados na grade + Encaixes e fora da grade). Bloqueados ficam fora dos ofertados.",
             "Recebido: toda entrada do período pela data do recebimento (balcão, pacotes, Contas a receber, convênio e outras receitas), menos os estornos do período; saídas e transferências não entram. O \"Entrou\" da tela Entradas e saídas é só o do balcão.",
             "Receita por horário ofertado: o faturado ÷ os horários ofertados.",
             "Procedimento: a agenda não separa procedimento de exame; os dois estão em Exame.",
         };
-        if (p.ProfissionalId is not null) avisos.Add("O profissional filtra a agenda; o dinheiro do balcão (recebido, formas, saídas, antecipações) é o da clínica inteira.");
+        if (filtrado) avisos.Add(FraseDoDinheiroFiltrado);
         if (periodo.Saiu > 0) avisos.Add($"Saídas do balcão no período: {Dinheiro(periodo.Saiu)} (não abatem o recebido).");
 
         // RDO do mês (decisão do Chefe, 26/11/2026): sem a coluna Dia; cada bloco mostra só o "Mês" (o acumulado do período, até hoje
@@ -378,11 +396,10 @@ public sealed partial class CentralDeRelatorios
     /// v106 (dono, 02/12/2026: "Faturado 850 × Recebido 1.150" confundiu; a diferença era o pagamento de quem ainda estava em
     /// atendimento): a ponte, numa linha, do Faturado ao Recebido. Recebido = Faturado − o faturado que não teve entrada no período
     /// + o pago de atendimentos do período ainda não finalizados + o recebido de dias anteriores + o antecipado; os estornos e as
-    /// devoluções já estão descontados de cada parte. Com filtro de agenda o dinheiro é o da clínica inteira e a ponte não fecha: diz isso.
+    /// devoluções já estão descontados de cada parte. Com filtro de agenda, os dois lados são os do filtro e a ponte fecha igual.
     /// </summary>
-    private static string PonteDoRecebido(Corte c, decimal doProprioPeriodo, decimal deAntes, decimal antecipado, decimal estornos, bool semFiltro)
+    private static string PonteDoRecebido(Corte c, decimal doProprioPeriodo, decimal deAntes, decimal antecipado, decimal estornos)
     {
-        if (!semFiltro) return "Com filtro de profissional, tipo ou pagamento, o Faturado é o do filtro e o Recebido é o da clínica inteira; tire o filtro para ver a ponte.";
         var realizados = c.Realizados.Select(h => h.A.Id).ToHashSet();
         var dosRealizados = c.RecebidoDe(l => l.AgendamentoId is { } id && realizados.Contains(id));
         var naoFinalizados = doProprioPeriodo - dosRealizados;
@@ -513,36 +530,6 @@ public sealed partial class CentralDeRelatorios
                 forma ?? FormaNoBalcao.Pix, Math.Abs(m.Valor), m.RegistradoPorNome, SituacaoDoLancamento.Valido, null, null, null, estorno ? m.MotivoDoEstorno : null);
             return new EntradaOuSaida(m.Data, lancamento, AtendimentoDo(m.TituloId), null, ForaDoBalcao: true, OutraForma: forma is null);
         }).ToList();
-    }
-
-    /// <summary>
-    /// Os horários do horário da clínica por profissional e dia (v91): os ofertados (sem bloqueio nem feriado) e os bloqueados (por bloqueio ou feriado).
-    /// </summary>
-    private async Task<(Dictionary<(Guid Profissional, DateOnly Dia), int> Ofertados, Dictionary<(Guid Profissional, DateOnly Dia), int> Bloqueados)> OfertaDaGradeAsync(
-        DateOnly de, DateOnly ate, Guid? profissional, CancellationToken ct)
-    {
-        // v91: a grade dos profissionais saiu; a oferta de cada profissional ativo é o horário da clínica.
-        var ids = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Ativo && (profissional == null || p.Id == profissional)).Select(p => p.Id), ct)
-            .ConfigureAwait(false);
-        var agendas = (await CDML.Aplicacao.Recepcao.GradeDaClinica.DosProfissionaisAsync(Dados, ids, ct).ConfigureAwait(false)).Values.ToList();
-        var bloqueios = await Dados.ListarAsync(Dados.Ler<BloqueioDaAgenda>().Where(b => b.Ativo && b.De <= ate && b.Ate >= de), ct).ConfigureAwait(false);
-        var feriados = calendario is null
-            ? []
-            : Enumerable.Range(de.Year, ate.Year - de.Year + 1).SelectMany(calendario.FeriadosDoAno).Select(f => f.Data).ToHashSet();
-        var oferta = new Dictionary<(Guid, DateOnly), int>();
-        var bloqueados = new Dictionary<(Guid, DateOnly), int>();
-        foreach (var d in Dias(de, ate))
-        {
-            foreach (var ag in agendas)
-            {
-                var grade = ag.Horarios(d);
-                var livres = feriados.Contains(d) ? 0 : grade.Count(h => !bloqueios.Any(b => b.Cobre(ag.Id, d, h.Inicio, h.Fim)));
-                if (livres > 0) oferta[(ag.Id, d)] = livres;
-                if (grade.Count - livres > 0) bloqueados[(ag.Id, d)] = grade.Count - livres;
-            }
-        }
-
-        return (oferta, bloqueados);
     }
 
     private async Task<Dictionary<Guid, string>> NomesDosPacientesAsync(IEnumerable<Guid> ids, CancellationToken ct)

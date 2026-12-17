@@ -29,7 +29,11 @@ internal sealed class MapeamentoDaRegraDeRepasse : IEntityTypeConfiguration<Regr
 
 internal sealed class MapeamentoDoFechamentoDeRepasse : IEntityTypeConfiguration<FechamentoDeRepasse>
 {
-    /// <summary>Um fechamento por profissional e competência: o segundo envio (duplo clique, duas pessoas) é recusado no banco.</summary>
+    /// <summary>
+    /// Um fechamento do MÊS por profissional e competência: o segundo envio (duplo clique, duas pessoas) é recusado no banco. O
+    /// fechamento do dia (item 18) fica fora deste índice: o mesmo dia pode ter mais de um (o segundo leva só o que entrou depois), e
+    /// o mesmo atendimento duas vezes é recusado pelo índice da chave de origem dos itens.
+    /// </summary>
     public const string IndiceUmPorProfissionalEMes = "IX_FechamentosDeRepasse_UmPorProfissionalEMes";
 
     public void Configure(EntityTypeBuilder<FechamentoDeRepasse> b)
@@ -40,6 +44,7 @@ internal sealed class MapeamentoDoFechamentoDeRepasse : IEntityTypeConfiguration
         b.Property(f => f.EstornadoPorNome).HasMaxLength(200);
         b.Property(f => f.MotivoDoEstorno).HasMaxLength(500);
         b.Ignore(f => f.Vigente);
+        b.Ignore(f => f.EhDoDia);
         b.HasMany(f => f.Itens).WithOne().HasForeignKey(i => i.FechamentoId).OnDelete(DeleteBehavior.Restrict);
         b.Navigation(f => f.Itens).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
         b.HasMany(f => f.Producao).WithOne().HasForeignKey(i => i.FechamentoId).OnDelete(DeleteBehavior.Restrict);
@@ -47,9 +52,10 @@ internal sealed class MapeamentoDoFechamentoDeRepasse : IEntityTypeConfiguration
         b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(f => f.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Contraparte>().WithMany().HasForeignKey(f => f.ContraparteId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Titulo>().WithMany().HasForeignKey(f => f.TituloId).OnDelete(DeleteBehavior.Restrict);
-        // Só entre os que valem: o estornado fica guardado e não impede fechar a competência de novo.
-        b.HasIndex(f => new { f.ProfissionalId, f.Ano, f.Mes }).IsUnique().HasFilter("\"EstornadoEm\" IS NULL").HasDatabaseName(IndiceUmPorProfissionalEMes);
+        // Só entre os que valem e só no mês: o estornado fica guardado e não impede fechar a competência de novo; o do dia não conta.
+        b.HasIndex(f => new { f.ProfissionalId, f.Ano, f.Mes }).IsUnique().HasFilter("\"EstornadoEm\" IS NULL AND \"Dia\" IS NULL").HasDatabaseName(IndiceUmPorProfissionalEMes);
         b.HasIndex(f => new { f.Ano, f.Mes });
+        b.HasIndex(f => new { f.ProfissionalId, f.Dia });
         b.HasIndex(f => f.TituloId);
         Convencoes.Versionar(b);
         Convencoes.AplicarPadroes(b);

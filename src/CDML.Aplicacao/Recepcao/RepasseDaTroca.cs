@@ -114,11 +114,14 @@ public static class RepasseDaTroca
             && decimal.TryParse(b, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var valor)
             ? (saida, valor) : null;
 
-    /// <summary>O primeiro mês, a partir de hoje, em que o repasse do profissional ainda não foi fechado.</summary>
+    /// <summary>
+    /// O primeiro mês, a partir de hoje, em que o repasse do MÊS do profissional ainda não foi fechado. O fechamento do dia (item 18)
+    /// não fecha o mês: o ajuste vai ao fechamento do mês (ajuste não entra no repasse do dia).
+    /// </summary>
     public static async Task<(int Ano, int Mes)> CompetenciaAbertaAsync(IDadosDoFinanceiro dados, Guid profissionalId, DateOnly hoje, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(dados);
-        var fechados = (await dados.ListarAsync(dados.Ler<FechamentoDeRepasse>().Where(f => f.ProfissionalId == profissionalId && f.EstornadoEm == null)
+        var fechados = (await dados.ListarAsync(dados.Ler<FechamentoDeRepasse>().Where(f => f.ProfissionalId == profissionalId && f.Dia == null && f.EstornadoEm == null)
             .Select(f => new { f.Ano, f.Mes }), ct).ConfigureAwait(false)).Select(f => (f.Ano, f.Mes)).ToHashSet();
         var mes = new DateOnly(hoje.Year, hoje.Month, 1);
         while (fechados.Contains((mes.Year, mes.Month))) mes = mes.AddMonths(1);

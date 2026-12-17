@@ -41,7 +41,7 @@
             <div class="grade grade--2">
                 @if (f.Origem != nameof(OrigemDaRegra.Particular))
                 {
-                    <CampoEscolha Rotulo="Convênio" Id="rg-convenio" Opcoes="@([new(Todos, "Todos os convênios"), .. EscolhaDe(_opcoes?.Convenios)])" Valor="@(f.Convenio ?? Todos)" ValorChanged="v => f.Convenio = SemTodos(v)" Opcional="true" Procurar="Nome do convênio" Erro="@_rRegra?.Erro("Convenio")" />
+                    <CampoEscolha Rotulo="Convênio" Id="rg-convenio" Opcoes="@([new(Todos, "Todos os convênios"), .. ConveniosDaRegra()])" Valor="@(f.Convenio ?? Todos)" ValorChanged="v => TrocarConvenio(f, SemTodos(v))" Opcional="true" Procurar="Nome do convênio" Erro="@_rRegra?.Erro("Convenio")" />
                 }
                 <CampoEscolha Rotulo="Procedimento" Id="rg-procedimento" Opcoes="@([new(Todos, "Todos os procedimentos"), .. EscolhaDeProcedimento(f)])" Valor="@(f.Procedimento ?? Todos)" ValorChanged="v => f.Procedimento = SemTodos(v)" Opcional="true" Procurar="Nome ou código" Erro="@_rRegra?.Erro("Procedimento")" />
             </div>
@@ -57,7 +57,11 @@
                 }
             </div>
             <div class="grade grade--2">
-                @if (f.Origem != nameof(OrigemDaRegra.Particular))
+                @if (DoBalcao(f))
+                {
+                    <CampoSegmentado Rotulo="Calcular sobre" Id="rg-calculo" Opcoes="Calculos" @bind-Valor="f.Calculo" Dica="Este convênio não tem guia: o paciente paga no balcão e o repasse sai desse dinheiro." />
+                }
+                else if (f.Origem != nameof(OrigemDaRegra.Particular))
                 {
                     <CampoSegmentado Rotulo="Sobre" Id="rg-base" Opcoes="Bases" @bind-Valor="f.Base" Erro="@_rRegra?.Erro("Base")" Dica="Sobre o recebido, o repasse só entra depois de o convênio pagar." />
                 }
@@ -100,7 +104,7 @@
             }
             @if (regras.Count == 0)
             {
-                <EstadoVazio Titulo="Nenhuma regra de repasse" Texto="Sem regra, o atendimento fica fora do repasse do mês. A regra diz quanto o profissional recebe: percentual ou valor fixo, a partir de uma data." data-sem-regras />
+                <EstadoVazio Curto Titulo="Nenhuma regra de repasse" Texto="Sem regra, o atendimento fica fora do repasse do mês. A regra diz quanto o profissional recebe: percentual ou valor fixo, a partir de uma data." data-sem-regras />
                 break;
             }
             <ul class="lista-curta" data-lista-de-regras>
@@ -175,8 +179,8 @@
         var valor = f.Tipo == TipoDeRepasse.Percentual ? Formato.LerDinheiro(f.Percentual) : f.Fixo;
         var origem = Enum.TryParse<OrigemDaRegra>(f.Origem, out var o) ? o : OrigemDaRegra.Todas;
         _rRegra = await Servico.IncluirRegraAsync(new RegraDeRepasseInformada(ProfissionalId, origem == OrigemDaRegra.Particular ? null : Guid.TryParse(f.Convenio, out var c) ? c : null,
-            f.Procedimento, f.Tipo, valor, Enum.TryParse<BaseDoRepasse>(f.Base, out var b) ? b : null, f.VigenteDe, origem,
-            Enum.TryParse<CDML.Dominio.Recepcao.TipoDeAgendamento>(f.TipoDoAtendimento, out var ta) ? ta : null,
+            f.Procedimento, f.Tipo, valor, DoBalcao(f) ? BaseDoRepasse.Recebido : Enum.TryParse<BaseDoRepasse>(f.Base, out var b) ? b : null, f.VigenteDe, origem,
+            origem == OrigemDaRegra.Particular && Enum.TryParse<CDML.Dominio.Recepcao.TipoDeAgendamento>(f.TipoDoAtendimento, out var ta) ? ta : null,
             f.Calculo == nameof(CalculoDoParticular.Bruto) ? CalculoDoParticular.Bruto : CalculoDoParticular.Liquido));
         if (!_rRegra.Ok) return;
         Notificacoes.Sucesso(_rRegra.Mensagem);
@@ -202,13 +206,26 @@
 
     private static string? SemTodos(string? v) => string.IsNullOrEmpty(v) ? null : v;
 
-    private static List<OpcaoDeEscolha> EscolhaDe(IReadOnlyList<OpcaoDeLista>? lista) =>
-        [.. (lista ?? []).Select(o => new OpcaoDeEscolha(o.Id.ToString(), o.Rotulo, Apoio: o.Detalhe))];
+    /// <summary>O convênio escolhido não tem guia (cartão ou assistência): a regra dele vale no balcão, como a do particular.</summary>
+    private bool DoBalcao(FormularioDaRegra f) => f.Origem != nameof(OrigemDaRegra.Particular) && Guid.TryParse(f.Convenio, out var id) && _opcoes?.ConveniosDoBalcao.Contains(id) == true;
+
+    private List<OpcaoDeEscolha> ConveniosDaRegra() =>
+        [.. (_opcoes?.Convenios ?? []).Select(o => new OpcaoDeEscolha(o.Id.ToString(), o.Rotulo, Apoio: _opcoes!.ConveniosDoBalcao.Contains(o.Id) ? "Sem guia: paga no balcão" : o.Detalhe))];
+
+    /// <summary>Trocar o convênio tira o procedimento que deixou de valer (o tipo de atendimento, no convênio com guia).</summary>
+    private void TrocarConvenio(FormularioDaRegra f, string? convenio)
+    {
+        f.Convenio = convenio;
+        if (f.Procedimento is { } p && EscolhaDeProcedimento(f).All(o => o.Valor != p)) f.Procedimento = null;
+    }
 
     private List<OpcaoDeEscolha> EscolhaDeProcedimento(FormularioDaRegra f)
     {
         var origem = Enum.TryParse<OrigemDaRegra>(f.Origem, out var o) ? o : OrigemDaRegra.Todas;
-        return [.. (_opcoes?.Procedimentos ?? []).Where(p => p.ValePara(origem))
+        var doBalcao = DoBalcao(f);
+        // Com um convênio que gera guia escolhido, o tipo de atendimento não vale: nem aparece.
+        if (!doBalcao && origem != OrigemDaRegra.Particular && Guid.TryParse(f.Convenio, out _)) origem = OrigemDaRegra.Convenio;
+        return [.. (_opcoes?.Procedimentos ?? []).Where(p => doBalcao || p.ValePara(origem))
             .Select(p => new OpcaoDeEscolha(p.Codigo, p.Descricao, Apoio: p.Apoio, Grupo: GrupoDaOpcao(p.Grupo)))];
     }
 

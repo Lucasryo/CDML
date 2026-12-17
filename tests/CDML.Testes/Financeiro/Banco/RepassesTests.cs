@@ -155,7 +155,7 @@ public class RepassesTests
         });
         resumo.Profissionais.Should().Equal(
             new ProfissionalNoRepasse(c.Profissional, "Dra. Exemplo Repasse", null, 154m, SituacaoDoRepasse.AFechar, 0) { DoConvenio = 154m, Atendimentos = 2 },
-            new ProfissionalNoRepasse(c.OutroProfissional, "Dr. Exemplo Sem Regra", null, 0m, SituacaoDoRepasse.SemValor, 1));
+            new ProfissionalNoRepasse(c.OutroProfissional, "Dr. Exemplo Sem Regra", null, 0m, SituacaoDoRepasse.SemValor, 1) { SemRegraDoConvenio = 1 });
 
         var previa = await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 10);
         previa!.Situacao.Should().Be(SituacaoDoRepasse.AFechar);
@@ -167,7 +167,6 @@ public class RepassesTests
         previa.DeFora.Should().ContainSingle().Which.Should().Be(new ForaDoRepasse(MotivoDeFicarDeFora.AguardandoPagamento, 1, 80m,
             "R$ 80,00 em 1 guia ainda não foi pago pelo convênio. Entra no repasse do mês em que o convênio pagar."));
         previa.Impedimento.Should().BeNull();
-        previa.QuemRecebe.Should().BeEmpty("a médica já está ligada a um cadastro para pagamento");
         previa.Categorias.Should().BeEmpty("o plano inicial já traz a categoria de repasses");
         previa.Fechamento.Should().BeNull();
 
@@ -177,7 +176,6 @@ public class RepassesTests
         semRegra.RegraEmFrase.Should().Be("Sem regra de repasse vigente no fim de outubro de 2026.");
         semRegra.DeFora.Should().ContainSingle().Which.Frase.Should().Be("1 guia (R$ 150,00) sem regra de repasse para Consulta em consultório. Cadastre a regra no profissional (Equipe › Valores e repasse) para ela entrar.");
         semRegra.Impedimento.Should().Be("Não há valor de repasse a fechar neste mês.");
-        semRegra.QuemRecebe.Select(q => q.Rotulo).Should().Equal("Dra. Exemplo Repasse");
 
         var novembro = await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 11);
         novembro!.Impedimento.Should().Be("Novembro de 2026 ainda não terminou: o repasse fecha a partir de 01/12/2026.");
@@ -257,40 +255,36 @@ public class RepassesTests
     }
 
     [FatoComBanco]
-    public async Task Recusa_grava_nada_falta_de_vencimento_de_quem_recebe_ou_de_categoria_e_mes_que_nao_terminou()
+    public async Task Recusa_nao_grava_nada_nem_cadastro_e_o_fechamento_que_da_certo_liga_ao_cadastro_de_mesmo_nome()
     {
         var c = await CenarioAsync(ligarQuemRecebe: false);
         await using var a = c.A;
         await OutubroAsync(c);
         var titulosAntes = await a.Banco().Set<Titulo>().CountAsync();
         var trilhaAntes = await a.Banco().Set<RegistroDeAuditoria>().CountAsync();
+        var cadastrosAntes = await a.Banco().Set<Contraparte>().CountAsync();
         var repasses = () => a.Servico<IServicoDeRepasses>();
 
-        (await repasses().CalcularPreviaAsync(c.Profissional, 2026, 10))!.QuemRecebe.Select(q => q.Id).Should().Equal(c.QuemRecebe);
         (await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 10, null))).Campo.Should().Be("vencimento");
         (await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 10, new DateOnly(2026, 11, 11)))).Mensagem.Should().Be("O vencimento da conta a pagar não pode ser antes de hoje.");
-        var semQuem = await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 10, Vencimento));
-        semQuem.Campo.Should().Be("contraparte");
-        semQuem.Mensagem.Should().Be("Escolha quem recebe: Dra. Exemplo Repasse ainda não está ligado a um cadastro para pagamento.");
-        var paciente = await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 10, Vencimento, c.Paciente));
-        paciente.Campo.Should().Be("contraparte");
-        paciente.Mensagem.Should().Contain("não está cadastrado como profissional");
-        (await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 10, Vencimento, c.QuemRecebe, Guid.NewGuid()))).Campo.Should().Be("categoria");
-        (await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 11, Vencimento, c.QuemRecebe))).Mensagem.Should().StartWith("Novembro de 2026 ainda não terminou");
-        (await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.OutroProfissional, 2026, 10, Vencimento, c.QuemRecebe))).Mensagem.Should().Be("Não há valor de repasse a fechar neste mês.");
+        (await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 10, Vencimento, Guid.NewGuid()))).Campo.Should().Be("categoria");
+        (await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 11, Vencimento))).Mensagem.Should().StartWith("Novembro de 2026 ainda não terminou");
+        (await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.OutroProfissional, 2026, 10, Vencimento))).Mensagem.Should().Be("Não há valor de repasse a fechar neste mês.");
         (await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(Guid.NewGuid(), 2026, 10, Vencimento))).Motivo.Should().Be(MotivoDaFalha.NaoEncontrado);
 
         (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(0);
         (await a.Banco().Set<ItemDoFechamentoDeRepasse>().CountAsync()).Should().Be(0);
         (await a.Banco().Set<Titulo>().CountAsync()).Should().Be(titulosAntes);
+        (await a.Banco().Set<Contraparte>().CountAsync()).Should().Be(cadastrosAntes);
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync()).Should().Be(trilhaAntes, "recusa não deixa trilha de ato que não houve");
-        (await a.Banco().Set<ProfissionalDaClinica>().SingleAsync(p => p.Id == c.Profissional)).ContraparteId.Should().BeNull("a ligação com quem recebe só entra junto com o fechamento");
+        (await a.Banco().Set<ProfissionalDaClinica>().SingleAsync(p => p.Id == c.Profissional)).ContraparteId.Should().BeNull("a ligação só entra junto com o fechamento");
 
-        // Com quem recebe escolhido, fecha e o profissional fica ligado para as próximas vezes.
-        var fechado = await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 10, Vencimento, c.QuemRecebe));
+        // Já existe um único cadastro de profissional com o mesmo nome: o fechamento liga a ele, sem criar outro.
+        var fechado = await repasses().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 10, Vencimento));
         fechado.Sucesso.Should().BeTrue(fechado.Mensagem);
         (await a.Banco().Set<ProfissionalDaClinica>().SingleAsync(p => p.Id == c.Profissional)).ContraparteId.Should().Be(c.QuemRecebe);
         (await a.Banco().Set<Titulo>().SingleAsync(t => t.Origem == OrigemDoTitulo.Repasse)).ContraparteId.Should().Be(c.QuemRecebe);
+        (await a.Banco().Set<Contraparte>().CountAsync()).Should().Be(cadastrosAntes);
         (await a.Banco().Set<RegistroDeAuditoria>().SingleAsync(r => r.Acao == "profissional.ligado")).Resumo.Should().Be("Dra. Exemplo Repasse ligado ao cadastro Dra. Exemplo Repasse para receber repasses");
     }
 

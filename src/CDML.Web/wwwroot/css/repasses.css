@@ -25,7 +25,10 @@
 /* Lista de regras: a frase da regra quebra em vez de cortar ("faturado" e "recebido" não podem sumir na reticência). */
 .celula.repasses__regra > span { white-space: normal; overflow: visible; }
 
-/* Pé: o que falta para fechar (vencimento e, só quando o sistema não sabe, quem recebe e a categoria) e a ação principal. */
+/* O porquê, embaixo do selo da situação: quebra a linha em vez de empurrar a tabela para fora da tela. */
+.repasses__motivo { white-space: normal; margin-top: var(--esp-4); }
+
+/* Pé: o que falta para fechar (vencimento e, só quando o sistema não sabe, a categoria) e a ação principal. */
 .repasses__pe { display: flex; align-items: flex-start; gap: var(--esp-16); flex-wrap: wrap; }
 .repasses__pe .campo { flex: 1; min-width: var(--larg-200); max-width: var(--larg-280); }
 .repasses__pe .botao { margin-left: auto; margin-top: var(--esp-24); }
@@ -89,4 +92,31 @@
   .tabela-caixa .tabela[data-lote-prontos] tfoot tr.lote__total > td { height: auto; background: transparent; }
   .tabela-caixa .tabela[data-lote-prontos] tfoot tr.lote__total > td:first-child { flex: 1 1 auto; min-width: 0; }
   .tabela-caixa .tabela[data-lote-prontos] tfoot tr.lote__total > td.num { flex: 0 0 auto; text-align: right; font: var(--peso-numero) var(--texto-16)/var(--linha-16) var(--fonte-titulo); }
+}
+
+/* Repasse do dia (item 18 de financeiro-repasses.md): "Dia | Mês" e o dia com as setas no alto; no toque, tudo com 48 (lição 27),
+   inclusive os botões curtos das listas de fechamentos ("Reabrir o dia", "Ver o dia", "Contas a pagar"). */
+[data-escolha-do-dia] { flex-wrap: nowrap; align-items: center; }
+@media (pointer: coarse), (max-width: 1023px) {
+  [data-escolha-do-dia] .botao, [data-fechamentos-do-dia] .botao, [data-fechados-no-dia] .botao { min-height: var(--controle-48); min-width: var(--controle-48); }
+}
+@media (max-width: 767px) {
+  .barra-ferramentas[data-visao] { align-items: stretch; }
+  [data-escolha-do-dia] { width: 100%; }
+  [data-escolha-do-dia] .recepcao-dia { flex: 1 1 0; min-width: 0; }
+  [data-escolha-do-dia] .pagina__nav-dia { margin: 0; }
+}
+
+/* O calendário do dia abre pela direita do botão: à esquerda ele empurrava a página para o lado. No celular é folha. */
+[data-escolha-do-dia] .campo-data__painel { left: auto; right: 0; }
+
+@media (max-width: 767px) {
+  [data-escolha-do-dia] .campo-data__painel { left: 0; right: 0; }
+  /* A regra é uma frase: vai para baixo, na linha inteira; base e repasse ficam lado a lado. */
+  [data-linhas-do-dia] td[data-rotulo="Regra"] { grid-column: 1 / -1; order: 1; }
+  /* "· 1 fechado" desce inteiro, não parte no meio. */
+  [data-profissionais-do-dia] td .suave { white-space: nowrap; }
+  /* Fechamento: texto e valor na primeira linha, a ação embaixo. */
+  [data-fechamentos-do-dia] .lista-curta__linha--3, [data-fechados-no-dia] .lista-curta__linha--3 { grid-template-columns: minmax(0, 1fr) auto; }
+  [data-fechamentos-do-dia] .lista-curta__linha--3 > .botao, [data-fechados-no-dia] .lista-curta__linha--3 > .botao { grid-column: 1 / -1; justify-self: start; }
 }

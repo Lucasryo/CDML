@@ -105,6 +105,6 @@ public class ResumoDaGestaoTests
     {
         TiposDePendencia.Todos.Should().Contain([TiposDePendencia.GlosasComPrazo, TiposDePendencia.RepassesAFechar]);
         CDML.Web.Ligacoes.PainelSobreOMotor.Destino(TiposDePendencia.GlosasComPrazo).Endereco.Should().Be("faturamento/glosas");
-        CDML.Web.Ligacoes.PainelSobreOMotor.Destino(TiposDePendencia.RepassesAFechar).Endereco.Should().Be("repasses");
+        CDML.Web.Ligacoes.PainelSobreOMotor.Destino(TiposDePendencia.RepassesAFechar).Endereco.Should().Be("repasses?visao=mes", "a pendência é o mês que acabou: abre no Mês");
     }
 }

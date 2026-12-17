@@ -108,7 +108,11 @@ public static class EscolhaDoProcedimento
 }
 
 /// <summary>O que o formulário de regra oferece: profissionais ativos, convênios e procedimentos das tabelas de preço.</summary>
-public sealed record OpcoesDeRegraDeRepasse(IReadOnlyList<OpcaoDeLista> Profissionais, IReadOnlyList<OpcaoDeLista> Convenios, IReadOnlyList<OpcaoDeProcedimento> Procedimentos);
+public sealed record OpcoesDeRegraDeRepasse(IReadOnlyList<OpcaoDeLista> Profissionais, IReadOnlyList<OpcaoDeLista> Convenios, IReadOnlyList<OpcaoDeProcedimento> Procedimentos)
+{
+    /// <summary>Os convênios sem guia (pagam no balcão): a regra deles aceita tipo de atendimento e é calculada sobre o que entrou.</summary>
+    public IReadOnlyList<Guid> ConveniosDoBalcao { get; init; } = [];
+}
 
 // ═════════════ Repasse da competência ═════════════
 
@@ -121,7 +125,10 @@ public enum SituacaoDoRepasse
     Fechado = 2,
 
     /// <summary>Nada a fechar: só guias que ficaram de fora (sem regra ou à espera do convênio).</summary>
-    SemValor = 3
+    SemValor = 3,
+
+    /// <summary>No mês: tudo o que havia foi fechado por dia (item 18); fechar o mês não gera conta nova.</summary>
+    FechadoNoDia = 4
 }
 
 /// <summary>Um profissional na lista da competência.</summary>
@@ -129,6 +136,18 @@ public enum SituacaoDoRepasse
 /// <param name="GuiasSemRegra">Guias dele que ficaram de fora por falta de regra: pedem ação da gestora.</param>
 public sealed record ProfissionalNoRepasse(Guid ProfissionalId, string Nome, string? Especialidade, decimal Valor, SituacaoDoRepasse Situacao, int GuiasSemRegra)
 {
+    /// <summary>Quantos dos <see cref="GuiasSemRegra"/> são de convênio (os demais são do particular): a tela diz qual é.</summary>
+    public int SemRegraDoConvenio { get; init; }
+
+    /// <summary>Quantos atendimentos do particular são de antes de a regra dele começar (não são "sem regra": falta nada a cadastrar).</summary>
+    public int AntesDaRegra { get; init; }
+
+    /// <summary>O primeiro dia em que a regra do particular dele vale, quando há atendimento de antes dela.</summary>
+    public DateOnly? RegraDesde { get; init; }
+
+    /// <summary>Há valor a fechar, mas o cadastro para pagamento foi desativado: é o que ainda trava, dito na linha.</summary>
+    public bool CadastroDesativado { get; init; }
+
     /// <summary>O que veio do particular (balcão e pacotes), na prévia.</summary>
     public decimal DoParticular { get; init; }
 
@@ -137,6 +156,9 @@ public sealed record ProfissionalNoRepasse(Guid ProfissionalId, string Nome, str
 
     /// <summary>Atendimentos (particular, sessões e guias) que entram na prévia.</summary>
     public int Atendimentos { get; init; }
+
+    /// <summary>O que já foi fechado por dia neste mês (não entra de novo no mês: <see cref="Valor"/> é só o que falta).</summary>
+    public decimal FechadoNoDia { get; init; }
 }
 
 /// <summary>A competência inteira: os indicadores e a lista de profissionais com repasse.</summary>
@@ -156,7 +178,11 @@ public sealed record ResumoDosRepasses(
     int GuiasQueFicam,
     int GuiasSemRegra,
     int GuiasSemProfissionalCadastrado,
-    IReadOnlyList<ProfissionalNoRepasse> Profissionais);
+    IReadOnlyList<ProfissionalNoRepasse> Profissionais)
+{
+    /// <summary>A soma dos fechamentos do dia vigentes deste mês (item 18): já pagos ou a pagar, fora do "a fechar" do mês.</summary>
+    public decimal FechadoPorDia { get; init; }
+}
 
 /// <summary>Uma linha do "de onde veio": os atendimentos de um procedimento num convênio, pela mesma regra.</summary>
 /// <param name="Origem">O procedimento ("Consulta em consultório").</param>
@@ -175,7 +201,16 @@ public sealed record ForaDoRepasse(MotivoDeFicarDeFora Motivo, int Guias, decima
 }
 
 /// <summary>O fechamento já feito: quem, quando e a conta a pagar gerada.</summary>
-public sealed record RepasseFechado(Guid FechamentoId, DateTimeOffset FechadoEm, string FechadoPor, Guid TituloId, DateOnly? Vencimento);
+public sealed record RepasseFechado(Guid FechamentoId, DateTimeOffset FechadoEm, string FechadoPor, Guid TituloId, DateOnly? Vencimento)
+{
+    /// <summary>A conta a pagar passou do limite e espera a aprovação de quem pode aprovar.</summary>
+    public bool AguardaAprovacao { get; init; }
+
+    public bool Paga { get; init; }
+
+    /// <summary>A descrição da conta a pagar: é por ela que "Ver a conta a pagar" a acha.</summary>
+    public string? Conta { get; init; }
+}
 
 /// <summary>Um fechamento desta competência que foi estornado: continua à vista, com quem estornou e por quê.</summary>
 public sealed record RepasseEstornado(Guid FechamentoId, decimal Total, DateTimeOffset FechadoEm, string FechadoPor, DateTimeOffset EstornadoEm, string EstornadoPor, string Motivo);
@@ -185,7 +220,6 @@ public sealed record RepasseEstornado(Guid FechamentoId, decimal Total, DateTime
 /// </summary>
 /// <param name="RegraEmFrase">As regras vigentes no fim da competência, em uma frase.</param>
 /// <param name="Impedimento">Por que ainda não dá para fechar (mês não terminou, nada a fechar); nulo quando dá.</param>
-/// <param name="QuemRecebe">Vazio quando o profissional já está ligado a um cadastro para pagamento; senão, as opções para escolher.</param>
 /// <param name="Categorias">Vazio quando o plano de contas já tem a categoria de repasses; senão, as opções para escolher.</param>
 public sealed record PreviaDoRepasse(
     Guid ProfissionalId,
@@ -199,7 +233,6 @@ public sealed record PreviaDoRepasse(
     IReadOnlyList<ForaDoRepasse> DeFora,
     decimal Total,
     string? Impedimento,
-    IReadOnlyList<OpcaoDeLista> QuemRecebe,
     IReadOnlyList<OpcaoDeLista> Categorias,
     RepasseFechado? Fechamento)
 {
@@ -224,12 +257,17 @@ public sealed record PreviaDoRepasse(
     /// <summary>Os ajustes ainda não fechados (cancelam-se com motivo).</summary>
     public IReadOnlyList<AjusteNaTela> Ajustes { get; init; } = [];
 
+    /// <summary>Os fechamentos do dia vigentes do profissional neste mês (item 18): o que eles levaram não entra no mês.</summary>
+    public IReadOnlyList<FechamentoDoDia> FechadosNoDia { get; init; } = [];
+
+    public decimal TotalFechadoNoDia => FechadosNoDia.Sum(f => f.Total);
+
     /// <summary>Nome de cada convênio, para o demonstrativo.</summary>
     public IReadOnlyDictionary<Guid, string> Convenios { get; init; } = new Dictionary<Guid, string>();
 }
 
-/// <summary>O pedido de fechamento. Quem recebe e a categoria só vão quando o sistema ainda não sabe.</summary>
-public sealed record PedidoDeFechamentoDeRepasse(Guid ProfissionalId, int Ano, int Mes, DateOnly? Vencimento, Guid? ContraparteId = null, Guid? CategoriaId = null);
+/// <summary>O pedido de fechamento. A categoria só vai quando o plano de contas não tem a de repasses; quem recebe o sistema resolve sozinho.</summary>
+public sealed record PedidoDeFechamentoDeRepasse(Guid ProfissionalId, int Ano, int Mes, DateOnly? Vencimento, Guid? CategoriaId = null);
 
 /// <summary>
 /// Repasses aos profissionais (docs/decisoes/financeiro-repasses.md): regras cadastradas, a prévia da
@@ -295,4 +333,24 @@ public interface IServicoDeRepasses
 
     /// <summary>Cancela, com motivo, um ajuste que ainda não entrou em fechamento. Pede Financeiro.FecharRepasses.</summary>
     Task<Resultado> CancelarAjusteAsync(Guid ajusteId, string? motivo, CancellationToken ct = default);
+
+    // ── Repasse do dia (item 18): o particular atendido e pago no dia, pelo mesmo motor; o estorno é o mesmo EstornarFechamentoAsync ──
+
+    /// <summary>Os profissionais com particular no dia: o que falta fechar e o que já foi fechado. Pede Financeiro.Ver.</summary>
+    Task<ResumoDoDia> ResumirDiaAsync(DateOnly dia, CancellationToken ct = default);
+
+    /// <summary>O repasse de um profissional no dia; nulo quando o profissional não existe. Pede Financeiro.Ver.</summary>
+    Task<PreviaDoDia?> CalcularPreviaDoDiaAsync(Guid profissionalId, DateOnly dia, CancellationToken ct = default);
+
+    /// <summary>
+    /// Fecha o que falta do dia: grava as linhas e a conta a pagar no mesmo salvamento. Pode fechar o dia de hoje e fechar de novo
+    /// depois (só o que entrou depois). O mesmo atendimento nunca entra em dois fechamentos (dia ou mês). Pede Financeiro.FecharRepasses.
+    /// </summary>
+    Task<Resultado<Guid>> FecharDiaAsync(PedidoDeFechamentoDoDia pedido, CancellationToken ct = default);
+
+    /// <summary>A prévia do lote do dia (quem está pronto e quem fica de fora). Pede Financeiro.Ver; não grava nada.</summary>
+    Task<PreviaDoLoteDeRepasse> PreverLoteDoDiaAsync(DateOnly dia, CancellationToken ct = default);
+
+    /// <summary>Fecha o dia em lote, cada um pelo mesmo fechamento do individual (idempotente pela chave). Pede Financeiro.FecharRepasses.</summary>
+    Task<Resultado<ResultadoDoLoteDeRepasse>> FecharDiaEmLoteAsync(PedidoDeFechamentoDoDiaEmLote pedido, CancellationToken ct = default);
 }

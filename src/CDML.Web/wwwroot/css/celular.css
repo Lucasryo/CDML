@@ -233,6 +233,7 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .grade:has(> .indicador) .indicador__apoio, .grade:has(> .indicador) .indicador__rotulo { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
   .grade:has(> .indicador) > .indicador { border-left: 0; border-top: 0; }
   .grade:has(> .indicador) > .indicador:nth-child(even) { border-left: var(--traco-1) solid var(--cor-borda); }
+  .grade:has(> .indicador) > .indicador:nth-child(odd) { border-left: 0; }
   .grade:has(> .indicador) > .indicador:nth-child(n+3) { border-top: var(--traco-1) solid var(--cor-borda); }
 
   /* Filtros rápidos (pílulas com contagem): uma linha que rola, como as abas. */

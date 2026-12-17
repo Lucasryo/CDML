@@ -20,7 +20,7 @@ namespace CDML.Testes.Recepcao.CorrecaoDoAtendimentoNoBanco;
 /// v118 (A1), num PostgreSQL de verdade com dados fictícios: o dinheiro acompanha a correção do médico ou do paciente errado.
 /// Aqui o teste faz o papel da Clínica: chama o serviço, muda o agendamento e grava uma vez só.
 /// </summary>
-public class ContaNaCorrecaoNoBancoTests
+public partial class ContaNaCorrecaoNoBancoTests
 {
     private static void Gestora(Cenario c) =>
         c.A.Usuario.Entrar("Renata Gestora", [.. UsuarioFalso.TodasAsPermissoes, PermissoesDaRecepcao.AjustarValorDoAtendimento, PermissoesDaRecepcao.DarDesconto,
@@ -239,7 +239,9 @@ public class ContaNaCorrecaoNoBancoTests
 
         await CorrigirAsync(c, Medico(c, ag, c.Profissional, certo));
         (await a.Banco().Set<AjusteDeRepasse>().AsNoTracking().SingleAsync()).Valor.Should().Be(-60m);
-        (await repasses.CalcularPreviaAsync(certo, 2026, 11))!.Producao.Where(l => l.AgendamentoId == ag).Sum(l => l.Valor).Should().Be(50m, "o médico certo recebe o dele");
+        var doCerto = (await repasses.CalcularPreviaAsync(certo, 2026, 11))!;
+        doCerto.Producao.Should().NotContain(l => l.AgendamentoId == ag, "enquanto está no repasse do outro, não entra em dois (v120)");
+        doCerto.ParticularDeFora.Should().ContainSingle().Which.Frase.Should().Contain("Reabra aquele fechamento");
 
         // Corrigiu de volta (errou na correção): o desconto volta.
         await CorrigirAsync(c, Medico(c, ag, certo, c.Profissional));

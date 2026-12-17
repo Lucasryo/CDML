@@ -691,3 +691,10 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - Texto longo é o `AreaDeTexto` do Design (`@bind-Valor`, ou `Valor` + `ValorChanged` para efeito colateral); campo de uma linha é o `CampoTexto` ou `@bind:get`/`@bind:set` com `@bind:event="oninput"`. `@oninput` à mão em campo não passa (`CampoQueOServidorNaoRegravaTests`).
   - Robô de digitação com rede lenta atrasa a conexão do Blazor por um script de início (WebSocket com atraso nas duas mãos), digita no MEIO de um texto longo e conta quantas vezes o campo em foco foi regravado: tem de ser zero.
 - Como provar: `FullyQualifiedName~CursorNoTextoLongo`; com o `value="@x"` + `@oninput` de antes, o laudo e a evolução caem ("e b" fica no meio e o resto vai para o fim, com o campo regravado a cada tecla).
+
+## 106. Filtro com "Todos" que só aparece em branco: depois de escolher, não há como voltar
+- O que aconteceu (v120): em Relatórios, escolhido um profissional, a opção "Todos" sumia da lista. `CampoSelecao` só desenha a
+  "escolha" enquanto não há valor (certo num formulário, errado num filtro). Para ver a clínica inteira de novo, só saindo da tela.
+- Por que não apareceu antes: nenhum teste nem robô tirava o filtro que tinha posto.
+- Regra: filtro com "Todos"/"Todas" usa `Limpavel="true"`; robô de filtro escolhe um valor E volta para Todos, conferindo o total.
+- Como provar: `FullyQualifiedName~Rdo_filtrado`; sem o `Limpavel`, o último passo cai em "did not find some options".

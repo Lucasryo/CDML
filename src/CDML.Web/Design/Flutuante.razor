@@ -17,13 +17,13 @@
 else if (Aberto)
 {
     <div class="sobreposto" @onkeydown="TeclaAsync" data-mov="camada">
-        @if (!EhDialogo) {<button type="button" class="veu" tabindex="-1" aria-label="Fechar" @onclick="FecharAsync"></button>}
+        @if (!EhDialogo) {<button type="button" class="veu" tabindex="-1" aria-label="@RotuloDoFechar" @onclick="FecharAsync"></button>}
         else {<div class="veu"></div>}
         <section class="@Tipo" role="@(EhDialogo ? "alertdialog" : "dialog")" aria-modal="true" tabindex="-1" aria-labelledby="@(Id)-t" @ref="_caixa" data-flutuante="@Id" data-mov-caixa="@(Tipo.StartsWith("lateral", StringComparison.Ordinal) ? "lateral" : "modal")" @attributes="Atributos">
             <header class="flutua__cab">
                 @if (Miniatura is not null) {<span class="flutua__miniatura" aria-hidden="true">@Miniatura</span>}
                 <div class="flutua__titulos">@if (Selos is null) {<h2 class="t-20" id="@(Id)-t">@Titulo</h2>} else {<div class="linha linha--quebra g-8"><h2 class="t-20" id="@(Id)-t">@Titulo</h2>@Selos</div>}@if (Subtitulo is not null) {<p>@Subtitulo</p>}@if (Apoio is not null) {<div class="flutua__apoio">@Apoio</div>}</div>
-                @if (!EhDialogo) {<span class="flutua__fechar"><Botao Tipo="icone" Icone="fechar" RotuloAcessivel="Fechar" Dica="Fechar (Esc)" OnClick="FecharAsync" /></span>}
+                @if (!EhDialogo) {<span class="flutua__fechar"><Botao Tipo="icone" Icone="fechar" RotuloAcessivel="@RotuloDoFechar" Dica="@($"{RotuloDoFechar} (Esc)")" OnClick="FecharAsync" /></span>}
             </header>
             <div class="flutua__corpo">@ChildContent</div>
             @if (Rodape is not null) {<footer class="flutua__pe" id="@($"{Id}-pe")"><MaisAcoes Alvo="@($"{Id}-pe")" /><CascadingValue Name="NoRodape" Value="true" IsFixed="true">@Rodape</CascadingValue></footer>}
@@ -34,6 +34,11 @@ else if (Aberto)
 @code {
     [Parameter] public bool Aberto { get; set; }
     [Parameter] public EventCallback OnFechar { get; set; }
+    /// <summary>
+    /// O nome do X do cabeçalho (e do véu). "Fechar" por padrão; o pop-out cuja ação principal começa com "Fechar" (o repasse:
+    /// "Fechar o dia", "Fechar e gerar conta a pagar") usa "Voltar à lista", para a mesma palavra não ter dois sentidos (v120).
+    /// </summary>
+    [Parameter] public string RotuloDoFechar { get; set; } = "Fechar";
     [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
     [Parameter] public string? Subtitulo { get; set; }
     [Parameter] public string Tipo { get; set; } = "lateral";
