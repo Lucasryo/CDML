@@ -162,9 +162,40 @@ else
         if (firstRender && AbaNaUrl == "contas") Nav.NavigateTo("configuracao/a-clinica/recebimentos", replace: true);
     }
 
-    private async Task CarregarAsync()
+    private bool _buscando;
+
+    /// <summary>A busca não passa pelo "carregando": trocar a lista pelo esqueleto tiraria o campo (e o foco) na primeira letra.
+    /// Uma leitura por vez (o banco não lê em paralelo): o que foi digitado durante ela é lido em seguida.</summary>
+    private async Task BuscarAsync(string termo)
+    {
+        _busca = termo;
+        if (_buscando) return;
+        _buscando = true;
+        try
+        {
+            string lido;
+            do
+            {
+                lido = _busca;
+                await LerAsync();
+                StateHasChanged();
+            }
+            while (lido != _busca && _aba == "contrapartes");
+        }
+        finally
+        {
+            _buscando = false;
+        }
+    }
+
+    private Task CarregarAsync()
     {
         _estado = EstadoDaLeitura.Carregando;
+        return LerAsync();
+    }
+
+    private async Task LerAsync()
+    {
         try
         {
             switch (_aba)
@@ -200,7 +231,6 @@ else
     }
 
     private Task TrocarAsync(string aba) { _aba = aba; return CarregarAsync(); }
-    private Task BuscarAsync(string termo) { _busca = termo; return CarregarAsync(); }
 
     private void Limpar(string tipo)
     {

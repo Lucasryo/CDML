@@ -26,6 +26,8 @@ internal sealed class RepassesDoDiaFalso(IRelogio relogio) : IRepassesDoDia, IRe
     private IRepasses _mes = null!;
 
     public bool ChegaOutroDepoisDeFechar { get; set; }
+    /// <summary>Linhas do dia sem valor, com o motivo que o serviço diria.</summary>
+    public List<ProfissionalNoDia> SemValor { get; } = [];
     /// <summary>A conta do fechamento nasce acima do limite e espera aprovação.</summary>
     public bool ContaAguarda { get; set; }
     public List<DateOnly> Lidos { get; } = [];
@@ -53,7 +55,7 @@ internal sealed class RepassesDoDiaFalso(IRelogio relogio) : IRepassesDoDia, IRe
         lock (_trava)
         {
             Lidos.Add(dia);
-            var linhas = _nomes.Keys.Select(p => Profissional(p, dia)).Where(p => p.AFechar > 0 || p.Fechado > 0).ToList();
+            var linhas = _nomes.Keys.Select(p => Profissional(p, dia)).Where(p => p.AFechar > 0 || p.Fechado > 0).Concat(SemValor).ToList();
             return Task.FromResult(new ResumoDoDia(dia, linhas.Sum(l => l.AFechar), linhas.Sum(l => l.Fechado), linhas.Count(l => l.AFechar > 0), null, linhas));
         }
     }
@@ -72,7 +74,7 @@ internal sealed class RepassesDoDiaFalso(IRelogio relogio) : IRepassesDoDia, IRe
             if (!_nomes.TryGetValue(profissionalId, out var nome)) return Task.FromResult<PreviaDoDia?>(null);
             var linhas = _aFechar.Where(x => x.Prof == profissionalId && x.Dia == dia).Select(x => x.Linha).ToList();
             return Task.FromResult<PreviaDoDia?>(new PreviaDoDia(profissionalId, nome, null, dia, "Regra do particular: 50% do líquido.", linhas, linhas.Sum(l => l.Valor), [],
-                linhas.Count == 0 ? "Não há valor de repasse a fechar neste dia." : null, [], [],
+                linhas.Count == 0 ? "Não há valor de repasse a fechar neste dia." : null, [],
                 _fechados.Where(x => x.Prof == profissionalId && x.F.Dia == dia).Select(x => x.F).OrderByDescending(f => f.FechadoEm).ToList(),
                 _reabertos.Where(x => x.Prof == profissionalId && x.Dia == dia).Select(x => x.E).ToList()));
         }

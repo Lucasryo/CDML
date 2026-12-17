@@ -266,6 +266,9 @@ public sealed class ProfissionalDaClinica
         ContraparteId = contraparteId;
     }
 
+    /// <summary>Liga o cadastro para pagamento do repasse sem mexer no resto nem revalidar o que veio de antes.</summary>
+    public void LigarCadastroDePagamento(Guid contraparteId) => ContraparteId = contraparteId;
+
     public ProfissionalDaGuia ParaGuia() => new(Nome, Conselho, NumeroNoConselho, UfDoConselho, Cbo, ContraparteId);
 
     /// <summary>

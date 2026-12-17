@@ -147,7 +147,7 @@ public class RepassesDoDiaTelaTests : ContextoDasTelas
             "Consulta particularPaciente A · recibo 1 R$180,00 50% do líquido do particular R$90,00",
             "Consulta particularPaciente B · recibo 2 R$180,00 50% do líquido do particular R$90,00");
         t.Find("#rd-vencimento").GetAttribute("value").Should().Be("12/11/2026", "o vencimento vem sugerido: o próprio dia");
-        t.FindAll("#rd-quem, #rd-categoria").Should().BeEmpty("quem recebe e a categoria só aparecem quando o sistema não sabe");
+        t.FindAll("#rd-quem, #rd-categoria").Should().BeEmpty("quem recebe ninguém escolhe, e a categoria só aparece quando o sistema não sabe");
         t.FindAll("[data-fechamentos-do-dia], [data-acao=reabrir-o-dia]").Should().BeEmpty();
 
         t.Find("[data-acao=fechar-o-dia]").Click();
@@ -206,6 +206,24 @@ public class RepassesDoDiaTelaTests : ContextoDasTelas
         var lote = t.Find("[data-acao=abrir-lote-do-dia]");
         lote.Travado().Should().BeTrue();
         t.Markup.Should().Contain("Não há nada a fechar neste dia.");
+    }
+
+    [Fact]
+    public void Dia_em_que_ninguem_tem_valor_diz_o_motivo_e_so_lista_quando_pedem()
+    {
+        UsarOFalso();
+        _dia.SemValor.Add(new ProfissionalNoDia(Guid.NewGuid(), "Dra. Bia Sem Valor", null, 0m, 0m, 0, 0) { Motivo = "1 sem regra de repasse", MotivoPrincipal = MotivoDoParticularDeFora.SemRegra });
+        _dia.SemValor.Add(new ProfissionalNoDia(Guid.NewGuid(), "Dr. Edu Sem Valor", null, 0m, 0m, 0, 0) { Motivo = "1 sem pagamento no balcão", MotivoPrincipal = MotivoDoParticularDeFora.AguardandoPagamento });
+        Nav.NavigateTo("repasses?visao=dia&dia=2026-11-10");
+        var t = RenderComponent<Tela>();
+        Esperar(t, () => t.FindAll("[data-dia-sem-valor]").Count == 1);
+
+        Texto(t.Find("[data-dia-sem-valor]")).Should().Contain("Nada a fechar em 10/11/2026").And.Contain("1 profissional com atendimento sem regra de repasse");
+        t.FindAll("[data-profissionais-do-dia]").Should().BeEmpty("sem valor no dia, a lista de zerados não aparece sozinha");
+
+        NaFila(t, () => t.Find("[data-acao=ver-sem-valor]").Click());
+        Esperar(t, () => t.FindAll("[data-profissionais-do-dia]").Count == 1);
+        t.FindAll("[data-motivo]").Select(Texto).Should().Equal("· 1 sem regra de repasse", "· 1 sem pagamento no balcão");
     }
 
     [Fact]

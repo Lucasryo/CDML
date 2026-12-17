@@ -10,8 +10,8 @@
 @inject Dialogos Dialogos
 @inject ILogger<RepasseDoDiaDoProfissional> Log
 @* O repasse de um profissional num dia (docs/decisoes/financeiro-repasses.md, item 18), no pop-out grande: as linhas que entram,
-   o vencimento já sugerido (o próprio dia, ou hoje se o dia passou), quem recebe e a categoria só quando o sistema não sabe (como
-   no mês), os fechamentos do dia com quem e quando, e "Reabrir o dia" (o mesmo estorno do mês, com motivo), aberto NO LUGAR: nunca
+   o vencimento já sugerido (o próprio dia, ou hoje se o dia passou), a categoria só quando o sistema não sabe (como no mês;
+   quem recebe o fechamento resolve sozinho), os fechamentos do dia com quem e quando, e "Reabrir o dia" (o mesmo estorno do mês, com motivo), aberto NO LUGAR: nunca
    pop-out sobre pop-out. A tela só desenha: o cálculo e as recusas vêm do serviço. Fechar e reabrir pedem Financeiro.FecharRepasses. *@
 
 <Flutuante Aberto="ProfissionalId is not null" OnFechar="FecharAsync" Id="repasse-do-dia" Tipo="modal modal--acao modal--detalhe"
@@ -82,20 +82,20 @@
                             <Aviso Tipo="@(f.MotivoDoParticular is MotivoDoParticularDeFora.SemRegra or MotivoDoParticularDeFora.EmRepasseDeOutro ? "atencao" : "info")" data-fora="@f.Motivo" data-fora-particular="@f.MotivoDoParticular">@f.Frase</Aviso>
                         }
 
+                        @if (d.DeFora.Any(f => f.MotivoDoParticular == MotivoDoParticularDeFora.SemRegra))
+                        {
+                            <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Href="@($"configuracao/equipe?profissional={d.ProfissionalId}&aba=valores")" data-acao="regra-do-profissional">Cadastrar a regra de @d.Nome</Botao></div>
+                        }
+
                         @if (d.Total != 0 && d.Impedimento is not null)
                         {
                             <Aviso data-impedimento>@d.Impedimento</Aviso>
                         }
                         else if (d.Total > 0 && PodeFechar)
                         {
-                            @if (_rFechar is { Ok: false } recusa && (recusa.Erros.Count == 0 || recusa.Erro("Dia") is not null)) {<Aviso Tipo="erro" data-recusa>@(recusa.Erro("Dia") ?? recusa.Mensagem)</Aviso>}
+                            @if (_rFechar is { Ok: false } recusa && recusa.Erro("Vencimento") is null && recusa.Erro("Categoria") is null) {<Aviso Tipo="erro" data-recusa>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
                             <div class="grade grade--3" data-campos-do-fechamento>
                                 <CampoData Rotulo="Vencimento da conta a pagar" Id="rd-vencimento" @bind-Valor="_vencimento" Erro="@_rFechar?.Erro("Vencimento")" />
-                                @if (d.QuemRecebe.Count > 0 || _rFechar?.Erro("Contraparte") is not null)
-                                {
-                                    <CampoEscolha Rotulo="Quem recebe" Id="rd-quem" Opcoes="@EscolhaDe(d.QuemRecebe)" Escolha="Escolha quem recebe" Procurar="Nome ou documento" @bind-Valor="_quemRecebe" Erro="@_rFechar?.Erro("Contraparte")"
-                                                  Dica="@(d.QuemRecebe.Count == 0 ? "Cadastre o profissional em Cadastros, como quem recebe pagamentos." : "Fica ligado ao profissional para os próximos repasses.")" />
-                                }
                                 @if (d.Categorias.Count > 0 || _rFechar?.Erro("Categoria") is not null)
                                 {
                                     <CampoSelecao Rotulo="Categoria no plano de contas" Id="rd-categoria" Opcoes="@Opcoes(d.Categorias)" @bind-Valor="_categoria" Erro="@_rFechar?.Erro("Categoria")" />
@@ -170,7 +170,6 @@
     private readonly Leitura<PreviaDoDia?> _detalhe = new();
     private (Guid Id, DateOnly Dia)? _lido;
     private DateOnly? _vencimento;
-    private string? _quemRecebe;
     private string? _categoria;
     private ResultadoDaAcao? _rFechar;
     private FechamentoDoDia? _reabrindo;
@@ -186,7 +185,7 @@
         if (_lido == (id, Dia)) return Task.CompletedTask;
         _lido = (id, Dia);
         _vencimento = CDML.Web.Ligacoes.FormularioDoRepasseDoDia.VencimentoSugerido(Dia, Relogio.Hoje);
-        _quemRecebe = null; _categoria = null; _rFechar = null; _reabrindo = null;
+        _categoria = null; _rFechar = null; _reabrindo = null;
         return CarregarAsync();
     }
 
@@ -199,7 +198,7 @@
     private async Task FecharDiaAsync()
     {
         if (_detalhe.Dado is not { } d || ProfissionalId is not { } id) return;
-        var pedido = new PedidoDeFechamentoDoDia(id, Dia, _vencimento, Guid.TryParse(_quemRecebe, out var quem) ? quem : null, Guid.TryParse(_categoria, out var categoria) ? categoria : null);
+        var pedido = new PedidoDeFechamentoDoDia(id, Dia, _vencimento, Guid.TryParse(_categoria, out var categoria) ? categoria : null);
         // Sem vencimento não há o que confirmar: a frase volta junto do campo.
         if (_vencimento is { } vencimento &&
             !await Dialogos.ConfirmarAsync($"Fechar o dia {Formato.Data(Dia)} de {d.Nome}",
@@ -207,7 +206,7 @@
         _rFechar = await Servico.FecharDiaAsync(pedido);
         if (!_rFechar.Ok) return;
         var (mensagem, novo) = (_rFechar.Mensagem, _rFechar.Id);
-        _rFechar = null; _quemRecebe = null; _categoria = null;
+        _rFechar = null; _categoria = null;
         await OnMudou.InvokeAsync();
         await CarregarAsync();
         var aguarda = _detalhe.Dado?.Fechamentos.Any(f => f.FechamentoId == novo && f.AguardaAprovacao) == true;
@@ -236,7 +235,4 @@
     }
 
     private static IReadOnlyList<Opcao> Opcoes(IReadOnlyList<OpcaoDeLista>? lista) => (lista ?? []).Select(o => new Opcao(o.Id.ToString(), o.Detalhe is null ? o.Rotulo : $"{o.Rotulo} · {o.Detalhe}")).ToList();
-
-    private static List<OpcaoDeEscolha> EscolhaDe(IReadOnlyList<OpcaoDeLista>? lista) =>
-        [.. (lista ?? []).Select(o => new OpcaoDeEscolha(o.Id.ToString(), o.Rotulo, Apoio: o.Detalhe))];
 }

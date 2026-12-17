@@ -36,8 +36,7 @@ public sealed partial class ServicoDeRepasses
         }
 
         var ids = resumo.Profissionais.Select(p => p.ProfissionalId).ToList();
-        var ligados = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => ids.Contains(p.Id) && p.ContraparteId != null).Select(p => p.Id), ct).ConfigureAwait(false))
-            .ToHashSet();
+        var desativados = await ComCadastroDesativadoAsync(ids, ct).ConfigureAwait(false);
         var temCategoria = await CategoriaDeRepassesAsync(ct).ConfigureAwait(false) is not null;
         var fechados = (await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.Ano == ano && f.Mes == mes && f.Dia == null && f.EstornadoEm == null)
             .Select(f => new { f.ProfissionalId, f.FechadoPorNome, f.FechadoEm }), ct).ConfigureAwait(false)).ToDictionary(f => f.ProfissionalId);
@@ -67,15 +66,14 @@ public sealed partial class ServicoDeRepasses
                             : "Sem valor a fechar neste mês."));
                     break;
                 default:
-                    if (!ligados.Contains(p.ProfissionalId))
+                    if (desativados.TryGetValue(p.ProfissionalId, out var desativado))
                     {
-                        deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.Valor, MotivoDeFicarForaDoLote.SemQuemRecebe,
-                            "Ainda não está ligado a um cadastro para pagamento: feche pelo repasse dele, escolhendo quem recebe."));
+                        deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.Valor, MotivoDeFicarForaDoLote.CadastroDesativado, desativado));
                     }
                     else if (!temCategoria)
                     {
                         deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.Valor, MotivoDeFicarForaDoLote.SemCategoria,
-                            "O plano de contas não tem a categoria de repasses: feche pelo repasse dele, escolhendo a categoria."));
+                            "O plano de contas não tem a categoria de repasses: abra o repasse na lista e escolha a categoria."));
                     }
                     else
                     {

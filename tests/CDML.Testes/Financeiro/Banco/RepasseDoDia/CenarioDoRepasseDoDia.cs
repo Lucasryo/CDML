@@ -17,7 +17,7 @@ namespace CDML.Testes.Financeiro.Banco.RepasseDoDia;
 /// <summary>
 /// O cenário do repasse do dia (docs/decisoes/financeiro-repasses.md, item 18) num PostgreSQL de verdade, dados fictícios. Hoje é
 /// quinta, 12/11/2026. A consulta particular custa R$ 350,00. A Dra. Exemplo Dia tem 40% do particular (R$ 140,00 por consulta); o
-/// Dr. Exemplo Sem Regra não tem regra. Os dois já estão ligados a um cadastro para pagamento.
+/// Dr. Exemplo Sem Regra não tem regra. Os dois já estão ligados a um cadastro para pagamento (menos quando o teste pede sem).
 /// </summary>
 internal sealed class CenarioDoRepasseDoDia : IAsyncDisposable
 {
@@ -45,7 +45,7 @@ internal sealed class CenarioDoRepasseDoDia : IAsyncDisposable
 
     public IServicoDeRepasses Repasses => A.Servico<IServicoDeRepasses>();
 
-    public static async Task<CenarioDoRepasseDoDia> CriarAsync()
+    public static async Task<CenarioDoRepasseDoDia> CriarAsync(bool semCadastroDePagamento = false)
     {
         var a = await AmbienteComBanco.CriarAsync(Hoje);
         var c = new CenarioDoRepasseDoDia(a);
@@ -53,10 +53,10 @@ internal sealed class CenarioDoRepasseDoDia : IAsyncDisposable
         c.Gaveta = await a.ContaAsync("Gaveta da recepção", TipoDeContaFinanceira.CaixaFisico, 100m);
         c.ContaDoBanco = await a.ContaAsync("Banco · conta movimento");
         await a.EspecialidadesDoCatalogoAsync();
-        c.QuemRecebe = await a.ContraparteAsync(MedicaNaGuia.Nome, TipoDeContraparte.Profissional);
-        var quemRecebeOOutro = await a.ContraparteAsync("Dr. Exemplo Sem Regra", TipoDeContraparte.Profissional);
+        Guid? daMedica = semCadastroDePagamento ? null : c.QuemRecebe = await a.ContraparteAsync(MedicaNaGuia.Nome, TipoDeContraparte.Profissional);
+        Guid? quemRecebeOOutro = semCadastroDePagamento ? null : await a.ContraparteAsync("Dr. Exemplo Sem Regra", TipoDeContraparte.Profissional);
         c.Medica = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional(MedicaNaGuia.Nome, MedicaNaGuia.Conselho,
-            MedicaNaGuia.NumeroNoConselho, MedicaNaGuia.UfDoConselho, MedicaNaGuia.Cbo, "Clínica geral", c.QuemRecebe))).Valor;
+            MedicaNaGuia.NumeroNoConselho, MedicaNaGuia.UfDoConselho, MedicaNaGuia.Cbo, "Clínica geral", daMedica))).Valor;
         c.SemRegra = (await a.Servico<IServicoDeCadastrosDoFaturamento>().CriarProfissionalAsync(new DadosDoProfissional("Dr. Exemplo Sem Regra", "CRM", "720002", "SP", "225125",
             "Clínica geral", quemRecebeOOutro))).Valor;
         a.Usuario.Entrar("Renata Gestora", PermissoesDoGestor);

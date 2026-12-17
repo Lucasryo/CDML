@@ -9,7 +9,7 @@ namespace CDML.Aplicacao.Financeiro.Servicos;
 /// O repasse do dia (docs/decisoes/financeiro-repasses.md, item 18): o particular atendido e pago num dia, fechado pelo MESMO motor
 /// do mês (<see cref="MotorDoRepasseParticular.CalcularDoDia"/>). O mesmo atendimento nunca entra em dois fechamentos: as chaves já
 /// fechadas (dia ou mês) ficam de fora do cálculo, e o banco recusa a chave repetida. As peças são as do mês (produção, sessões,
-/// abatimentos, quem recebe, competência da conta, gravação e trilha); aqui só muda o recorte do dia. O lote do dia está em
+/// abatimentos, quem recebe (ServicoDeRepasses.QuemRecebe.cs), competência da conta, gravação e trilha); aqui só muda o recorte do dia. O lote do dia está em
 /// ServicoDeRepasses.LoteDoDia.cs.
 /// </summary>
 public sealed partial class ServicoDeRepasses
@@ -27,6 +27,7 @@ public sealed partial class ServicoDeRepasses
         var ids = comMovimento.ToList();
         var profissionais = ids.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => ids.Contains(p.Id)), ct).ConfigureAwait(false);
         var regras = ids.Count == 0 ? [] : await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => ids.Contains(r.ProfissionalId)), ct).ConfigureAwait(false);
+        var desativados = await ComCadastroDesativadoAsync(ids, ct).ConfigureAwait(false);
         var linhas = new List<ProfissionalNoDia>();
         foreach (var p in profissionais)
         {
@@ -37,7 +38,12 @@ public sealed partial class ServicoDeRepasses
                 continue;
             }
 
-            linhas.Add(new ProfissionalNoDia(p.Id, p.Nome, null, calculo.Total, fechado, Atendimentos(calculo.Producao), quantos));
+            var semValor = calculo.Total <= 0 && fechado == 0;
+            linhas.Add(new ProfissionalNoDia(p.Id, p.Nome, null, calculo.Total, fechado, Atendimentos(calculo.Producao), quantos)
+            {
+                Motivo = calculo.Total > 0 ? desativados.ContainsKey(p.Id) ? "cadastro para pagamento desativado" : null : semValor ? PorQueSemValor(calculo) : null,
+                MotivoPrincipal = semValor && calculo.ParticularDeFora.Count > 0 ? calculo.ParticularDeFora.Min(x => x.Motivo) : null,
+            });
         }
 
         var aFechar = linhas.Where(l => l.AFechar > 0).ToList();
@@ -61,11 +67,11 @@ public sealed partial class ServicoDeRepasses
         var fechamentos = FechamentosDoDia(doDia, contas);
         var calculo = await CalcularDoDiaAsync(profissional.Id, dia, regras, ct).ConfigureAwait(false);
         var impedimento = FechamentoDeRepasse.ImpedimentoDoDia(dia, Hoje)
-            ?? (calculo.Total > 0 ? null : calculo.Total < 0 ? FraseDiaNegativo : fechamentos.Count > 0 ? FraseTudoFechadoNoDia : FraseNadaAFecharNoDia);
-        var (quemRecebe, categorias) = await OpcoesParaPagarAsync(profissional, ct).ConfigureAwait(false);
+            ?? (calculo.Total > 0 ? await CadastroDesativadoAsync(profissional, ct).ConfigureAwait(false) : calculo.Total < 0 ? FraseDiaNegativo : fechamentos.Count > 0 ? FraseTudoFechadoNoDia : FraseNadaAFecharNoDia);
+        var categorias = await CategoriasParaPagarAsync(ct).ConfigureAwait(false);
         return new PreviaDoDia(profissional.Id, profissional.Nome, null, dia, RegraEmFrase(regras, convenios, dia, $"em {dia:dd/MM/yyyy}"),
             calculo.Producao.OrderBy(l => l.Data).ThenBy(l => l.Detalhe, StringComparer.Ordinal).ToList(), calculo.Total, ParticularDeFora(calculo.ParticularDeFora, "dia", profissional.Nome),
-            impedimento, quemRecebe, categorias, fechamentos, Estornados(doDia));
+            impedimento, categorias, fechamentos, Estornados(doDia));
     }
 
     public Task<Resultado<Guid>> FecharDiaAsync(PedidoDeFechamentoDoDia pedido, CancellationToken ct = default) =>
@@ -150,7 +156,7 @@ public sealed partial class ServicoDeRepasses
             throw new RegraVioladaException(PedidoDeFechamentoEmLote.FraseValorMudou, "profissionais");
         }
 
-        var (contraparteId, categoriaId) = await QuemRecebeECategoriaAsync(profissional, pedido.ContraparteId, pedido.CategoriaId, ct).ConfigureAwait(false);
+        var (contraparteId, categoriaId) = await QuemRecebeECategoriaAsync(profissional, pedido.CategoriaId, ct).ConfigureAwait(false);
         var competencia = await CompetenciaDaContaAsync(dia.Year, dia.Month, "dia", ct).ConfigureAwait(false);
         var fechamento = FechamentoDeRepasse.FecharDia(profissional.Id, dia, calculo, contraparteId, Hoje, Autor, Agora);
         try
@@ -203,6 +209,24 @@ public sealed partial class ServicoDeRepasses
             .Select(a => a.ProfissionalId).Distinct(), ct).ConfigureAwait(false);
         var sessoes = await pacotes.RealizadasAsync(dia, dia, null, ct).ConfigureAwait(false);
         return [.. doBalcao, .. semPagamento, .. sessoes.Where(s => s.PacotePago).Select(s => s.ProfissionalId)];
+    }
+
+    /// <summary>Por que o dia de um profissional está sem valor, curto, para a linha da lista.</summary>
+    private static string PorQueSemValor(CalculoDeRepasse calculo)
+    {
+        if (calculo.Total < 0)
+        {
+            return "estorno maior que o recebido";
+        }
+
+        var motivos = calculo.ParticularDeFora.GroupBy(x => x.Motivo).OrderBy(g => g.Key).Select(g => g.Key switch
+        {
+            MotivoDoParticularDeFora.SemRegra => $"{g.Count()} sem regra de repasse",
+            MotivoDoParticularDeFora.AguardandoPagamento => $"{g.Count()} sem pagamento no balcão",
+            MotivoDoParticularDeFora.AguardandoAtendimento => $"{g.Count()} {Plural.Palavra(g.Count(), "pago", "pagos")} sem atendimento",
+            _ => $"{g.Count()} no repasse de outro profissional",
+        }).ToList();
+        return motivos.Count == 0 ? "o repasse calculado é zero" : string.Join(" · ", motivos);
     }
 
     /// <summary>Atendimentos (particular, um por atendimento) e sessões que entram: a mesma contagem da lista do mês.</summary>

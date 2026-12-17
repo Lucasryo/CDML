@@ -11,8 +11,8 @@ public enum MotivoDeFicarForaDoLote
     /// <summary>Nada a fechar: só atendimentos sem regra, à espera do pagamento, ou ajuste que zera o valor.</summary>
     SemValor = 2,
 
-    /// <summary>O profissional ainda não está ligado a um cadastro para pagamento: fecha-se pelo repasse dele, escolhendo quem recebe.</summary>
-    SemQuemRecebe = 3,
+    /// <summary>O cadastro para pagamento ligado ao profissional foi desativado: reativa-se em Clientes e fornecedores.</summary>
+    CadastroDesativado = 3,
 
     /// <summary>O plano de contas não tem a categoria de repasses: fecha-se um a um, escolhendo a categoria.</summary>
     SemCategoria = 4,

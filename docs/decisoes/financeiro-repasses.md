@@ -55,9 +55,12 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
     a do plano de contas com o papel "Repasses" (o plano inicial já traz em 5.01), vencimento informado no
     fechamento e levado ao próximo dia útil, competência = a do repasse (ou o mês de hoje, se aquela já foi
     fechada no financeiro, como no recebível do convênio). A alçada de aprovação vale como em qualquer conta.
-13. **O que o sistema não sabe, pergunta**: profissional sem cadastro para pagamento, ou plano de contas sem a
-    categoria de repasses, fazem a tela pedir "quem recebe" e "categoria" em branco. Quem recebe fica ligado ao
-    profissional para as próximas vezes, no mesmo salvamento.
+13. **Quem recebe o sistema resolve** (v120, 17/12/2026): quem fecha não escolhe. Se o profissional ainda não tem
+    cadastro para pagamento, o próprio fechamento (dia, mês e os dois lotes) liga o único cadastro ativo do tipo
+    Profissional com o mesmo nome, ou cria um com o nome dele (o cadastro de profissional não guarda CPF nem CNPJ).
+    Cadastro, ligação, conta a pagar e trilha entram no mesmo salvamento. Só trava o cadastro ligado que foi
+    desativado, dito na linha antes de confirmar. Só a categoria é perguntada, quando o plano de contas não tem a de
+    repasses.
 14. **Estorno do fechamento** (14/11/2026): com motivo obrigatório, por quem pode fechar. O fechamento não se
     apaga: fica marcado com quem estornou, quando e por quê, e as linhas dele ficam guardadas, marcadas como
     estornadas. No **mesmo salvamento**, a conta a pagar é cancelada pelo cancelamento de título que o motor já
@@ -92,7 +95,7 @@ recebido, com vigência. O fechamento do repasse mostra de onde veio cada valor 
     - **Nunca duas vezes o mesmo atendimento**, nem dia com dia nem dia com mês. A aplicação tira do cálculo as chaves já
       fechadas; o banco recusa a chave repetida pelo índice único de chave de origem das linhas (o que já existia). O índice
       "um fechamento por profissional e mês" passa a valer só para o fechamento do mês (filtro `"Dia" IS NULL`).
-    - **A conta a pagar do dia**: a mesma do mês (origem Repasse, quem recebe, categoria 5.01, trilha no mesmo salvamento), com
+    - **A conta a pagar do dia**: a mesma do mês (origem Repasse, cadastro do profissional, categoria 5.01, trilha no mesmo salvamento), com
       a chave `repasse:{profissional}:{aaaa-mm-dd}:{fechamento}`. A do mês continua `repasse:{profissional}:{aaaa-mm}`.
     - **Vencimento**: obrigatório e não antes de hoje (a mesma regra do mês). A tela sugere o próprio dia, ou hoje se o dia já
       passou.
@@ -181,7 +184,7 @@ Da entrega do mês:
   para fechar. Um botão principal por vista ("Fechar e gerar conta a pagar"; na outra, "Nova regra"), que fica
   ocupado enquanto roda. Fechar pede confirmação. Desfazer é o estorno: ação secundária no repasse fechado,
   num diálogo que pede o motivo (erro junto do campo; a recusa por conta paga aparece em frase, com a saída). Erro em frase junto do
-  campo (vencimento, quem recebe, categoria, campos da regra). Carregando, vazio e falha com caras diferentes.
+  campo (vencimento, categoria, campos da regra). Carregando, vazio e falha com caras diferentes.
   A tela diz a verdade: "Fechado" não é "pago" (o aviso diz que a conta segue em Contas a pagar), e mês que não
   terminou mostra por que não fecha em vez de oferecer o botão.
 - 🛠️ **DX** — A regra mora no domínio (`MotorDeRepasse`, `RegraDeRepasse`, `FechamentoDeRepasse`), com teste sem
@@ -203,8 +206,8 @@ Da entrega do mês:
   glosada espera o recurso terminar (acatado: guia paga; em parte ou negado: até a gestora dar como perda). A base é o
   pago no retorno mais o recuperado no recurso; o que virou perda não gera repasse.
 - **Aviso** de repasse a fechar no painel e na contagem do menu (regra de UX 6): não entrou.
-- **Ligar o profissional ao cadastro para pagamento** continua sem campo na tela de Profissionais; a ligação
-  acontece no primeiro fechamento.
+- **Trocar o cadastro para pagamento ligado** não tem campo na tela de Profissionais; a ligação é feita pelo
+  primeiro fechamento e o documento (CPF ou CNPJ) entra depois, em Clientes e fornecedores.
 - **Papel "Repasses" em plano de contas que já existia**: instalação criada antes desta entrega tem a conta 5.01
   sem o papel; a tela pede a categoria a cada fechamento até existir um jeito de marcar o papel.
 - Se o registro no conselho de um profissional for alterado no cadastro, as guias antigas (com o registro

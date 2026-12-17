@@ -136,6 +136,12 @@ public enum SituacaoDoRepasse
 /// <param name="GuiasSemRegra">Guias dele que ficaram de fora por falta de regra: pedem ação da gestora.</param>
 public sealed record ProfissionalNoRepasse(Guid ProfissionalId, string Nome, string? Especialidade, decimal Valor, SituacaoDoRepasse Situacao, int GuiasSemRegra)
 {
+    /// <summary>Quantos dos <see cref="GuiasSemRegra"/> são de convênio (os demais são do particular): a tela diz qual é.</summary>
+    public int SemRegraDoConvenio { get; init; }
+
+    /// <summary>Há valor a fechar, mas o cadastro para pagamento foi desativado: é o que ainda trava, dito na linha.</summary>
+    public bool CadastroDesativado { get; init; }
+
     /// <summary>O que veio do particular (balcão e pacotes), na prévia.</summary>
     public decimal DoParticular { get; init; }
 
@@ -208,7 +214,6 @@ public sealed record RepasseEstornado(Guid FechamentoId, decimal Total, DateTime
 /// </summary>
 /// <param name="RegraEmFrase">As regras vigentes no fim da competência, em uma frase.</param>
 /// <param name="Impedimento">Por que ainda não dá para fechar (mês não terminou, nada a fechar); nulo quando dá.</param>
-/// <param name="QuemRecebe">Vazio quando o profissional já está ligado a um cadastro para pagamento; senão, as opções para escolher.</param>
 /// <param name="Categorias">Vazio quando o plano de contas já tem a categoria de repasses; senão, as opções para escolher.</param>
 public sealed record PreviaDoRepasse(
     Guid ProfissionalId,
@@ -222,7 +227,6 @@ public sealed record PreviaDoRepasse(
     IReadOnlyList<ForaDoRepasse> DeFora,
     decimal Total,
     string? Impedimento,
-    IReadOnlyList<OpcaoDeLista> QuemRecebe,
     IReadOnlyList<OpcaoDeLista> Categorias,
     RepasseFechado? Fechamento)
 {
@@ -256,8 +260,8 @@ public sealed record PreviaDoRepasse(
     public IReadOnlyDictionary<Guid, string> Convenios { get; init; } = new Dictionary<Guid, string>();
 }
 
-/// <summary>O pedido de fechamento. Quem recebe e a categoria só vão quando o sistema ainda não sabe.</summary>
-public sealed record PedidoDeFechamentoDeRepasse(Guid ProfissionalId, int Ano, int Mes, DateOnly? Vencimento, Guid? ContraparteId = null, Guid? CategoriaId = null);
+/// <summary>O pedido de fechamento. A categoria só vai quando o plano de contas não tem a de repasses; quem recebe o sistema resolve sozinho.</summary>
+public sealed record PedidoDeFechamentoDeRepasse(Guid ProfissionalId, int Ano, int Mes, DateOnly? Vencimento, Guid? CategoriaId = null);
 
 /// <summary>
 /// Repasses aos profissionais (docs/decisoes/financeiro-repasses.md): regras cadastradas, a prévia da

@@ -75,7 +75,7 @@ public sealed class RepassesDoDiaDaPrevia : IRepassesDoDia
             if (_pessoas.FirstOrDefault(p => p.Id == profissionalId) is not { } p) return null;
             var aFechar = AFechar(p.Id, dia).Select(i => i.Linha).ToList();
             var impedimento = FechamentoDeRepasse.ImpedimentoDoDia(dia, _relogio.Hoje) ?? (aFechar.Count == 0 ? "Não há valor de repasse a fechar neste dia." : null);
-            return new PreviaDoDia(p.Id, p.Nome, p.Especialidade, dia, "Regra do particular: 50% do líquido.", aFechar, aFechar.Sum(l => l.Valor), [], impedimento, [], [],
+            return new PreviaDoDia(p.Id, p.Nome, p.Especialidade, dia, "Regra do particular: 50% do líquido.", aFechar, aFechar.Sum(l => l.Valor), [], impedimento, [],
                 Vigentes(p.Id, dia).OrderByDescending(f => f.FechadoEm).ToList(),
                 _estornados.Where(e => e.Profissional == p.Id && e.Dia == dia).Select(e => e.Estorno).ToList());
         }

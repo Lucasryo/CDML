@@ -22,9 +22,7 @@ public sealed partial class ServicoDeRepasses
 
         var resumo = await ResumirDiaAsync(dia, ct).ConfigureAwait(false);
         var ids = resumo.Profissionais.Select(p => p.ProfissionalId).ToList();
-        var ligados = ids.Count == 0
-            ? []
-            : (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => ids.Contains(p.Id) && p.ContraparteId != null).Select(p => p.Id), ct).ConfigureAwait(false)).ToHashSet();
+        var desativados = await ComCadastroDesativadoAsync(ids, ct).ConfigureAwait(false);
         var temCategoria = await CategoriaDeRepassesAsync(ct).ConfigureAwait(false) is not null;
 
         var prontos = new List<RepasseProntoNoLote>();
@@ -43,15 +41,14 @@ public sealed partial class ServicoDeRepasses
                         : "Sem valor a fechar neste dia: confira em Repasses o que ficou de fora."));
                     break;
                 default:
-                    if (!ligados.Contains(p.ProfissionalId))
+                    if (desativados.TryGetValue(p.ProfissionalId, out var desativado))
                     {
-                        deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.AFechar, MotivoDeFicarForaDoLote.SemQuemRecebe,
-                            "Ainda não está ligado a um cadastro para pagamento: feche pelo repasse dele, escolhendo quem recebe."));
+                        deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.AFechar, MotivoDeFicarForaDoLote.CadastroDesativado, desativado));
                     }
                     else if (!temCategoria)
                     {
                         deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.AFechar, MotivoDeFicarForaDoLote.SemCategoria,
-                            "O plano de contas não tem a categoria de repasses: feche pelo repasse dele, escolhendo a categoria."));
+                            "O plano de contas não tem a categoria de repasses: abra o repasse na lista e escolha a categoria."));
                     }
                     else
                     {

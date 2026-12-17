@@ -140,13 +140,13 @@ public sealed class RepassesDaPrevia : IRepasses
                 var abertos = _doDia?.AbertosNoMes(p.Id, ano, mes) ?? [];
                 return doDia.Count == 0 && abertos.Count == 0 ? null : new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes,
                     abertos.Count > 0 ? SituacaoDoRepasse.AFechar : SituacaoDoRepasse.FechadoNoDia, p.Regra, [], [], abertos.Sum(l => l.Valor),
-                    FechamentoDeRepasse.ImpedimentoDeData(ano, mes, _hoje), [], [], null) { FechadosNoDia = doDia, Producao = abertos };
+                    FechamentoDeRepasse.ImpedimentoDeData(ano, mes, _hoje), [], null) { FechadosNoDia = doDia, Producao = abertos };
             }
             IReadOnlyList<RepasseEstornado> estornados = _estornados.TryGetValue(p.Id, out var lista) ? lista.ToList() : [];
             return _fechados.TryGetValue(p.Id, out var fechado)
-                ? new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.Fechado, p.Regra, p.Origens, [], p.Total, null, [], [], fechado)
+                ? new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.Fechado, p.Regra, p.Origens, [], p.Total, null, [], fechado)
                     { Estornados = estornados, Producao = p.Producao, TotalDoConvenio = p.Origens.Sum(o => o.Valor), FechadosNoDia = doDia }
-                : new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.AFechar, p.Regra, p.Origens, p.DeFora, p.Total, null, [], [], null)
+                : new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.AFechar, p.Regra, p.Origens, p.DeFora, p.Total, null, [], null)
                     { Estornados = estornados, Producao = p.Producao, TotalDoConvenio = p.Origens.Sum(o => o.Valor), Ajustes = p.Ajustes, FechadosNoDia = doDia };
         }
     }

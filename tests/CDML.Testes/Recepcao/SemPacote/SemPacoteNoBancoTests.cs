@@ -83,8 +83,7 @@ public class SemPacoteNoBancoTests
             new DateOnly(2026, 1, 1), OrigemDaRegra.Particular));
         regra.Sucesso.Should().BeTrue(regra.Mensagem);
         a.Relogio.Hoje = new DateOnly(2026, 12, 2);
-        var quemRecebe = await a.ContraparteAsync("Dra. Exemplo Delta", CDML.Dominio.Cadastros.TipoDeContraparte.Profissional);
-        var fechou = await repasses.FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 11, new DateOnly(2026, 12, 10), quemRecebe));
+        var fechou = await repasses.FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 11, new DateOnly(2026, 12, 10)));
         fechou.Sucesso.Should().BeTrue(fechou.Mensagem);
         var repassado = await a.Banco().Set<ItemDaProducaoNoFechamento>().AsNoTracking().Where(i => i.AgendamentoId == id).SumAsync(i => i.Valor);
         repassado.Should().Be(40m);

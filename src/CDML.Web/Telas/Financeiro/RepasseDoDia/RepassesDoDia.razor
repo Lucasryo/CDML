@@ -1,5 +1,6 @@
 @namespace CDML.Web.Telas.Financeiro
 @using CDML.Aplicacao.Financeiro
+@using MotivoDoParticularDeFora = CDML.Dominio.Financeiro.MotivoDoParticularDeFora
 @inject IRepassesDoDia Servico
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject ILogger<RepassesDoDia> Log
@@ -19,7 +20,8 @@
             break;
         default:
             var r = _resumo.Dado!;
-            @if (r.Profissionais.Count > 0)
+            var semValorNoDia = r.Profissionais.Count > 0 && r.Profissionais.All(p => p.Situacao == SituacaoDoRepasse.SemValor);
+            @if (r.Profissionais.Count > 0 && !semValorNoDia)
             {
                 <FaixaDeIndicadores Colunas="3" Rotulo="Indicadores do repasse do dia">
                     <Indicador Rotulo="Repasse do dia" Apoio="@Formato.Quantos(r.Profissionais.Count, "profissional", "profissionais")" Indice="0"><Valor Quantia="r.AFechar + r.Fechado" Tamanho="medio" /></Indicador>
@@ -36,6 +38,14 @@
                 <EstadoVazio Titulo="@($"Nenhum repasse em {Formato.Data(Dia)}")" Texto="O repasse do dia vem do particular atendido e pago no próprio dia. Neste dia, não há nenhum." data-dia-vazio />
                 break;
             }
+            @if (semValorNoDia)
+            {
+                @* Dia sem valor: o motivo primeiro; a lista de profissionais zerados só a pedido. *@
+                <EstadoVazio Titulo="@($"Nada a fechar em {Formato.Data(Dia)}")" Texto="@PorQueNoDia(r.Profissionais)" data-dia-sem-valor>
+                    <Acoes><Botao OnClick="() => _verSemValor = !_verSemValor" data-acao="ver-sem-valor">@(_verSemValor ? "Esconder os profissionais" : "Ver os profissionais")</Botao></Acoes>
+                </EstadoVazio>
+                if (!_verSemValor) break;
+            }
             <div class="tabela-caixa"><div class="tabela-rolagem">
                 <table class="tabela tabela--clicavel" data-profissionais-do-dia data-tabela-rotulada>
                     <caption class="so-leitor">Repasse de cada profissional em @Formato.Data(Dia)</caption>
@@ -49,7 +59,7 @@
                                 <td class="num" data-rotulo="Atendimentos">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
                                 <td class="num forte" data-rotulo="A fechar" data-a-fechar><Valor Quantia="p.AFechar" /></td>
                                 <td class="num" data-rotulo="Fechado no dia" data-fechado-no-dia><Valor Quantia="p.Fechado" /></td>
-                                <td><Selo Texto="@RotuloDaSituacao(p.Situacao)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.AFechar > 0 && p.Fechamentos > 0) {<span class="t-12 suave"> · @Formato.Quantos(p.Fechamentos, "fechado", "fechados")</span>}else if (p.Fechamentos > 1) {<span class="t-12 suave"> · @Formato.Quantos(p.Fechamentos, "fechamento", "fechamentos")</span>}</td>
+                                <td><Selo Texto="@RotuloDaSituacao(p.Situacao)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.AFechar > 0 && p.Fechamentos > 0) {<span class="t-12 suave"> · @Formato.Quantos(p.Fechamentos, "fechado", "fechados")</span>}else if (p.Fechamentos > 1) {<span class="t-12 suave"> · @Formato.Quantos(p.Fechamentos, "fechamento", "fechamentos")</span>}@if (p.Motivo is { } motivo) {<span class="t-12 suave" data-motivo> · @motivo</span>}</td>
                             </tr>
                         }
                     </tbody>
@@ -78,6 +88,7 @@
     private readonly Leitura<ResumoDoDia> _resumo = new();
     private DateOnly? _lido;
     private Guid? _escolhido;
+    private bool _verSemValor;
 
     /// <summary>Outro dia: fecha o detalhe e relê.</summary>
     protected override Task OnParametersSetAsync()
@@ -85,6 +96,7 @@
         if (_lido == Dia) return Task.CompletedTask;
         _lido = Dia;
         _escolhido = null;
+        _verSemValor = false;
         return CarregarAsync();
     }
 
@@ -97,6 +109,20 @@
 
     private Task<RespostaDoLote> FecharLoteAsync(LoteDosRepasses.Pedido p) =>
         Servico.FecharDiaEmLoteAsync(new PedidoDeFechamentoDoDiaEmLote(Dia, p.Vencimento, p.Profissionais, p.Chave, p.Valores));
+
+    private static string PorQueNoDia(IReadOnlyList<ProfissionalNoDia> profissionais)
+    {
+        var partes = profissionais.GroupBy(p => p.MotivoPrincipal).OrderBy(g => g.Key ?? (MotivoDoParticularDeFora)int.MaxValue).Select(g =>
+            Formato.Quantos(g.Count(), "profissional", "profissionais") + g.Key switch
+            {
+                MotivoDoParticularDeFora.SemRegra => " com atendimento sem regra de repasse",
+                MotivoDoParticularDeFora.AguardandoPagamento => " com atendimento sem pagamento no balcão",
+                MotivoDoParticularDeFora.AguardandoAtendimento => " com pagamento de atendimento que ainda não aconteceu",
+                MotivoDoParticularDeFora.EmRepasseDeOutro => " com atendimento no repasse de outro profissional",
+                _ => " com repasse zero",
+            });
+        return $"{string.Join("; ", partes)}.";
+    }
 
     internal static string RotuloDaSituacao(SituacaoDoRepasse s) => s switch
     {

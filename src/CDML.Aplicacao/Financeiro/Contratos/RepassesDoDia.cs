@@ -12,6 +12,12 @@ namespace CDML.Aplicacao.Financeiro;
 public sealed record ProfissionalNoDia(Guid ProfissionalId, string Nome, string? Especialidade, decimal AFechar, decimal Fechado, int Atendimentos, int Fechamentos)
 {
     public SituacaoDoRepasse Situacao => AFechar > 0 ? SituacaoDoRepasse.AFechar : Fechado > 0 ? SituacaoDoRepasse.Fechado : SituacaoDoRepasse.SemValor;
+
+    /// <summary>Em frase, por que está sem valor (ou o que trava o fechamento); nulo quando não há o que explicar.</summary>
+    public string? Motivo { get; init; }
+
+    /// <summary>O motivo que junta os profissionais quando o dia inteiro está sem valor.</summary>
+    public MotivoDoParticularDeFora? MotivoPrincipal { get; init; }
 }
 
 /// <summary>O dia inteiro: os indicadores e os profissionais com particular atendido e pago no dia.</summary>
@@ -37,7 +43,6 @@ public sealed record FechamentoDoDia(Guid FechamentoId, DateOnly Dia, decimal To
 /// <param name="Total">A soma de <paramref name="AFechar"/>: o valor do próximo fechamento do dia.</param>
 /// <param name="DeFora">O particular do dia que fica de fora, por motivo, em frase (sem regra, à espera do pagamento).</param>
 /// <param name="Impedimento">Por que não dá para fechar agora (dia que não chegou, nada a fechar); nulo quando dá.</param>
-/// <param name="QuemRecebe">Vazio quando o profissional já está ligado a um cadastro para pagamento; senão, as opções.</param>
 /// <param name="Categorias">Vazio quando o plano de contas já tem a categoria de repasses; senão, as opções.</param>
 /// <param name="Fechamentos">Os fechamentos vigentes do dia, do mais recente ao mais antigo.</param>
 /// <param name="Estornados">Os fechamentos do dia que foram estornados, com quem, quando e por quê.</param>
@@ -51,7 +56,6 @@ public sealed record PreviaDoDia(
     decimal Total,
     IReadOnlyList<ForaDoRepasse> DeFora,
     string? Impedimento,
-    IReadOnlyList<OpcaoDeLista> QuemRecebe,
     IReadOnlyList<OpcaoDeLista> Categorias,
     IReadOnlyList<FechamentoDoDia> Fechamentos,
     IReadOnlyList<RepasseEstornado> Estornados)
@@ -61,9 +65,9 @@ public sealed record PreviaDoDia(
     public SituacaoDoRepasse Situacao => Total > 0 ? SituacaoDoRepasse.AFechar : Fechamentos.Count > 0 ? SituacaoDoRepasse.Fechado : SituacaoDoRepasse.SemValor;
 }
 
-/// <summary>O pedido de fechamento do dia. Quem recebe e a categoria só vão quando o sistema ainda não sabe.</summary>
+/// <summary>O pedido de fechamento do dia. A categoria só vai quando o plano de contas não tem a de repasses; quem recebe o sistema resolve sozinho.</summary>
 /// <param name="Vencimento">A conta a pagar vence no próprio dia por padrão (ou hoje, se o dia já passou).</param>
-public sealed record PedidoDeFechamentoDoDia(Guid ProfissionalId, DateOnly Dia, DateOnly? Vencimento, Guid? ContraparteId = null, Guid? CategoriaId = null);
+public sealed record PedidoDeFechamentoDoDia(Guid ProfissionalId, DateOnly Dia, DateOnly? Vencimento, Guid? CategoriaId = null);
 
 /// <summary>
 /// O lote do dia: o mesmo do mês (<see cref="PedidoDeFechamentoEmLote"/>), por dia. A prévia e o resultado são os mesmos tipos

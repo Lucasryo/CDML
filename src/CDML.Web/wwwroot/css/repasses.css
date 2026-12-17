@@ -25,7 +25,10 @@
 /* Lista de regras: a frase da regra quebra em vez de cortar ("faturado" e "recebido" não podem sumir na reticência). */
 .celula.repasses__regra > span { white-space: normal; overflow: visible; }
 
-/* Pé: o que falta para fechar (vencimento e, só quando o sistema não sabe, quem recebe e a categoria) e a ação principal. */
+/* O porquê, embaixo do selo da situação: quebra a linha em vez de empurrar a tabela para fora da tela. */
+.repasses__motivo { white-space: normal; margin-top: var(--esp-4); }
+
+/* Pé: o que falta para fechar (vencimento e, só quando o sistema não sabe, a categoria) e a ação principal. */
 .repasses__pe { display: flex; align-items: flex-start; gap: var(--esp-16); flex-wrap: wrap; }
 .repasses__pe .campo { flex: 1; min-width: var(--larg-200); max-width: var(--larg-280); }
 .repasses__pe .botao { margin-left: auto; margin-top: var(--esp-24); }

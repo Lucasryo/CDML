@@ -330,29 +330,30 @@ public class RepassesTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-profissional]").Click());
         Esperar(t, () => t.FindAll("[data-detalhe] [data-regra]").Count == 1);
 
-        t.Find("[data-aviso=sem-regra]").TextContent.Should().Contain("2 atendimentos sem regra de repasse").And.Contain("ficam de fora até a regra ser cadastrada");
+        t.Find("[data-aviso=sem-regra]").TextContent.Should().Contain("2 atendimentos sem regra de repasse").And.Contain("(de convênio)").And.Contain("ficam de fora até a regra ser cadastrada");
         t.Find("[data-aviso=sem-cadastro]").TextContent.Should().Contain("1 guia registrada tem executante fora do cadastro de profissionais").And.Contain("não entra em repasse");
         t.Find("[data-fora=SemRegra]").ClassList.Should().Contain("aviso--atencao");
-        // v93 (adendo C): a regra se cadastra no profissional; o aviso leva à Equipe, já na aba "Valores e repasse" dele.
-        t.Find("[data-aviso=sem-regra] [data-acao=regras-na-equipe]").GetAttribute("href").Should().Be("configuracao/equipe");
-        t.Find("[data-acao=regra-do-profissional]").GetAttribute("href").Should().Be($"configuracao/equipe?profissional={RepassesComLacunas.Profissional}&aba=valores");
-        t.Find("#rp-quem").ClassList.Should().Contain("escolha--vazia", "nunca um palpite de quem recebe");
-        t.Find("#rp-quem").TextContent.Should().Contain("Escolha quem recebe");
+        // v93 (adendo C): a regra se cadastra no profissional; todos os caminhos abrem a aba "Valores e repasse" dele.
+        var valores = $"configuracao/equipe?profissional={RepassesComLacunas.Profissional}&aba=valores";
+        foreach (var caminho in new[] { "[data-aviso=sem-regra] [data-acao=regras-na-equipe]", "[data-acao=regra-na-linha]", "[data-acao=regra-do-profissional]" })
+        {
+            t.Find(caminho).GetAttribute("href").Should().Be(valores);
+        }
+
+        t.FindAll("#rp-quem").Should().BeEmpty("quem recebe ninguém escolhe: o fechamento cria o cadastro");
         t.Find("#rp-categoria option[selected]").TextContent.Should().Be("Escolha…");
 
         t.Find("#rp-vencimento").Change("25/11/2026");
         t.Find("[data-acao=fechar-repasse]").Click();
         camada.WaitForElement("[data-sim]").Click();
-        Esperar(t, () => t.FindAll("#rp-quem-erro").Count == 1);
-        t.Find("#rp-quem-erro").TextContent.Should().Be("Escolha quem recebe.");
+        Esperar(t, () => t.FindAll("#rp-categoria-erro").Count == 1);
+        t.Find("#rp-categoria-erro").TextContent.Should().Be("Escolha a categoria do plano de contas para o repasse.");
 
-        t.Find("#rp-quem").Click();
-        t.Find($"[data-escolha-popout=rp-quem] [data-opcao='{RepassesComLacunas.QuemRecebe}']").Click();
         t.Find("#rp-categoria").Change(RepassesComLacunas.Categoria.ToString());
         t.Find("[data-acao=fechar-repasse]").Click();
         camada.WaitForElement("[data-sim]").Click();
         Esperar(t, () => falso.Pedidos.Count == 2);
-        falso.Pedidos[^1].Should().Be(new PedidoDeFechamentoDeRepasse(RepassesComLacunas.Profissional, 2026, 10, new DateOnly(2026, 11, 25), RepassesComLacunas.QuemRecebe, RepassesComLacunas.Categoria));
+        falso.Pedidos[^1].Should().Be(new PedidoDeFechamentoDeRepasse(RepassesComLacunas.Profissional, 2026, 10, new DateOnly(2026, 11, 25), RepassesComLacunas.Categoria));
         Esperar(t, () => t.FindAll("[data-recusa]").Count == 1);
         t.Find("[data-recusa]").TextContent.Should().Contain("Outubro de 2026 está fechado", "a recusa sem campo aparece junto da ação, em frase");
 
@@ -422,33 +423,32 @@ public class RepassesTelaTests : ContextoDasTelas
         public Task<RespostaDoLote> FecharEmLoteAsync(PedidoDeFechamentoEmLote pedido, CancellationToken ct = default) => Task.FromResult(new RespostaDoLote(ResultadoDaAcao.Recusado("não usado"), null));
     }
 
-    /// <summary>Um profissional sem cadastro para pagamento, num plano de contas sem a categoria de repasses; guarda os pedidos que a tela manda.</summary>
+    /// <summary>Um profissional com atendimento sem regra, num plano de contas sem a categoria de repasses; guarda os pedidos que a tela manda.</summary>
     private sealed class RepassesComLacunas : IRepasses
     {
         public Task<ResultadoDaAcao> IncluirAjusteAsync(NovoAjusteDeRepasse ajuste, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
         public Task<ResultadoDaAcao> CancelarAjusteAsync(Guid ajusteId, string? motivo, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
 
         public static readonly Guid Profissional = Guid.NewGuid();
-        public static readonly Guid QuemRecebe = Guid.NewGuid();
         public static readonly Guid Categoria = Guid.NewGuid();
 
         public List<PedidoDeFechamentoDeRepasse> Pedidos { get; } = [];
 
         public Task<ResumoDosRepasses> ResumirAsync(int ano, int mes, CancellationToken ct = default) => Task.FromResult(
-            new ResumoDosRepasses(ano, mes, 90m, 90m, 1, 0, null, 0, 0, 2, 1, [new ProfissionalNoRepasse(Profissional, "Dra. Exemplo Repasse", null, 90m, SituacaoDoRepasse.AFechar, 2)]));
+            new ResumoDosRepasses(ano, mes, 90m, 90m, 1, 0, null, 0, 0, 2, 1, [new ProfissionalNoRepasse(Profissional, "Dra. Exemplo Repasse", null, 90m, SituacaoDoRepasse.AFechar, 2) { SemRegraDoConvenio = 2 }]));
 
         public Task<PreviaDoRepasse?> DetalharAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) => Task.FromResult<PreviaDoRepasse?>(
             new PreviaDoRepasse(Profissional, "Dra. Exemplo Repasse", null, ano, mes, SituacaoDoRepasse.AFechar, "Regra vigente desde 01/01/2026: 60% do faturado.",
                 [new OrigemDoRepasse("Consulta em consultório", "Convênio Alfa Saúde · 1 guia", BaseDoRepasse.Faturado, 150m, "60%", 90m, 1)],
                 [new ForaDoRepasse(MotivoDeFicarDeFora.SemRegra, 2, 160m, "2 guias (R$ 160,00) sem regra de repasse para Exame fictício. Cadastre a regra no profissional (Equipe › Valores e repasse) para elas entrarem.")],
                 90m, mes == 11 ? "Novembro de 2026 ainda não terminou: o repasse fecha a partir de 01/12/2026." : null,
-                [new OpcaoDeLista(QuemRecebe, "Dra. Exemplo Repasse")], [new OpcaoDeLista(Categoria, "5.01 Repasses")], null));
+                [new OpcaoDeLista(Categoria, "5.01 Repasses")], null));
 
         public Task<ResultadoDaAcao> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default)
         {
             Pedidos.Add(pedido);
-            return Task.FromResult(pedido.ContraparteId is null
-                ? ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Contraparte"] = "Escolha quem recebe." })
+            return Task.FromResult(pedido.CategoriaId is null
+                ? ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Categoria"] = "Escolha a categoria do plano de contas para o repasse." })
                 : ResultadoDaAcao.Recusado("Nada foi gravado. Corrija o campo marcado.", new Dictionary<string, string> { ["Mes"] = "Outubro de 2026 está fechado: não dá para lançar com data de 01/10/2026." }));
         }
 
@@ -477,7 +477,7 @@ public class RepassesTelaTests : ContextoDasTelas
 
         public Task<PreviaDoRepasse?> DetalharAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) => Task.FromResult<PreviaDoRepasse?>(
             new PreviaDoRepasse(Profissional, "Dra. Exemplo Repasse", null, ano, mes, SituacaoDoRepasse.Fechado, "Regra vigente desde 01/01/2026: 60% do faturado.",
-                [new OrigemDoRepasse("Consulta em consultório", "Convênio Alfa Saúde · 1 guia", BaseDoRepasse.Faturado, 150m, "60%", 90m, 1)], [], 154m, null, [], [],
+                [new OrigemDoRepasse("Consulta em consultório", "Convênio Alfa Saúde · 1 guia", BaseDoRepasse.Faturado, 150m, "60%", 90m, 1)], [], 154m, null, [],
                 new RepasseFechado(Fechamento, new DateTimeOffset(2026, 11, 10, 9, 0, 0, TimeSpan.FromHours(-3)), "Renata Gestora", Guid.NewGuid(), new DateOnly(2026, 11, 30))));
 
         public Task<ResultadoDaAcao> EstornarAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default)

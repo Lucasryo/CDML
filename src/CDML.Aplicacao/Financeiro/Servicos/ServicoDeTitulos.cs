@@ -170,9 +170,10 @@ public sealed class ServicoDeTitulos(IDadosDoFinanceiro dados, IUsuarioAtual usu
 /// <summary>Conferências de cadastro comuns a título, recorrência e lançamento à vista.</summary>
 internal static class ValidacaoDeCadastros
 {
-    public static async Task ConferirAsync(IDadosDoFinanceiro dados, NaturezaDoTitulo natureza, Guid contraparteId, Guid categoriaId, IReadOnlyList<ParteDoRateio>? rateio, CancellationToken ct)
+    public static async Task ConferirAsync(IDadosDoFinanceiro dados, NaturezaDoTitulo natureza, Guid contraparteId, Guid categoriaId, IReadOnlyList<ParteDoRateio>? rateio, CancellationToken ct,
+        Contraparte? aindaNaoSalva = null)
     {
-        var contraparte = await dados.PrimeiroAsync(dados.Ler<Contraparte>().Where(c => c.Id == contraparteId), ct).ConfigureAwait(false)
+        var contraparte = aindaNaoSalva ?? await dados.PrimeiroAsync(dados.Ler<Contraparte>().Where(c => c.Id == contraparteId), ct).ConfigureAwait(false)
             ?? throw new RegraVioladaException(natureza == NaturezaDoTitulo.Receber ? "Escolha de quem receber (o cadastro não foi encontrado)." : "Escolha a quem pagar (o cadastro não foi encontrado).", "contraparte");
         if (!contraparte.Ativa)
         {

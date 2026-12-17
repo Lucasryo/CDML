@@ -46,7 +46,6 @@ public class RepasseDoDiaNoBancoTests
             (OrigemDaProducao.SessaoDePacote, 100m, 40m),
         });
         (previa.Dia, previa.Total, previa.Situacao, previa.Impedimento).Should().Be((Hoje, 320m, SituacaoDoRepasse.AFechar, (string?)null));
-        previa.QuemRecebe.Should().BeEmpty("a médica já está ligada a um cadastro para pagamento");
         previa.Categorias.Should().BeEmpty("o plano inicial já traz a categoria de repasses");
         previa.Fechamentos.Should().BeEmpty();
 
