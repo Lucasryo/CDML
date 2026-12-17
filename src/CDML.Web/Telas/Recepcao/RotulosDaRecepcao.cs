@@ -49,6 +49,16 @@ public static class RotulosDaRecepcao
 
     public static string Tipo(TipoDeAgendamento t) => Agendamento.Rotulo(t);
 
+    /// <summary>
+    /// v122: o atendimento gravado, para a linha da lista: o nome do tipo ("USG Gestação inicial") ou, sem tipo, o tipo genérico
+    /// ("Exame"). É o que a recepção confere depois de uma troca.
+    /// </summary>
+    public static string Atendimento(AgendamentoNaTela a) => a.Atendimento is { Length: > 0 } nome ? nome : Tipo(a.Tipo);
+
+    /// <summary>v122: o "Tipo" do detalhe: "Exame · USG Gestação inicial"; sem tipo de atendimento (ou com o mesmo nome), só "Exame".</summary>
+    public static string TipoComAtendimento(AgendamentoNaTela a) =>
+        a.Atendimento is { Length: > 0 } nome && !string.Equals(nome.Trim(), Tipo(a.Tipo), StringComparison.OrdinalIgnoreCase) ? $"{Tipo(a.Tipo)} · {nome}" : Tipo(a.Tipo);
+
     /// <summary>A linha de apoio do paciente: por onde vai (particular, o convênio ou, v114, o nome da assistência sem ANS) e o encaixe.</summary>
     public static string Pagador(AgendamentoNaTela a) => VaiPorNaTela.Nome(a) + (a.Encaixe ? " · encaixe" : string.Empty) + (a.SemHorario ? " · sem horário" : string.Empty);
 

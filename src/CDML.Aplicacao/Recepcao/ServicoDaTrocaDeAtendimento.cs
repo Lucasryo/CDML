@@ -281,7 +281,9 @@ public sealed partial class ServicoDaTrocaDeAtendimento(IDadosDoFinanceiro dados
                     await ContaDoAgendamento.NomeDoProfissionalAsync(Dados, a.ProfissionalId, ct).ConfigureAwait(false)), titulo.Documento);
             }
 
-            Auditar("titulo.valor", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento: de {Moeda(total)} para {Moeda(titulo.ValorTotal)}", motivo);
+            // v122: na troca, a trilha da conta guarda de qual para qual atendimento (a história mostra "TN → USG").
+            Auditar("titulo.valor", nameof(Titulo), titulo.Id, $"Conta a receber do atendimento: de {Moeda(total)} para {Moeda(titulo.ValorTotal)}"
+                + (origem == OrigemDaTroca ? $" ({motivo})" : null), motivo);
         }
 
         if (gravar) await ServicoDasDevolucoesPendentes.MarcarSemSalvarAsync(Dados, titulo, a.Id, novo.Value, ct).ConfigureAwait(false);

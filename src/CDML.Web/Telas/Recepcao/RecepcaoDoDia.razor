@@ -121,7 +121,7 @@ else
                 <td class="num col-hora" data-horario>@if (a.AgendamentoId == agoraId) {<span class="marca-agora" data-marca-agora>Próximo</span>}@RotulosDaRecepcao.HorarioNaFila(a)@if (ordem.TryGetValue(a.AgendamentoId, out var vez)) {<span class="vez-na-fila" data-vez="@vez" title="Ordem sugerida na fila do profissional">@(vez)º</span>}</td>
                 <td class="col-folga">
                     <span class="recepcao-paciente"><Celula><span class="forte" data-paciente>@a.Paciente</span></Celula>@SelosDaLinha(a, fila, agora)<WhatsAppDaLinha Agendamento="a" Textos="_textosDoWhatsApp" Aberta="@fila.PeloWhatsApp.GetValueOrDefault(a.AgendamentoId)" /></span>
-                    <span class="t-12 suave recepcao-paciente__apoio">@RotulosDaRecepcao.Tipo(a.Tipo) · @RotulosDaRecepcao.Pagador(a)</span>
+                    <span class="t-12 suave recepcao-paciente__apoio"><span data-atendimento>@RotulosDaRecepcao.Atendimento(a)</span> · @RotulosDaRecepcao.Pagador(a)</span>
                 </td>
                 <td class="col-profissional"><span class="t-12">@a.Profissional</span>@if (DoProfissional(a) is { } doProf) {<span class="t-12 cor-atencao recepcao-paciente__apoio" data-selo-do-profissional>@doProf</span>}</td>
                 @* Os três lugares (dono, 26/11): o botão até a ação ser feita; depois, o estado. Um clique, sem abrir o detalhe (a chegada
@@ -143,7 +143,7 @@ else
                 <div class="detalhe-grande__bloco" data-coluna="paciente">
                 <PacienteNaChegada PacienteId="a.PacienteId" Nome="@a.Paciente" />
                 <dl class="dados" data-dados-do-atendimento>
-                    <dt>Tipo</dt><dd>@RotulosDaRecepcao.Tipo(a.Tipo)@(a.Encaixe ? " (encaixe)" : null)@(a.SemHorario ? " (sem horário, por ordem de chegada)" : null)</dd>
+                    <dt>Tipo</dt><dd data-tipo-do-atendimento>@RotulosDaRecepcao.TipoComAtendimento(a)@(a.Encaixe ? " (encaixe)" : null)@(a.SemHorario ? " (sem horário, por ordem de chegada)" : null)</dd>
                     <dt>Convênio</dt><dd>@(a.Convenio ?? "Particular")</dd>
                     <dt>Etapa</dt><dd>@RotulosDaRecepcao.Etapa(a, agora)</dd>
                     @if (RotulosDaRecepcao.Prioridade(a) is { } prioridadeDoPainel) {<dt>Prioridade</dt><dd data-prioridade-do-paciente>@string.Join(" · ", a.MotivosDaPrioridade ?? [])@if (ordem.TryGetValue(a.AgendamentoId, out var posicao)) {<span class="suave"> · @(posicao)º na fila de @a.Profissional</span>}</dd>}
@@ -386,7 +386,7 @@ else
     }
 
     private string ContextoDaChegada(AgendamentoNaTela a) =>
-        $"{RotulosDaRecepcao.Tipo(a.Tipo)} com {a.Profissional} · {(a.SemHorario ? "sem horário" : RotulosDaRecepcao.Hora(a.Inicio))}";
+        $"{RotulosDaRecepcao.Atendimento(a)} com {a.Profissional} · {(a.SemHorario ? "sem horário" : RotulosDaRecepcao.Hora(a.Inicio))}";
 
     /// <summary>Passo 1: "Próximo: receber" (o particular a receber) ou "Registrar chegada"; passo 2: o pé do recebimento faz o ato; fim: "Próximo paciente".</summary>
     private string? RotuloDaChegada(AgendamentoNaTela a) => _passoDaChegada switch
