@@ -19,21 +19,44 @@
    fechamento são da gestora (o serviço confere de novo). *@
 
 <PageTitle>Repasses · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Repasses" Serve="O fechamento do mês: o repasse de cada profissional, com de onde veio cada valor. Fechar gera a conta a pagar, um a um ou o mês em lote. As regras ficam no cadastro de cada profissional.">
+<CabecalhoDaPagina Titulo="Repasses" Serve="O fechamento do mês ou do dia: o repasse de cada profissional, com de onde veio cada valor. Fechar gera a conta a pagar, um a um ou em lote. As regras ficam no cadastro de cada profissional.">
     <Acoes>
         @* Repasses em lote (docs/decisoes/repasses-em-lote.md): a ação principal da lista abre a prévia do lote; nada grava sem ela. *@
-        @if (_loteLigado)
+        @if (_loteLigado && EhDia)
         {
-            <Botao Tipo="principal" Icone="check" OnClick="AbrirLoteAsync" Desabilitado="@(!PodeFechar)" Dica="@(PodeFechar ? null : "Só a gestora fecha o repasse")" data-acao="abrir-lote">Fechar o mês em lote</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="() => _loteDoDiaAberto = true" Desabilitado="@(!PodeFechar || _profissionaisAFecharNoDia == 0)" Dica="@(!PodeFechar ? "Só a gestora fecha o repasse" : _profissionaisAFecharNoDia == 0 ? "Não há nada a fechar neste dia." : null)" data-acao="abrir-lote-do-dia">Fechar o dia em lote</Botao>
+        }
+        else if (_loteLigado)
+        {
+            <Botao Tipo="principal" Icone="check" OnClick="AbrirLote" Desabilitado="@(!PodeFechar)" Dica="@(PodeFechar ? null : "Só a gestora fecha o repasse")" data-acao="abrir-lote">Fechar o mês em lote</Botao>
         }
     </Acoes>
 </CabecalhoDaPagina>
 
-<div class="barra-ferramentas">
-    <CampoSelecao Rotulo="Mês" Id="repasses-mes" Opcoes="_meses" Valor="@ChaveDoMes" ValorChanged="TrocarDeMesAsync" Classe="campo--sem-rotulo campo--mes" />
+@* Item 18 (financeiro-repasses.md): "Dia | Mês" no alto. Abre no Mês, como sempre; o Dia abre em hoje, e o endereço guarda a escolha. *@
+<div class="barra-ferramentas" data-visao="@_visao">
+    <CampoSegmentado Rotulo="Ver por" Id="repasses-visao" Opcoes="Visoes" Valor="@_visao" ValorChanged="TrocarDeVisaoAsync" Classe="campo--sem-rotulo" />
+    @if (EhDia)
+    {
+        <div class="linha g-8" data-escolha-do-dia>
+            <Botao Tipo="icone" Compacto="true" Icone="esquerda" OnClick="() => IrParaODia(_dia.AddDays(-1))" RotuloAcessivel="Dia anterior" data-acao="dia-anterior" />
+            <EscolhaDoDia Id="repasses-dia" Dia="_dia" Rotulo="@_dia.ToString("ddd, dd/MM", Formato.PtBr).Replace(".", string.Empty, StringComparison.Ordinal)" RotuloAcessivel="@Formato.DiaPorExtenso(_dia)" OnEscolher="IrParaODia" Maximo="Relogio.Hoje" />
+            <Botao Tipo="icone" Compacto="true" Icone="direita" OnClick="() => IrParaODia(_dia.AddDays(1))" Desabilitado="@(_dia >= Relogio.Hoje)" RotuloAcessivel="Próximo dia" data-acao="dia-seguinte" />
+            @if (_dia != Relogio.Hoje) {<Botao Tipo="texto" Compacto="true" OnClick="() => IrParaODia(Relogio.Hoje)" data-acao="dia-hoje">Hoje</Botao>}
+        </div>
+    }
+    else
+    {
+        <CampoSelecao Rotulo="Mês" Id="repasses-mes" Opcoes="_meses" Valor="@ChaveDoMes" ValorChanged="TrocarDeMesAsync" Classe="campo--sem-rotulo campo--mes" />
+    }
 </div>
 
-@{
+@if (EhDia)
+{
+    <RepassesDoDia Dia="_dia" LoteAberto="_loteDoDiaAberto" OnFecharLote="() => _loteDoDiaAberto = false" OnAFechar="n => _profissionaisAFecharNoDia = n" />
+}
+else
+{
     @switch (_resumo.Estado)
     {
         case EstadoDaLeitura.Carregando when _resumo.Dado is null || (_resumo.Dado.Ano, _resumo.Dado.Mes) != (_periodo.Inicio.Year, _periodo.Inicio.Month):
@@ -52,11 +75,13 @@
                 <Indicador Rotulo="Fechado, a pagar" Apoio="@(r.ProximoVencimento is { } v ? $"vence em {Formato.Data(v)}" : "nenhuma conta em aberto")" Indice="2"><Valor Quantia="r.FechadoAPagar" Tamanho="medio" /></Indicador>
                 <Indicador Rotulo="Fica para o próximo" Apoio="@($"{Formato.Quantos(r.GuiasQueFicam, "guia ainda não paga", "guias ainda não pagas")} pelo convênio")" Indice="3"><Valor Quantia="r.FicaParaOProximo" Tamanho="medio" /></Indicador>
             </FaixaDeIndicadores>
+            @if (r.FechadoPorDia > 0) {<p class="t-12 suave" data-fechado-por-dia-no-mes>Fechado por dia em @NomeDoMes: @Formato.Dinheiro(r.FechadoPorDia). Não entra de novo no fechamento do mês.</p>}
             @if (r.GuiasSemRegra > 0)
             {
+                var semRegra = r.Profissionais.Where(p => p.GuiasSemRegra > 0).ToList();
                 <Aviso Tipo="atencao" data-aviso="sem-regra">
-                    <ChildContent><strong>@Formato.Quantos(r.GuiasSemRegra, "atendimento sem regra de repasse", "atendimentos sem regra de repasse")</strong> (guias de convênio e particular): @(r.GuiasSemRegra == 1 ? "fica" : "ficam") de fora até a regra ser cadastrada.</ChildContent>
-                    <Acao><Botao Tipo="texto" Compacto="true" Href="configuracao/equipe" data-acao="regras-na-equipe">Cadastrar a regra na Equipe</Botao></Acao></Aviso>
+                    <ChildContent><strong>@Formato.Quantos(r.GuiasSemRegra, "atendimento sem regra de repasse", "atendimentos sem regra de repasse")</strong> (@OndeFaltaRegra(semRegra.Sum(p => p.SemRegraDoConvenio), r.GuiasSemRegra)): @(r.GuiasSemRegra == 1 ? "fica" : "ficam") de fora até a regra ser cadastrada.@(semRegra.Count > 1 ? " Use o link na linha de cada profissional." : null)</ChildContent>
+                    <Acao>@if (semRegra.Count == 1) {<Botao Tipo="texto" Compacto="true" Href="@AbaDeValores(semRegra[0].ProfissionalId)" data-acao="regras-na-equipe">Cadastrar a regra de @semRegra[0].Nome</Botao>}</Acao></Aviso>
             }
             @if (r.GuiasSemProfissionalCadastrado > 0)
             {
@@ -73,11 +98,12 @@
             }
             @* Decisão do dono (19/11): a lista na largura toda, com os dados à vista; clicar abre o pop-out grande do profissional. *@
             <div class="linha g-8"><Busca Rotulo="Filtrar profissional" Id="repasses-filtro" Valor="@_filtro" ValorChanged="v => _filtro = v" /></div>
+            var porDia = r.FechadoPorDia > 0;
             var visiveis = r.Profissionais.Where(p => string.IsNullOrWhiteSpace(_filtro) || p.Nome.Contains(_filtro.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
             <div class="tabela-caixa"><div class="tabela-rolagem">
                 <table class="tabela tabela--clicavel" data-profissionais>
                     <caption class="so-leitor">Repasse de cada profissional em @NomeDoMes</caption>
-                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Com repasse</th><th scope="col" class="num">Repasse do particular</th><th scope="col" class="num">Repasse do convênio</th><th scope="col" class="num">Repasse total</th><th scope="col">Situação</th></tr></thead>
+                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Com repasse</th><th scope="col" class="num">Repasse do particular</th><th scope="col" class="num">Repasse do convênio</th><th scope="col" class="num">Repasse total</th>@if (porDia) {<th scope="col" class="num">Fechado por dia</th>}<th scope="col">Situação</th></tr></thead>
                     <tbody>
                         @foreach (var p in visiveis)
                         {
@@ -89,11 +115,12 @@
                                 <td class="num" data-rotulo="Particular"><Valor Quantia="p.DoParticular" /></td>
                                 <td class="num" data-rotulo="Convênio"><Valor Quantia="p.DoConvenio" /></td>
                                 <td class="num forte" data-rotulo="Repasse"><Valor Quantia="p.Valor" /></td>
-                                <td><Selo Texto="@RotuloDaSituacao(p.Situacao)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.GuiasSemRegra > 0) {<span class="t-12 suave"> · @Formato.Quantos(p.GuiasSemRegra, "atendimento sem regra", "atendimentos sem regra")</span>}</td>
+                                @(porDia ? FechadoPorDia(p.FechadoNoDia) : null)
+                                <td><Selo Texto="@RotuloDoMes(p.Situacao, p.FechadoNoDia)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.GuiasSemRegra > 0) {<div class="t-12 suave repasses__motivo" data-sem-regra>@SemRegraNaLinha(p) · <a href="@AbaDeValores(p.ProfissionalId)" @onclick:stopPropagation="true" data-acao="regra-na-linha" aria-label="@($"Cadastrar a regra de {p.Nome}")">Cadastrar regra</a></div>}@if (p.AntesDaRegra > 0 && p.RegraDesde is { } desde) {<div class="t-12 suave repasses__motivo" data-antes-da-regra>@p.AntesDaRegra @(p.AntesDaRegra == 1 ? "atendimento" : "atendimentos") de antes da regra (vale desde @Formato.Data(desde))</div>}@if (p.CadastroDesativado) {<div class="t-12 suave repasses__motivo" data-cadastro-desativado>Cadastro para pagamento desativado</div>}</td>
                             </tr>
                         }
                     </tbody>
-                    <tfoot><tr><td colspan="4">Repasse de @NomeDoMes</td><td class="num" data-total-do-mes>@Formato.Dinheiro(visiveis.Sum(p => p.Valor))</td><td></td></tr></tfoot>
+                    <tfoot><tr><td colspan="4">Repasse de @NomeDoMes</td><td class="num" data-total-do-mes>@Formato.Dinheiro(visiveis.Sum(p => p.Valor))</td>@if (porDia) {<td class="num" data-total-fechado-por-dia>@Formato.Dinheiro(visiveis.Sum(p => p.FechadoNoDia))</td>}<td></td></tr></tfoot>
                 </table>
             </div></div>
             @if (visiveis.Count == 0) {<p class="suave" data-sem-filtro>Nenhum profissional com esse nome neste mês.</p>}
@@ -101,7 +128,7 @@
     }
 }
 
-<Flutuante Aberto="_escolhido is not null" OnFechar="FecharDetalhe" Id="repasse-do-profissional" Tipo="modal modal--acao modal--detalhe"
+<Flutuante Aberto="_escolhido is not null" OnFechar="FecharDetalhe" Id="repasse-do-profissional" Tipo="modal modal--acao modal--detalhe" RotuloDoFechar="Voltar à lista"
            Titulo="@(_detalhe.Dado?.Nome ?? "Repasse")" Subtitulo="@(_detalhe.Dado is not null ? _periodo.Rotulo : null)">
     <Miniatura>@Iniciais(_detalhe.Dado?.Nome ?? "?")</Miniatura>
     <ChildContent>
@@ -127,7 +154,7 @@
                     break;
                 default:
                     var d = _detalhe.Dado!;
-                    <div class="linha g-8 entre"><p class="suave" data-regra>@d.RegraEmFrase</p><Selo Texto="@RotuloDaSituacao(d.Situacao)" Tipo="@TipoDoSelo(d.Situacao)" /></div>
+                    <div class="linha g-8 entre"><p class="suave" data-regra>@d.RegraEmFrase</p><Selo Texto="@RotuloDoMes(d.Situacao, d.TotalFechadoNoDia)" Tipo="@TipoDoSelo(d.Situacao)" /></div>
                     <FaixaDeIndicadores Colunas="4" Rotulo="Números do repasse do profissional">
                         <Indicador Rotulo="Repasse do particular" Indice="0" Apoio="@ApoioDoParticular(d)"><span data-total-particular><Valor Quantia="d.TotalDoParticular" /></span></Indicador>
                         <Indicador Rotulo="Repasse do convênio" Indice="1" Apoio="@Formato.Quantos(d.Origens.Sum(o => o.Guias), "guia", "guias")"><span data-total-convenio><Valor Quantia="d.TotalDoConvenio" /></span></Indicador>
@@ -176,7 +203,7 @@
                             </table>
                         </div></div>
                     }
-                    @if (d.Producao.Count == 0 && d.Origens.Count == 0) {<p class="suave">Nenhum atendimento entrou no repasse deste mês.</p>}
+                    @if (d.Producao.Count == 0 && d.Origens.Count == 0) {<p class="suave" data-nada-no-mes>@(d.FechadosNoDia.Count > 0 ? "Nenhum atendimento ficou para o mês." : "Nenhum atendimento entrou no repasse deste mês.")</p>}
 
                     @foreach (var f in d.DeFora.Concat(d.ParticularDeFora))
                     {
@@ -185,7 +212,7 @@
                     @if (d.DeFora.Any(f => f.Motivo == MotivoDeFicarDeFora.SemRegra) || d.ParticularDeFora.Any(f => f.MotivoDoParticular == CDML.Dominio.Financeiro.MotivoDoParticularDeFora.SemRegra))
                     {
                         @* v93 (adendo C): a regra se cadastra no profissional (Equipe › pessoa › Valores e repasse). *@
-                        <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Href="@($"configuracao/equipe?profissional={d.ProfissionalId}&aba=valores")" data-acao="regra-do-profissional">Cadastrar a regra de @d.Nome</Botao></div>
+                        <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Href="@AbaDeValores(d.ProfissionalId)" data-acao="regra-do-profissional">Cadastrar a regra de @d.Nome</Botao></div>
                     }
 
                     @if (d.Ajustes.Count > 0)
@@ -200,33 +227,47 @@
                         </ul>
                     }
 
-                    @if (d.Fechamento is { } fechado)
+                    @if (d.FechadosNoDia.Count > 0)
+                    {
+                        <div class="pilha g-8" data-fechados-no-dia>
+                            <h3 class="t-14 forte">@($"Fechado por dia · {Formato.Dinheiro(d.TotalFechadoNoDia)}")</h3>
+                            <ul class="lista-curta">
+                                @foreach (var fd in d.FechadosNoDia.OrderBy(x => x.Dia))
+                                {
+                                    <li @key="fd.FechamentoId" class="lista-curta__linha lista-curta__linha--3" data-fechado-no-dia="@fd.Dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)">
+                                        <span class="lista-curta__texto"><span class="forte">Dia @Formato.Data(fd.Dia)</span><span class="t-12 suave">Fechado por @fd.FechadoPor em @Formato.DataHora(fd.FechadoEm)</span></span>
+                                        <span class="lista-curta__valor"><Valor Quantia="fd.Total" /></span>
+                                        <Botao Tipo="texto" Compacto="true" Href="@($"repasses?visao=dia&dia={fd.Dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}")" data-acao="ver-o-dia">Ver o dia</Botao></li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                    @if (d.Fechamento is not null && _pronto is { } pronto && _conferido is { } conferido)
+                    {
+                        <PassosDoFechamento Conferencia="conferido" Pronto="pronto" />
+                    }
+                    else if (d.Fechamento is { } fechado)
                     {
                         <Aviso Tipo="sucesso" data-fechado>
                             <ChildContent><strong>Fechado por @fechado.FechadoPor em @Formato.DataHora(fechado.FechadoEm).</strong>
-                                A conta a pagar foi gerada@(fechado.Vencimento is { } venc ? $", com vencimento em {Formato.Data(venc)}" : "") e segue em Contas a pagar até o pagamento ser registrado.</ChildContent>
-                            <Acao><span class="linha g-8 linha--quebra fim"><Botao Tipo="texto" Compacto="true" Href="pagar">Contas a pagar</Botao>
+                                @FraseDaConta(fechado)</ChildContent>
+                            <Acao><span class="linha g-8 linha--quebra fim"><Botao Tipo="texto" Compacto="true" Href="@CDML.Web.Ligacoes.FormularioDoRepasseDoDia.LinkDaConta(fechado.Conta, fechado.Vencimento, fechado.Paga, Relogio.Hoje)" data-acao="mes-conta-a-pagar">Ver a conta a pagar</Botao>
                                 @if (PodeFechar) {<Botao Tipo="perigo-texto" Compacto="true" OnClick="() => AbrirEstorno(fechado)" data-acao="estornar-fechamento">Reabrir o mês</Botao>}</span></Acao></Aviso>
                     }
                     else if (d.Impedimento is not null)
                     {
                         <Aviso data-impedimento>@d.Impedimento</Aviso>
                     }
-                    else if (PodeFechar)
+                    else if (PodeFechar && d.Situacao != SituacaoDoRepasse.FechadoNoDia)
                     {
-                        @if (_rFechar is { Ok: false } recusa && (recusa.Erros.Count == 0 || recusa.Erro("Mes") is not null)) {<Aviso Tipo="erro" data-recusa>@(recusa.Erro("Mes") ?? recusa.Mensagem)</Aviso>}
-                        <div class="grade grade--3" data-campos-do-fechamento>
-                            <CampoData Rotulo="Vencimento da conta a pagar" Id="rp-vencimento" @bind-Valor="_vencimento" Erro="@_rFechar?.Erro("Vencimento")" />
-                            @if (d.QuemRecebe.Count > 0 || _rFechar?.Erro("Contraparte") is not null)
-                            {
-                                <CampoEscolha Rotulo="Quem recebe" Id="rp-quem" Opcoes="@EscolhaDe(d.QuemRecebe)" Escolha="Escolha quem recebe" Procurar="Nome ou documento" @bind-Valor="_quemRecebe" Erro="@_rFechar?.Erro("Contraparte")"
-                                              Dica="@(d.QuemRecebe.Count == 0 ? "Cadastre o profissional em Cadastros, como quem recebe pagamentos." : "Fica ligado ao profissional para os próximos repasses.")" />
-                            }
-                            @if (d.Categorias.Count > 0 || _rFechar?.Erro("Categoria") is not null)
-                            {
-                                <CampoSelecao Rotulo="Categoria no plano de contas" Id="rp-categoria" Opcoes="@Opcoes(d.Categorias)" @bind-Valor="_categoria" Erro="@_rFechar?.Erro("Categoria")" />
-                            }
-                        </div>
+                        @if (_conferencia is { } conferencia)
+                        {
+                            <PassosDoFechamento Conferencia="conferencia" Campos="CamposDoFechamento(d)" LinkDaRegra="@AbaDeValores(d.ProfissionalId)" />
+                        }
+                        else
+                        {
+                            @CamposDoFechamento(d)
+                        }
                     }
                     @if (d.Estornados.Count > 0)
                     {
@@ -260,133 +301,16 @@
         @if (_detalhe.Dado is { Fechamento: null, Impedimento: null } dp && dp.ProfissionalId == _escolhido)
         {
             @if (PodeFechar) {<Botao Icone="mais" OnClick="AbrirAjuste" data-acao="incluir-ajuste">Ajuste</Botao>}
-            <Botao Tipo="principal" Icone="check" OnClick="FecharAsync" Desabilitado="@(!PodeFechar)" Dica="@(PodeFechar ? null : "Só a gestora fecha o repasse")" data-acao="fechar-repasse">Fechar e gerar conta a pagar</Botao>
+            @if (dp.Situacao != SituacaoDoRepasse.FechadoNoDia) {<Botao Tipo="principal" Icone="check" OnClick="FecharAsync" Desabilitado="@(!PodeFechar || _conferencia is { PodeFechar: false })" Dica="@(!PodeFechar ? "Só a gestora fecha o repasse" : _conferencia is { PodeFechar: false } nao ? nao.Titulo : null)" data-acao="fechar-repasse">Fechar e gerar conta a pagar</Botao>}
         }
     
         }
     </Rodape>
 </Flutuante>
 
-@* O lote do mês: a prévia (quem entra, com o valor, e quem fica de fora, com o motivo) e o resultado de cada um, no mesmo pop-out grande. *@
-<Flutuante Aberto="_loteAberto" OnFechar="FecharLote" Id="fechar-em-lote" Tipo="modal modal--acao modal--detalhe" Titulo="Fechar o mês em lote" Subtitulo="@_periodo.Rotulo">
-    <Miniatura><Icone Nome="check" /></Miniatura>
-    <ChildContent>
-        <section class="pilha g-24" aria-label="Repasses do mês em lote" data-lote>
-            @if (_resultadoDoLote is { } feito)
-            {
-                <Aviso Tipo="@(feito.Recusados > 0 ? "atencao" : "sucesso")" data-lote-feito>@_rLote?.Mensagem</Aviso>
-                <div class="tabela-caixa"><div class="tabela-rolagem">
-                    <table class="tabela" data-lote-resultado data-tabela-rotulada>
-                        <caption class="so-leitor">O que aconteceu com cada repasse do lote de @NomeDoMes</caption>
-                        <thead><tr><th scope="col">Profissional</th><th scope="col">Situação</th><th scope="col" class="num">Repasse</th></tr></thead>
-                        <tbody>
-                            @foreach (var i in feito.Itens)
-                            {
-                                <tr @key="i.ProfissionalId" data-lote-item="@i.Desfecho">
-                                    <td class="quebra"><Celula Sub="@i.Frase"><span class="forte">@i.Nome</span></Celula></td>
-                                    <td data-rotulo="Situação"><Selo Texto="@RotuloDoDesfecho(i.Desfecho)" Tipo="@TipoDoDesfecho(i.Desfecho)" /></td>
-                                    <td class="num" data-rotulo="Repasse"><Valor Quantia="i.Valor" /></td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div></div>
-            }
-            else
-            {
-                @switch (_previaDoLote.Estado)
-                {
-                    case EstadoDaLeitura.Carregando:
-                        <p class="so-leitor" role="status">Calculando o lote do mês…</p>
-                        <div data-estado="carregando"><Esqueleto Tamanho="medio" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
-                        break;
-                    case EstadoDaLeitura.Falha:
-                        <FalhaAoCarregar Titulo="Falha ao calcular o lote" Texto="Os repasses do mês não foram lidos. Nada foi fechado nem alterado." OnTentarDeNovo="CarregarLoteAsync" Quando="_previaDoLote.FalhouEm" />
-                        break;
-                    default:
-                        var l = _previaDoLote.Dado!;
-                        @if (l.Impedimento is not null)
-                        {
-                            <Aviso data-lote-impedido>@l.Impedimento</Aviso>
-                        }
-                        else if (l.Prontos.Count == 0)
-                        {
-                            <EstadoVazio Titulo="@($"Nenhum repasse a fechar em {NomeDoMes}")" Texto="@(l.DeFora.Count == 0 ? "Não há repasse calculado neste mês." : "Quem tem repasse neste mês está abaixo, com o motivo de ficar de fora.")" data-lote-vazio />
-                        }
-                        else
-                        {
-                            @if (_rLote is { Ok: false } recusa && recusa.Erro("Vencimento") is null) {<Aviso Tipo="erro" data-lote-recusa>@recusa.FraseSemCampo</Aviso>}
-                            <div class="grade grade--3">
-                                <CampoData Rotulo="Vencimento das contas a pagar" Id="lote-vencimento" Valor="_vencimentoDoLote" ValorChanged="TrocarVencimentoDoLote" Erro="@_rLote?.Erro("Vencimento")" data-foco />
-                            </div>
-                            @* Título VISÍVEL antes de cada tabela (revisão de UX, 06/12): no celular o cabeçalho vira só leitor de tela, e quem
-                               fica de fora parecia igual a quem entra. *@
-                            <div class="pilha g-8">
-                            <h3 class="t-14 forte" id="lote-entram-titulo" data-lote-titulo="entram">@($"Entram no lote · {l.Prontos.Count.ToString("N0", Formato.PtBr)}")</h3>
-                            <div class="tabela-caixa"><div class="tabela-rolagem">
-                                <table class="tabela" data-lote-prontos data-tabela-rotulada aria-labelledby="lote-entram-titulo">
-                                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Atendimentos</th><th scope="col" class="num">Particular</th><th scope="col" class="num">Convênio</th><th scope="col" class="num">Repasse</th></tr></thead>
-                                    <tbody>
-                                        @foreach (var p in l.Prontos)
-                                        {
-                                            <tr @key="p.ProfissionalId" data-lote-pronto="@p.Nome">
-                                                <td><span class="pessoa"><span class="iniciais" aria-hidden="true">@Iniciais(p.Nome)</span><Celula><span class="forte">@p.Nome</span></Celula></span></td>
-                                                <td class="num" data-rotulo="Atendimentos">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
-                                                <td class="num" data-rotulo="Particular"><Valor Quantia="p.DoParticular" /></td>
-                                                <td class="num" data-rotulo="Convênio"><Valor Quantia="p.DoConvenio" /></td>
-                                                <td class="num forte" data-rotulo="Repasse"><Valor Quantia="p.Valor" /></td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                    <tfoot><tr class="lote__total"><td colspan="4">@Formato.Quantos(l.Prontos.Count, "conta a pagar a gerar", "contas a pagar a gerar")</td><td class="num" data-rotulo="Total" data-lote-total>@Formato.Dinheiro(l.Total)</td></tr></tfoot>
-                                </table>
-                            </div></div>
-                            </div>
-                        }
-                        @if (l.Impedimento is null && l.DeFora.Count > 0)
-                        {
-                            <div class="pilha g-8">
-                            <h3 class="t-14 forte" id="lote-fora-titulo" data-lote-titulo="fora">@($"Ficam de fora · {l.DeFora.Count.ToString("N0", Formato.PtBr)}")</h3>
-                            <div class="tabela-caixa"><div class="tabela-rolagem">
-                                <table class="tabela" data-lote-fora data-tabela-rotulada aria-labelledby="lote-fora-titulo">
-                                    <thead><tr><th scope="col">Profissional</th><th scope="col">Situação</th><th scope="col" class="num">Repasse</th></tr></thead>
-                                    <tbody>
-                                        @foreach (var f in l.DeFora)
-                                        {
-                                            <tr @key="f.ProfissionalId" data-lote-de-fora="@f.Motivo">
-                                                <td class="quebra"><Celula Sub="@f.Frase"><span class="forte">@f.Nome</span></Celula></td>
-                                                <td data-rotulo="Situação" data-lote-selo-fora><Selo Texto="@RotuloDeFora(f.Motivo)" Tipo="@TipoDeFora(f.Motivo)" /></td>
-                                                <td class="num suave" data-rotulo="Repasse"><Valor Quantia="f.Valor" /></td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div></div>
-                            </div>
-                        }
-                        break;
-                }
-            }
-        </section>
-    </ChildContent>
-    <Rodape>
-        @if (_resultadoDoLote is not null)
-        {
-            <Botao Tipo="texto" Href="pagar" data-acao="lote-contas-a-pagar">Contas a pagar</Botao>
-            <Botao OnClick="FecharLote" data-acao="voltar-do-lote">Voltar</Botao>
-        }
-        else if (_previaDoLote is { Estado: EstadoDaLeitura.Pronto, Dado: { Impedimento: null, Prontos.Count: > 0 } pl })
-        {
-            <Botao OnClick="FecharLote">Cancelar</Botao>
-            <Botao Tipo="principal" Icone="check" OnClick="FecharEmLoteAsync" Gravando="_fechandoLote" RotuloAoGravar="Fechando…" data-acao="confirmar-lote">@($"Fechar {Formato.Quantos(pl.Prontos.Count, "repasse", "repasses")}")</Botao>
-        }
-        else
-        {
-            @* Carregando, falha, vazio ou impedido: o rodapé fica reduzido a "Voltar" (popout-de-acao.md, três estados). "Fechar" não: na tela do fechamento do mês, a palavra é a ação (UX 8). *@
-            <Botao OnClick="FecharLote" data-acao="voltar-do-lote">Voltar</Botao>
-        }
-    </Rodape>
-</Flutuante>
+@* O lote do mês: o mesmo pop-out grande do lote do dia (LoteDosRepasses). *@
+<LoteDosRepasses Aberto="_loteAberto" OnFechar="() => _loteAberto = false" Titulo="Fechar o mês em lote" Subtitulo="@_periodo.Rotulo" NomeDoPeriodo="@NomeDoMes"
+                 Prever="ct => Servico.PreverLoteAsync(_periodo.Inicio.Year, _periodo.Inicio.Month, ct)" Fechar="FecharLoteDoMesAsync" OnMudou="CarregarMesAsync" />
 
 <DemonstrativoDoRepasse Repasse="@(_demonstrativo && _escolhido is null ? _detalhe.Dado : null)" Competencia="@_periodo.Rotulo" Agora="Relogio.Agora" OnFechar="() => _demonstrativo = false" />
 
@@ -430,26 +354,30 @@
     private ResultadoDaAcao? _rCancelarAjuste;
 
     private DateOnly? _vencimento;
-    private string? _quemRecebe;
     private string? _categoria;
     private ResultadoDaAcao? _rFechar;
+    private ConferenciaDoRepasse? _conferencia, _conferido;   // issue #10: a conferência antes de fechar e a do fechamento que acabou de sair
+    private ContaGeradaNoFechamento? _pronto;
 
-    private bool _loteAberto;
-    private readonly Leitura<PreviaDoLoteDeRepasse> _previaDoLote = new();
-    private DateOnly? _vencimentoDoLote;
-    private Guid _chaveDoLote;
-    private ResultadoDaAcao? _rLote;
-    private ResultadoDoLoteDeRepasse? _resultadoDoLote;
+    private bool _loteAberto, _loteDoDiaAberto;
+    private int _profissionaisAFecharNoDia;
 
     private RepasseFechado? _estornando;
     private string? _motivoDoEstorno;
     private ResultadoDaAcao? _rEstornar;
 
     [SupplyParameterFromQuery(Name = "mes")] public string? MesNaUrl { get; set; }
+    /// <summary>Item 18: a tela abre no Dia, em hoje (pedido do dono, 16/12); ?visao=mes (ou ?mes=) abre o Mês; ?dia=aaaa-mm-dd, aquele dia.</summary>
+    [SupplyParameterFromQuery(Name = "visao")] public string? VisaoNaUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "dia")] public string? DiaNaUrl { get; set; }
     /// <summary>v93 (adendo C): a antiga visão "Regras de repasse" (?aba=regras) leva à Equipe, onde as regras ficam com cada profissional.</summary>
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
 
     private bool PodeFechar => Usuario.Pode(P.FecharRepasses);
+    private static readonly IReadOnlyList<Opcao> Visoes = [new("dia", "Dia"), new("mes", "Mês")];
+    private string _visao = "dia";
+    private DateOnly _dia;
+    private bool EhDia => _visao == "dia";
     /// <summary>Recurso "repasses-em-lote" (v115): desligado, o botão some; o serviço confere de novo. Na dúvida (leitura falhou), fica.</summary>
     private bool _loteLigado = true;
     private string ChaveDoMes => _periodo.Chave;
@@ -465,8 +393,53 @@
         if (AbaNaUrl == "regras") { Nav.NavigateTo("configuracao/equipe", replace: true); return; }
         try { _loteLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoFinanceiro.RepassesEmLote); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Repasses: recurso do lote não lido"); }
-        await CarregarMesAsync();
+        (_visao, _dia) = VisaoDaUrl();
+        if (!EhDia) await CarregarMesAsync();
     }
+
+    /// <summary>Um link para ?visao=dia&amp;dia= (o "Ver o dia" do detalhe do mês) com a tela já aberta: vai para a visão pedida.</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_periodo is null) return;
+        var (visao, dia) = VisaoDaUrl();
+        if (visao == _visao && (visao == "mes" || dia == _dia)) return;
+        _escolhido = null; _loteAberto = false; _loteDoDiaAberto = false;
+        if (dia != _dia) _profissionaisAFecharNoDia = 0;
+        (_visao, _dia) = (visao, dia);
+        if (!EhDia) await CarregarMesAsync();
+    }
+
+    /// <summary>O dia do endereço, até hoje (o repasse do dia nasce do que foi atendido e pago); sem dia, hoje.</summary>
+    private (string Visao, DateOnly Dia) VisaoDaUrl()
+    {
+        var dia = DateOnly.TryParseExact(DiaNaUrl, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) && d <= Relogio.Hoje ? d : Relogio.Hoje;
+        return (VisaoNaUrl == "mes" || (VisaoNaUrl != "dia" && !string.IsNullOrEmpty(MesNaUrl)) ? "mes" : "dia", dia);
+    }
+
+    private async Task TrocarDeVisaoAsync(string? visao)
+    {
+        var novo = visao == "dia" ? "dia" : "mes";
+        if (novo == _visao) return;
+        _visao = novo; _escolhido = null; _loteAberto = false; _loteDoDiaAberto = false;
+        if (EhDia) { _dia = Relogio.Hoje; _profissionaisAFecharNoDia = 0; }
+        else _periodo = Periodo.DoMes(_dia.Year, _dia.Month);   // o Mês abre no mês do dia em vista
+        GuardarNaUrl();
+        if (!EhDia) await CarregarMesAsync();
+    }
+
+    private void IrParaODia(DateOnly dia)
+    {
+        _dia = dia > Relogio.Hoje ? Relogio.Hoje : dia;
+        _loteDoDiaAberto = false;
+        _profissionaisAFecharNoDia = 0;
+        GuardarNaUrl();
+    }
+
+    private void GuardarNaUrl() => Nav.NavigateTo(Nav.GetUriWithQueryParameters(new Dictionary<string, object?>
+    {
+        ["visao"] = EhDia ? "dia" : "mes",
+        ["dia"] = EhDia ? _dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : null,
+    }), replace: true);
 
     private Task TrocarDeMesAsync(string? mes)
     {
@@ -486,7 +459,7 @@
         if (_escolhido is not null) await CarregarDetalheAsync();
     }
 
-    private void FecharDetalhe() { _escolhido = null; _rFechar = null; _demonstrativo = false; }
+    private void FecharDetalhe() { _escolhido = null; _rFechar = null; _demonstrativo = false; _pronto = null; _conferido = null; }
 
     private void AbrirAjuste() { _ajustando = true; _ajusteValor = null; _ajusteMotivo = null; _rAjuste = null; }
 
@@ -516,18 +489,25 @@
     {
         if (_escolhido == profissionalId) return Task.CompletedTask;
         _escolhido = profissionalId;
-        _rFechar = null; _quemRecebe = null; _categoria = null;
+        _rFechar = null; _categoria = null; _vencimento = null; _pronto = null; _conferido = null;
         return CarregarDetalheAsync();
     }
 
-    private Task CarregarDetalheAsync() => _escolhido is not { } id
-        ? Task.CompletedTask
-        : _detalhe.CarregarAsync(ct => Servico.DetalharAsync(id, _periodo.Inicio.Year, _periodo.Inicio.Month, ct), d => d is null, () => Relogio.Agora, ex => Log.LogError(ex, "Repasses: detalhe não lido"));
+    private async Task CarregarDetalheAsync()
+    {
+        if (_escolhido is not { } id) return;
+        await _detalhe.CarregarAsync(ct => Servico.DetalharAsync(id, _periodo.Inicio.Year, _periodo.Inicio.Month, ct), d => d is null, () => Relogio.Agora, ex => Log.LogError(ex, "Repasses: detalhe não lido"));
+        // Depois do detalhe, em sequência (nunca em paralelo no mesmo escopo): a conferência antes de fechar (issue #10).
+        _conferencia = _detalhe.Dado is { Fechamento: null, Impedimento: null } d && d.ProfissionalId == id && PodeFechar
+            ? await PassosDoFechamentoNaTela.ConferirAsync(ct => Servico.ConferirAsync(id, d.Ano, d.Mes, ct), ex => Log.LogError(ex, "Repasses: conferência antes de fechar não lida"))
+            : null;
+        if (_conferencia is { } c) (_vencimento, _categoria) = (_vencimento ?? c.VencimentoSugerido, _categoria ?? PassosDoFechamentoNaTela.CategoriaSugerida(_detalhe.Dado!.Categorias));
+    }
 
     private async Task FecharAsync()
     {
         if (_detalhe.Dado is not { } d || _escolhido is not { } id) return;
-        var pedido = new PedidoDeFechamentoDeRepasse(id, d.Ano, d.Mes, _vencimento, Guid.TryParse(_quemRecebe, out var quem) ? quem : null, Guid.TryParse(_categoria, out var categoria) ? categoria : null);
+        var pedido = new PedidoDeFechamentoDeRepasse(id, d.Ano, d.Mes, _vencimento, Guid.TryParse(_categoria, out var categoria) ? categoria : null);
         if (_vencimento is not { } vencimento)
         {
             // Sem vencimento não há o que confirmar: o serviço devolve a frase junto do campo.
@@ -536,94 +516,25 @@
         }
 
         if (!await Dialogos.ConfirmarAsync($"Fechar o repasse de {NomeDoMes} de {d.Nome}",
-                $"Gera a conta a pagar de {Formato.Dinheiro(d.Total)}, com vencimento em {Formato.Data(vencimento)}. Depois de fechado, o repasse não muda.", "Fechar e gerar conta a pagar", perigo: true)) return;
+                $"Gera a conta a pagar de {Formato.Dinheiro(d.Total)}, com vencimento em {Formato.Data(vencimento)}. Depois de fechado, o valor só muda reabrindo o mês.", "Fechar e gerar conta a pagar")) return;
         _rFechar = await Servico.FecharAsync(pedido);
         if (!_rFechar.Ok) return;
-        Notificacoes.Sucesso(_rFechar.Mensagem);
-        _rFechar = null; _vencimento = null; _quemRecebe = null; _categoria = null;
+        var mensagem = _rFechar.Mensagem;
+        var conferido = _conferencia;
+        _rFechar = null; _vencimento = null; _categoria = null;
         await CarregarMesAsync();
+        var aguarda = _detalhe.Dado is { } lido && lido.ProfissionalId == id && lido.Fechamento?.AguardaAprovacao == true;
+        if (conferido is not null && _detalhe.Dado is { Fechamento: { } f } fechado && fechado.ProfissionalId == id)
+            (_conferido, _pronto) = (conferido, PassosDoFechamentoNaTela.Pronto(fechado.Total, f, Relogio.Hoje));
+        Notificacoes.Sucesso(aguarda ? CDML.Web.Ligacoes.FormularioDeRepasse.FechadoAguardando : mensagem);
     }
 
-    // ───────────── O mês em lote (docs/decisoes/repasses-em-lote.md) ─────────────
+    // ───────────── O mês em lote (docs/decisoes/repasses-em-lote.md): a prévia, a chave e o resultado ficam em LoteDosRepasses ─────────────
 
-    /// <summary>Abre a prévia do lote. A chave de idempotência nasce aqui: o mesmo pedido, reenviado, não fecha nada duas vezes.</summary>
-    private Task AbrirLoteAsync()
-    {
-        _escolhido = null;
-        _loteAberto = true;
-        _vencimentoDoLote = null;
-        _rLote = null;
-        _resultadoDoLote = null;
-        _chaveDoLote = Guid.NewGuid();
-        return CarregarLoteAsync();
-    }
+    private void AbrirLote() { _escolhido = null; _loteAberto = true; }
 
-    private Task CarregarLoteAsync() =>
-        _previaDoLote.CarregarAsync(ct => Servico.PreverLoteAsync(_periodo.Inicio.Year, _periodo.Inicio.Month, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Repasses: prévia do lote não lida"));
-
-    private void FecharLote() { _loteAberto = false; _resultadoDoLote = null; _rLote = null; }
-
-    /// <summary>O erro some quando a pessoa corrige o campo (licoes-do-cdml.md, "um erro por clique").</summary>
-    private void TrocarVencimentoDoLote(DateOnly? vencimento) { _vencimentoDoLote = vencimento; _rLote = null; }
-
-    private bool _fechandoLote;
-
-    private async Task FecharEmLoteAsync()
-    {
-        if (_previaDoLote.Dado is not { Impedimento: null } l || l.Prontos.Count == 0) return;
-        var pedido = new PedidoDeFechamentoEmLote(l.Ano, l.Mes, _vencimentoDoLote, l.Prontos.Select(p => p.ProfissionalId).ToList(), _chaveDoLote,
-            l.Prontos.ToDictionary(p => p.ProfissionalId, p => p.Valor));
-        // Sem vencimento não há o que confirmar: o serviço devolve a frase junto do campo. Com ele, a pergunta diz quanto e quando.
-        if (_vencimentoDoLote is { } vencimento &&
-            !await Dialogos.ConfirmarAsync($"Fechar {Formato.Quantos(l.Prontos.Count, "repasse", "repasses")} de {NomeDoMes}",
-                $"Gera {Formato.Quantos(l.Prontos.Count, "conta a pagar", "contas a pagar")}, {Formato.Dinheiro(l.Total)} no total, com vencimento em {Formato.Data(vencimento)}. Depois de fechado, cada repasse só muda reabrindo o mês dele.",
-                $"Fechar {Formato.Quantos(l.Prontos.Count, "repasse", "repasses")}", perigo: true)) return;
-        RespostaDoLote resposta;
-        // UX 8: "Fechando…" só enquanto o serviço grava, não enquanto a confirmação ainda pergunta.
-        _fechandoLote = true;
-        try
-        {
-            resposta = await Servico.FecharEmLoteAsync(pedido);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // O botão segue ocupado até a lista ser relida (o finally solta): antes, ele parecia livre e o Botao, ainda ocupado com
-            // este clique, ignorava em silêncio o "tentar de novo" feito durante a releitura.
-            // Não sei (DX 8): a resposta não chegou. Nada se repete sozinho; a mesma chave deixa tentar de novo sem fechar duas vezes.
-            Log.LogError(ex, "Repasses: lote sem resposta");
-            _rLote = ResultadoDaAcao.Recusado("Não sei se o lote foi fechado: a resposta não chegou. Confira a lista; se tentar de novo, o que já foi fechado não fecha duas vezes.");
-            await CarregarMesAsync();
-            return;
-        }
-        finally { _fechandoLote = false; }
-
-        _rLote = resposta.Acao;
-        if (!resposta.Acao.Ok || resposta.Lote is null) return;
-        _resultadoDoLote = resposta.Lote;
-        // Sem notificação flutuante: o pop-out continua aberto e já diz a frase no aviso do resultado (revisão de UX, 06/12: a
-        // mesma frase aparecia duas vezes). Quem fecha o pop-out vê a lista de trás já com os fechados.
-        await CarregarMesAsync();
-    }
-
-    /// <summary>O selo de quem fica de fora do lote: o estado em duas palavras; a frase do motivo fica embaixo do nome.</summary>
-    internal static string RotuloDeFora(MotivoDeFicarForaDoLote m) => m switch
-    {
-        MotivoDeFicarForaDoLote.JaFechado => "Já fechado",
-        MotivoDeFicarForaDoLote.SemValor => "Sem valor",
-        MotivoDeFicarForaDoLote.SemQuemRecebe => "Falta quem recebe",
-        _ => "Falta a categoria",
-    };
-
-    internal static string TipoDeFora(MotivoDeFicarForaDoLote m) => m switch
-    {
-        MotivoDeFicarForaDoLote.JaFechado => "sucesso",
-        MotivoDeFicarForaDoLote.SemValor => string.Empty,
-        _ => "atencao",
-    };
-
-    private static string RotuloDoDesfecho(DesfechoNoLote d) => d switch { DesfechoNoLote.Fechado => "Fechado", DesfechoNoLote.JaFechado => "Já estava fechado", _ => "Não fechado" };
-
-    private static string TipoDoDesfecho(DesfechoNoLote d) => d switch { DesfechoNoLote.Fechado => "sucesso", DesfechoNoLote.JaFechado => string.Empty, _ => "erro" };
+    private Task<RespostaDoLote> FecharLoteDoMesAsync(LoteDosRepasses.Pedido p) =>
+        Servico.FecharEmLoteAsync(new PedidoDeFechamentoEmLote(p.Previa.Ano, p.Previa.Mes, p.Vencimento, p.Profissionais, p.Chave, p.Valores));
 
     private void AbrirEstorno(RepasseFechado fechado) { _estornando = fechado; _motivoDoEstorno = null; _rEstornar = null; }
 
@@ -639,15 +550,45 @@
 
     // ───────────── Só apresentação ─────────────
 
-    private static string RotuloDaSituacao(SituacaoDoRepasse s) => s switch { SituacaoDoRepasse.Fechado => "Fechado", SituacaoDoRepasse.AFechar => "A fechar", _ => "Sem valor" };
+    /// <summary>A célula "Fechado por dia" como expressão (não um @if): assim o espaço entre as células fica.</summary>
+    private static RenderFragment FechadoPorDia(decimal valor) => @<td class="num" data-rotulo="Fechado por dia" data-fechado-por-dia><Valor Quantia="valor" /></td>;
 
-    private static string TipoDoSelo(SituacaoDoRepasse s) => s switch { SituacaoDoRepasse.Fechado => "sucesso", SituacaoDoRepasse.AFechar => "atencao", _ => string.Empty };
+    private static string RotuloDaSituacao(SituacaoDoRepasse s) => RepassesDoDia.RotuloDaSituacao(s);   // um selo só para o mês e o dia ("Fechado por dia")
+
+    private static string TipoDoSelo(SituacaoDoRepasse s) => RepassesDoDia.TipoDoSelo(s);
+
+    /// <summary>No mês, "A fechar" de quem já teve dia fechado diz que é em parte.</summary>
+    private static string RotuloDoMes(SituacaoDoRepasse s, decimal fechadoNoDia) =>
+        s == SituacaoDoRepasse.AFechar && fechadoNoDia > 0 ? "Fechado em parte" : RotuloDaSituacao(s);
+
+    private static string FraseDaConta(RepasseFechado f) =>
+        f.Paga ? "A conta a pagar já foi paga."
+        : "A conta a pagar foi gerada" + (f.Vencimento is { } v ? $", com vencimento em {Formato.Data(v)}," : string.Empty)
+            + (f.AguardaAprovacao ? " e aguarda aprovação." : " e segue em Contas a pagar até o pagamento ser registrado.");
+
+    /// <summary>Vencimento e categoria do fechamento: dentro do passo "Confirmar" ou, sem conferência, como sempre.</summary>
+    private RenderFragment CamposDoFechamento(PreviaDoRepasse d) => __builder =>
+    {
+        @if (_rFechar is { Ok: false } recusa && recusa.Erro("Vencimento") is null && recusa.Erro("Categoria") is null) {<Aviso Tipo="erro" data-recusa>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
+        <div class="grade grade--3" data-campos-do-fechamento>
+            <CampoData Rotulo="Vencimento da conta a pagar" Id="rp-vencimento" @bind-Valor="_vencimento" Erro="@_rFechar?.Erro("Vencimento")" />
+            @if (d.Categorias.Count > 0 || _rFechar?.Erro("Categoria") is not null)
+            {
+                <CampoSelecao Rotulo="Categoria no plano de contas" Id="rp-categoria" Opcoes="@Opcoes(d.Categorias)" @bind-Valor="_categoria" Erro="@_rFechar?.Erro("Categoria")" />
+            }
+        </div>
+    };
 
     private static IReadOnlyList<Opcao> Opcoes(IReadOnlyList<OpcaoDeLista>? lista) => (lista ?? []).Select(o => new Opcao(o.Id.ToString(), o.Detalhe is null ? o.Rotulo : $"{o.Rotulo} · {o.Detalhe}")).ToList();
 
-    // O pop-out de escolha (padroes-de-ux §1): listas do cadastro com busca e o apoio que ajuda a decidir.
-    private static List<OpcaoDeEscolha> EscolhaDe(IReadOnlyList<OpcaoDeLista>? lista) =>
-        [.. (lista ?? []).Select(o => new OpcaoDeEscolha(o.Id.ToString(), o.Rotulo, Apoio: o.Detalhe))];
+    private static string AbaDeValores(Guid profissionalId) => $"configuracao/equipe?profissional={profissionalId}&aba=valores";
+
+    /// <summary>"guias de convênio", "particular" ou a divisão: quem tem regra do particular precisa saber que o que falta é a do convênio.</summary>
+    private static string OndeFaltaRegra(int convenio, int total) =>
+        convenio == total ? "de convênio" : convenio == 0 ? "do particular" : $"{convenio} de convênio e {total - convenio} do particular";
+
+    private static string SemRegraNaLinha(ProfissionalNoRepasse p) => $"{(p.SemRegraDoConvenio > 0 && p.SemRegraDoConvenio < p.GuiasSemRegra ? string.Empty : $"{p.GuiasSemRegra} ")}{OndeFaltaRegra(p.SemRegraDoConvenio, p.GuiasSemRegra)} sem regra";
+
     /// <summary>As iniciais para o círculo da lista, sem o título ("Dra. Helena Prado" → "HP").</summary>
     private static string Iniciais(string nome) => CDML.Web.Design.TitulosDoPopout.Iniciais(nome); // uma regra só (teste de uso 01/12)
 
@@ -679,7 +620,7 @@
 
         @if (_estornando is not null)
         {
-            <p>A conta a pagar gerada é cancelada junto, e as guias voltam a poder entrar em um fechamento novo. O fechamento reaberto continua à vista, com o motivo.</p>
+            <p>A conta a pagar gerada é cancelada junto, e as guias voltam a poder entrar em um fechamento novo. O fechamento reaberto continua na lista, com o motivo.</p>
             @if (_rEstornar is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-estorno>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
             <CampoTexto Rotulo="Motivo" Id="es-motivo" @bind-Valor="_motivoDoEstorno" Maximo="500" Erro="@_rEstornar?.Erro("Motivo")" Exemplo="Regra cadastrada com o percentual errado" data-foco />
         }

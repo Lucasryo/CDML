@@ -71,6 +71,7 @@ public class PassoDosLivresTests
         ["CDML.Dominio/Recepcao/AgendaDoProfissional.cs"] = "a própria grade",
         ["CDML.Aplicacao/Recepcao/ServicoDaMesa.cs"] = "a Mesa conta as vagas do dia (capacidade)",
         ["CDML.Aplicacao/Analise/Relatorios/CentralDeRelatorios.Rdo.cs"] = "o RDO mede a ocupação da grade",
+        ["CDML.Aplicacao/Analise/Relatorios/CentralDeRelatorios.RdoFiltrado.cs"] = "o RDO por profissional mede a ocupação da grade (v120)",
         ["CDML.Aplicacao/Cadastros/Profissionais/RegrasDoProfissionalCompleto.cs"] = "a prévia do guia conta quantos horários a semana tem",
         ["CDML.Web/Previa/"] = "as sementes da prévia (dados fictícios), nada oferecido a ninguém",
     };

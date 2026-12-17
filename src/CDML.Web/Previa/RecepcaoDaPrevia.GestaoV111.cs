@@ -10,7 +10,7 @@ public sealed partial class RecepcaoDaPrevia
     public IMetasDaClinica MetasDaClinicaV111(IServiceProvider sp)
     {
         var (dados, usuario, relogio) = Partes(sp);
-        return new ServicoDasMetasDaClinica(dados, usuario, relogio, Relatorios(sp), sp.GetService<IServicoDeRecursos>());
+        return new ServicoDasMetasDaClinica(dados, usuario, relogio, Relatorios(sp), sp.GetService<IServicoDeRecursos>(), _calendario);
     }
 
     public IQuemChamarDeVolta QuemChamarV111(IServiceProvider sp)

@@ -123,7 +123,7 @@ estava; alcançável pelo teclado. Ação sem volta nunca fica em pop-out: essa 
 | `BarraDeFiltros` + `DefinicaoDeFiltro` + `EstadoDosFiltros` + `VazioDoFiltro` | a barra de filtros entre as abas e a lista: busca, pílulas (`MenuDeChip` com `Filtro`, de uma ou várias opções), "Mais filtros", chips com ×, "Limpar filtros", a contagem "12 de 33" e o filtro no endereço. Padrão em [`filtros.md`](filtros.md) |
 | `Flutuante` | painel lateral e modal (e o diálogo de confirmação); Esc fecha (com `EscFecha` falso, fica com a escolha aberta lá dentro), foco vai ao primeiro campo (ou ao `data-foco`) e volta ao sair; `Selos` ao lado do título |
 | `Dialogos` + `CamadaDeDialogos` | confirmação em HTML (`await dialogos.ConfirmarAsync(...)`) e notificações passageiras com "Desfazer" |
-| `Aviso`, `EstadoVazio`, `FalhaAoCarregar`, `Esqueleto` | os três estados com caras diferentes; a falha diz que nada foi alterado e dá o horário ao suporte |
+| `Aviso`, `EstadoVazio`, `FalhaAoCarregar`, `Esqueleto` | os três estados com caras diferentes; a falha diz que nada foi alterado e dá o horário ao suporte. `EstadoVazio Curto` (v120): o vazio de uma seção dentro de um formulário, sem altura mínima |
 | classe `qr` | código QR (PIX, recibo, aplicativo autenticador na entrada) em 200, sempre quadrado |
 | `GraficoLinha`, `GraficoDeBarras`, `Medidor` | SVG desenhado no servidor; o número sempre está no rótulo acessível ou na legenda. A rosca saiu com a v5 (virou tabela) |
 | `Leitura<T>` | estado da leitura de uma tela, com contador de geração (troca rápida de filtro nunca mostra resultado velho) |

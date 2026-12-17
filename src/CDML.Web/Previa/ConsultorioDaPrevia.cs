@@ -34,6 +34,9 @@ public sealed partial class ConsultorioDaPrevia
         public SituacaoDoAtendimentoClinico Situacao { get; set; }
         public DateTimeOffset? ChamadoEm { get; set; }
         public DateTimeOffset? IniciadoEm { get; set; }
+
+        /// <summary>v120: a chegada foi registrada pelo próprio Atender (o paciente nem tinha chegado); o devolver à espera a desfaz.</summary>
+        public bool ChegouPeloAtender { get; set; }
         public DateTimeOffset? FinalizadoEm { get; set; }
         public EvolucaoInformada Evolucao { get; set; } = new(null, null, null, null, null);
         public DateTimeOffset? EvolucaoAlteradaEm { get; set; }
@@ -279,10 +282,10 @@ public sealed partial class ConsultorioDaPrevia
                 var chegou = a.ChegouEm ?? relogio.Agora;
                 var ate = registro?.ChamadoEm ?? a.ChamadoEm ?? relogio.Agora;
                 var ficha = await FichaAsync(a.PacienteId, ct);
-                linhas.Add(new LinhaDaFilaDoConsultorio(a.AgendamentoId, registro?.Id, a.PacienteId, a.Paciente, ficha?.Idade, a.Inicio, a.SemHorario,
+                linhas.Add(ComOEmCurso(registro, minha.Hoje, new LinhaDaFilaDoConsultorio(a.AgendamentoId, registro?.Id, a.PacienteId, a.Paciente, ficha?.Idade, a.Inicio, a.SemHorario,
                     a.Tipo == TipoDeAgendamento.Retorno ? "Retorno" : "Consulta", a.ConvenioId is null, a.Convenio, situacao, chegou, registro?.ChamadoEm ?? a.ChamadoEm,
                     a.Chamadas, a.Sala, Math.Max(0, (int)(ate - chegou).TotalMinutes), (int)a.Prioridade, a.MotivosDaPrioridade ?? [],
-                    minha.Profissional, Atende));
+                    minha.Profissional, Atende, PodeDevolverNaFila(registro))));
             }
 
             return new FilaDoConsultorio(true, null, minha.Profissional, minha.Hoje,
@@ -303,24 +306,31 @@ public sealed partial class ConsultorioDaPrevia
         /// Como o núcleo (ServicoDoConsultorio.ChegadaPeloProfissional, dono 20/11/2026): o paciente de hoje que ainda não chegou ganha
         /// a chegada pelo Chamar/Atender do médico, pago ou não (a cobrança é da recepção). Nulo: seguiu (chegou agora ou já tinha chegado).
         /// </summary>
-        private async Task<ResultadoDaAcao?> ChegadaPeloProfissionalAsync(Guid agendamentoId, CancellationToken ct)
+        private async Task<(ResultadoDaAcao? Recusa, bool Registrou)> ChegadaPeloProfissionalAsync(Guid agendamentoId, CancellationToken ct)
         {
             var minha = await MinhaAsync(ct);
             if (minha?.Dias.FirstOrDefault(d => d.Data == minha.Hoje)?.Agendamentos.FirstOrDefault(x => x.AgendamentoId == agendamentoId) is not { Aberto: true } a)
             {
-                return null;
+                return (null, false);
             }
 
             var chegada = await AgendaDaRecepcao.RegistrarChegadaAsync(agendamentoId, new ConferenciaDaChegada(null, null, null), ct);
-            return chegada.Ok ? null : chegada;
+            return chegada.Ok ? (null, true) : (chegada, false);
         }
 
-        private async Task<(Registro? Registro, ResultadoDaAcao? Recusa)> AbrirAsync(Guid agendamentoId, CancellationToken ct)
+        private async Task<(Registro? Registro, ResultadoDaAcao? Recusa)> AbrirAsync(Guid agendamentoId, CancellationToken ct, bool peloAtender = false)
         {
             if (!Atende) return (null, ResultadoDaAcao.Recusado("Só o profissional de saúde ligado a este usuário atende."));
             var existente = banco.Atendimentos.Values.FirstOrDefault(r => r.AgendamentoId == agendamentoId);
-            if (existente is not null) return (existente, null);
-            if (await ChegadaPeloProfissionalAsync(agendamentoId, ct) is { } recusaDaChegada) return (null, recusaDaChegada);
+            // O devolvido à espera sem ter chegado (v120) volta a ganhar a chegada no próximo Atender, como no núcleo.
+            var (recusaDaChegada, registrou) = await ChegadaPeloProfissionalAsync(agendamentoId, ct);
+            if (recusaDaChegada is not null) return (null, recusaDaChegada);
+            if (existente is not null)
+            {
+                if (registrou && peloAtender) existente.ChegouPeloAtender = true;
+                return (existente, null);
+            }
+
             var fila = await FilaAsync(ct);
             if (fila.Linhas.FirstOrDefault(l => l.AgendamentoId == agendamentoId) is not { } l)
             {
@@ -331,7 +341,7 @@ public sealed partial class ConsultorioDaPrevia
             {
                 Id = Guid.NewGuid(), AgendamentoId = agendamentoId, PacienteId = l.PacienteId, Paciente = l.Paciente, Idade = l.Idade,
                 Profissional = fila.Profissional ?? "Profissional", Data = fila.Hoje, Tipo = l.Tipo, Particular = l.Particular, Convenio = l.Convenio,
-                Situacao = SituacaoDoAtendimentoClinico.Aguardando,
+                Situacao = SituacaoDoAtendimentoClinico.Aguardando, ChegouPeloAtender = registrou && peloAtender,
             };
             banco.Atendimentos[r.Id] = r;
             Semear(l.PacienteId, l.Paciente, r.Profissional, fila.Hoje);
@@ -353,7 +363,7 @@ public sealed partial class ConsultorioDaPrevia
 
         public async Task<ResultadoDaAcao> IniciarAsync(Guid agendamentoId, CancellationToken ct = default)
         {
-            var (r, recusa) = await AbrirAsync(agendamentoId, ct);
+            var (r, recusa) = await AbrirAsync(agendamentoId, ct, peloAtender: true);
             if (r is null) return recusa!;
             if (r.Situacao is SituacaoDoAtendimentoClinico.Aguardando or SituacaoDoAtendimentoClinico.Chamado)
             {
@@ -375,7 +385,8 @@ public sealed partial class ConsultorioDaPrevia
                 banco.Anexos.Values.Where(a => a.Dados.AtendimentoId == r.Id).Select(a => a.Dados).ToList(), Atende && r.Situacao != SituacaoDoAtendimentoClinico.Finalizado,
                 null, r.Achados.Values.Concat(r.AdendosDoExame).OrderBy(x => x.Ordem).ThenBy(x => x.Adendo).ThenBy(x => x.Em).ToList(),
                 Atende && r.Situacao == SituacaoDoAtendimentoClinico.Finalizado,
-                (await FichaAsync(r.PacienteId, ct))?.Dados.Sexo ?? CDML.Dominio.Recepcao.SexoDoPaciente.NaoInformado, null, r.PacienteErrado);
+                (await FichaAsync(r.PacienteId, ct))?.Dados.Sexo ?? CDML.Dominio.Recepcao.SexoDoPaciente.NaoInformado, null, r.PacienteErrado,
+                PodeDevolverNoAtendimento(r));
         }
 
         private ResultadoDaAcao? Editavel(Guid id, out Registro? r)

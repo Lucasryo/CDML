@@ -14,6 +14,14 @@ public static class PermissoesDoConsultorio
         Descricao = "Chamar os próprios pacientes, escrever a evolução, prescrever, emitir atestado e declaração, pedir exame e finalizar o atendimento. Só vale para o usuário ligado a um profissional.")]
     public const string Atender = "Consultorio.Atender";
 
+    /// <summary>
+    /// v120 (dono, 15/12/2026): o "Atender" clicado no paciente errado volta atrás. Só o profissional do atendimento, e só com o
+    /// atendimento sem nada lançado (documento, receita, mapa): o paciente volta à espera com a chegada; a trilha guarda quem e quando.
+    /// </summary>
+    [Permissao("Consultório", "devolver o atendimento à espera", PerfisDePartida = PerfilDePartida.Profissional,
+        Descricao = "Devolver à espera o paciente cujo atendimento foi aberto por engano, enquanto nada foi lançado nele (documento, receita, mapa); o texto fica como rascunho. Só o profissional do atendimento; fica na trilha.")]
+    public const string DevolverAtendimentoAEspera = "Consultorio.DevolverAtendimentoAEspera";
+
     /// <summary>Ler o prontuário (evolução, prescrição, atestados, pedidos de exame, anexos e o resumo clínico).</summary>
     [Permissao("Consultório", "ler o prontuário", PerfisDePartida = PerfilDePartida.Profissional,
         Descricao = "Ler a evolução, as prescrições, os atestados, os pedidos de exame, os anexos e o resumo clínico do paciente. Só vale para o usuário ligado a um profissional.")]

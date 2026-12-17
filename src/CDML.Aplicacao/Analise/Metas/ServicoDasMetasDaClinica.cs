@@ -4,6 +4,7 @@ using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Dados;
 using CDML.Aplicacao.Financeiro.Servicos;
 using CDML.Aplicacao.Portas;
+using CDML.Aplicacao.Recepcao;
 using CDML.Aplicacao.Recursos;
 using CDML.Dominio.Analise;
 using CDML.Dominio.Financeiro;
@@ -42,7 +43,8 @@ public interface IMetasDaClinica
 /// se compara (<see cref="RegrasDasMetasDaClinica"/>). São 5 RDOs por abertura, em sequência; o profissional só é lido quando
 /// alguém o escolhe.
 /// </summary>
-public sealed class ServicoDasMetasDaClinica(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICentralDeRelatorios central, IServicoDeRecursos? recursos = null)
+public sealed class ServicoDasMetasDaClinica(IDadosDoFinanceiro dados, IUsuarioAtual usuario, IRelogio relogio, ICentralDeRelatorios central, IServicoDeRecursos? recursos = null,
+    ICalendarioDeDiasUteis? calendario = null)
     : ServicoDoFinanceiro(dados, usuario, relogio), IMetasDaClinica
 {
     public const string FraseDesligado = "As metas da clínica estão desligadas em Configuração › O que a clínica usa.";
@@ -76,6 +78,7 @@ public sealed class ServicoDasMetasDaClinica(IDadosDoFinanceiro dados, IUsuarioA
         var fim = mes.AddMonths(1).AddDays(-1);
         var ofertadosDoMes = hoje == fim
             ? atual.Ofertados
+            : profissionalId is not null ? await OfertaDoProfissionalNoMesAsync(atual.Ofertados, mes, hoje, fim, ct).ConfigureAwait(false)
             : (int)(NumerosDoRdo.DaTabela(await RdoAsync(fim, fim, profissionalId, ct).ConfigureAwait(false), "Frequência e ocupação", "Horários ofertados") ?? 0m);
         var antes = new List<NumerosDoRdo>();
         for (var k = 1; k <= 3; k++)
@@ -88,6 +91,19 @@ public sealed class ServicoDasMetasDaClinica(IDadosDoFinanceiro dados, IUsuarioA
         var alvos = ativos.OrderBy(p => p.Nome, StringComparer.Create(PtBr, true)).Select(p => new AlvoDaMeta(p.Id, p.Nome, metas.TryGetValue(p.Id, out var m) && !m.Valores.Vazia)).ToList();
         return new PainelDasMetas(mes, hoje, profissionalId, profissional?.Nome ?? "A clínica", leitura.Linhas, leitura.Ritmo, leitura.Recomendacao, alvos, podeDefinir, valores,
             meta is { Valores.Vazia: false } ? meta.Mes : null, receitaDaClinica);
+    }
+
+    /// <summary>
+    /// v120: a oferta de um profissional só conta os dias com marcação, e os dias que faltam ainda não têm tudo marcado. Para o ritmo,
+    /// o mês vai na proporção dos dias de atendimento da clínica.
+    /// </summary>
+    private async Task<int> OfertaDoProfissionalNoMesAsync(int ateHoje, DateOnly mes, DateOnly hoje, DateOnly fim, CancellationToken ct)
+    {
+        var horario = await GradeDaClinica.HorarioAsync(Dados, ct).ConfigureAwait(false);
+        int Atende(DateOnly ate) => Enumerable.Range(0, ate.DayNumber - mes.DayNumber + 1).Select(mes.AddDays)
+            .Count(d => calendario is null ? horario.Abre(d.DayOfWeek) : GradeDaClinica.Atende(horario, calendario, d));
+        var passados = Atende(hoje);
+        return passados == 0 ? ateHoje : (int)Math.Round((decimal)ateHoje * Atende(fim) / passados, MidpointRounding.AwayFromZero);
     }
 
     public async Task<Resultado> DefinirAsync(MetaInformada pedido, CancellationToken ct = default)

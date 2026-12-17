@@ -52,6 +52,15 @@ public class PerfisDoSistemaTests
     }
 
     [Fact]
+    public void Devolver_a_espera_chega_ao_Profissional_e_nao_a_Recepcao()
+    {
+        // v120 (dono, 15/12/2026): só quem atende devolve o atendimento aberto por engano; a preparação do acesso entrega uma vez.
+        PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Profissional, Catalogo).Should().Contain("Consultorio.DevolverAtendimentoAEspera");
+        PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Recepcao, Catalogo).Should().NotContain("Consultorio.DevolverAtendimentoAEspera");
+        ClassificacaoDasPermissoes.EhAdministracao("Consultorio.DevolverAtendimentoAEspera").Should().BeFalse();
+    }
+
+    [Fact]
     public void Permissao_de_modulo_novo_chega_ao_Gerente_sem_ser_declarada_para_ele()
     {
         var catalogo = new CatalogoDePermissoes([typeof(PermissoesDeModuloNovo), typeof(PermissoesDoAcesso)]);

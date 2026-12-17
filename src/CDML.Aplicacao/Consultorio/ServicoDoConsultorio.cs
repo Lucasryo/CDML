@@ -73,25 +73,34 @@ public sealed partial class ServicoDoConsultorio(
             var outro = await Dados.PrimeiroAsync(
                 from at in Dados.Ler<AtendimentoClinico>().Where(x => x.ProfissionalId == a.ProfissionalId && x.Situacao == SituacaoDoAtendimentoClinico.EmAtendimento && x.AgendamentoId != a.Id)
                 join ag in Dados.Ler<Agendamento>().Where(x => x.Data == Hoje) on at.AgendamentoId equals ag.Id
-                select (Guid?)at.PacienteId, ct).ConfigureAwait(false);
-            if (outro is { } pacienteEmAtendimento)
+                select at, ct).ConfigureAwait(false);
+            if (outro is not null)
             {
-                var (nomeEmAtendimento, _) = await PacienteAsync(pacienteEmAtendimento, ct).ConfigureAwait(false);
-                throw new RegraVioladaException($"Finalize o atendimento de {nomeEmAtendimento} antes.", "atendimento");
+                var (nomeEmAtendimento, _) = await PacienteAsync(outro.PacienteId, ct).ConfigureAwait(false);
+                // v120: aberto por engano (nada lançado nele), a recusa já diz o atalho que destrava, sem obrigar a finalizar.
+                var vazio = Usuario.Pode(PermissoesDoConsultorio.DevolverAtendimentoAEspera)
+                    && (await OQueTemNoAtendimento.LerAsync(Dados, outro, ct).ConfigureAwait(false)).Count == 0;
+                throw new RegraVioladaException($"Finalize o atendimento de {nomeEmAtendimento} antes."
+                    + (vazio ? $" {FraseDoAtalho(nomeEmAtendimento)}" : string.Empty), "atendimento");
             }
 
-            ChegadaPeloProfissional(a);
+            // v120: chegada e início no MESMO instante; é assim que o "Devolver à espera" reconhece a chegada que o Atender criou.
+            var agora = Agora;
+            ChegadaPeloProfissional(a, agora);
             var atendimento = await AbrirOuObterAsync(a, ct).ConfigureAwait(false);
-            atendimento.Iniciar(Agora);
+            atendimento.Iniciar(agora);
             if (a.Situacao == SituacaoDoAgendamento.Chegou)
             {
-                a.IniciarAtendimento(Agora);
+                a.IniciarAtendimento(agora);
             }
 
             Auditar("consultorio.iniciado", nameof(AtendimentoClinico), atendimento.Id, $"Atendimento iniciado às {Agora:HH\\:mm}");
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
             return atendimento.Id;
         }, ct);
+
+    /// <summary>v120: o atalho do B22 quando o outro atendimento está vazio (a mesma frase no motor e no Meu dia).</summary>
+    public static string FraseDoAtalho(string paciente) => $"Abriu por engano? Devolva {paciente} à espera no Meu dia.";
 
     public Task<Resultado> SalvarEvolucaoAsync(Guid atendimentoId, EvolucaoInformada evolucao, CancellationToken ct = default) =>
         ExecutarAsync(PermissoesDoConsultorio.Atender, async () =>
@@ -575,15 +584,16 @@ public sealed partial class ServicoDoConsultorio(
     /// de hoje (marcado ou confirmado); a trilha diz "chegada registrada pelo profissional". Quem não assina (Master e Gerente) já
     /// parou em ExigirProfissionalAsync.
     /// </summary>
-    private void ChegadaPeloProfissional(Agendamento a)
+    private void ChegadaPeloProfissional(Agendamento a, DateTimeOffset? quando = null)
     {
         if (!a.Aberto)
         {
             return;
         }
 
-        a.RegistrarChegada(Hoje, Autor, Agora);
-        Auditar("recepcao.chegada", nameof(Agendamento), a.Id, $"Chegada registrada pelo profissional às {Agora:HH\\:mm}");
+        var agora = quando ?? Agora;
+        a.RegistrarChegada(Hoje, Autor, agora);
+        Auditar("recepcao.chegada", nameof(Agendamento), a.Id, $"Chegada registrada pelo profissional às {agora:HH\\:mm}");
     }
 
     /// <summary>O atendimento do agendamento; abre se ainda não existe (o índice único segura o clique em dobro).</summary>

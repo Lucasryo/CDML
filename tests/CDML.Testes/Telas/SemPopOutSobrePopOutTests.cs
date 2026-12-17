@@ -138,7 +138,11 @@ public class SemPopOutSobrePopOutTests : ContextoDasTelas
     public void Contas_a_receber_o_recibo_abre_no_lugar() => Provar<ContasAReceber>(null, "recibo");
 
     [Fact]
-    public void Repasses_demonstrativo_e_ajuste_abrem_no_lugar() => ProvarNa<Repasses>(null, "tr[data-linha-profissional]", "abrir-demonstrativo", "incluir-ajuste");
+    public void Repasses_demonstrativo_e_ajuste_abrem_no_lugar()
+    {
+        Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>(Services).NavigateTo("repasses?visao=mes");   // o demonstrativo e o ajuste são do Mês
+        ProvarNa<Repasses>(null, "tr[data-linha-profissional]", "abrir-demonstrativo", "incluir-ajuste");
+    }
 
     [Fact]
     public void Auditoria_registrar_entrega_abre_no_lugar() => Provar<Auditoria>("lotes", "registrar-entrega");

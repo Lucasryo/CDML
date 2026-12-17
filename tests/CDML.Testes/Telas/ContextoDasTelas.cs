@@ -23,8 +23,10 @@ public class ContextoDasTelas : TestContext
     /// O tempo de toda espera, a do <see cref="Esperar"/> e as do bUnit (WaitForElement, WaitForState, WaitForAssertion sem prazo).
     /// O bUnit espera 1 s por padrão: no CI carregado, a tela que lê dois ou três serviços da prévia (120 ms cada, mais a fila)
     /// passa disso e o teste cai sem defeito nenhum (v96.1, Boleto_com_linha_errada com a latência esticada).
+    /// v120 (lição 111): 15 s. O Painel lê cinco serviços em fila (~600 ms) e, com a parte recepcao-e-telas cheia, um teste dele
+    /// passou dos 5 s com um redesenho só. A espera é pelo estado: tela pronta sai na hora; o prazo só pesa quando o teste cai.
     /// </summary>
-    public static readonly TimeSpan Prazo = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan Prazo = TimeSpan.FromSeconds(15);
 
     static ContextoDasTelas() => DefaultWaitTimeout = Prazo;
 

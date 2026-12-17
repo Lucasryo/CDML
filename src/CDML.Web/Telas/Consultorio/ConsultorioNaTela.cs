@@ -28,6 +28,9 @@ public interface IConsultorioNaTela
     /// <summary>O paciente entrou: abre o atendimento. O Id do atendimento volta em <see cref="ResultadoDaAcao.Id"/>.</summary>
     Task<ResultadoDaAcao> IniciarAsync(Guid agendamentoId, CancellationToken ct = default);
 
+    /// <summary>v120: "Abriu por engano? Devolver à espera" (só quem atende, hoje, sem documento pendurado; o texto fica como rascunho).</summary>
+    Task<ResultadoDaAcao> DevolverAEsperaAsync(Guid atendimentoId, CancellationToken ct = default);
+
     /// <summary>Nulo se não existe ou se a pessoa não lê o prontuário.</summary>
     Task<AtendimentoNaTela?> AtendimentoAsync(Guid atendimentoId, CancellationToken ct = default);
 

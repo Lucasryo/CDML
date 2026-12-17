@@ -10,6 +10,7 @@
 .consultorio-heroi__hora { font: var(--tipo-titulo-tela); color: var(--cor-heroi-texto); }
 .consultorio-heroi__nome { font-family: var(--fonte-titulo); font-size: var(--texto-32); line-height: var(--linha-40); font-weight: var(--peso-forte); color: var(--cor-heroi-texto); }
 .consultorio-heroi__acoes { display: flex; flex-wrap: wrap; gap: var(--esp-8); }
+.consultorio-heroi__engano { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-4); }
 .consultorio-hoje { display: flex; flex-direction: column; gap: var(--esp-16); }
 .consultorio-hoje__total { display: flex; align-items: baseline; gap: var(--esp-8); }
 .valor-grande { font-family: var(--fonte-titulo); font-size: var(--texto-40); line-height: var(--linha-48); font-weight: var(--peso-numero); }
@@ -130,6 +131,8 @@ html:has(.atendimento-pe) { scroll-padding-bottom: calc(var(--controle-40) + var
 /* ───────── Ficha do paciente ───────── */
 .ficha-cab { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-16); padding: var(--esp-24); margin-bottom: var(--esp-16);
   background: var(--cor-superficie); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-cartao); }
+/* A ficha não tem a faixa do título: o cartão do paciente abre a tela e não encosta na barra de cima. */
+.pagina > .ficha-cab:first-child { margin-top: var(--esp-16); }
 .ficha-cab__quem { display: flex; flex-direction: column; gap: var(--esp-4); min-width: 0; }
 .ficha-cab__apoio { display: flex; align-items: center; flex-wrap: wrap; gap: var(--esp-4) var(--esp-16); font: var(--tipo-meta); color: var(--cor-texto-suave); }
 .ficha-corpo { display: flex; flex-direction: column; gap: var(--esp-16); padding-top: var(--esp-16); }
@@ -569,6 +572,9 @@ html:has(.atendimento-pe) { scroll-padding-bottom: calc(var(--controle-40) + var
   background: var(--cor-superficie-2); color: var(--cor-acao-texto); }
 .exames-trazidos__miniatura img { width: 100%; height: 100%; object-fit: cover; }
 .exames-trazidos__nome { overflow-wrap: anywhere; }
+/* Quem enviou e a hora quebram dentro do cartão: num cartão de 96 px no celular, "nome · hora" numa linha só passava da tela. */
+.exames-trazidos > li { min-width: 0; }
+.exames-trazidos__quem { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 @media (pointer: coarse), (max-width: 1023px) {
   .exames-do-agendamento__camera { display: inline-flex; align-items: center; gap: var(--esp-8); min-height: var(--esp-48); }
   .exames-do-agendamento__item .botao { min-height: var(--esp-48); }

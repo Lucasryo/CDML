@@ -122,6 +122,9 @@ public interface IServicoDePacientes
 
     Task<FichaDoPaciente?> ObterAsync(Guid pacienteId, CancellationToken ct = default);
 
+    /// <summary>A ficha cadastral para imprimir (Recepcao.ImprimirFicha): só identificação, endereço, contato e convênio; grava "ficha impressa" na trilha.</summary>
+    Task<Resultado<FichaImpressa>> ImprimirFichaAsync(Guid pacienteId, CancellationToken ct = default);
+
     /// <summary>Quem já está cadastrado com o mesmo nome e nascimento (para avisar antes de gravar).</summary>
     Task<IReadOnlyList<PossivelRepeticao>> PossiveisRepeticoesAsync(string? nome, DateOnly? nascimento, Guid? ignorar = null, CancellationToken ct = default);
 

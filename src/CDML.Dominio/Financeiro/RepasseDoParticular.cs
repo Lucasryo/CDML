@@ -49,11 +49,14 @@ public sealed record ProducaoParticular(
 {
     /// <summary>O que entrou: o cobrado menos o desconto.</summary>
     public decimal Liquido => ValorCobrado - Desconto;
+
+    /// <summary>v120: os itens deste recibo que já estão em repasse fechado (chave do item → base fechada).</summary>
+    public IReadOnlyDictionary<string, decimal> ItensJaRepassados { get; init; } = new Dictionary<string, decimal>();
 }
 
 /// <summary>Uma sessão de pacote realizada com o dinheiro do pacote já recebido (vem da porta dos pacotes).</summary>
 public sealed record SessaoDePacoteNaProducao(Guid ConsumoId, Guid AgendamentoId, string Paciente, DateOnly Data, string Pacote, string? Codigo, TipoDeAgendamento? Tipo, decimal ValorDaSessao,
-    Guid? TipoDeAtendimentoId = null);
+    Guid? TipoDeAtendimentoId = null, Guid? TabelaDoConvenioId = null);
 
 /// <summary>
 /// Uma linha do repasse fora das guias: de onde veio (a chave identifica a origem para sempre), a base, a regra e o valor.
@@ -84,11 +87,24 @@ public enum MotivoDoParticularDeFora
     AguardandoPagamento = 2,
 
     /// <summary>Pago antes, mas ainda não atendido: entra no mês do atendimento.</summary>
-    AguardandoAtendimento = 3
+    AguardandoAtendimento = 3,
+
+    /// <summary>
+    /// O atendimento (ou parte dele) está no repasse fechado de outro profissional (médico corrigido depois): só passa para este
+    /// quando aquele fechamento for reaberto. Nunca entra em dois.
+    /// </summary>
+    EmRepasseDeOutro = 4
 }
 
 /// <summary>Um atendimento particular que não entrou, com o valor e o motivo.</summary>
-public sealed record ParticularForaDoRepasse(Guid AgendamentoId, string Paciente, DateOnly Data, decimal Valor, MotivoDoParticularDeFora Motivo, string? ItemSemRegra);
+public sealed record ParticularForaDoRepasse(Guid AgendamentoId, string Paciente, DateOnly Data, decimal Valor, MotivoDoParticularDeFora Motivo, string? ItemSemRegra)
+{
+    /// <summary>Só no <see cref="MotivoDoParticularDeFora.EmRepasseDeOutro"/>: de quem é o repasse fechado que leva o atendimento.</summary>
+    public string? OutroProfissional { get; init; }
+
+    /// <summary>O dia em que aquele repasse foi fechado.</summary>
+    public DateOnly? OutroFechadoEm { get; init; }
+}
 
 /// <summary>
 /// O cálculo do repasse do particular, num lugar só (docs/decisoes/financeiro-repasse-completo.md):
@@ -99,7 +115,8 @@ public sealed record ParticularForaDoRepasse(Guid AgendamentoId, string Paciente
 /// atendimento > "todo o particular" > geral do profissional.</item>
 /// <item>A base do item é a parte dele no que foi pago, na proporção do valor de tabela de cada item (centavo para baixo, a
 /// sobra no primeiro). Líquido (padrão) reparte o pago depois do desconto; bruto, o cobrado.</item>
-/// <item>O atendimento entra inteiro ou fica de fora: um item sem regra segura o atendimento todo.</item>
+/// <item>Cada item acha a sua regra (v120): o que tem regra entra; o que não tem fica de fora, dito pelo nome, sem segurar os
+/// outros. Quando ganhar regra, entra num fechamento seguinte, sem passar do dinheiro que ainda falta repassar daquele recibo.</item>
 /// </list>
 /// </summary>
 public static class MotorDoRepasseParticular
@@ -145,21 +162,33 @@ public static class MotorDoRepasseParticular
         foreach (var p in producao.Where(p => DataDeEntrada(p) <= fimDaCompetencia).OrderBy(p => p.DataDoAtendimento).ThenBy(p => p.Recibo, StringComparer.Ordinal))
         {
             var itens = p.Itens.Count > 0 ? p.Itens : [new ItemDaProducaoParticular("atendimento", null, null, "Atendimento", 1, p.ValorCobrado)];
-            var escolhidas = itens.Select(i => (Item: i, Regra: EscolherRegra(regras, profissionalId, i.Tipo, i.Codigo, p.DataDoAtendimento, i.TipoDeAtendimentoId,
-                p.TabelaDoConvenioId))).ToList();
-            if (escolhidas.FirstOrDefault(e => e.Regra is null) is { Item: { } semRegra })
-            {
-                deFora.Add(new ParticularForaDoRepasse(p.AgendamentoId, p.Paciente, p.DataDoAtendimento, p.Liquido, MotivoDoParticularDeFora.SemRegra, semRegra.Descricao));
-                continue;
-            }
-
             var pesos = itens.Select(i => i.Valor).ToList();
             var liquido = Repartir(p.Liquido, pesos);
             var bruto = Repartir(p.ValorCobrado, pesos);
-            for (var i = 0; i < escolhidas.Count; i++)
+            var jaRepassados = p.ItensJaRepassados;
+            var consumido = jaRepassados.Values.Sum();
+            var semRegra = new List<(string Descricao, decimal Valor)>();
+            for (var i = 0; i < itens.Count; i++)
             {
-                var (item, regra) = escolhidas[i];
-                var valorBase = regra!.CalculoDoParticular == CalculoDoParticular.Bruto ? bruto[i] : liquido[i];
+                var item = itens[i];
+                if (jaRepassados.ContainsKey(item.Chave)) continue;
+                var regra = EscolherRegra(regras, profissionalId, item.Tipo, item.Codigo, p.DataDoAtendimento, item.TipoDeAtendimentoId, p.TabelaDoConvenioId);
+                var noBruto = regra?.CalculoDoParticular == CalculoDoParticular.Bruto;
+                var valorBase = noBruto ? bruto[i] : liquido[i];
+                if (jaRepassados.Count > 0)
+                {
+                    // Recibo repassado em parte: o que faltava nunca passa do dinheiro que sobrou dele (os itens podem ter mudado depois).
+                    valorBase = Math.Min(valorBase, Math.Max(0m, (noBruto ? p.ValorCobrado : p.Liquido) - consumido));
+                    if (valorBase <= 0) continue;
+                }
+
+                if (regra is null)
+                {
+                    semRegra.Add((item.Descricao, valorBase));
+                    continue;
+                }
+
+                consumido += valorBase;
                 var valor = regra.Tipo == TipoDeRepasse.Percentual
                     ? Dinheiro.Arredondar(valorBase * regra.Valor / 100m)
                     : valorBase <= 0 || p.Complemento ? 0m : Dinheiro.Arredondar(regra.Valor * item.Quantidade);
@@ -168,11 +197,17 @@ public static class MotorDoRepasseParticular
                 linhas.Add(new LinhaDaProducao(OrigemDaProducao.Particular, $"particular:{p.RecebimentoId:N}:{item.Chave}", p.AgendamentoId, p.DataDoAtendimento,
                     item.Descricao, $"{p.Paciente} · recibo {p.Recibo}", item.Quantidade, valorBase, regra.Id, regra.Tipo, regra.Valor, frase, valor));
             }
+
+            if (semRegra.Count > 0)
+            {
+                deFora.Add(new ParticularForaDoRepasse(p.AgendamentoId, p.Paciente, p.DataDoAtendimento, semRegra.Sum(x => x.Valor), MotivoDoParticularDeFora.SemRegra,
+                    string.Join(", ", semRegra.Select(x => x.Descricao).Distinct())));
+            }
         }
 
         foreach (var s in sessoes.Where(s => s.Data <= fimDaCompetencia).OrderBy(s => s.Data))
         {
-            var regra = EscolherRegra(regras, profissionalId, s.Tipo, s.Codigo, s.Data, s.TipoDeAtendimentoId);
+            var regra = EscolherRegra(regras, profissionalId, s.Tipo, s.Codigo, s.Data, s.TipoDeAtendimentoId, s.TabelaDoConvenioId);
             if (regra is null)
             {
                 deFora.Add(new ParticularForaDoRepasse(s.AgendamentoId, s.Paciente, s.Data, s.ValorDaSessao, MotivoDoParticularDeFora.SemRegra, s.Pacote));
@@ -183,10 +218,26 @@ public static class MotorDoRepasseParticular
                 ? Dinheiro.Arredondar(s.ValorDaSessao * regra.Valor / 100m)
                 : s.ValorDaSessao <= 0 ? 0m : Dinheiro.Arredondar(regra.Valor);
             linhas.Add(new LinhaDaProducao(OrigemDaProducao.SessaoDePacote, $"pacote:{s.ConsumoId:N}", s.AgendamentoId, s.Data, $"Sessão · {s.Pacote}", s.Paciente, 1,
-                s.ValorDaSessao, regra.Id, regra.Tipo, regra.Valor, regra.EmFraseNoParticular(), valor));
+                s.ValorDaSessao, regra.Id, regra.Tipo, regra.Valor, regra.ConvenioId is null ? regra.EmFraseNoParticular() : regra.EmFraseNaTabelaDoConvenio(), valor));
         }
 
         return (linhas, deFora);
+    }
+
+    /// <summary>
+    /// O repasse do dia (item 18 de financeiro-repasses.md): o MESMO cálculo de <see cref="Calcular"/>, só com o que entrou NAQUELE dia
+    /// (particular cuja <see cref="DataDeEntrada"/> é o dia e sessão de pacote realizada no dia). Nenhuma regra paralela.
+    /// </summary>
+    public static (IReadOnlyList<LinhaDaProducao> Linhas, IReadOnlyList<ParticularForaDoRepasse> DeFora) CalcularDoDia(
+        Guid profissionalId,
+        IEnumerable<ProducaoParticular> producao,
+        IEnumerable<SessaoDePacoteNaProducao> sessoes,
+        IReadOnlyCollection<RegraDeRepasse> regras,
+        DateOnly dia)
+    {
+        ArgumentNullException.ThrowIfNull(producao);
+        ArgumentNullException.ThrowIfNull(sessoes);
+        return Calcular(profissionalId, producao.Where(p => DataDeEntrada(p) == dia), sessoes.Where(s => s.Data == dia), regras, dia);
     }
 
     /// <summary>O estorno de uma linha já fechada: a mesma linha com o valor negativo, para abater no próximo fechamento.</summary>

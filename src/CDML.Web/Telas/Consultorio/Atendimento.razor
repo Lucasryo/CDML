@@ -187,6 +187,8 @@ else
                     @* v115: "Abrir a sala" da teleconsulta. *@
                     @if (!a.Finalizado) {<CDML.Web.Telas.Consultorio.Teleconsulta.SalaDaTeleconsulta AgendamentoId="a.AgendamentoId" />}
                     @* v118 (A7): ação rara, só para quem atendeu e com o atendimento finalizado. *@
+                    @* v120: aberto por engano, volta à espera (o texto fica como rascunho). *@
+                    @if (a.PodeDevolverAEspera && _devolverLigado) {<Botao Tipo="texto" Compacto="true" OnClick="DevolverAEsperaAsync" RotuloAoGravar="Devolvendo…" data-acao="devolver-a-espera">Devolver à espera</Botao>}
                     @if (a.PodeMarcarPacienteErrado) {<Botao Tipo="texto" Compacto="true" OnClick="AbrirPacienteErradoAsync" data-acao="paciente-errado">Lançado no paciente errado…</Botao>}
                 </div>
                 @if (_avisoDaCopia is { } avisoCopia) {<p class="t-12 suave" role="status" data-aviso-da-copia>@avisoCopia</p>}
@@ -575,6 +577,7 @@ else
             {
                 _linhaLigada = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.LinhaDoTempo);
                 _semAtendimentoLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.CatalogoDeRecursos.DocumentoSemAtendimento);
+                _devolverLigado = await Recursos.EstaLigadoAsync(CDML.Dominio.Recursos.RecursosDoConsultorioV120.DevolverAEspera);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Atendimento: recursos do O que mudou e da linha do tempo não lidos"); }
             if (_a is { } a)

@@ -33,7 +33,10 @@
     var opcoes = { duration: d, easing: curva(nomeCurva || '--curva-padrao'), fill: 'both' };
     if (extra) for (var k in extra) opcoes[k] = extra[k];
     var a = el.animate(quadros, opcoes);
-    return a.finished.then(function () { a.cancel(); }, function () { });
+    // v120 (como no D063): se o "finished" não chega (aba em segundo plano, máquina lenta, linha do tempo parada), o fill
+    // deixava o quadro inicial preso: o traço das abas ficava na aba antiga. Passado o tempo e meio segundo, cancela.
+    var seguro = setTimeout(function () { a.cancel(); }, d + (opcoes.delay || 0) + 500);
+    return a.finished.then(function () { clearTimeout(seguro); a.cancel(); }, function () { clearTimeout(seguro); });
   }
   function parar(el) { if (el.getAnimations) el.getAnimations().forEach(function (a) { a.cancel(); }); }
 

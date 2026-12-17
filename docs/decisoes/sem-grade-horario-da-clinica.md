@@ -30,3 +30,15 @@ continuam numa regra só (`ProcuraDeHorario`), sem caminho "sem grade".
 - 🤝 **CX:** a cliente não mantém grade por profissional. O que já foi marcado não muda. Quem atende só em alguns dias usa bloqueio
   ou ausência.
 - 🎨 **UI:** um pop-out pequeno (dias em pílulas, abre, fecha e duração), no lugar do formulário de grade de sete linhas.
+
+## Ocupação de um profissional sem grade (v120)
+
+No RDO e nas Metas filtrados por um profissional, "horários ofertados" é o horário da clínica **só nos dias em que há alguém
+marcado com o profissional** (cancelado não marca o dia). Sem filtro, continua todo profissional ativo em todo dia.
+
+- 🧑‍💻 **UX:** quem atende duas vezes por semana deixa de aparecer com a agenda quase vazia; o relatório diz de onde vem o número.
+- 🛠️ **DX:** a regra mora em `OfertaDaGradeAsync` (`CentralDeRelatorios.RdoFiltrado.cs`); o ritmo das Metas projeta o mês pelos
+  dias de atendimento da clínica, porque os dias futuros ainda não têm tudo marcado.
+- 🤝 **CX:** um dia em que o profissional atenderia e ninguém marcou não entra na conta: a ocupação pode parecer melhor do que
+  foi. É o preço de não inventar horário vago sem grade.
+- 🎨 **UI:** uma frase no aviso do relatório e na ajuda das Metas; nada novo na tela.

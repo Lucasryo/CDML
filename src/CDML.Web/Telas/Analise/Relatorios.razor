@@ -76,15 +76,15 @@
                 }
                 @if (_pedido.Tipo is not (TipoDeRelatorio.Financeiro or TipoDeRelatorio.DescontosEAjustes))
                 {
-                    <CampoSelecao Rotulo="Profissional" Id="rel-prof" Opcoes="@o.Profissionais.Select(x => new Opcao(x.Id.ToString(), x.Nome)).ToList()" Escolha="@(o.SoOProprio is null ? "Todos" : "Só o meu")"
+                    <CampoSelecao Rotulo="Profissional" Id="rel-prof" Limpavel="true" Opcoes="@o.Profissionais.Select(x => new Opcao(x.Id.ToString(), x.Nome)).ToList()" Escolha="@(o.SoOProprio is null ? "Todos" : "Só o meu")"
                                   Valor="@_pedido.ProfissionalId?.ToString()" ValorChanged="v => MudarAsync(_pedido with { ProfissionalId = Guid.TryParse(v, out var g) ? g : null })"
                                   disabled="@(o.SoOProprio is not null)" />
                 }
                 @if (_pedido.Tipo is TipoDeRelatorio.Atendimentos or TipoDeRelatorio.Producao or TipoDeRelatorio.Pacientes or TipoDeRelatorio.ReceitaPrevista)
                 {
-                    <CampoSelecao Rotulo="Procedimento" Id="rel-proc" Opcoes="@o.Procedimentos.Select(x => new Opcao(x.Id.ToString(), x.Nome)).ToList()" Escolha="Todos"
+                    <CampoSelecao Rotulo="Procedimento" Id="rel-proc" Limpavel="true" Opcoes="@o.Procedimentos.Select(x => new Opcao(x.Id.ToString(), x.Nome)).ToList()" Escolha="Todos"
                                   Valor="@_pedido.TipoDeAtendimentoId?.ToString()" ValorChanged="v => MudarAsync(_pedido with { TipoDeAtendimentoId = Guid.TryParse(v, out var g) ? g : null })" />
-                    <CampoSelecao Rotulo="Pagamento" Id="rel-pag" Opcoes="Pagamentos" Escolha="Particular e convênio"
+                    <CampoSelecao Rotulo="Pagamento" Id="rel-pag" Limpavel="true" Opcoes="Pagamentos" Escolha="Particular e convênio"
                                   Valor="@(_pedido.Pagamento == PagamentoDoRelatorio.Todos ? null : _pedido.Pagamento.ToString())"
                                   ValorChanged="v => MudarAsync(_pedido with { Pagamento = Enum.TryParse<PagamentoDoRelatorio>(v, out var p) ? p : PagamentoDoRelatorio.Todos })" />
                 }
@@ -96,7 +96,7 @@
                 }
                 @if (_pedido.Tipo == TipoDeRelatorio.Financeiro)
                 {
-                    <CampoSelecao Rotulo="Forma de pagamento" Id="rel-forma" Opcoes="Formas" Escolha="Todas"
+                    <CampoSelecao Rotulo="Forma de pagamento" Id="rel-forma" Limpavel="true" Opcoes="Formas" Escolha="Todas"
                                   Valor="@_pedido.Forma?.ToString()" ValorChanged="v => MudarAsync(_pedido with { Forma = Enum.TryParse<FormaNoBalcao>(v, out var f) ? f : null })" />
                 }
             </div>

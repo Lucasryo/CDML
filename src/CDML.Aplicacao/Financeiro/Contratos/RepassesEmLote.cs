@@ -11,15 +11,22 @@ public enum MotivoDeFicarForaDoLote
     /// <summary>Nada a fechar: só atendimentos sem regra, à espera do pagamento, ou ajuste que zera o valor.</summary>
     SemValor = 2,
 
-    /// <summary>O profissional ainda não está ligado a um cadastro para pagamento: fecha-se pelo repasse dele, escolhendo quem recebe.</summary>
-    SemQuemRecebe = 3,
+    /// <summary>O cadastro para pagamento ligado ao profissional foi desativado: reativa-se em Clientes e fornecedores.</summary>
+    CadastroDesativado = 3,
 
     /// <summary>O plano de contas não tem a categoria de repasses: fecha-se um a um, escolhendo a categoria.</summary>
     SemCategoria = 4,
+
+    /// <summary>A conferência antes de fechar (issue #10) achou um bloqueio: repasse maior que o que entrou, atendimento em outro fechamento.</summary>
+    Conferencia = 5,
 }
 
 /// <summary>Um repasse pronto para entrar no lote, com os mesmos números da lista da competência.</summary>
-public sealed record RepasseProntoNoLote(Guid ProfissionalId, string Nome, decimal Valor, decimal DoParticular, decimal DoConvenio, int Atendimentos);
+public sealed record RepasseProntoNoLote(Guid ProfissionalId, string Nome, decimal Valor, decimal DoParticular, decimal DoConvenio, int Atendimentos)
+{
+    /// <summary>Os avisos da conferência antes de fechar (issue #10): deixam fechar, mas a pessoa lê antes.</summary>
+    public IReadOnlyList<string> Avisos { get; init; } = [];
+}
 
 /// <summary>Um profissional com repasse no mês que não entra no lote, com o motivo em frase e a saída.</summary>
 /// <param name="Valor">O valor calculado agora (ou o fechado, quando já foi fechado).</param>
@@ -32,6 +39,9 @@ public sealed record RepasseForaDoLote(Guid ProfissionalId, string Nome, decimal
 /// <param name="Impedimento">Por que nada fecha agora (o mês ainda não terminou); nulo quando dá.</param>
 public sealed record PreviaDoLoteDeRepasse(int Ano, int Mes, string? Impedimento, IReadOnlyList<RepasseProntoNoLote> Prontos, IReadOnlyList<RepasseForaDoLote> DeFora)
 {
+    /// <summary>Lote do dia (item 18 de financeiro-repasses.md); nulo no lote do mês.</summary>
+    public DateOnly? Dia { get; init; }
+
     public decimal Total => Prontos.Sum(p => p.Valor);
 }
 
@@ -69,6 +79,9 @@ public sealed record RepasseNoLote(Guid ProfissionalId, string Nome, DesfechoNoL
 /// <summary>O resultado do lote, profissional a profissional. Cada fechamento entrou inteiro ou não entrou.</summary>
 public sealed record ResultadoDoLoteDeRepasse(int Ano, int Mes, IReadOnlyList<RepasseNoLote> Itens)
 {
+    /// <summary>Lote do dia (item 18 de financeiro-repasses.md); nulo no lote do mês.</summary>
+    public DateOnly? Dia { get; init; }
+
     public int Fechados => Itens.Count(i => i.Desfecho == DesfechoNoLote.Fechado);
 
     public decimal TotalFechado => Itens.Where(i => i.Desfecho == DesfechoNoLote.Fechado).Sum(i => i.Valor);

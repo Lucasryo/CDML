@@ -191,6 +191,23 @@ public sealed class AtendimentoClinico
         IniciadoEm = agora;
     }
 
+    /// <summary>
+    /// v120 (dono, 15/12/2026): "Abriu por engano": o atendimento aberto volta à espera. Fica aberto (o mesmo registro), sem a hora
+    /// de início; o texto já escrito (queixa, sinais, evolução, CID) fica como rascunho e reaparece no próximo "Atender". Quem chama
+    /// confere o dono e o que mora em outras tabelas (documento, receita, adendo, mapa), que impede.
+    /// </summary>
+    public void DevolverAEspera()
+    {
+        ExigirAberto("devolver à espera");
+        if (Situacao is not (SituacaoDoAtendimentoClinico.EmAtendimento or SituacaoDoAtendimentoClinico.Chamado))
+        {
+            throw new RegraVioladaException("O paciente já está na espera.", "situacao");
+        }
+
+        Situacao = SituacaoDoAtendimentoClinico.Aguardando;
+        IniciadoEm = null;
+    }
+
     /// <summary>Grava a evolução (substitui a versão anterior, que ainda era rascunho). Só enquanto aberto.</summary>
     public void RegistrarEvolucao(string? queixa, string? anamnese, SinaisInformados sinais, string? evolucao, string? cid, DateTimeOffset agora)
     {

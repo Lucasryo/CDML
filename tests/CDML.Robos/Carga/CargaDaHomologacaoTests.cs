@@ -109,8 +109,9 @@ public sealed class CargaDaHomologacaoTests(ITestOutputHelper saida)
         await p.Locator("#e-email").FillAsync(conta.Email);
         await p.Locator("#e-senha").FillAsync(conta.Senha);
         await p.GetByRole(AriaRole.Button, new() { Name = "Continuar", Exact = true }).ClickAsync();
-        await p.WaitForURLAsync(u => !new Uri(u).AbsolutePath.StartsWith("/entrar", StringComparison.Ordinal) || new Uri(u).AbsolutePath.Length > "/entrar".Length,
-            new() { WaitUntil = WaitUntilState.Commit });
+        // Saiu da tela de entrada (ou foi à troca de senha): lido do endereço na própria página. Nunca WaitForURL: quando o endereço
+        // já mudou, ele espera o "load" e pode perder o evento que chegou no meio (CI da v120, 65a6b3e6: só o NetworkIdle disparou).
+        await p.WaitForFunctionAsync("() => location.pathname !== '/entrar'", null, new() { PollingInterval = 100 });
         var caminho = new Uri(p.Url).AbsolutePath;
         if (caminho == "/entrar/nova-senha" && ConfiguracaoDaCarga.TrocarSenhaProvisoria)
         {
@@ -119,7 +120,7 @@ public sealed class CargaDaHomologacaoTests(ITestOutputHelper saida)
             await p.Locator("#e-nova").FillAsync(nova);
             await p.Locator("#e-conf").FillAsync(nova);
             await p.GetByRole(AriaRole.Button, new() { Name = "Salvar e continuar", Exact = true }).ClickAsync();
-            await p.WaitForURLAsync(u => !new Uri(u).AbsolutePath.StartsWith("/entrar", StringComparison.Ordinal), new() { WaitUntil = WaitUntilState.Commit });
+            await p.WaitForFunctionAsync("() => !location.pathname.startsWith('/entrar')", null, new() { PollingInterval = 100 });
             ConfiguracaoDaCarga.GuardarSenha(conta.Email, nova);
             caminho = new Uri(p.Url).AbsolutePath;
         }

@@ -691,3 +691,98 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - Texto longo é o `AreaDeTexto` do Design (`@bind-Valor`, ou `Valor` + `ValorChanged` para efeito colateral); campo de uma linha é o `CampoTexto` ou `@bind:get`/`@bind:set` com `@bind:event="oninput"`. `@oninput` à mão em campo não passa (`CampoQueOServidorNaoRegravaTests`).
   - Robô de digitação com rede lenta atrasa a conexão do Blazor por um script de início (WebSocket com atraso nas duas mãos), digita no MEIO de um texto longo e conta quantas vezes o campo em foco foi regravado: tem de ser zero.
 - Como provar: `FullyQualifiedName~CursorNoTextoLongo`; com o `value="@x"` + `@oninput` de antes, o laudo e a evolução caem ("e b" fica no meio e o resto vai para o fim, com o campo regravado a cada tecla).
+
+## 106. Filtro com "Todos" que só aparece em branco: depois de escolher, não há como voltar
+- O que aconteceu (v120): em Relatórios, escolhido um profissional, a opção "Todos" sumia da lista. `CampoSelecao` só desenha a
+  "escolha" enquanto não há valor (certo num formulário, errado num filtro). Para ver a clínica inteira de novo, só saindo da tela.
+- Por que não apareceu antes: nenhum teste nem robô tirava o filtro que tinha posto.
+- Regra: filtro com "Todos"/"Todas" usa `Limpavel="true"`; robô de filtro escolhe um valor E volta para Todos, conferindo o total.
+- Como provar: `FullyQualifiedName~Rdo_filtrado`; sem o `Limpavel`, o último passo cai em "did not find some options".
+
+## 107. Arquivo novo que conta vagas precisa entrar na lista de quem conta vagas
+- O que aconteceu (v120): o RDO por profissional (`CentralDeRelatorios.RdoFiltrado.cs`) chama `.Horarios(` da grade para medir a ocupação. O guarda `PassoDosLivresTests` só aceita isso de quem está na lista `ContamVagas`, e o arquivo novo não estava lá: o CI da rodada caiu nesse único teste.
+- Por que não apareceu antes: os testes locais do ramo rodaram só com o filtro do RDO e do financeiro; o guarda fica em `CDML.Testes.Recepcao`.
+- Regra: quem mexe em ocupação, vagas ou na grade (`AgendaDoProfissional.Horarios`) roda também `FullyQualifiedName~PassoDosLivres`. Se o arquivo só CONTA vagas, entra em `ContamVagas` com o porquê; se OFERECE horário, usa `ProcuraDeHorario.Passos/Livres`.
+- Como provar: `FullyQualifiedName~PassoDosLivres`; sem a linha nova em `ContamVagas`, `Nenhum_ponto_que_oferece_horario_chama_o_passo_da_grade` acusa o arquivo.
+
+
+## 108. Robô de "devolver" ou "desfazer" na prévia única: o paciente que ele pega pode já ter algo lançado por outro robô
+- O que aconteceu (CI da rodada v120, PR #38): `DevolverAEsperaTests` caiu nos 3 tamanhos esperando "{nome} voltou à espera." no aviso. Sozinho, passava 3/3. O `CopilotoDoConsultorio` roda antes na mesma prévia e deixa um pedido de exame no atendimento em curso do próximo do Meu dia (é o objeto dele). A tela recusou certo ("Não dá para devolver à espera: o atendimento já tem pedido de exame..."), e o robô só esperava o sucesso. A ida ao "/" no rastro é o `finally` do robô. Nada mudou no código, nem na junção.
+- Por que não apareceu antes: o robô novo nunca tinha rodado no CI (regra de CI uma vez só), e na máquina rodou só com o próprio filtro.
+- Regra:
+  - Robô cuja ação depende de o dado estar "limpo" (devolver, desfazer, cancelar) lê o estado antes de agir. Se outro robô já lançou algo e só aquele dado pode ser usado (B22: um atendimento em curso por médico), o robô confere a recusa com a frase, sem gravar nada, e sai. Finalizar ou apagar para abrir caminho muda o dado dos robôs seguintes.
+  - Na máquina, rode o robô novo junto dos robôs da mesma tela que vêm antes dele na ordem do CI (alfabética), não só sozinho.
+- Como provar: `FullyQualifiedName~CopilotoDoConsultorioTests|FullyQualifiedName~DevolverAEsperaTests` no mesmo processo. Sem o caminho da recusa, os 3 tamanhos do `DevolverAEspera` caem com o mesmo aviso ausente do CI.
+
+## 109. Ler a opção pela posição e clicar de novo pela posição: o toque cai no vizinho
+- O que aconteceu (v120): `CorrigirProfissionalOuPacienteTests.No_celular` leu o `data-opcao` de `opcoes.Nth(i)` e depois clicou em
+  `opcoes.Nth(i)` outra vez. O Playwright resolve o localizador de novo a cada ação; a lista do pop-out se redesenhou no meio e o
+  clique escolheu outro profissional ("expected data-valor X, but was Y"). Passou na rodada anterior com o mesmo código.
+- Por que não apareceu antes: depende de a lista mudar entre as duas ações, o que só acontece de vez em quando (no celular, mais).
+- Regra: depois de ler o valor de um item da lista, aja pelo valor (`[data-opcao='{valor}']`), nunca pela posição de novo.
+- Como provar: `FullyQualifiedName~CorrigirProfissionalOuPaciente` nos 4 tamanhos; o valor escolhido é o que o robô leu.
+
+## 110. A parte "demais" dos robôs era a sobra numa fila só e chegou ao teto de 45 min
+- O que aconteceu (v120, issue #3): a parte `demais` da bateria completa pegava todo robô fora das 3 partes fixas, numa prévia só,
+  um atrás do outro. Eram 112 robôs (305 testes) e 41 min no CI do repasse do dia; na rodada v120 bateu no teto e foi cancelada.
+  As outras partes levavam de 4 a 9 min: o CI inteiro esperava só por ela.
+- Por que não apareceu antes: cada robô novo entra na sobra sozinho, sem ninguém olhar o tempo da parte. Em 24/11 ela tinha ~10 min.
+- Regra: a sobra vai em `PARTES_DA_SOBRA` partes do mesmo tamanho (`tools/robos-afetados.py`), pelo tempo medido em
+  `tools/robos-duracoes.json`. A última parte é o resto pelo filtro negativo, para robô novo nunca ficar de fora. Robô novo ganha
+  o tempo dele no json na rodada em que entra; parte que passar de ~10 min de robô pede mais uma parte, nunca um teto maior.
+- Como provar: `python3 tools/robos-afetados.py mudou.txt --completo` mostra as partes; no CI, cada `demais-N` fica perto das outras.
+
+
+## 111. Clicar no menu sem esperar a tela trocar, e ler a tela em várias contas: o robô vê a tela de antes
+- O que aconteceu (v120, issue #3): `ReceberDivididoEChegouTests.No_tablet` caiu na parte `demais-4` com "0 Chegou em contorno".
+  Abaixo de 1024 o robô só clicava no menu (`Menu.ClicarAsync`), sem a espera do `Menu.IrAsync`. O "Chegou" que ele viu era o da
+  Recepção de antes do clique; as contas seguintes (cheio, todos, contorno) pegaram a lista sendo trocada. No mesmo CI,
+  `recepcao-e-telas` caiu no `PainelTests` por prazo: um redesenho só em 5 s com a máquina cheia.
+- Por que não apareceu antes: as duas dependem do tempo da máquina. A divisão em partes não criou dependência de ordem nem estado
+  novo: cada parte tem a prévia dela, os outros 3 casos do mesmo robô passaram antes na mesma prévia, e ele só usa pacientes livres.
+- Regra: navegar pelo menu é sempre `Menu.IrAsync` (espera a tela), em toda largura. O que se compara da mesma tela se lê numa
+  leitura só (`EvaluateAsync`), depois de um `Expect` que espera. Nas telas do bUnit o prazo (`ContextoDasTelas.Prazo`) é 15 s:
+  espera estado, nunca tempo.
+- Como provar: `FullyQualifiedName~ReceberDivididoEChegou` nos 4 casos e `FullyQualifiedName~PainelTests`.
+
+## 112. Robô que só abre o que outro robô deixou: na parte nova, não há nada para abrir
+- O que aconteceu (v120, issue #3): `PainelDoPacienteTests` caiu na parte `demais-1` esperando "Continuar" ou "Ver" no Consultório.
+  Na mesma prévia, o `DevolverAEsperaTests` roda antes e devolve à espera o atendimento em curso da prévia; nenhum robô da parte
+  tinha finalizado um atendimento, então não havia "Ver". Na fila única de antes, outro robô deixava um dos dois pelo caminho.
+- Esta SIM é dependência de ordem criada pela divisão em partes (a lição 111 não a tinha visto).
+- Regra: robô prepara o próprio estado. Se não acha o que abrir, faz o passo que cria (aqui, atende o próximo), nunca espera que
+  outro robô o tenha feito.
+- Como provar: `FullyQualifiedName~DevolverAEspera|FullyQualifiedName~PainelDoPaciente`, nessa ordem, na mesma prévia.
+
+## 113. `WaitForURLAsync` depois do clique: quando o endereço já mudou, ele espera um evento que pode ter passado
+- O que aconteceu (v120, issue #3): a carga da rodada caiu no 1º login (`CargaDaHomologacaoTests.EntrarAsync`), com 30 s
+  estourados em `WaitForLoadStateAsync` e só "NetworkIdle event fired" no registro do Playwright. Não era lentidão nem carga: os
+  logins são um por vez, antes dos 15 usuários.
+- Causa: no Playwright .NET 1.63, se o endereço já casa quando `WaitForURLAsync` começa, ele chama `WaitForLoadStateAsync`, e
+  `WaitUntil = Commit` vira "load". Se o "load" chega entre a conferência e a inscrição no evento, a espera fica presa até o prazo.
+- Regra: depois de um clique que navega, espere o estado na própria página (`WaitForFunctionAsync` com `location.pathname`, ou um
+  elemento da tela seguinte), nunca o evento de carga. Network idle continua proibido no Blazor.
+- Como provar: `CDML_ROBOS=carga-ci`, `FullyQualifiedName~CargaNoCiTests` (no CI).
+
+## 114. Arquivo novo solto na pasta da frente: o `conferir-pastas` barra antes dos robôs
+- O que aconteceu (v120, issue #10): a ficha impressa e a conferência do repasse entraram com os arquivos novos direto em
+  `Recepcao/`, `Telas/Recepcao/` e `Banco/`. O CI caiu só no `conferir-pastas`; build e testes locais não pegam isso.
+- Regra: recurso novo nasce na pasta dele (`Recepcao/FichaImpressa/`, `Telas/RepasseGuiado/`), sem trocar o namespace.
+- Como provar: `python3 tools/conferir-pastas.py` antes do commit, junto das outras conferências.
+
+## 115. Permissão nova com perfil de partida: o teste do catálogo tem a lista de cada perfil
+- O que aconteceu (v120, issue #10): `Recepcao.ImprimirFicha` nasceu ligada para a Recepção, e
+  `PermissoesNoCatalogoTests.Recepcao_nasce_com_o_balcao...` caiu com "1 item a mais". O filtro local da ficha não rodava a
+  pasta `Fundacao/`.
+- Regra: quem cria permissão com `PerfisDePartida` muda, no mesmo commit, a lista do perfil no teste do catálogo, com o porquê.
+- Como provar: `FullyQualifiedName~PermissoesNoCatalogo` junto do filtro da mudança.
+
+## 116. Texto com `.num` dentro de cartão estreito: `.num` não quebra linha
+
+- O que aconteceu (v120, issue #10): no celular (390), o cartão do exame trazido no atendimento (grade de 96 px) mostrava
+  "nome · hora" com a classe `.num`, que tem `white-space: nowrap`. O texto passou da tela e dois robôs caíram
+  (`PainelDoPacienteTests` e `VozECalculadorasTests`, "passa da caixa"). Com as 5 partes novas, o robô dos exames trazidos
+  passou a rodar antes, no mesmo banco, e deixou o exame anexado no atendimento que os outros abrem.
+- Regra: em cartão ou célula estreita, texto com nome de pessoa não leva `.num` sozinho; ou quebra (`white-space: normal;
+  overflow-wrap: anywhere`) ou corta com reticências. Item de grade leva `min-width: 0`.
+- Como provar: o robô da tela em 390 com dado que já existe no banco (um exame anexado), não só a tela vazia.

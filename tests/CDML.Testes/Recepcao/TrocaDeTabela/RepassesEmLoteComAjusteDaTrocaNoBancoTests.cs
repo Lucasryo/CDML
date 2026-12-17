@@ -32,8 +32,7 @@ public class RepassesEmLoteComAjusteDaTrocaNoBancoTests
         ComoGestora(a);
         (await a.Servico<CDML.Aplicacao.Recepcao.IServicoDoAtendimento>().MarcarAtendidoAsync(id)).Sucesso.Should().BeTrue();
         a.Relogio.Hoje = new DateOnly(2026, 12, 2);
-        var quemRecebe = await a.ContraparteAsync("Dra. Exemplo Delta", CDML.Dominio.Cadastros.TipoDeContraparte.Profissional);
-        (await a.Servico<IServicoDeRepasses>().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 11, new DateOnly(2026, 12, 10), quemRecebe))).Sucesso.Should().BeTrue();
+        (await a.Servico<IServicoDeRepasses>().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 11, new DateOnly(2026, 12, 10)))).Sucesso.Should().BeTrue();
         ComoRecepcao(a);
         (await a.Servico<CDML.Aplicacao.Recepcao.IServicoDoAtendimento>().TrocarFormaAsync(id, c.Operadora, "Troca fictícia")).Sucesso.Should().BeTrue();
         ComoGestora(a);
@@ -42,7 +41,7 @@ public class RepassesEmLoteComAjusteDaTrocaNoBancoTests
 
         var previa = await repasses.PreverLoteAsync(2026, 12);
         var resumo = await repasses.ResumirAsync(2026, 12);
-        var individual = await repasses.FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 12, new DateOnly(2027, 1, 20), null));
+        var individual = await repasses.FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 12, new DateOnly(2027, 1, 20)));
 
         previa.Prontos.Should().BeEmpty("a prévia não chama de pronto o que o fechamento recusa");
         var fora = previa.DeFora.Should().ContainSingle().Subject;

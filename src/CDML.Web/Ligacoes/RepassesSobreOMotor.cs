@@ -15,6 +15,8 @@ public sealed class RepassesSobreOMotor(IServicoDeRepasses repasses) : IRepasses
 
     public Task<PreviaDoRepasse?> DetalharAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) => repasses.CalcularPreviaAsync(profissionalId, ano, mes, ct);
 
+    public Task<ConferenciaDoRepasse?> ConferirAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) => repasses.ConferirFechamentoAsync(profissionalId, ano, mes, ct);
+
     public async Task<ResultadoDaAcao> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pedido);
@@ -72,6 +74,7 @@ public sealed class RepassesSobreOMotor(IServicoDeRepasses repasses) : IRepasses
 internal static class FormularioDeRepasse
 {
     public const string Fechado = "Repasse fechado. A conta a pagar foi gerada.";
+    public const string FechadoAguardando = "Repasse fechado. A conta a pagar foi gerada e aguarda aprovação.";
     public const string Estornado = "Fechamento estornado. A conta a pagar foi cancelada e o repasse voltou a fechar.";
     public const string RegraIncluida = "Regra de repasse cadastrada.";
     public const string RegraEncerrada = "Regra encerrada. O que já foi fechado não muda.";

@@ -163,8 +163,8 @@ jobs:
     needs: [mudancas, conferencias]
     if: needs.mudancas.outputs.robos == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    # Na main e na rodada manual "completo": as 4 partes de sempre (dono, 24/11: "~10 min"). No PR: a fumaça (todas as telas em
+    timeout-minutes: 30
+    # Na main e na rodada manual "completo": as 3 partes fixas e a sobra em 5 partes do mesmo tamanho (v120, issue #3: a "demais" sozinha chegou a 44 min). No PR: a fumaça (todas as telas em
     # 1366 e o login) e os robôs afetados, em até 3 partes (tools/robos-afetados.py). Cada parte tem banco e prévia próprios.
     # No PR, a primeira parte vermelha cancela as outras (falhar rápido); na main todas vão até o fim (a falha vira issue).
     strategy:

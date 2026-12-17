@@ -20,6 +20,7 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
 {
     private IRenderedComponent<Tela> Abrir()
     {
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("repasses?visao=mes");   // a tela abre no Dia; estes testes são do Mês
         var t = RenderComponent<Tela>();
         Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("[data-profissional]").Count > 0);
         return t;
@@ -47,8 +48,8 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
         popout.ClassList.Should().Contain("modal--acao").And.Contain("modal--detalhe", "telas grandes: o lote abre no pop-out grande");
         popout.QuerySelector("h2")!.TextContent.Should().Be("Fechar o mês em lote");
         t.FindAll("[data-lote-pronto]").Select(Texto).Should().Equal(
-            "RMDr. Rafael Moura 93 R$810,00 R$6.101,68 R$6.911,68",
-            "HPDra. Helena Prado 67 R$630,00 R$4.515,00 R$5.145,00");
+            "RMDr. Rafael Moura 93R$810,00R$6.101,68 R$6.911,68",
+            "HPDra. Helena Prado 67R$630,00R$4.515,00 R$5.145,00");
         t.FindAll("[data-lote-prontos] tfoot td").Select(Texto).Should().Equal("2 contas a pagar a gerar", "R$ 12.056,68");
         var fora = t.Find("[data-lote-de-fora]");
         fora.GetAttribute("data-lote-de-fora").Should().Be(nameof(MotivoDeFicarForaDoLote.JaFechado));
@@ -83,7 +84,7 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
         var pergunta = Services.GetRequiredService<Dialogos>().Atual!;
         pergunta.Titulo.Should().Be("Fechar 2 repasses de outubro de 2026");
         pergunta.Texto.Replace(' ', ' ').Should().Be("Gera 2 contas a pagar, R$ 12.056,68 no total, com vencimento em 25/11/2026. Depois de fechado, cada repasse só muda reabrindo o mês dele.");
-        pergunta.Perigo.Should().BeTrue();
+        pergunta.Perigo.Should().BeFalse();
         var botao = t.Find("[data-acao=confirmar-lote]");
         botao.GetAttribute("aria-disabled").Should().Be("true", "duplo clique não fecha o lote duas vezes");
         botao.GetAttribute("aria-busy").Should().BeNull("UX 8: com a confirmação ainda aberta nada está sendo fechado");
@@ -154,7 +155,8 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-flutuante=fechar-em-lote] .flutua__pe button:not([data-mais-acoes])").Click());
 
         t.Find("#repasses-mes").Change("2026-11");
-        Esperar(t, () => t.FindAll("[data-estado=vazio]").Count == 1);
+        // O mês de hoje, na prévia, só tem o que já foi fechado por dia (item 18 de financeiro-repasses.md).
+        Esperar(t, () => t.FindAll("[data-fechado-por-dia-no-mes]").Count == 1);
         AbrirLote(t);
         Texto(t.Find("[data-lote-impedido]")).Should().Be("Novembro de 2026 ainda não terminou: o repasse fecha a partir de 01/12/2026.");
         t.FindAll("[data-acao=confirmar-lote], [data-lote-vazio]").Should().BeEmpty("a tela não oferece o que o serviço recusaria");

@@ -1,0 +1,91 @@
+@namespace CDML.Web.Telas.Recepcao
+@page "/recepcao/pacientes/{Id:guid}/ficha-impressa"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(CDML.Aplicacao.Recepcao.PermissoesDaRecepcao.ImprimirFicha)]
+@using CDML.Aplicacao.Recepcao
+@inject IPacientesNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<TelaDaFichaImpressa> Log
+@inject IJSRuntime JS
+@inject Notificacoes Notificacoes
+@* A ficha cadastral do paciente em A4, para a recepção imprimir e entregar à clínica parceira (dono, 17/12/2026, issue #10):
+   identificação, endereço, contato e convênio. Nada clínico (alergia, evolução, diagnóstico): a folha sai da clínica (LGPD).
+   O que o cadastro não tem sai "—", nunca palpite. Sem rodapé nem "Impresso por": quem imprimiu e quando ficam na trilha. *@
+
+<PageTitle>Ficha do paciente · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Ficha do paciente" Serve="A ficha cadastral impressa, para levar à clínica do exame."
+                   Voltar="@($"pacientes/{Id}")" RotuloDoVoltar="Voltar à ficha" />
+
+@if (_carregando)
+{
+    <p class="so-leitor" role="status">Montando a ficha…</p>
+    <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+}
+else if (_falhou)
+{
+    <FalhaAoCarregar Titulo="Falha ao montar a ficha" Texto="O cadastro não foi lido agora. Nada foi alterado." OnTentarDeNovo="MontarAsync" Quando="_falhouEm" />
+}
+else if (_ficha is not { } f)
+{
+    <EstadoVazio Titulo="Ficha não montada" Texto="@(_recusa ?? "Não foi possível montar a ficha.")">
+        <Acoes><Botao Href="recepcao/pacientes">Voltar aos pacientes</Botao></Acoes>
+    </EstadoVazio>
+}
+else
+{
+    <div class="declaracao-acoes">
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir">Imprimir</Botao>
+        <Botao Href="@($"pacientes/{Id}")">Voltar à ficha</Botao>
+    </div>
+    <article class="declaracao ficha-impressa" aria-label="@($"Ficha cadastral de {f.Nome}")" data-ficha-impressa>
+        <TimbreDaFolha />
+        <header class="declaracao__cab">
+            <h2>Ficha do paciente</h2>
+            <span class="t-12 suave num" data-emitida>@Formato.Data(DateOnly.FromDateTime(f.EmitidaEm.DateTime))</span>
+        </header>
+        <dl class="dados ficha-impressa__dados">
+            @foreach (var l in f.Linhas)
+            {
+                <ParDaFolha Rotulo="@l.Rotulo" data-dado="@l.Marcador">@l.Valor</ParDaFolha>
+            }
+        </dl>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private FichaImpressa? _ficha;
+    private string? _recusa;
+    private bool _carregando = true, _falhou;
+    private DateTimeOffset? _falhouEm;
+
+    protected override Task OnParametersSetAsync() => MontarAsync();
+
+    private async Task MontarAsync()
+    {
+        _carregando = true;
+        _falhou = false;
+        try
+        {
+            var r = await Servico.ImprimirFichaAsync(Id);
+            _ficha = r.Sucesso ? r.Valor : null;
+            _recusa = r.Sucesso ? null : r.Mensagem;
+        }
+#pragma warning disable CA1031 // "não consegui ler" é diferente de "não pode imprimir": a tela mostra a falha com "tentar de novo"
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Ficha impressa: leitura falhou");
+            _falhou = true;
+            _falhouEm = Relogio.Agora;
+        }
+#pragma warning restore CA1031
+        finally { _carregando = false; }
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("print"); }
+        catch (JSException ex) { Log.LogWarning(ex, "Ficha impressa: o navegador recusou a impressão"); Notificacoes.Erro("A impressão não abriu. Use Ctrl+P."); }
+        catch (JSDisconnectedException) { }
+    }
+}

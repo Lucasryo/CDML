@@ -20,6 +20,11 @@ public static class PermissoesDaRecepcao
     [Permissao("Pacientes", "cadastrar e alterar", PerfisDePartida = Balcao, Descricao = "Cadastrar paciente, alterar a ficha e as carteirinhas do convênio.")]
     public const string CadastrarPaciente = "Recepcao.CadastrarPaciente";
 
+    /// <summary>Imprimir a ficha cadastral do paciente (sem nada clínico) para levar a outra clínica (dono, 17/12/2026, issue #10).</summary>
+    [Permissao("Pacientes", "imprimir a ficha", PerfisDePartida = Balcao,
+        Descricao = "Imprimir a ficha cadastral do paciente (identificação, endereço, contato e convênio; nada clínico) para levar a outra clínica. Fica na trilha.")]
+    public const string ImprimirFicha = "Recepcao.ImprimirFicha";
+
     /// <summary>
     /// Liberar a trava de consulta do convênio (marcar consulta pelo plano antes do intervalo), com motivo. Só a gerência: não nasce
     /// com nenhum perfil de balcão (o Gerente recebe sozinho). A cobertura do plano não tem liberação: a saída é o particular.

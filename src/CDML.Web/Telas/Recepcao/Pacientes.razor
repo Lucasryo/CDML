@@ -636,6 +636,7 @@
             @if (Usuario.Pode(P.MesclarPacientes)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirMescla(f)" data-acao="mesclar">Mesclar com outro cadastro…</Botao>}
             else if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirMescla(f, pedido: true)" data-acao="pedir-mescla">Pedir mescla…</Botao>}
             @if (Usuario.Pode(CDML.Aplicacao.Recepcao.Recibos.PermissoesDosRecibos.EmitirReciboAnual)) {<Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"recepcao/pacientes/{p.PacienteId}/recibo-ir")" data-acao="recibo-ir">Recibo para IR</Botao>}
+            @if (Usuario.Pode(P.ImprimirFicha)) {<Botao Tipo="texto" Compacto="true" Icone="arquivo" Href="@($"recepcao/pacientes/{p.PacienteId}/ficha-impressa")" data-acao="imprimir-ficha">Imprimir ficha</Botao>}
             @if (Usuario.Pode(P.CadastrarPaciente)) {<Botao Tipo="texto" Compacto="true" OnClick="() => AbrirPortalNoLugarAsync(p.PacienteId, p.Nome)" data-acao="acesso-portal">Acesso ao portal…</Botao>}
         </div>
     };

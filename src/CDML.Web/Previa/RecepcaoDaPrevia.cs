@@ -160,6 +160,26 @@ public sealed partial class RecepcaoDaPrevia
         }
     }
 
+    /// <summary>
+    /// v120 (Devolver à espera): o "em atendimento" do agendamento volta a "chegou" (a chegada fica), pela mesma regra do domínio.
+    /// No sistema real o serviço do consultório grava isso no mesmo salvamento; aqui a agenda da prévia é a da recepção.
+    /// </summary>
+    /// <param name="chegouPeloAtender">A chegada foi o próprio Atender que registrou. Na produção chegada e início têm o mesmo
+    /// instante e o domínio reconhece; aqui o relógio anda entre as duas chamadas, então a prévia diz e desfaz a chegada.</param>
+    internal async Task DevolverAEsperaAsync(IServiceProvider sp, Guid agendamentoId, bool chegouPeloAtender, CancellationToken ct)
+    {
+        var (dados, usuario, relogio) = Partes(sp);
+        if (dados.Consultar<CDML.Dominio.Recepcao.Agendamento>().FirstOrDefault(a => a.Id == agendamentoId) is { } a)
+        {
+            if (!a.DevolverAEspera() && chegouPeloAtender && a.Situacao == CDML.Dominio.Recepcao.SituacaoDoAgendamento.Chegou)
+            {
+                a.DesfazerChegada(new CDML.Dominio.Financeiro.Autor(usuario.Id, usuario.Nome ?? "Prévia"), relogio.Agora);
+            }
+
+            await dados.SalvarAsync(ct);
+        }
+    }
+
     private AgendaSobreOMotor AgendaComMaisUmaPermissao(IServiceProvider sp, string permissao)
     {
         var (dados, usuario, relogio) = Partes(sp);

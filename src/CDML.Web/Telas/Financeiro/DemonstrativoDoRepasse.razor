@@ -120,12 +120,14 @@ else
                     </section>
                 }
 
-                @if (d.DeFora.Count + d.ParticularDeFora.Count > 0)
+                @* O que está no repasse de outro profissional é recado para o financeiro: não sai no papel entregue ao profissional. *@
+                @{ var fora = d.DeFora.Concat(d.ParticularDeFora).Where(f => f.MotivoDoParticular != CDML.Dominio.Financeiro.MotivoDoParticularDeFora.EmRepasseDeOutro).ToList(); }
+                @if (fora.Count > 0)
                 {
                     <section class="pilha g-8" aria-labelledby="dem-fora">
                         <h3 id="dem-fora" class="demonstrativo__secao">Ficou de fora deste mês</h3>
                         <ul class="demonstrativo__lista" data-dem-fora>
-                            @foreach (var f in d.DeFora.Concat(d.ParticularDeFora)) {<li>@f.Frase</li>}
+                            @foreach (var f in fora) {<li>@f.Frase</li>}
                         </ul>
                     </section>
                 }

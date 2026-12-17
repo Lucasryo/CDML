@@ -64,6 +64,8 @@ else
             </p>
         </div>
         <span class="cresce"></span>
+        @* A ficha cadastral impressa, sem nada clínico, para a clínica do exame (dono, 17/12/2026, issue #10). *@
+        @if (Usuario.Pode(P.ImprimirFicha)) {<Botao Tipo="texto" Icone="arquivo" Href="@($"recepcao/pacientes/{f.PacienteId}/ficha-impressa")" data-acao="imprimir-ficha">Imprimir ficha</Botao>}
         @* A cópia do prontuário para o paciente (LGPD, art. 18): só para quem lê o prontuário; botão de texto, nunca a ação cheia. *@
         @if (Prontuario) {<Botao Tipo="texto" Icone="arquivo" Href="@($"consultorio/prontuario/{f.PacienteId}/copia")" data-acao="copia-do-prontuario">Cópia do prontuário</Botao>}
         @* Documentos profissionais (dono, 26/11/2026): o laudo, o atestado e afins saem daqui, já com este paciente. *@

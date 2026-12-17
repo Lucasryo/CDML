@@ -22,12 +22,16 @@ public sealed class RepassesDaPrevia : IRepasses
     private readonly Dictionary<Guid, RepasseFechado> _fechados = [];
     private readonly Dictionary<Guid, List<RepasseEstornado>> _estornados = [];
     private readonly Dictionary<Guid, ResultadoDoLoteDeRepasse> _lotes = [];
+    private static readonly Guid TipoDeExameDaPrevia = Guid.Parse("00000000-0000-0000-0000-0000000000b1");
     private readonly OpcoesDeRegraDeRepasse _opcoes;
+    private readonly RepassesDoDiaDaPrevia? _doDia;
 
-    public RepassesDaPrevia(IRelogio relogio, CadastrosDoFaturamentoDaPrevia cadastros)
+    /// <param name="doDia">O repasse do dia da prévia: o estorno de um fechamento do dia passa por aqui, e o mês mostra o "Fechado por dia".</param>
+    public RepassesDaPrevia(IRelogio relogio, CadastrosDoFaturamentoDaPrevia cadastros, RepassesDoDiaDaPrevia? doDia = null)
     {
         ArgumentNullException.ThrowIfNull(relogio);
         ArgumentNullException.ThrowIfNull(cadastros);
+        _doDia = doDia;
         _hoje = relogio.Hoje;
         _agora = relogio.Agora;
         var anterior = _hoje.AddMonths(-1);
@@ -77,18 +81,24 @@ public sealed class RepassesDaPrevia : IRepasses
         _opcoes = new OpcoesDeRegraDeRepasse(
             [new(rafael, "Dr. Rafael Moura", "Urologia"), new(helena, "Dra. Helena Prado", "Clínica geral"), new(bruna, "Bruna Teixeira", "Psicologia")],
             [new(Guid.Parse("00000000-0000-0000-0000-0000000000a1"), "Convênio Fictício A"), new(Guid.Parse("00000000-0000-0000-0000-0000000000a2"), "Convênio Fictício B"),
-                new(Guid.Parse("00000000-0000-0000-0000-0000000000a3"), "Operadora Exemplo")],
-            [new("10101012", "Consulta em consultório"), new("40101010", "Eletrocardiograma"), new("50000470", "Sessão de psicoterapia")]);
+                new(Guid.Parse("00000000-0000-0000-0000-0000000000a3"), "Operadora Exemplo"),
+                new(Guid.Parse("00000000-0000-0000-0000-0000000000a4"), "Assistência Exemplo")],
+            [new(EscolhaDoProcedimento.DoTipo(TipoDeExameDaPrevia), "Ultrassom Exemplo", GrupoDoProcedimento.TipoDeAtendimento, "Tipo de atendimento", NoParticular: true, NoConvenio: false),
+                new("10101012", "Consulta em consultório"), new("40101010", "Eletrocardiograma"), new("50000470", "Sessão de psicoterapia")])
+        {
+            ConveniosDoBalcao = [Guid.Parse("00000000-0000-0000-0000-0000000000a4")],
+        };
     }
 
     public async Task<ResumoDosRepasses> ResumirAsync(int ano, int mes, CancellationToken ct = default)
     {
         await Espera.Curta(ct);
-        if ((ano, mes) != _competencia) return new ResumoDosRepasses(ano, mes, 0, 0, 0, 0, null, 0, 0, 0, 0, []);
+        if ((ano, mes) != _competencia) return SoDosDias(ano, mes);
         lock (_trava)
         {
             var linhas = _pessoas.Select(p => new ProfissionalNoRepasse(p.Id, p.Nome, p.Especialidade, p.Total, _fechados.ContainsKey(p.Id) ? SituacaoDoRepasse.Fechado : SituacaoDoRepasse.AFechar, 0)
             {
+                FechadoNoDia = _doDia?.FechadosNoMes(p.Id, ano, mes).Sum(f => f.Total) ?? 0m,
                 DoParticular = p.Producao.Where(l => l.Origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote).Sum(l => l.Valor),
                 DoConvenio = p.Origens.Sum(o => o.Valor),
                 Atendimentos = p.Producao.Count(l => l.Origem is OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote) + p.Origens.Sum(o => o.Guias),
@@ -97,8 +107,25 @@ public sealed class RepassesDaPrevia : IRepasses
             var fechados = _pessoas.Where(p => _fechados.ContainsKey(p.Id)).ToList();
             var fora = _pessoas.Where(p => !_fechados.ContainsKey(p.Id)).SelectMany(p => p.DeFora).ToList();
             return new ResumoDosRepasses(ano, mes, linhas.Sum(l => l.Valor), abertos.Sum(l => l.Valor), abertos.Count, fechados.Sum(p => p.Total),
-                fechados.Count == 0 ? null : fechados.Min(p => _fechados[p.Id].Vencimento), fora.Sum(f => f.Valor), fora.Sum(f => f.Guias), 0, 0, linhas);
+                fechados.Count == 0 ? null : fechados.Min(p => _fechados[p.Id].Vencimento), fora.Sum(f => f.Valor), fora.Sum(f => f.Guias), 0, 0, linhas)
+                { FechadoPorDia = linhas.Sum(l => l.FechadoNoDia) };
         }
+    }
+
+    /// <summary>Fora da competência da prévia, o mês tem o que veio dos dias: o fechado por dia e o que ficou aberto neles.</summary>
+    private ResumoDosRepasses SoDosDias(int ano, int mes)
+    {
+        var linhas = _pessoas.Select(p => (p, Fechado: _doDia?.FechadosNoMes(p.Id, ano, mes).Sum(f => f.Total) ?? 0m, Abertos: _doDia?.AbertosNoMes(p.Id, ano, mes) ?? []))
+            .Where(x => x.Fechado > 0 || x.Abertos.Count > 0)
+            .Select(x => new ProfissionalNoRepasse(x.p.Id, x.p.Nome, x.p.Especialidade, x.Abertos.Sum(l => l.Valor),
+                x.Abertos.Count > 0 ? SituacaoDoRepasse.AFechar : SituacaoDoRepasse.FechadoNoDia, 0)
+            {
+                FechadoNoDia = x.Fechado,
+                DoParticular = x.Abertos.Sum(l => l.Valor),
+                Atendimentos = x.Abertos.Count,
+            }).ToList();
+        var total = linhas.Sum(l => l.Valor);
+        return new ResumoDosRepasses(ano, mes, total, total, linhas.Count(l => l.Valor > 0), 0, null, 0, 0, 0, 0, linhas) { FechadoPorDia = linhas.Sum(l => l.FechadoNoDia) };
     }
 
     public async Task<PreviaDoRepasse?> DetalharAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default)
@@ -106,14 +133,37 @@ public sealed class RepassesDaPrevia : IRepasses
         await Espera.Curta(ct);
         lock (_trava)
         {
-            if ((ano, mes) != _competencia || _pessoas.FirstOrDefault(p => p.Id == profissionalId) is not { } p) return null;
+            if (_pessoas.FirstOrDefault(p => p.Id == profissionalId) is not { } p) return null;
+            var doDia = _doDia?.FechadosNoMes(p.Id, ano, mes) ?? [];
+            if ((ano, mes) != _competencia)
+            {
+                var abertos = _doDia?.AbertosNoMes(p.Id, ano, mes) ?? [];
+                return doDia.Count == 0 && abertos.Count == 0 ? null : new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes,
+                    abertos.Count > 0 ? SituacaoDoRepasse.AFechar : SituacaoDoRepasse.FechadoNoDia, p.Regra, [], [], abertos.Sum(l => l.Valor),
+                    FechamentoDeRepasse.ImpedimentoDeData(ano, mes, _hoje), [], null) { FechadosNoDia = doDia, Producao = abertos };
+            }
             IReadOnlyList<RepasseEstornado> estornados = _estornados.TryGetValue(p.Id, out var lista) ? lista.ToList() : [];
             return _fechados.TryGetValue(p.Id, out var fechado)
-                ? new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.Fechado, p.Regra, p.Origens, [], p.Total, null, [], [], fechado)
-                    { Estornados = estornados, Producao = p.Producao, TotalDoConvenio = p.Origens.Sum(o => o.Valor) }
-                : new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.AFechar, p.Regra, p.Origens, p.DeFora, p.Total, null, [], [], null)
-                    { Estornados = estornados, Producao = p.Producao, TotalDoConvenio = p.Origens.Sum(o => o.Valor), Ajustes = p.Ajustes };
+                ? new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.Fechado, p.Regra, p.Origens, [], p.Total, null, [], fechado)
+                    { Estornados = estornados, Producao = p.Producao, TotalDoConvenio = p.Origens.Sum(o => o.Valor), FechadosNoDia = doDia }
+                : new PreviaDoRepasse(p.Id, p.Nome, p.Especialidade, ano, mes, SituacaoDoRepasse.AFechar, p.Regra, p.Origens, p.DeFora, p.Total, null, [], null)
+                    { Estornados = estornados, Producao = p.Producao, TotalDoConvenio = p.Origens.Sum(o => o.Valor), Ajustes = p.Ajustes, FechadosNoDia = doDia };
         }
+    }
+
+    /// <summary>
+    /// Issue #10 na prévia: a mesma regra (RegrasDaConferencia) sobre o detalhe. Os valores do convênio aqui são somas, não
+    /// linhas: entram no total e no "sem regra", e a conta das linhas fica com os atendimentos.
+    /// </summary>
+    public async Task<ConferenciaDoRepasse?> ConferirAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default)
+    {
+        if (await DetalharAsync(profissionalId, ano, mes, ct) is not { Fechamento: null, Impedimento: null } d) return null;
+        var entrada = new CDML.Aplicacao.Financeiro.Repasses.EntradaDaConferencia(d.Total, d.Producao, [],
+            d.DeFora.Where(f => f.Motivo == MotivoDeFicarDeFora.SemRegra).Sum(f => f.Guias));
+        return new ConferenciaDoRepasse(d.ProfissionalId, d.Nome, $"{mes:00}/{ano}", d.Total,
+            d.Origens.Sum(o => o.ValorBase) + CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.Base(entrada),
+            d.Origens.Sum(o => o.Guias) + CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.QuantosEntram(entrada), d.RegraEmFrase,
+            CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.Conferir(entrada), CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.Vencimento(_hoje, null));
     }
 
     public async Task<ResultadoDaAcao> IncluirAjusteAsync(NovoAjusteDeRepasse ajuste, CancellationToken ct = default)
@@ -222,6 +272,7 @@ public sealed class RepassesDaPrevia : IRepasses
     {
         await Espera.Curta(ct);
         if (FormularioDeRepasse.FaltandoNoEstorno(motivo) is { } faltando) return faltando;
+        if (_doDia?.Estornar(fechamentoId, motivo!) is { } doDia) return doDia;
         lock (_trava)
         {
             var achado = _fechados.FirstOrDefault(f => f.Value.FechamentoId == fechamentoId);
@@ -253,11 +304,15 @@ public sealed class RepassesDaPrevia : IRepasses
         if (FormularioDeRepasse.FaltandoNaRegra(regra) is { } faltando) return faltando;
         var nova = FormularioDeRepasse.Nova(regra);
         var procedimento = _opcoes.Procedimentos.FirstOrDefault(p => p.Codigo == nova.CodigoDoProcedimento)?.Descricao;
+        var (codigo, tipoDeAtendimentoId, natureza) = EscolhaDoProcedimento.Ler(nova.CodigoDoProcedimento);
+        if (tipoDeAtendimentoId is not null && (nova.ConvenioId is { } comGuia ? !_opcoes.ConveniosDoBalcao.Contains(comGuia) : nova.Origem == OrigemDaRegra.Convenio))
+            return CadastrosDoFaturamentoDaPrevia.Erro("Procedimento", "Tipo de atendimento só vale para o particular e para convênio sem guia.");
         RegraDeRepasse criada;
         try
         {
             // As recusas de valor são as do domínio (as mesmas frases da produção).
-            criada = RegraDeRepasse.Criar(new DadosDaRegraDeRepasse(nova.ProfissionalId, nova.ConvenioId, nova.CodigoDoProcedimento, procedimento, nova.Tipo, nova.Valor, nova.Base, nova.VigenteDe),
+            criada = RegraDeRepasse.Criar(new DadosDaRegraDeRepasse(nova.ProfissionalId, nova.ConvenioId, codigo, procedimento, nova.Tipo, nova.Valor, nova.Base, nova.VigenteDe,
+                tipoDeAtendimentoId is not null && nova.ConvenioId is null ? OrigemDaRegra.Particular : nova.Origem, natureza, nova.CalculoDoParticular, tipoDeAtendimentoId),
                 new Autor(null, BancoDaPrevia.Usuaria), _agora);
         }
         catch (RegraVioladaException e)

@@ -97,6 +97,12 @@
   margin-right: var(--esp-24); vertical-align: top; }
 :is(.declaracao, .recibo-ir) .dados > .dados__par > dt { flex: none; white-space: nowrap; }
 :is(.declaracao, .recibo-ir) .dados > .dados__par > dd { min-width: 0; overflow-wrap: break-word; }
+/* A ficha cadastral impressa (issue #10, 17/12/2026): um dado por linha, o rótulo numa coluna fixa e um fio entre as linhas,
+   como a ficha de papel que a clínica do exame copia; o "—" fica na coluna do valor. */
+.declaracao.ficha-impressa .ficha-impressa__dados { display: block; padding: 0; border-top: var(--traco-1) solid var(--cor-borda); }
+.declaracao.ficha-impressa .ficha-impressa__dados > .dados__par { display: grid; grid-template-columns: var(--larg-160) minmax(0, 1fr);
+  align-items: baseline; gap: var(--esp-16); margin: 0; padding: var(--esp-8) 0; border-bottom: var(--traco-1) solid var(--cor-borda); }
+.declaracao.ficha-impressa .ficha-impressa__dados > .dados__par > dt { white-space: normal; }
 /* Dentro de uma seção (campos do modelo, por exemplo), sem o fio de baixo. */
 :is(.declaracao, .recibo-ir) .documento-clinico__parte .dados { border: 0; padding: 0; }
 

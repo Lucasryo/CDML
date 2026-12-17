@@ -26,6 +26,12 @@ public interface IRepasses
     /// <summary>O repasse do profissional na competência (prévia ou fechamento); nulo se o profissional não existe mais.</summary>
     Task<PreviaDoRepasse?> DetalharAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default);
 
+    /// <summary>
+    /// Conferir antes de fechar (issue #10): o resumo e os bloqueios e avisos, em frase. Nulo: não há conferência (a prévia de
+    /// demonstração ou o profissional que saiu) e a tela segue como antes; o fechamento confere de novo no servidor.
+    /// </summary>
+    Task<ConferenciaDoRepasse?> ConferirAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) => Task.FromResult<ConferenciaDoRepasse?>(null);
+
     /// <summary>Grava o fechamento e a conta a pagar juntos, ou nada. Os erros voltam por campo: Vencimento, Contraparte, Categoria, Mes.</summary>
     Task<ResultadoDaAcao> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default);
 

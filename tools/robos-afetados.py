@@ -9,7 +9,8 @@ e explica a escolha na saída (aparece no log do job "mudancas").
 
 Regras:
 - main, rodada manual "completo" e PR que mexe no que é de todas as telas (Design/, wwwroot/, Moldura/, Components/, Entrada/,
-  Previa/, Program.cs, a infraestrutura, a base dos robôs, o próprio CI) → a bateria COMPLETA, nas 4 partes de sempre.
+  Previa/, Program.cs, a infraestrutura, a base dos robôs, o próprio CI) → a bateria COMPLETA, nas 3 partes fixas e a sobra em
+  PARTES_DA_SOBRA partes do mesmo tamanho.
 - PR que mexe em tela, componente, contrato ou regra de uma área → a FUMAÇA (todas as telas em 1366 e o login) e os robôs
   afetados: o robô que mudou; os que citam a rota (@page) ou o item do menu da tela mudada (e das telas que usam o componente
   mudado); sem citação direta, os robôs da área inteira. Arquivo de src/ que não se liga a nenhuma área → completo (na dúvida,
@@ -30,12 +31,40 @@ ROBOS = RAIZ / "tests" / "CDML.Robos"
 # A bateria completa (a mesma de antes do seletivo). Mapa do corpo e folhas A4 ficam juntos: a evolução impressa usa o exame
 # por região que o robô do mapa grava.
 _PESADOS = ["MapaDoCorpoTests", "DocumentosA4EmPdfTests", "FinanceiroResponsivoTests", "RoteiroDaRecepcaoTests"]
-COMPLETA = [
+_TRES_FIXAS = [
     {"parte": "telas-1024", "filtro": "FullyQualifiedName~TodasAsTelasTests&FullyQualifiedName~1024"},
     {"parte": "telas-demais", "filtro": "FullyQualifiedName~TodasAsTelasTests&FullyQualifiedName!~1024"},
     {"parte": "mapa-a4-financeiro", "filtro": "|".join(f"FullyQualifiedName~{c}" for c in _PESADOS)},
-    {"parte": "demais", "filtro": "&".join(["FullyQualifiedName!~TodasAsTelasTests"] + [f"FullyQualifiedName!~{c}" for c in _PESADOS])},
 ]
+# v120 (issue #3): a parte "demais" era a sobra de todo robô fora das 3 fixas, numa fila só (uma coleção do xUnit, uma prévia),
+# e cresceu de ~10 para 44 min: bateu no teto de 45 e foi cancelada. Agora a sobra vai em PARTES_DA_SOBRA partes do mesmo tamanho
+# (tools/robos-duracoes.json, medido no CI da v120), cada uma com banco e prévia próprios. As primeiras levam os robôs pelo nome; a
+# última é o "resto" pelo filtro negativo: robô novo, sem tempo medido ou fora do Roteiro cai nela sozinho, e nada deixa de rodar.
+PARTES_DA_SOBRA = 5
+
+
+def _sobra_em_partes(classes: list[str], duracoes: dict[str, int], partes: int = PARTES_DA_SOBRA) -> list[dict]:
+    fixas = ["TodasAsTelasTests", *_PESADOS]
+    sobra = sorted((c for c in set(classes) if not any(f in c for f in fixas)), key=lambda c: (-int(duracoes.get(c, 30)), c))
+    tempo = lambda caixa: sum(int(duracoes.get(c, 30)) for c in caixa)
+    caixas: list[list[str]] = [[] for _ in range(partes)]
+    for c in sobra:   # o mais pesado primeiro, na parte mais leve
+        min(caixas, key=tempo).append(c)
+    caixas.sort(key=tempo, reverse=True)   # a mais leve vira o resto (ela ganha o que não tem tempo medido)
+    nomeadas = [sorted(c) for c in caixas[:-1] if c]
+    matriz = [
+        {"parte": f"demais-{i}", "filtro": "|".join(f"FullyQualifiedName~.{c}." for c in caixa)}
+        for i, caixa in enumerate(nomeadas, 1)
+    ]
+    resto = [f"FullyQualifiedName!~{c}" for c in fixas] + [f"FullyQualifiedName!~.{c}." for caixa in nomeadas for c in caixa]
+    matriz.append({"parte": f"demais-{len(matriz) + 1}", "filtro": "&".join(resto)})
+    return matriz
+
+
+def completa() -> list[dict]:
+    """A bateria completa: as 3 partes fixas e a sobra em partes do mesmo tamanho."""
+    duracoes = json.loads(ler(RAIZ / "tools" / "robos-duracoes.json") or "{}")
+    return _TRES_FIXAS + _sobra_em_partes(list(robos()), duracoes)
 
 # A fumaça de todo PR: todas as telas em 1366 (abre, não corta, sem erro) e a entrada/acessos (o login).
 FUMACA = {"parte": "fumaca", "filtro": "FullyQualifiedName~.TodasAsTelasTests.Toda_tela_abre_inteira_em_1366|FullyQualifiedName~.RoteiroDosAcessosTests."}
@@ -131,10 +160,10 @@ def rotas_de(arquivos: list[Path]) -> list[str]:
 def escolher(mudou: list[str], completo: bool) -> tuple[str, list[dict], list[str]]:
     por_que = []
     if completo:
-        return "completo", COMPLETA, ["pedido: bateria completa"]
+        return "completo", completa(), ["pedido: bateria completa"]
     compartilhado = [m for m in mudou if COMPARTILHADO.search(m)]
     if compartilhado:
-        return "completo", COMPLETA, [f"mexe no que é de todas as telas: {', '.join(compartilhado[:5])}"]
+        return "completo", completa(), [f"mexe no que é de todas as telas: {', '.join(compartilhado[:5])}"]
 
     todos = robos()
     menu = rotulos_do_menu()
@@ -182,19 +211,19 @@ def escolher(mudou: list[str], completo: bool) -> tuple[str, list[dict], list[st
             telas = [r for r in razors() if PAGINA.search(ler(r)) and re.search(rf"\b\w*{re.escape(nome)}\w*\b", ler(r))]
             if telas and pelas_telas(telas, m):
                 continue
-            return "completo", COMPLETA, [f"{m}: não achei a tela que usa \"{nome}\" (na dúvida, tudo)"]
+            return "completo", completa(), [f"{m}: não achei a tela que usa \"{nome}\" (na dúvida, tudo)"]
         regra = re.match(r"src/CDML\.(Dominio|Aplicacao|Infraestrutura)/([^/]+)/", m)
         if regra and regra.group(2) in AREA_DAS_TELAS:
             pastas = AREA_DAS_TELAS[regra.group(2)]
             if pastas:
                 pela_area(pastas, m)
             continue
-        return "completo", COMPLETA, [f"{m}: não se liga a uma área (na dúvida, tudo)"]
+        return "completo", completa(), [f"{m}: não se liga a uma área (na dúvida, tudo)"]
 
     afetados &= set(todos)
     afetados -= NA_FUMACA
     if "TodasAsTelasTests" in afetados:
-        return "completo", COMPLETA, por_que + ["o robô de todas as telas mudou: as 6 larguras"]
+        return "completo", completa(), por_que + ["o robô de todas as telas mudou: as 6 larguras"]
     if "DocumentosA4EmPdfTests" in afetados:
         afetados.add("MapaDoCorpoTests")   # a evolução impressa usa o exame por região que o robô do mapa grava
 
@@ -202,7 +231,7 @@ def escolher(mudou: list[str], completo: bool) -> tuple[str, list[dict], list[st
     tempo = lambda c: int(duracoes.get(c, 30))
     total = sum(tempo(c) for c in todos if c != "TodasAsTelasTests")
     if afetados and sum(tempo(c) for c in afetados) > 0.6 * total:
-        return "completo", COMPLETA, por_que + ["mais de 60% do tempo dos robôs: bateria completa"]
+        return "completo", completa(), por_que + ["mais de 60% do tempo dos robôs: bateria completa"]
 
     # Partes de até ~240 s (mais pesado primeiro); a dupla mapa+A4 fica junta.
     grupos = []

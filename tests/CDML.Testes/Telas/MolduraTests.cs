@@ -32,7 +32,7 @@ public class MolduraTests : ContextoDasTelas
         m.FindAll(".trilho [aria-current=page]").Select(a => a.GetAttribute("data-setor")).Should().Equal("Financeiro");
 
         m.Find("[data-setor-atual]").TextContent.Should().Be("Financeiro");
-        string[] funcoes = ["Contas a receber", "Contas a pagar", "Conferir o extrato", "Fluxo de caixa", "Repasses", "Estoque", "Fechamento do mês"];
+        string[] funcoes = ["Contas a receber", "Contas a pagar", "Repasses", "Conferir o extrato", "Fluxo de caixa", "Estoque", "Fechamento do mês"];
         m.FindAll(".funcoes__lista .funcao").Select(f => f.GetAttribute("data-funcao")).Should().Equal(funcoes);
         m.FindAll(".funcoes__mais-lista .funcao").Select(f => f.GetAttribute("data-funcao")).Should().Equal(funcoes, "o \"Mais\" tem todas; o navegador mostra só as que não couberam");
         m.FindAll(".funcoes__lista .funcao[aria-current=page]").Select(f => f.GetAttribute("data-funcao")).Should().Equal("Contas a receber");
