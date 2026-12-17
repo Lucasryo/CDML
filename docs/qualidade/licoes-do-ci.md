@@ -744,3 +744,12 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   leitura só (`EvaluateAsync`), depois de um `Expect` que espera. Nas telas do bUnit o prazo (`ContextoDasTelas.Prazo`) é 15 s:
   espera estado, nunca tempo.
 - Como provar: `FullyQualifiedName~ReceberDivididoEChegou` nos 4 casos e `FullyQualifiedName~PainelTests`.
+
+## 112. Robô que só abre o que outro robô deixou: na parte nova, não há nada para abrir
+- O que aconteceu (v120, issue #3): `PainelDoPacienteTests` caiu na parte `demais-1` esperando "Continuar" ou "Ver" no Consultório.
+  Na mesma prévia, o `DevolverAEsperaTests` roda antes e devolve à espera o atendimento em curso da prévia; nenhum robô da parte
+  tinha finalizado um atendimento, então não havia "Ver". Na fila única de antes, outro robô deixava um dos dois pelo caminho.
+- Esta SIM é dependência de ordem criada pela divisão em partes (a lição 111 não a tinha visto).
+- Regra: robô prepara o próprio estado. Se não acha o que abrir, faz o passo que cria (aqui, atende o próximo), nunca espera que
+  outro robô o tenha feito.
+- Como provar: `FullyQualifiedName~DevolverAEspera|FullyQualifiedName~PainelDoPaciente`, nessa ordem, na mesma prévia.

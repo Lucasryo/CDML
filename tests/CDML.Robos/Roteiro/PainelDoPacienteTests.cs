@@ -27,7 +27,12 @@ public sealed class PainelDoPacienteTests(AmbienteDosRobos ambiente) : RoboBase(
                 await s.IrParaAsync("/consultorio");
                 var abrir = p.Locator("main [data-acao=atender]:not([disabled])").Filter(new() { HasText = "Continuar" })
                     .Or(p.Locator("main [data-acao=ver]"));
-                await abrir.First.ClickAsync();
+                // Lição 112 do CI: na mesma prévia, o DevolverAEspera devolve o em curso à espera e nada ficou atendido ainda. Sem
+                // "Continuar" nem "Ver", o robô atende o próximo ele mesmo, em vez de depender do que outro robô deixou.
+                var atender = p.Locator("main [data-acao=atender]:not([disabled]), main [data-acao=atender-proximo]:not([disabled])");
+                await Expect(abrir.Or(atender).First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+                if (await abrir.CountAsync() > 0) await abrir.First.ClickAsync();
+                else await Ajuda.AbrirAtendimentoAsync(p, atender.First);
                 await Expect(p).ToHaveURLAsync(new Regex("/consultorio/atendimento/"));
                 await s.EsperarAsync();
 
