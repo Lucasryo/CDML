@@ -63,7 +63,8 @@ else
                     @if (d.TotalDoConvenio != 0 || !DoDia) {<div><dt>Convênio</dt><dd class="num">@Formato.Dinheiro(d.TotalDoConvenio)</dd></div>}
                     <div><dt>Particular e pacotes</dt><dd class="num">@Formato.Dinheiro(linhas.Sum(l => l.Valor) - ajustes)</dd></div>
                     @if (ajustes != 0) {<div><dt>Ajustes e correções</dt><dd class="num" data-dem-ajustes>@Formato.Dinheiro(ajustes)</dd></div>}
-                    <div class="demonstrativo__total"><dt>Total a receber</dt><dd class="num" data-dem-total>@Formato.Dinheiro(d.Total + d.TotalFechadoNoDia)</dd></div>
+                    @if (!DoDia && d.TotalFechadoNoDia != 0) {<div><dt>Já fechado por dia</dt><dd class="num" data-dem-ja-fechado>@Formato.Dinheiro(d.TotalFechadoNoDia)</dd></div>}
+                    <div class="demonstrativo__total"><dt>@(!DoDia && d.TotalFechadoNoDia != 0 ? "Total do mês" : "Total a receber")</dt><dd class="num" data-dem-total>@Formato.Dinheiro(d.Total + d.TotalFechadoNoDia)</dd></div>
                 </dl>
 
                 @if (d.Guias.Count > 0)
@@ -135,7 +136,7 @@ else
                             <tbody>
                                 @foreach (var f in d.FechadosNoDia.OrderBy(f => f.Dia).ThenBy(f => f.FechadoEm))
                                 {
-                                    <tr><td class="num">@Formato.Data(f.Dia)</td><td>@f.FechadoPor</td><td class="num">@Formato.DataHora(f.FechadoEm)</td><td class="num">@Formato.Dinheiro(f.Total)</td></tr>
+                                    <tr><td class="data">@Formato.Data(f.Dia)</td><td>@f.FechadoPor</td><td class="data">@Formato.DataHora(f.FechadoEm)</td><td class="num">@Formato.Dinheiro(f.Total)</td></tr>
                                 }
                             </tbody>
                         </table>

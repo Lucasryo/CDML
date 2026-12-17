@@ -35,7 +35,10 @@ public class ConferenciaDosItensDoDiaTests
     private static EntradaDaConferencia Conferir(IReadOnlyCollection<RegraDeRepasse> regras, params ProducaoParticular[] atendimentos)
     {
         var linhas = MotorDoRepasseParticular.Calcular(Profissional, atendimentos, [], regras, Fim).Linhas;
-        return new EntradaDaConferencia(linhas.Sum(l => l.Valor), linhas, [], 0);
+        return new EntradaDaConferencia(linhas.Sum(l => l.Valor), linhas, [], 0)
+        {
+            Alcances = regras.ToDictionary(r => r.Id, r => r.TipoDoAtendimento is null ? "Todo o particular" : "Particular · Retorno"),
+        };
     }
 
     private static bool AvisaDobro(EntradaDaConferencia e) => RegrasDaConferencia.Conferir(e).Any(i => i.Assunto == AssuntoDaConferencia.Duplicidade);
@@ -73,5 +76,17 @@ public class ConferenciaDosItensDoDiaTests
         var comRegra = Conferir([Geral(), DoRetorno()], retorno);
         RegrasDaConferencia.Conferir(comRegra).Should().NotContain(i => i.Frase.Contains("Retorno?", StringComparison.Ordinal));
         comRegra.Total.Should().Be(50m);
+    }
+    [Fact]
+    public void Lista_so_as_regras_usadas_com_quantos_atendimentos()
+    {
+        var naoUsada = RegraDeRepasse.Criar(new DadosDaRegraDeRepasse(Profissional, null, "90000099", "Procedimento fictício", TipoDeRepasse.Percentual, 30m,
+            BaseDoRepasse.Recebido, new DateOnly(2026, 1, 1), OrigemDaRegra.Particular, null, CalculoDoParticular.Liquido, null), Renata, Agora);
+        var e = Conferir([Geral(), DoRetorno(), naoUsada], Atendimento("Paciente Fictícia A", UsgAbdome), Atendimento("Paciente Fictícia B", UsgMama),
+            Atendimento("Paciente Fictícia C", null, TipoDeAgendamento.Retorno));
+
+        RegrasDaConferencia.RegrasUsadas(e).Should().Equal(
+            new RegraUsadaNaConferencia("Todo o particular", $"{Dinheiro.Formatar(150m)} por item", 2, 300m),
+            new RegraUsadaNaConferencia("Particular · Retorno", $"{Dinheiro.Formatar(50m)} por item", 1, 50m));
     }
 }
