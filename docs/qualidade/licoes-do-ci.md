@@ -722,3 +722,13 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - Regra: depois de ler o valor de um item da lista, aja pelo valor (`[data-opcao='{valor}']`), nunca pela posição de novo.
 - Como provar: `FullyQualifiedName~CorrigirProfissionalOuPaciente` nos 4 tamanhos; o valor escolhido é o que o robô leu.
 
+## 110. A parte "demais" dos robôs era a sobra numa fila só e chegou ao teto de 45 min
+- O que aconteceu (v120, issue #3): a parte `demais` da bateria completa pegava todo robô fora das 3 partes fixas, numa prévia só,
+  um atrás do outro. Eram 112 robôs (305 testes) e 41 min no CI do repasse do dia; na rodada v120 bateu no teto e foi cancelada.
+  As outras partes levavam de 4 a 9 min: o CI inteiro esperava só por ela.
+- Por que não apareceu antes: cada robô novo entra na sobra sozinho, sem ninguém olhar o tempo da parte. Em 24/11 ela tinha ~10 min.
+- Regra: a sobra vai em `PARTES_DA_SOBRA` partes do mesmo tamanho (`tools/robos-afetados.py`), pelo tempo medido em
+  `tools/robos-duracoes.json`. A última parte é o resto pelo filtro negativo, para robô novo nunca ficar de fora. Robô novo ganha
+  o tempo dele no json na rodada em que entra; parte que passar de ~10 min de robô pede mais uma parte, nunca um teto maior.
+- Como provar: `python3 tools/robos-afetados.py mudou.txt --completo` mostra as partes; no CI, cada `demais-N` fica perto das outras.
+
