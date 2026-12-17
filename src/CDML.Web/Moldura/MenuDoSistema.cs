@@ -72,7 +72,7 @@ public static class MenuDoSistema
             Porta(PortasDoFinanceiro.ContasAPagar, "pagar", "pagar"),
             // v120 (teste de uso leigo): Repasses sobe para o terceiro lugar. Em 1024 a barra mostra três funções; em quinto, ele
             // ficava no "Mais" e a gestora não o achava. Sem item novo: o menu segue com 30.
-            new("repasses", "Repasses", "repasse"),
+            Porta(PortasDoFinanceiro.Repasses, "repasse"),   // v121: com a visão "Valores do repasse"
             // v93 (dono, palavras simples): "Conciliação" vira "Conferir o extrato"; a palavra antiga segue achando a tela no Ctrl K.
             new("conciliacao", "Conferir o extrato", "conciliar", "conciliacao"),
             Porta(PortasDoFinanceiro.FluxoDeCaixa, "fluxo"),
@@ -165,6 +165,7 @@ public static class MenuDoSistema
         ["receber"] = ["recebimento", "a receber", "boleto", "inadimplente", "atraso", "devedor", "notas fiscais", "nfs-e"],
         ["pagar"] = ["boleto", "fornecedor", "despesa", "conta de luz", "contas recorrentes", "repete todo mês"],
         ["repasses"] = ["repasse", "pagamento do médico", "comissão"],
+        ["repasses/valores"] = ["valor do repasse", "regra de repasse", "quanto o médico recebe", "percentual do médico"],
         ["conciliacao"] = ["conciliação", "conciliar", "extrato", "banco", "ofx"],
         ["configuracao/cadastros"] = ["cadastros", "plano de contas", "centro de custo", "fornecedor", "cliente", "contraparte"],
         ["configuracao/recursos"] = ["recursos", "ligar tela", "desligar tela", "módulos"],

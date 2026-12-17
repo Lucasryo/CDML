@@ -19,10 +19,14 @@
             <h3 class="t-16" id="rg-titulo">Regras de repasse</h3>
             <p class="t-12 suave">Por atendimento, procedimento ou convênio. A mais específica vale; o que já foi fechado não muda.</p>
         </div>
-        @if (PodeConfigurar && _form is null && _encerrando is null)
-        {
-            <Botao Icone="mais" OnClick="NovaRegraAsync" data-acao="nova-regra">Nova regra</Botao>
-        }
+        @* v121 (dono): o valor de cada atendimento se dá na tabela de Repasses › Valores do repasse; aqui fica a trilha e a regra por código. *@
+        <div class="linha g-8">
+            <Botao Href="@($"repasses/valores?profissional={ProfissionalId}")" Icone="repasse" data-acao="abrir-valores-do-repasse">Valores do repasse</Botao>
+            @if (PodeConfigurar && _form is null && _encerrando is null)
+            {
+                <Botao Tipo="texto" Icone="mais" OnClick="NovaRegraAsync" data-acao="nova-regra">Nova regra</Botao>
+            }
+        </div>
     </div>
 
     @if (_form is { } f)

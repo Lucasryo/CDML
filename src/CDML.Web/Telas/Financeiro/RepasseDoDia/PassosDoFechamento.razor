@@ -29,16 +29,6 @@
             <Aviso Tipo="@TrilhaDoRepasseGuiado.TipoDoNivel(Conferencia.Nivel)" data-conferencia-titulo>
                 <strong>@Conferencia.Titulo.</strong> @TrilhaDoRepasseGuiado.Resumo(Conferencia)
             </Aviso>
-            @if (Conferencia.RegrasUsadas.Count > 0)
-            {
-                @* v121: só as regras que os atendimentos usaram, uma por linha (a quem vale · valor · quantos), nunca o parágrafo de todas. *@
-                <ResumoDaAcao aria-label="Regras usadas" data-conferencia-regras="@Conferencia.RegrasUsadas.Count">
-                    @foreach (var r in Conferencia.RegrasUsadas)
-                    {
-                        <LinhaDoResumo @key="r" Rotulo="@r.Alcance" data-regra-usada>@r.Valor · @Formato.Quantos(r.Atendimentos, "atendimento", "atendimentos")</LinhaDoResumo>
-                    }
-                </ResumoDaAcao>
-            }
             @if (Conferencia.Itens.Count > 0)
             {
                 <ul class="pilha g-8" data-itens-da-conferencia>
@@ -50,7 +40,7 @@
                                 <Acao>
                                     @if (item.Assunto == AssuntoDaConferencia.SemRegra && LinkDaRegra is not null)
                                     {
-                                        <Botao Tipo="texto" Compacto="true" Href="@LinkDaRegra" data-acao="conferencia-cadastrar-regra">Cadastrar a regra</Botao>
+                                        <Botao Tipo="texto" Compacto="true" Href="@LinkDaRegra" data-acao="conferencia-cadastrar-regra">Definir valores</Botao>
                                     }
                                 </Acao>
                             </Aviso>

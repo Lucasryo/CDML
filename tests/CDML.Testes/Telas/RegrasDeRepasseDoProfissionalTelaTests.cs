@@ -173,7 +173,7 @@ public class RegrasDeRepasseDoProfissionalTelaTests : ContextoDasTelas
         var novo = RenderComponent<ValoresERepasseDoProfissional>(p => p.Add(c => c.Especialidade, "Clínica geral"));
         Esperar(novo, () => novo.FindAll("[data-repasse]").Count == 1);
         novo.FindAll("[data-regras-do-profissional]").Should().BeEmpty("no guia novo ainda não há profissional para ligar a regra");
-        novo.Find("[data-repasse]").TextContent.Should().Contain("Depois de cadastrar, as regras por atendimento e por convênio ficam nesta aba");
+        novo.Find("[data-repasse]").TextContent.Should().Contain("Depois de cadastrar, o valor de cada atendimento e convênio fica em Repasses › Valores do repasse");
     }
 
     [Fact]

@@ -174,7 +174,7 @@ public class RepassesTests
         semRegra!.Situacao.Should().Be(SituacaoDoRepasse.SemValor);
         semRegra.Total.Should().Be(0m);
         semRegra.RegraEmFrase.Should().Be("Sem regra de repasse vigente no fim de outubro de 2026.");
-        semRegra.DeFora.Should().ContainSingle().Which.Frase.Should().Be("1 guia (R$ 150,00) sem regra de repasse para Consulta em consultório. Cadastre a regra no profissional (Equipe › Valores e repasse) para ela entrar.");
+        semRegra.DeFora.Should().ContainSingle().Which.Frase.Should().Be("1 guia (R$ 150,00) sem regra de repasse para Consulta em consultório. Defina o valor em Repasses › Valores do repasse para ela entrar.");
         semRegra.Impedimento.Should().Be("Não há valor de repasse a fechar neste mês.");
 
         var novembro = await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 11);

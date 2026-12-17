@@ -71,9 +71,5 @@ public sealed record ConferenciaDoRepasse(
 
     public IEnumerable<ItemDaConferencia> Avisos => Itens.Where(i => i.Nivel == NivelDaConferencia.Aviso);
 
-    /// <summary>v121: só as regras que os atendimentos deste fechamento usaram (a tela mostra em lista curta, não em parágrafo).</summary>
-    public IReadOnlyList<RegraUsadaNaConferencia> RegrasUsadas { get; init; } = [];
 }
 
-/// <summary>Uma regra usada no fechamento: a quem vale, o valor em texto curto, quantos atendimentos e quanto deu de repasse.</summary>
-public sealed record RegraUsadaNaConferencia(string Alcance, string Valor, int Atendimentos, decimal Repasse);

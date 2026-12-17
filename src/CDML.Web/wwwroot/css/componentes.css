@@ -620,8 +620,8 @@ h1, h2, h3, .passo-cartao__texto, .cartao__cab h2 { text-wrap: balance; }
 .resumo-acao__linha dd { display: flex; align-items: center; gap: var(--esp-8); margin: 0; font-variant-numeric: tabular-nums; }
 .resumo-acao__linha--forte dt, .resumo-acao__linha--forte dd { color: var(--cor-texto); font-weight: var(--peso-forte); }
 /* O valor longo (nome, profissional · tipo) quebra dentro da linha em vez de passar da caixa (390); a palavra inteira (o dinheiro) não parte. */
-.resumo-acao__linha dt { flex: none; }
-.resumo-acao__linha dd { flex-wrap: wrap; justify-content: flex-end; min-width: 0; text-align: right; }
+.resumo-acao__linha dt { flex: 0 1 auto; min-width: 0; }
+.resumo-acao__linha dd { flex: 1 1 50%; flex-wrap: wrap; justify-content: flex-end; min-width: 0; text-align: right; }
 .resumo-acao__linha dd .num { min-width: 0; white-space: normal; overflow-wrap: break-word; }
 
 /* Fluxo guiado (FluxoGuiado, docs/design-system/fluxo-guiado.md; catálogo de fluxos aprovado em 26/11/2026): o pop-out grande de

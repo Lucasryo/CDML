@@ -163,10 +163,7 @@ public sealed class RepassesDaPrevia : IRepasses
         return new ConferenciaDoRepasse(d.ProfissionalId, d.Nome, $"{mes:00}/{ano}", d.Total,
             d.Origens.Sum(o => o.ValorBase) + CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.Base(entrada),
             d.Origens.Sum(o => o.Guias) + CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.QuantosEntram(entrada), d.RegraEmFrase,
-            CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.Conferir(entrada), CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.Vencimento(_hoje, null))
-        {
-            RegrasUsadas = CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.RegrasUsadas(entrada),
-        };
+            CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.Conferir(entrada), CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.Vencimento(_hoje, null));
     }
 
     public async Task<ResultadoDaAcao> IncluirAjusteAsync(NovoAjusteDeRepasse ajuste, CancellationToken ct = default)

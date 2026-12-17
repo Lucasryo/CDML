@@ -35,7 +35,7 @@
         {
             <VistaNoLugar Id="corrigir-valor" Titulo="Corrigir valor" Subtitulo="@($"{corr.Linha.Descricao} · {corr.Linha.Detalhe}")" OnVoltar="FecharVista">
                 <ChildContent>
-                    <p>Calculado: <span class="forte" data-valor-atual>@Formato.Dinheiro(corr.Atual)</span> · @corr.Linha.Regra</p>
+                    <p>Calculado: <span class="forte" data-valor-calculado>@Formato.Dinheiro(corr.Linha.Valor)</span> · @corr.Linha.Regra<span hidden="@(corr.Atual == corr.Linha.Valor)"> · com a correção: <span class="forte" data-valor-atual>@Formato.Dinheiro(corr.Atual)</span></span></p>
                     @if (_rCorrigir is { Ok: false } recusa && recusa.Erro("Valor") is null && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-corrigir>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
                     <div class="grade grade--2">
                         <CampoDinheiro Rotulo="O certo é" Id="rd-certo" @bind-Valor="_certo" @bind-Valor:after="LimparRecusa" Erro="@_rCorrigir?.Erro("Valor")" data-foco />
@@ -44,6 +44,10 @@
                     @if (_certo is { } certo && certo != corr.Atual) {<p class="suave" data-diferenca>Diferença: <span class="forte">@ComSinal(certo - corr.Atual)</span></p>}
                 </ChildContent>
             </VistaNoLugar>
+        }
+        else if (_imprimindo && _detalhe.Dado is { } folha)
+        {
+            <DemonstrativoDoRepasse Repasse="folha.ComoDemonstrativo()" Competencia="@($"Dia {Formato.Data(Dia)}")" Agora="Relogio.Agora" DoDia="true" NoLugar="true" OnFechar="() => _imprimindo = false" />
         }
         else if (_desfazendo is { } desf)
         {
@@ -124,7 +128,7 @@
 
                         @if (d.DeFora.Any(f => f.MotivoDoParticular == MotivoDoParticularDeFora.SemRegra))
                         {
-                            <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Href="@($"configuracao/equipe?profissional={d.ProfissionalId}&aba=valores")" data-acao="regra-do-profissional">Cadastrar a regra de @d.Nome</Botao></div>
+                            <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Href="@($"repasses/valores?profissional={d.ProfissionalId}")" data-acao="regra-do-profissional">Definir os valores de @d.Nome</Botao></div>
                         }
 
                         @if (d.Total != 0 && d.Impedimento is not null)
@@ -133,7 +137,7 @@
                         }
                         else if (d.Total > 0 && PodeFechar && _conferencia is { } conferencia)
                         {
-                            <PassosDoFechamento Conferencia="conferencia" Campos="CamposDoFechamento(d)" LinkDaRegra="@($"configuracao/equipe?profissional={d.ProfissionalId}&aba=valores")" />
+                            <PassosDoFechamento Conferencia="conferencia" Campos="CamposDoFechamento(d)" LinkDaRegra="@($"repasses/valores?profissional={d.ProfissionalId}")" />
                         }
                         else if (d.Total > 0 && PodeFechar)
                         {
@@ -200,9 +204,13 @@
             <Botao OnClick="FecharVista">Voltar</Botao>
             <Botao Tipo="perigo" OnClick="DesfazerAsync" data-acao="confirmar-desfazer-correcao">Desfazer a correção</Botao>
         }
-        else
+        else if (!_imprimindo)
         {
             <Botao OnClick="FecharAsync">Voltar</Botao>
+            @if (_detalhe.Dado is { } dd && dd.ProfissionalId == ProfissionalId && dd.Dia == Dia && (dd.AFechar.Count > 0 || dd.Fechamentos.Count > 0))
+            {
+                <Botao Icone="arquivo" OnClick="() => _imprimindo = true" data-acao="abrir-demonstrativo-do-dia">Imprimir demonstrativo</Botao>
+            }
             @if (_detalhe.Dado is { Total: > 0, Impedimento: null } dp && dp.ProfissionalId == ProfissionalId && dp.Dia == Dia)
             {
                 <Botao Tipo="principal" Icone="check" OnClick="FecharDiaAsync" Desabilitado="@(!PodeFechar || _conferencia is { PodeFechar: false })" Dica="@(!PodeFechar ? "Só a gestora fecha o repasse" : _conferencia is { PodeFechar: false } nao ? nao.Titulo : null)" data-acao="fechar-o-dia">Fechar o dia</Botao>
@@ -233,6 +241,7 @@
     private CorrecaoDoDia? _desfazendo;
     private decimal? _certo;
     private ResultadoDaAcao? _rCorrigir;
+    private bool _imprimindo;   // v121: o demonstrativo do dia, no lugar (a mesma folha do mês)
 
     private bool PodeFechar => Usuario.Pode(P.FecharRepasses);
 
@@ -263,7 +272,7 @@
 
     private Task FecharAsync() { _reabrindo = null; FecharVista(); return OnFechar.InvokeAsync(); }
 
-    private void FecharVista() { _corrigindo = null; _desfazendo = null; _rCorrigir = null; }
+    private void FecharVista() { _corrigindo = null; _desfazendo = null; _rCorrigir = null; _imprimindo = false; }
 
     /// <summary>A frase vermelha some assim que a pessoa mexe no campo: a tela não mente até o próximo clique.</summary>
     private void LimparRecusa() => _rCorrigir = null;

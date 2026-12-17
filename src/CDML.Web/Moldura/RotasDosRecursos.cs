@@ -41,6 +41,7 @@ public static class RotasDosRecursos
         ("previsao", CatalogoDeRecursos.PrevisaoDeCaixa),
         ("fluxo", CatalogoDeRecursos.FluxoEResultado),
         ("repasses", CatalogoDeRecursos.Repasses),
+        ("repasses/valores", CatalogoDeRecursos.Repasses),
         ("estoque", CatalogoDeRecursos.Estoque),
         ("notas-fiscais", CatalogoDeRecursos.NotasFiscais),
         ("fechamento", CatalogoDeRecursos.FechamentoDoMes),

@@ -107,7 +107,7 @@ public class ConferenciaDoRepasseTests
         var itens = RegrasDaConferencia.Conferir(Entrada(Linha(200m, 80m)) with { SemRegra = 3 });
 
         itens.Should().ContainSingle().Which.Should().Be(new ItemDaConferencia(NivelDaConferencia.Aviso, AssuntoDaConferencia.SemRegra,
-            "3 atendimentos sem regra de repasse ficam de fora deste fechamento. Cadastre a regra para eles entrarem no próximo."));
+            "3 atendimentos sem regra de repasse ficam de fora deste fechamento. Defina o valor em Valores do repasse para eles entrarem no próximo."));
     }
 
     [Fact]

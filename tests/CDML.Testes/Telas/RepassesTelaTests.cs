@@ -75,7 +75,7 @@ public class RepassesTelaTests : ContextoDasTelas
     {
         var t = Abrir();
         t.FindAll("[data-profissionais] thead th").Select(th => th.TextContent).Should().Equal(
-            "Profissional", "Com repasse", "Repasse do particular", "Repasse do convênio", "Repasse total", "Situação");
+            "Profissional", "Com repasse", "Repasse do particular", "Repasse do convênio", "Repasse total", "Situação", "Demonstrativo");
 
         NaFila(t, () => t.Find("[data-linha-profissional='Dr. Rafael Moura'] td.num").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional] h2").Count == 1 && t.FindAll("[data-detalhe] [data-regra]").Count == 1);
@@ -337,7 +337,7 @@ public class RepassesTelaTests : ContextoDasTelas
         t.Find("[data-aviso=sem-cadastro]").TextContent.Should().Contain("1 guia registrada tem executante fora do cadastro de profissionais").And.Contain("não entra em repasse");
         t.Find("[data-fora=SemRegra]").ClassList.Should().Contain("aviso--atencao");
         // v93 (adendo C): a regra se cadastra no profissional; todos os caminhos abrem a aba "Valores e repasse" dele.
-        var valores = $"configuracao/equipe?profissional={RepassesComLacunas.Profissional}&aba=valores";
+        var valores = $"repasses/valores?profissional={RepassesComLacunas.Profissional}";
         foreach (var caminho in new[] { "[data-aviso=sem-regra] [data-acao=regras-na-equipe]", "[data-acao=regra-na-linha]", "[data-acao=regra-do-profissional]" })
         {
             t.Find(caminho).GetAttribute("href").Should().Be(valores);

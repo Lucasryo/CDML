@@ -29,8 +29,6 @@ public sealed record EntradaDaConferencia(decimal Total, IReadOnlyList<LinhaDaPr
     /// <summary>A competência do financeiro onde a conta entra, quando a do repasse já foi fechada ("dezembro de 2026").</summary>
     public string? ContaEntraEm { get; init; }
 
-    /// <summary>v121: a quem cada regra vale ("Todo o particular", "Particular · Retorno"), pela regra; o que falta sai "Regra do profissional".</summary>
-    public IReadOnlyDictionary<Guid, string> Alcances { get; init; } = new Dictionary<Guid, string>();
 }
 
 /// <summary>
@@ -131,7 +129,7 @@ public static class RegrasDaConferencia
         if (e.SemRegra > 0)
         {
             itens.Add(new(NivelDaConferencia.Aviso, AssuntoDaConferencia.SemRegra,
-                $"{Plural.Contagem(e.SemRegra, "atendimento sem regra de repasse fica", "atendimentos sem regra de repasse ficam")} de fora deste fechamento. Cadastre a regra para {(e.SemRegra == 1 ? "ele entrar" : "eles entrarem")} no próximo."));
+                $"{Plural.Contagem(e.SemRegra, "atendimento sem regra de repasse fica", "atendimentos sem regra de repasse ficam")} de fora deste fechamento. Defina o valor em Valores do repasse para {(e.SemRegra == 1 ? "ele entrar" : "eles entrarem")} no próximo."));
         }
 
         if (e.ContaEntraEm is { } mes)
@@ -181,44 +179,16 @@ public static class RegrasDaConferencia
                 $"{Plural.Contagem(repetidos, "paciente aparece", "pacientes aparecem")} com o mesmo procedimento duas vezes na mesma data. Confira se não foi lançado em dobro."));
         }
 
-        // v121: o retorno que caiu na regra geral paga o mesmo que a consulta. Só avisa: o valor não muda.
+        // v121: o retorno que caiu na regra geral do profissional. Só avisa: o valor não muda.
         var retornos = atendimentos.Where(l => l.Natureza == TipoDeAgendamento.Retorno && l.PelaRegraGeral && l.Valor > 0).Select(l => l.AgendamentoId).Distinct().Count();
         if (retornos > 0)
         {
             itens.Add(new(NivelDaConferencia.Aviso, AssuntoDaConferencia.SemRegra,
                 retornos == 1
-                    ? "Este retorno paga o mesmo que a consulta. Falta uma regra para Retorno?"
+                    ? "Este retorno usa a regra geral do profissional. Falta uma regra para Retorno?"
                     : $"{retornos} retornos pagam o mesmo que a consulta. Falta uma regra para Retorno?"));
         }
     }
-
-    /// <summary>
-    /// v121: só as regras que as linhas deste fechamento usaram, uma por linha da lista (a quem vale · valor · quantos), da que
-    /// mais atendeu para a que menos. Nunca a lista inteira das regras do profissional.
-    /// </summary>
-    public static IReadOnlyList<RegraUsadaNaConferencia> RegrasUsadas(EntradaDaConferencia e)
-    {
-        ArgumentNullException.ThrowIfNull(e);
-        var doParticular = Atendimentos(e.Producao).Where(l => l.RegraId is not null && l.TipoDaRegra is not null && l.ValorDaRegra is not null)
-            .GroupBy(l => l.RegraId!.Value)
-            .Select(g => new RegraUsadaNaConferencia(
-                e.Alcances.GetValueOrDefault(g.Key, "Regra do profissional"),
-                ValorNoParticular(g.First().TipoDaRegra!.Value, g.First().ValorDaRegra!.Value),
-                g.Count(l => l.Origem == OrigemDaProducao.SessaoDePacote) + g.Where(l => l.Origem == OrigemDaProducao.Particular).Select(l => l.AgendamentoId).Distinct().Count(),
-                g.Sum(l => l.Valor)));
-        var dasGuias = e.Guias.GroupBy(g => g.RegraId)
-            .Select(g => new RegraUsadaNaConferencia(
-                e.Alcances.GetValueOrDefault(g.Key, "Regra do profissional"),
-                RegraDeRepasse.ValorEmTexto(g.First().TipoDaRegra, g.First().ValorDaRegra),
-                g.Select(x => x.GuiaId).Distinct().Count(),
-                g.Sum(x => x.Valor)));
-        return doParticular.Concat(dasGuias).OrderByDescending(r => r.Atendimentos).ThenBy(r => r.Alcance, StringComparer.Ordinal).ToList();
-    }
-
-    /// <summary>"50%", "R$ 150,00 por item" ou "R$ 80,00 por atendimento": no particular, o fixo de sempre conta por item.</summary>
-    private static string ValorNoParticular(TipoDeRepasse tipo, decimal valor) => tipo == TipoDeRepasse.ValorFixo
-        ? Dinheiro.Formatar(valor) + " por item"
-        : RegraDeRepasse.ValorEmTexto(tipo, valor);
 
     /// <summary>O paciente do detalhe da linha do particular ("Maria Teste · recibo 12").</summary>
     private static string Paciente(string detalhe)

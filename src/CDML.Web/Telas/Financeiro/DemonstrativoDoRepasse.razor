@@ -3,8 +3,10 @@
 @inject IJSRuntime JS
 @inject Notificacoes Notificacoes
 @* O demonstrativo do repasse para o profissional, na folha A4 em tamanho real (decisão do dono, telas-grandes.md): de onde veio cada
-   valor (guias do convênio, linha a linha; particular e sessões; ajustes), o que ficou de fora e a regra. Imprime só a folha
-   (repasses.css: .demonstrativo). Prévia diz que é prévia: o valor só vale depois do fechamento. *@
+   valor (guias do convênio, linha a linha; particular e sessões; ajustes e correções, com o motivo), o que ficou de fora e a regra.
+   v121: é a folha de documento do sistema (.declaracao, impressao-a4.css): timbre da clínica, sem rodapé de dados, "Página X de Y"
+   só com mais de uma página (cdml-folha.js). Serve ao mês e ao dia (PreviaDoDia.ComoDemonstrativo); o que já foi fechado por dia
+   entra pelas linhas gravadas de cada fechamento, com quem fechou e quando, e soma uma vez só. Prévia diz que é prévia. *@
 @if (NoLugar)
 {
     @* Dentro de um pop-out (o repasse do profissional): a folha abre NO LUGAR, com "Voltar"; a impressão pega a folha igual. *@
@@ -44,21 +46,24 @@ else
     {
         @if (Repasse is { } d)
         {
-            <article class="demonstrativo" aria-labelledby="dem-titulo" data-demonstrativo>
-                <header class="demonstrativo__cab">
-                    <Logotipo />
+            var linhas = d.Producao.Concat(d.FechadosNoDia.SelectMany(f => f.Producao)).ToList();
+            var ajustes = linhas.Where(l => l.Origem is not (OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote)).Sum(l => l.Valor);
+            <article class="declaracao demonstrativo" aria-labelledby="dem-titulo" data-demonstrativo data-dem-de="@(DoDia ? "dia" : "mes")">
+                <TimbreDaFolha />
+                <header class="declaracao__cab">
                     <div class="pilha g-4">
                         <h2 id="dem-titulo" class="demonstrativo__titulo">Demonstrativo de repasse · @Competencia</h2>
                         <p class="t-14">@d.Nome</p>
                         <p class="t-12 suave" data-dem-situacao>@Situacao(d)</p>
                     </div>
+                    <span class="t-12 suave num" data-dem-emitido>@Formato.DataHora(Agora)</span>
                 </header>
 
                 <dl class="demonstrativo__resumo">
-                    <div><dt>Convênio</dt><dd class="num">@Formato.Dinheiro(d.TotalDoConvenio)</dd></div>
-                    <div><dt>Particular e pacotes</dt><dd class="num">@Formato.Dinheiro(d.TotalDoParticular)</dd></div>
-                    @if (d.TotalDeAjustes != 0) {<div><dt>Ajustes</dt><dd class="num">@Formato.Dinheiro(d.TotalDeAjustes)</dd></div>}
-                    <div class="demonstrativo__total"><dt>Total a receber</dt><dd class="num" data-dem-total>@Formato.Dinheiro(d.Total)</dd></div>
+                    @if (d.TotalDoConvenio != 0 || !DoDia) {<div><dt>Convênio</dt><dd class="num">@Formato.Dinheiro(d.TotalDoConvenio)</dd></div>}
+                    <div><dt>Particular e pacotes</dt><dd class="num">@Formato.Dinheiro(linhas.Sum(l => l.Valor) - ajustes)</dd></div>
+                    @if (ajustes != 0) {<div><dt>Ajustes e correções</dt><dd class="num" data-dem-ajustes>@Formato.Dinheiro(ajustes)</dd></div>}
+                    <div class="demonstrativo__total"><dt>Total a receber</dt><dd class="num" data-dem-total>@Formato.Dinheiro(d.Total + d.TotalFechadoNoDia)</dd></div>
                 </dl>
 
                 @if (d.Guias.Count > 0)
@@ -103,19 +108,36 @@ else
                     </section>
                 }
 
-                @if (d.Producao.Count > 0)
+                @if (linhas.Count > 0)
                 {
                     <section class="pilha g-8" aria-labelledby="dem-particular">
-                        <h3 id="dem-particular" class="demonstrativo__secao">Particular, pacotes e ajustes · @Formato.Quantos(d.Producao.Count, "linha", "linhas")</h3>
+                        <h3 id="dem-particular" class="demonstrativo__secao">Particular, pacotes e ajustes · @Formato.Quantos(linhas.Count, "linha", "linhas")</h3>
                         <table class="demonstrativo__tabela" data-dem-particular>
                             <thead><tr><th scope="col">Data</th><th scope="col">Atendimento</th><th scope="col">Detalhe</th><th scope="col" class="num">Base</th><th scope="col">Regra</th><th scope="col" class="num">Repasse</th></tr></thead>
                             <tbody>
-                                @foreach (var l in d.Producao.OrderBy(l => l.Data))
+                                @foreach (var l in linhas.OrderBy(l => l.Data).ThenBy(l => l.Origem == OrigemDaProducao.Ajuste))
                                 {
-                                    <tr><td class="num">@Formato.Data(l.Data)</td><td>@l.Descricao</td><td>@l.Detalhe</td><td class="num">@Formato.Dinheiro(l.ValorBase)</td><td>@l.Regra</td><td class="num">@Formato.Dinheiro(l.Valor)</td></tr>
+                                    <tr data-dem-linha="@l.Origem"><td class="num">@Formato.Data(l.Data)</td><td>@l.Descricao</td><td>@l.Detalhe</td><td class="num">@(l.Origem == OrigemDaProducao.Ajuste ? "—" : Formato.Dinheiro(l.ValorBase))</td><td>@l.Regra</td><td class="num">@Formato.Dinheiro(l.Valor)</td></tr>
                                 }
                             </tbody>
-                            <tfoot><tr><th scope="row" colspan="5">Total</th><td class="num">@Formato.Dinheiro(d.Producao.Sum(l => l.Valor))</td></tr></tfoot>
+                            <tfoot><tr><th scope="row" colspan="5">Total</th><td class="num">@Formato.Dinheiro(linhas.Sum(l => l.Valor))</td></tr></tfoot>
+                        </table>
+                    </section>
+                }
+
+                @* A trilha dos fechamentos por dia: quem fechou e quando. As linhas deles já estão na tabela de cima, uma vez só. *@
+                @if (d.FechadosNoDia.Count > 0)
+                {
+                    <section class="pilha g-8" aria-labelledby="dem-fechados" data-dem-fechados>
+                        <h3 id="dem-fechados" class="demonstrativo__secao">@(DoDia ? (d.FechadosNoDia.Count == 1 ? "Fechamento do dia" : "Fechamentos do dia") : "Fechado por dia")</h3>
+                        <table class="demonstrativo__tabela">
+                            <thead><tr><th scope="col">Dia</th><th scope="col">Fechado por</th><th scope="col">Quando</th><th scope="col" class="num">Repasse</th></tr></thead>
+                            <tbody>
+                                @foreach (var f in d.FechadosNoDia.OrderBy(f => f.Dia).ThenBy(f => f.FechadoEm))
+                                {
+                                    <tr><td class="num">@Formato.Data(f.Dia)</td><td>@f.FechadoPor</td><td class="num">@Formato.DataHora(f.FechadoEm)</td><td class="num">@Formato.Dinheiro(f.Total)</td></tr>
+                                }
+                            </tbody>
                         </table>
                     </section>
                 }
@@ -125,29 +147,38 @@ else
                 @if (fora.Count > 0)
                 {
                     <section class="pilha g-8" aria-labelledby="dem-fora">
-                        <h3 id="dem-fora" class="demonstrativo__secao">Ficou de fora deste mês</h3>
+                        <h3 id="dem-fora" class="demonstrativo__secao">@(DoDia ? "Ficou de fora deste dia" : "Ficou de fora deste mês")</h3>
                         <ul class="demonstrativo__lista" data-dem-fora>
                             @foreach (var f in fora) {<li>@f.Frase</li>}
                         </ul>
                     </section>
                 }
 
-                <footer class="demonstrativo__pe t-12 suave">
-                    <p data-dem-regra>@d.RegraEmFrase</p>
-                    <p>Emitido em @Agora.ToString("dd/MM/yyyy 'às' HH:mm", Formato.PtBr). Valores em reais; a base de cada linha é o faturado ou o recebido, como a regra manda.</p>
-                </footer>
+                <p class="t-12 suave" data-dem-regra>@d.RegraEmFrase</p>
             </article>
         }
     };
 
-    /// <summary>A folha diz a verdade: prévia não é fechamento.</summary>
-    private static string Situacao(PreviaDoRepasse d) => d.Fechamento is { } f
-        ? $"Fechado em {f.FechadoEm.ToString("dd/MM/yyyy", Formato.PtBr)} por {f.FechadoPor}" + (f.Vencimento is { } v ? $" · pagamento previsto para {Formato.Data(v)}" : string.Empty)
-        : "Prévia: os valores podem mudar até o fechamento do mês.";
+    /// <summary>v121: a folha de um dia (PreviaDoDia.ComoDemonstrativo): a prévia fala do dia, e o que ficou de fora também.</summary>
+    [Parameter] public bool DoDia { get; set; }
+
+    /// <summary>A folha diz a verdade: prévia não é fechamento. O que já foi fechado por dia diz quem fechou e quando.</summary>
+    private string Situacao(PreviaDoRepasse d)
+    {
+        if (d.Fechamento is { } f)
+            return $"Fechado em {Formato.DataHora(f.FechadoEm)} por {f.FechadoPor}" + (f.Vencimento is { } v ? $" · pagamento previsto para {Formato.Data(v)}" : string.Empty);
+        var aberto = d.Total != 0 || d.Producao.Count + d.Guias.Count + d.Origens.Count > 0;
+        if (!aberto && d.FechadosNoDia is [var so])
+            return $"Fechado em {Formato.DataHora(so.FechadoEm)} por {so.FechadoPor}" + (so.Vencimento is { } v ? $" · pagamento previsto para {Formato.Data(v)}" : string.Empty);
+        if (!aberto && d.FechadosNoDia.Count > 1)
+            return $"Fechado em {d.FechadosNoDia.Count} vezes: quem fechou e quando estão no fim da folha.";
+        return $"Prévia: os valores podem mudar até o fechamento do {(DoDia ? "dia" : "mês")}."
+            + (d.FechadosNoDia.Count > 0 ? $" {Formato.Dinheiro(d.TotalFechadoNoDia)} já {(DoDia ? "fechado neste dia" : "fechado por dia")}." : string.Empty);
+    }
 
     private async Task ImprimirAsync()
     {
-        try { await JS.InvokeVoidAsync("print"); }
+        try { await JS.InvokeVoidAsync("cdml.folha.imprimir"); }
         catch (JSException) { Notificacoes.Erro("A impressão não abriu. Use Ctrl P."); }
         catch (InvalidOperationException) { }
     }

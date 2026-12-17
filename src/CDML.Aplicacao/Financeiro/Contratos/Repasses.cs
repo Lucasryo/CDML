@@ -288,6 +288,15 @@ public interface IServicoDeRepasses
     /// <summary>Encerra a regra: <paramref name="ultimoDia"/> é o último dia em que ela vale. Regra não se apaga.</summary>
     Task<Resultado> EncerrarRegraAsync(Guid regraId, DateOnly ultimoDia, CancellationToken ct = default);
 
+    /// <summary>v121: os valores do repasse de um profissional em tabela (tipo de atendimento × particular e convênios). Pede Financeiro.Ver.</summary>
+    Task<TabelaDoRepasse> LerTabelaAsync(Guid? profissionalId, CancellationToken ct = default);
+
+    /// <summary>
+    /// v121: muda uma célula da tabela. A regra própria que valia é encerrada ontem e a nova vale de hoje, no mesmo salvamento, com
+    /// a trilha; vazio só encerra. O que já foi fechado não muda. Pede Financeiro.ConfigurarRepasses.
+    /// </summary>
+    Task<Resultado> DefinirValorAsync(PedidoDeValorDoRepasse pedido, CancellationToken ct = default);
+
     /// <summary>Os indicadores e os profissionais com repasse na competência.</summary>
     Task<ResumoDosRepasses> ResumirAsync(int ano, int mes, CancellationToken ct = default);
 

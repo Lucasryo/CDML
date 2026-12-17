@@ -39,7 +39,7 @@ public class RepasseGuiadoTelaTests : ContextoDasTelas
         t.Find("[data-conferencia-titulo]").TextContent.Should().Contain("Atenção").And.Contain("R$");
         t.Find("[data-item-da-conferencia=SemRegra]").TextContent.Should().Contain("sem regra de repasse");
         t.Find("[data-acao=conferencia-cadastrar-regra]").GetAttribute("href")
-            .Should().Be($"configuracao/equipe?profissional={RepassesGuiados.Profissional}&aba=valores");
+            .Should().Be($"repasses/valores?profissional={RepassesGuiados.Profissional}");
         t.Find("[data-trilha-do-fechamento]").TextContent.Should().Contain("Conferir antes de fechar").And.Contain("Conta a pagar gerada");
 
         // Confirmar: o vencimento e a categoria já vêm preenchidos; o aviso não impede.

@@ -66,6 +66,19 @@ public sealed record PreviaDoDia(
 
     /// <summary>v121: as correções do dia ainda a fechar (cada uma também é uma linha de <see cref="AFechar"/>, a do ajuste).</summary>
     public IReadOnlyList<CorrecaoDoDia> Correcoes { get; init; } = [];
+
+    /// <summary>
+    /// v121: o dia na MESMA folha do demonstrativo do mês. O que falta fechar é a prévia (<see cref="PreviaDoRepasse.Producao"/>, com
+    /// as correções como linhas de ajuste e o motivo); os fechamentos do dia vão como <see cref="PreviaDoRepasse.FechadosNoDia"/>,
+    /// com as linhas gravadas e quem fechou. Uma linha está num lado ou no outro, nunca nos dois: a folha não conta duas vezes.
+    /// </summary>
+    public PreviaDoRepasse ComoDemonstrativo() =>
+        new(ProfissionalId, Nome, Especialidade, Dia.Year, Dia.Month, Situacao, RegraEmFrase, [], DeFora, Total, Impedimento, [], null)
+        {
+            Producao = AFechar,
+            FechadosNoDia = Fechamentos,
+            Estornados = Estornados,
+        };
 }
 
 /// <summary>

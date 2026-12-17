@@ -1,0 +1,94 @@
+using Bunit;
+using CDML.Web.Design;
+using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Tela = CDML.Web.Telas.Financeiro.ValoresDoRepasse;
+
+namespace CDML.Testes.Telas;
+
+/// <summary>
+/// v121 (dono, 17/12/2026): Repasses › Valores do repasse, sobre a prévia (a mesma montagem do serviço real, regras inventadas: 50%
+/// no particular e 60% no Convênio Fictício A para todos; o primeiro profissional tem R$ 80,00 por consulta). O profissional se
+/// escolhe na lista ao lado, sem pop-out; a célula vazia mostra em cinza a regra que vale; o valor muda na própria célula.
+/// </summary>
+public class ValoresDoRepasseTelaTests : ContextoDasTelas
+{
+    private IRenderedComponent<Tela> Abrir()
+    {
+        var t = RenderComponent<Tela>();
+        Esperar(t, () => t.FindAll("[data-valores-do-repasse][data-lido=sim]").Count == 1);
+        return t;
+    }
+
+    private static AngleSharp.Dom.IElement Celula(IRenderedFragment t, string linha, string coluna) =>
+        t.FindAll("tr[data-linha]").Single(l => l.QuerySelector("[data-atendimento]")!.GetAttribute("data-atendimento") == linha)
+            .QuerySelector($"td[data-celula='{coluna}']")!;
+
+    private static string Texto(AngleSharp.Dom.IElement e) => System.Text.RegularExpressions.Regex.Replace(e.TextContent.Replace(' ', ' '), @"\s+", " ").Trim();
+
+    [Fact]
+    public void Abre_no_primeiro_profissional_com_a_regra_geral_no_topo_e_o_cinza_do_que_vale()
+    {
+        var t = Abrir();
+        t.FindAll("[data-flutuante]").Should().BeEmpty("o profissional se escolhe na lista ao lado, sem pop-out");
+        t.FindAll(".pessoa-do-repasse[aria-current=true]").Should().ContainSingle();
+        t.FindAll("tr[data-linha]")[0].GetAttribute("data-linha").Should().Be("geral");
+        t.FindAll("th[data-coluna-th]").Select(th => th.TextContent.Trim()).Should().StartWith(["Particular"]).And.Contain("Convênio Fictício A");
+
+        Celula(t, "Consulta clínica", "particular").GetAttribute("data-propria").Should().Be("sim");
+        Texto(Celula(t, "Consulta clínica", "particular")).Should().Contain("80,00").And.Contain("por atendimento");
+        var retorno = Celula(t, "Retorno", "particular");
+        retorno.GetAttribute("data-propria").Should().BeNull();
+        Texto(retorno).Should().Contain("50%").And.Contain("regra geral");
+        t.Find("[data-vale-de-hoje]").TextContent.Should().Contain("12/11/2026");
+        t.Markup.Should().NotContain("@if").And.NotContain("{{");
+    }
+
+    [Fact]
+    public void Pacote_e_guia_sem_codigo_so_leem_e_a_aba_filtra()
+    {
+        var t = Abrir();
+        var pacote = Celula(t, "Pacote de 10 sessões", "particular");
+        pacote.QuerySelectorAll("[data-herdado]").Should().ContainSingle("o pacote segue a sessão: não se edita aqui");
+        pacote.QuerySelector("[data-herdado]")!.GetAttribute("title").Should().Contain("Sessão de psicoterapia");
+
+        NaFila(t, () => t.FindAll("[role=tab]").Single(a => a.TextContent.Contains("Exames", StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll("tr[data-linha]").All(l => l.GetAttribute("data-linha") == "geral" || l.TextContent.Contains("Ultrassom", StringComparison.Ordinal)));
+        t.FindAll("tr[data-linha]").Should().HaveCount(2, "a regra geral fica em toda aba, junto do exame");
+    }
+
+    [Fact]
+    public void Muda_o_valor_na_celula_e_recusa_o_que_nao_e_valor_junto_dela()
+    {
+        var t = Abrir();
+        NaFila(t, () => Celula(t, "Retorno", "particular").QuerySelector("[data-acao=editar-repasse]")!.Click());
+        Esperar(t, () => t.FindAll("#vr-celula").Count == 1);
+
+        NaFila(t, () => t.Find("#vr-celula").Change("abc"));
+        NaFila(t, () => t.Find("[data-acao=salvar-repasse]").Click());
+        Esperar(t, () => t.FindAll("[data-erro-da-celula]").Count == 1);
+        t.Find("[data-erro-da-celula]").TextContent.Should().Contain("reais").And.Contain("percentual");
+        t.FindAll("#vr-celula").Should().HaveCount(1, "a célula segue aberta com o erro");
+
+        NaFila(t, () => t.Find("#vr-celula").Change("70"));
+        NaFila(t, () => t.Find("[data-acao=salvar-repasse]").Click());
+        Esperar(t, () => Celula(t, "Retorno", "particular").GetAttribute("data-propria") == "sim");
+        Texto(Celula(t, "Retorno", "particular")).Should().Contain("70,00");
+        Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto.StartsWith("Valor salvo.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Trocar_de_profissional_le_a_tabela_dele()
+    {
+        var t = Abrir();
+        var outros = t.FindAll(".pessoa-do-repasse:not([aria-current])");
+        outros.Should().NotBeEmpty();
+        var nome = outros[0].GetAttribute("data-profissional");
+
+        NaFila(t, () => t.FindAll(".pessoa-do-repasse:not([aria-current])")[0].Click());
+        Esperar(t, () => t.FindAll($".pessoa-do-repasse[aria-current=true][data-profissional='{nome}']").Count == 1
+            && t.FindAll("[data-valores-do-repasse][data-lido=sim]").Count == 1);
+        Celula(t, "Consulta clínica", "particular").GetAttribute("data-propria").Should().BeNull("só o primeiro tem valor próprio na consulta");
+        Texto(Celula(t, "Consulta clínica", "particular")).Should().Contain("50%");
+    }
+}

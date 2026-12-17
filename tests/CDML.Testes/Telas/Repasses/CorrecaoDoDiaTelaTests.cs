@@ -42,7 +42,7 @@ public class CorrecaoDoDiaTelaTests : ContextoDasTelas
         NaFila(t, () => t.FindAll("[data-acao=corrigir-valor]")[0].Click());
         Esperar(t, () => t.FindAll("[data-no-lugar=corrigir-valor]").Count == 1);
         t.FindAll("[data-flutuante]").Should().ContainSingle("nunca pop-out sobre pop-out");
-        Texto(t.Find("[data-valor-atual]")).Should().Be("R$ 90,00");
+        Texto(t.Find("[data-valor-calculado]")).Should().Be("R$ 90,00");
         t.FindAll("[data-flutuante=repasse-do-dia] .botao--principal").Should().ContainSingle().Which.GetAttribute("data-acao").Should().Be("confirmar-corrigir-valor");
 
         t.Find("[data-acao=confirmar-corrigir-valor]").Click();

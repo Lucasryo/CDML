@@ -35,7 +35,7 @@ public class AntesDaRegraTelaTests : ContextoDasTelas
         comRegra.QuerySelector("[data-sem-regra]").Should().BeNull();
 
         var semRegra = t.Find("[data-linha-profissional='Dr. Exemplo Sem']");
-        semRegra.QuerySelector("[data-sem-regra]")!.TextContent.Should().Contain("Cadastrar regra");
+        semRegra.QuerySelector("[data-sem-regra]")!.TextContent.Should().Contain("Definir valores");
         semRegra.QuerySelector("[data-antes-da-regra]").Should().BeNull();
     }
 
