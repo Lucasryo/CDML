@@ -48,7 +48,7 @@ public sealed class RepassesSobreOMotorTests
         emBranco.Erros.Should().BeEquivalentTo(new Dictionary<string, string>
         {
             ["Profissional"] = "Escolha o profissional.",
-            ["Valor"] = "Informe o valor por procedimento.",
+            ["Valor"] = "Informe o valor por item.",
             ["Base"] = "Escolha se o repasse é sobre o faturado ou sobre o recebido.",
             ["VigenteDe"] = "Informe a partir de quando a regra vale.",
         });

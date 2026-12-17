@@ -32,6 +32,7 @@ public sealed partial class ServicoDeRepasses
             FechamentosNaMedia = quantos,
             JaEmOutroFechamento = previa.Fechamento is null ? await JaEmOutroFechamentoAsync(previa.Producao, previa.Guias, ct).ConfigureAwait(false) : 0,
             ContaEntraEm = await ContaEntraEmAsync(ano, mes, ct).ConfigureAwait(false),
+            Alcances = await AlcancesAsync(profissionalId, ct).ConfigureAwait(false),
         };
         return Conferencia(previa.ProfissionalId, previa.Nome, GuardiaoDoPeriodo.NomeDoMes(ano, mes).ToLower(PtBr), previa.RegraEmFrase, entrada, null);
     }
@@ -54,13 +55,25 @@ public sealed partial class ServicoDeRepasses
             FechamentosNaMedia = quantos,
             JaEmOutroFechamento = await JaEmOutroFechamentoAsync(previa.AFechar, [], ct).ConfigureAwait(false),
             ContaEntraEm = await ContaEntraEmAsync(dia.Year, dia.Month, ct).ConfigureAwait(false),
+            Alcances = await AlcancesAsync(profissionalId, ct).ConfigureAwait(false),
         };
         return Conferencia(previa.ProfissionalId, previa.Nome, $"{dia:dd/MM/yyyy}", previa.RegraEmFrase, entrada, dia);
     }
 
     private ConferenciaDoRepasse Conferencia(Guid id, string nome, string periodo, string regras, EntradaDaConferencia entrada, DateOnly? dia) =>
         new(id, nome, periodo, entrada.Total, RegrasDaConferencia.Base(entrada), RegrasDaConferencia.QuantosEntram(entrada), regras,
-            RegrasDaConferencia.Conferir(entrada), RegrasDaConferencia.Vencimento(Hoje, dia));
+            RegrasDaConferencia.Conferir(entrada), RegrasDaConferencia.Vencimento(Hoje, dia))
+        {
+            RegrasUsadas = RegrasDaConferencia.RegrasUsadas(entrada),
+        };
+
+    /// <summary>A quem vale cada regra do profissional ("Todo o particular", "Particular · Retorno"), para a lista das regras usadas.</summary>
+    private async Task<IReadOnlyDictionary<Guid, string>> AlcancesAsync(Guid profissionalId, CancellationToken ct)
+    {
+        var convenios = await NomesDosConveniosAsync(ct).ConfigureAwait(false);
+        var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == profissionalId), ct).ConfigureAwait(false);
+        return regras.ToDictionary(r => r.Id, r => Alcance(r, convenios));
+    }
 
     /// <summary>
     /// No fechamento (individual e lote, do mês e do dia): o que a conferência bloqueia é recusado aqui de novo, com a mesma frase.

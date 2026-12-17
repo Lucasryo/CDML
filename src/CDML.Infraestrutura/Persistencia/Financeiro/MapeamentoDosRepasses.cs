@@ -114,6 +114,8 @@ internal sealed class MapeamentoDoAjusteDeRepasse : IEntityTypeConfiguration<Aju
         b.Property(a => a.CriadoPorNome).HasMaxLength(200).IsRequired();
         b.Property(a => a.CanceladoPorNome).HasMaxLength(200);
         b.Property(a => a.MotivoDoCancelamento).HasMaxLength(300);
+        // v121: o ajuste do dia (colunas novas, anuláveis; o ajuste do mês fica com as duas nulas).
+        b.Property(a => a.ChaveDaLinha).HasMaxLength(120);
         b.HasOne<ProfissionalDaClinica>().WithMany().HasForeignKey(a => a.ProfissionalId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(a => new { a.ProfissionalId, a.Ano, a.Mes });
         Convencoes.Versionar(b);

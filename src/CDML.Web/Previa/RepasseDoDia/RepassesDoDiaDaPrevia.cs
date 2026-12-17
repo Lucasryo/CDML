@@ -26,6 +26,7 @@ public sealed class RepassesDoDiaDaPrevia : IRepassesDoDia
     private readonly Dictionary<Guid, Guid> _donoDoFechamento = [];
     private readonly List<(Guid Profissional, RepasseEstornado Estorno, DateOnly Dia)> _estornados = [];
     private readonly Dictionary<Guid, ResultadoDoLoteDeRepasse> _lotes = [];
+    private readonly List<(Item Item, CorrecaoDoDia Correcao)> _correcoes = [];
 
     public RepassesDoDiaDaPrevia(IRelogio relogio, CadastrosDoFaturamentoDaPrevia cadastros)
     {
@@ -77,7 +78,58 @@ public sealed class RepassesDoDiaDaPrevia : IRepassesDoDia
             var impedimento = FechamentoDeRepasse.ImpedimentoDoDia(dia, _relogio.Hoje) ?? (aFechar.Count == 0 ? "Não há valor de repasse a fechar neste dia." : null);
             return new PreviaDoDia(p.Id, p.Nome, p.Especialidade, dia, "Regra do particular: 50% do líquido.", aFechar, aFechar.Sum(l => l.Valor), [], impedimento, [],
                 Vigentes(p.Id, dia).OrderByDescending(f => f.FechadoEm).ToList(),
-                _estornados.Where(e => e.Profissional == p.Id && e.Dia == dia).Select(e => e.Estorno).ToList());
+                _estornados.Where(e => e.Profissional == p.Id && e.Dia == dia).Select(e => e.Estorno).ToList())
+            {
+                Correcoes = _correcoes.Where(c => c.Item.Profissional == p.Id && c.Item.Dia == dia && c.Item.Fechamento is null).Select(c => c.Correcao).ToList(),
+            };
+        }
+    }
+
+    /// <summary>v121: a correção na prévia usa a mesma regra do domínio (<see cref="AjusteDeRepasse.CorrigirLinhaDoDia"/>); a linha fica, a correção entra ao lado.</summary>
+    public async Task<ResultadoDaAcao> CorrigirLinhaAsync(PedidoDeCorrecaoDoDia pedido, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        await Espera.Curta(ct);
+        if (FormularioDoRepasseDoDia.FaltandoNaCorrecao(pedido) is { } faltando) return faltando;
+        if (FechamentoDeRepasse.ImpedimentoDoDia(pedido.Dia, _relogio.Hoje) is { } cedo) return CadastrosDoFaturamentoDaPrevia.Erro("Dia", cedo);
+        lock (_trava)
+        {
+            var aFechar = AFechar(pedido.ProfissionalId, pedido.Dia);
+            if (aFechar.FirstOrDefault(i => i.Linha.ChaveDeOrigem == pedido.ChaveDaLinha && AjusteDeRepasse.Corrigivel(i.Linha.Origem)) is not { } item)
+                return CadastrosDoFaturamentoDaPrevia.Erro("Linha", "Esta linha não está mais a fechar neste dia: recarregue a tela.");
+            var atual = item.Linha.Valor + _correcoes.Where(c => c.Item.Fechamento is null && c.Correcao.ChaveDaLinha == pedido.ChaveDaLinha).Sum(c => c.Correcao.Valor);
+            if (atual != pedido.ValorVisto) return CadastrosDoFaturamentoDaPrevia.Erro("Linha", FormularioDoRepasseDoDia.LinhaMudou);
+            AjusteDeRepasse ajuste;
+            try
+            {
+                ajuste = AjusteDeRepasse.CorrigirLinhaDoDia(pedido.ProfissionalId, pedido.Dia, pedido.ChaveDaLinha, atual, pedido.ValorCerto!.Value, pedido.Motivo,
+                    new Autor(null, BancoDaPrevia.Usuaria), _relogio.Agora);
+            }
+            catch (RegraVioladaException ex)
+            {
+                return CadastrosDoFaturamentoDaPrevia.Erro(ex.Campo is { Length: > 0 } c ? char.ToUpperInvariant(c[0]) + c[1..] : "Valor", ex.Message);
+            }
+
+            var novo = new Item(pedido.ProfissionalId, pedido.Dia, ajuste.ComoLinha());
+            _itens.Add(novo);
+            _correcoes.Add((novo, new CorrecaoDoDia(ajuste.Id, pedido.ChaveDaLinha, ajuste.ChaveDeOrigem, ajuste.Valor, ajuste.Motivo, ajuste.CriadoPorNome, ajuste.CriadoEm)));
+            return ResultadoDaAcao.Feito(FormularioDoRepasseDoDia.Corrigido, ajuste.Id);
+        }
+    }
+
+    public async Task<ResultadoDaAcao> DesfazerCorrecaoAsync(Guid ajusteId, string? motivo, CancellationToken ct = default)
+    {
+        await Espera.Curta(ct);
+        if (FormularioDoRepasseDoDia.FaltandoNoDesfazer(motivo) is { } faltando) return faltando;
+        lock (_trava)
+        {
+            if (_correcoes.FirstOrDefault(c => c.Correcao.AjusteId == ajusteId) is not { Item: not null } achada)
+                return ResultadoDaAcao.Recusado("Correção não encontrada: recarregue a tela.");
+            if (achada.Item.Fechamento is not null)
+                return CadastrosDoFaturamentoDaPrevia.Erro("Ajuste", "Esta correção já está num fechamento: para tirá-la, reabra o fechamento.");
+            _correcoes.Remove(achada);
+            _itens.Remove(achada.Item);
+            return ResultadoDaAcao.Feito(FormularioDoRepasseDoDia.Desfeito);
         }
     }
 

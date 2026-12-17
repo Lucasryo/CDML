@@ -1,0 +1,222 @@
+@page "/repasses/valores"
+@namespace CDML.Web.Telas.Financeiro
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
+@using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@using CDML.Aplicacao.Financeiro
+@using CDML.Aplicacao.Cadastros.Servicos
+@inject ITabelaDoRepasseNaTela Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject NavigationManager Nav
+@inject Notificacoes Notificacoes
+@inject ILogger<ValoresDoRepasse> Log
+@* v121 (dono, 17/12/2026): os valores do repasse numa tela só, no molde de Serviços e preços. Cada linha é um tipo de atendimento;
+   cada coluna, o particular ou um convênio. A célula leva R$ por atendimento ou %; em branco, mostra em cinza o que vale ali (a regra
+   que o fechamento usaria). Mudar vale de hoje: a regra de antes fecha ontem, com a trilha. A montagem e a gravação são do serviço
+   de repasses (MontagemDaTabelaDoRepasse); a tela só desenha. Ler pede Financeiro.Ver; mudar, Configurar repasses. *@
+
+<PageTitle>Valores do repasse · CDML</PageTitle>
+<CabecalhoDaPagina Titulo="Valores do repasse" Serve="Quanto cada profissional recebe por atendimento: R$ fixo ou %, no particular e em cada convênio. Mudar vale a partir de hoje; o que já foi fechado não muda." />
+<PortaComVisoes Grupo="PortasDoFinanceiro.Repasses" Ativa="valores" />
+
+<div class="valores-do-repasse" data-valores-do-repasse data-lido="@(_tabela.Estado == EstadoDaLeitura.Pronto ? "sim" : null)">
+@switch (_tabela.Estado)
+{
+    case EstadoDaLeitura.Carregando when _tabela.Dado is null:
+        <p class="so-leitor" role="status">Carregando os valores…</p>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /><Esqueleto Tamanho="longo" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar os valores" Texto="A tabela não foi lida. Nenhum valor foi alterado." OnTentarDeNovo="CarregarAsync" Quando="_tabela.FalhouEm" />
+        break;
+    default:
+        var t = _tabela.Dado!;
+        if (t.Profissionais.Count == 0)
+        {
+            <EstadoVazio Titulo="Nenhum profissional ativo" Texto="Cadastre o profissional em Configuração › Equipe para dar os valores dele.">
+                <Acoes><Botao Href="configuracao/equipe" data-acao="ir-para-equipe">Abrir a Equipe</Botao></Acoes>
+            </EstadoVazio>
+            break;
+        }
+        <div class="valores-do-repasse__grade">
+            <nav class="valores-do-repasse__pessoas" aria-label="Profissionais">
+                <ul role="list">
+                    @foreach (var p in t.Profissionais)
+                    {
+                        var ativo = p.Id == t.ProfissionalId;
+                        <li><a href="@EnderecoDe(p.Id)" class="@($"pessoa-do-repasse{(ativo ? " pessoa-do-repasse--ativa" : "")}")" aria-current="@(ativo ? "true" : null)"
+                               data-profissional="@p.Rotulo" @onclick="() => EscolherAsync(p.Id)" @onclick:preventDefault="true">@p.Rotulo</a></li>
+                    }
+                </ul>
+            </nav>
+            <div class="valores-do-repasse__tabela">
+                <Abas Itens="AbasDosGrupos(t)" Ativa="@GrupoNaUrl(_grupo)" AtivaChanged="TrocarGrupo" Rotulo="Tipos de atendimento" />
+                @{ var linhas = Filtradas(t); }
+                <TabelaExtrato TItem="LinhaDoRepasse" Itens="linhas" Chave="l => l.Chave" Legenda="@($"Valores do repasse de {NomeDe(t)}")" Paginada="false"
+                               AtributosDaLinha="AtributosDa">
+                    <Ferramentas><div class="barra-ferramentas"><div class="filtros">
+                        <Busca Rotulo="Buscar: consulta, ultrassom, sessão…" Id="vr-busca" Valor="@_busca" ValorChanged="Buscar" Larga="true" />
+                    </div><p class="t-suave t-14" data-vale-de-hoje>Vale a partir de hoje, @Formato.Data(t.Hoje). Dias já fechados não mudam.</p></div></Ferramentas>
+                    <Cabecalho>
+                        <th scope="col" class="col-folga">Atendimento</th>
+                        @foreach (var col in t.Colunas)
+                        {
+                            <th scope="col" class="col-preco num" data-coluna-th="@Coluna(col.ConvenioId)">@col.Nome</th>
+                        }
+                    </Cabecalho>
+                    <Linha Context="l">
+                        <td class="col-folga" data-atendimento="@l.Nome"><Celula Sub="@(l.Chave == LinhaDoRepasse.Geral ? "Vale quando o atendimento não tem valor próprio" : null)">@l.Nome</Celula></td>
+                        @foreach (var col in t.Colunas)
+                        {
+                            var c = l.Celula(col.ConvenioId);
+                            <td class="col-preco num" data-coluna="@col.Nome" data-celula="@Coluna(col.ConvenioId)" data-propria="@(c is { Propria: true } ? "sim" : null)">
+                                @if (c is null) { }
+                                else if (!c.Editavel)
+                                {
+                                    <span class="valor-herdado" title="@c.PorQueNao" data-herdado>
+                                        <span>@(c.Valor ?? "—")</span>
+                                        @if (c.Apoio is { } a)
+                                        {
+                                            <span class="preco-celula__sub">@a</span>
+                                        }
+                                    </span>
+                                }
+                                else
+                                {
+                                    <CelulaEditavel Nome="repasse" Id="vr-celula" Chave="@($"{l.Chave}|{Coluna(col.ConvenioId)}")" Rotulo="@($"Repasse de {l.Nome} no {col.Nome}: R$ ou %")"
+                                                    RotuloDoBotao="@RotuloDaCelula(l, col, c)" Texto="true" ValorDoTexto="@c.ParaEditar" Maximo="12"
+                                                    Aberta="EmEdicao(l, col)" OnAbrir="() => Abrir(l, col)" OnFechar="Fechar" OnSalvarTexto="SalvarAsync" Erro="@_erro"
+                                                    Pode="t.Pode" Vazia="@(!c.Propria)">
+                                        <span>@(c.Valor ?? "—")</span>
+                                        @if (c.Apoio is { } a)
+                                        {
+                                            <span class="preco-celula__sub">@a</span>
+                                        }
+                                    </CelulaEditavel>
+                                }
+                            </td>
+                        }
+                    </Linha>
+                </TabelaExtrato>
+                @if (linhas.Count == 0)
+                {
+                    <div class="vazio-do-filtro" data-vazio-do-filtro>
+                        <EstadoVazio Titulo="@(string.IsNullOrWhiteSpace(_busca) ? "Nada neste grupo" : $"Nada encontrado para “{_busca}”")" Texto="Confira o que digitou ou troque o grupo. O atendimento novo nasce em Serviços e preços.">
+                            <Acoes>
+                                @if (!string.IsNullOrWhiteSpace(_busca))
+                                {
+                                    <Botao OnClick="() => Buscar(string.Empty)" data-acao="limpar-busca">Limpar a busca</Botao>
+                                }
+                            </Acoes>
+                        </EstadoVazio>
+                    </div>
+                }
+            </div>
+        </div>
+        break;
+}
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "profissional")] public Guid? ProfissionalNaUrl { get; set; }
+
+    private readonly Leitura<TabelaDoRepasse> _tabela = new();
+    private GrupoDeServicos _grupo = GrupoDeServicos.Todos;
+    private string _busca = string.Empty;
+    private (string Linha, Guid? Coluna)? _aberta;
+    private string? _erro;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task CarregarAsync() =>
+        _tabela.CarregarAsync(ct => Servico.LerAsync(_tabela.Dado?.ProfissionalId ?? ProfissionalNaUrl, ct), null, () => Relogio.Agora,
+            ex => Log.LogError(ex, "Valores do repasse: tabela não lida"));
+
+    private async Task EscolherAsync(Guid id)
+    {
+        Fechar();
+        Nav.NavigateTo(EnderecoDe(id), replace: true);
+        await _tabela.CarregarAsync(ct => Servico.LerAsync(id, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Valores do repasse: tabela não lida"));
+    }
+
+    private static IReadOnlyDictionary<string, object> AtributosDa(LinhaDoRepasse l) => new Dictionary<string, object> { ["data-linha"] = l.Chave };
+
+    private static string EnderecoDe(Guid id) => $"repasses/valores?profissional={id}";
+
+    private static string NomeDe(TabelaDoRepasse t) => t.Profissionais.FirstOrDefault(p => p.Id == t.ProfissionalId)?.Rotulo ?? "profissional";
+
+    private static string Coluna(Guid? convenioId) => convenioId is { } id ? id.ToString() : "particular";
+
+    // A linha geral fica em toda aba (é a regra de baixo de todas); a busca procura no nome.
+    private IReadOnlyList<LinhaDoRepasse> Filtradas(TabelaDoRepasse t) => t.Linhas
+        .Where(l => l.Chave == LinhaDoRepasse.Geral || _grupo == GrupoDeServicos.Todos || l.Grupo == _grupo)
+        .Where(l => string.IsNullOrWhiteSpace(_busca) || l.Nome.Contains(_busca.Trim(), StringComparison.CurrentCultureIgnoreCase))
+        .ToList();
+
+    private static string GrupoNaUrl(GrupoDeServicos g) => g switch
+    {
+        GrupoDeServicos.Consultas => "consultas",
+        GrupoDeServicos.Exames => "exames",
+        GrupoDeServicos.Sessoes => "sessoes",
+        GrupoDeServicos.Pacotes => "pacotes",
+        _ => "todos",
+    };
+
+    private static IReadOnlyList<Aba> AbasDosGrupos(TabelaDoRepasse t)
+    {
+        int N(GrupoDeServicos g) => t.Linhas.Count(l => l.Chave != LinhaDoRepasse.Geral && (g == GrupoDeServicos.Todos || l.Grupo == g));
+        return
+        [
+            new("todos", "Todos", N(GrupoDeServicos.Todos)),
+            new("consultas", "Consultas", N(GrupoDeServicos.Consultas)),
+            new("exames", "Exames", N(GrupoDeServicos.Exames)),
+            new("sessoes", "Procedimentos e sessões", N(GrupoDeServicos.Sessoes)),
+            new("pacotes", "Pacotes", N(GrupoDeServicos.Pacotes)),
+        ];
+    }
+
+    private void TrocarGrupo(string id)
+    {
+        Fechar();
+        _grupo = Enum.GetValues<GrupoDeServicos>().FirstOrDefault(g => GrupoNaUrl(g) == id);
+    }
+
+    private void Buscar(string texto)
+    {
+        Fechar();
+        _busca = texto ?? string.Empty;
+    }
+
+    private static string RotuloDaCelula(LinhaDoRepasse l, ColunaDoRepasse col, CelulaDoRepasse c) =>
+        $"{l.Nome} no {col.Nome}: {(c.Valor is null ? "sem valor" : $"{c.Valor} {c.Apoio}".Trim())}{(c.Propria ? string.Empty : " (vem de outra regra)")}. Mudar";
+
+    private bool EmEdicao(LinhaDoRepasse l, ColunaDoRepasse col) => _aberta is { } a && a.Linha == l.Chave && a.Coluna == col.ConvenioId;
+
+    private void Abrir(LinhaDoRepasse l, ColunaDoRepasse col)
+    {
+        _aberta = (l.Chave, col.ConvenioId);
+        _erro = null;
+    }
+
+    private void Fechar()
+    {
+        _aberta = null;
+        _erro = null;
+    }
+
+    private async Task SalvarAsync(string? texto)
+    {
+        if (_aberta is not { } a || _tabela.Dado?.ProfissionalId is not { } profissional) return;
+        var r = await Servico.DefinirAsync(new PedidoDeValorDoRepasse(profissional, a.Linha, a.Coluna, texto));
+        // A resposta vale para a célula que gravou: se a pessoa já abriu outra enquanto esta gravava, a outra fica como está.
+        var aindaEEsta = _aberta is { } agora && agora == a;
+        if (!r.Ok)
+        {
+            if (aindaEEsta) _erro = r.FraseSemCampo;
+            return;
+        }
+
+        Notificacoes.Sucesso(r.Mensagem);
+        if (aindaEEsta) Fechar();
+        await CarregarAsync();
+    }
+}

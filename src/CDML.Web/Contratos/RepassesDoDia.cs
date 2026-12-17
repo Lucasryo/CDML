@@ -20,6 +20,14 @@ public interface IRepassesDoDia
     /// <summary>Conferir antes de fechar o dia (issue #10); nulo, a tela segue como antes.</summary>
     Task<ConferenciaDoRepasse?> ConferirDiaAsync(Guid profissionalId, DateOnly dia, CancellationToken ct = default) => Task.FromResult<ConferenciaDoRepasse?>(null);
 
+    /// <summary>v121: "Corrigir valor" numa linha a fechar do dia: a diferença vira correção com motivo. Erros por campo: Valor, Motivo, Linha.</summary>
+    [Ligacoes.Grava]   // grava a correção (ajuste com o dia e a linha) e a trilha
+    Task<ResultadoDaAcao> CorrigirLinhaAsync(PedidoDeCorrecaoDoDia pedido, CancellationToken ct = default);
+
+    /// <summary>v121: desfaz uma correção do dia ainda não fechada (o cancelamento do ajuste, com motivo; nada se apaga). Erro por campo: Motivo.</summary>
+    [Ligacoes.Grava]   // cancela o ajuste da correção, com motivo e trilha
+    Task<ResultadoDaAcao> DesfazerCorrecaoAsync(Guid ajusteId, string? motivo, CancellationToken ct = default);
+
     Task<PreviaDoLoteDeRepasse> PreverLoteDoDiaAsync(DateOnly dia, CancellationToken ct = default);
 
     /// <summary>Fecha o dia em lote. A recusa do lote inteiro volta em <see cref="RespostaDoLote.Acao"/> (Vencimento, Dia, Profissionais).</summary>

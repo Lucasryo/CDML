@@ -105,14 +105,17 @@ public sealed class GravacaoDosValoresDoProfissional(IDadosDoFinanceiro dados, I
 
         if (v.TipoDoRepasse is not { } t || !Enum.IsDefined(t))
         {
-            throw new RegraVioladaException("Escolha se o repasse é em % ou em R$ por atendimento.", CampoDoTipo);
+            throw new RegraVioladaException("Escolha se o repasse é em %, em R$ por item ou em R$ por atendimento.", CampoDoTipo);
         }
 
         if (v.ValorDoRepasse is not { } r || r <= 0 || !Dinheiro.TemDuasCasas(r))
         {
-            throw new RegraVioladaException(t == TipoDeRepasse.Percentual
-                ? "Informe o percentual do repasse (maior que zero, até duas casas)."
-                : "Informe o valor do repasse por atendimento (maior que zero, duas casas).", CampoDoValor);
+            throw new RegraVioladaException(t switch
+            {
+                TipoDeRepasse.Percentual => "Informe o percentual do repasse (maior que zero, até duas casas).",
+                TipoDeRepasse.ValorFixo => "Informe o valor do repasse por item (maior que zero, duas casas).",
+                _ => "Informe o valor do repasse por atendimento (maior que zero, duas casas).",
+            }, CampoDoValor);
         }
 
         if (t == TipoDeRepasse.Percentual && r > 100m)

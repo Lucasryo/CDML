@@ -114,7 +114,12 @@ internal static class FormularioDeRepasse
 
     public static ResultadoDaAcao? FaltandoNaRegra(RegraDeRepasseInformada regra) => Traducao.Faltando(
         (regra.ProfissionalId is null, "Profissional", "Escolha o profissional."),
-        (regra.Valor is null, "Valor", regra.Tipo == Dominio.Financeiro.TipoDeRepasse.Percentual ? "Informe o percentual, como 60 ou 37,5." : "Informe o valor por procedimento."),
+        (regra.Valor is null, "Valor", regra.Tipo switch
+        {
+            Dominio.Financeiro.TipoDeRepasse.Percentual => "Informe o percentual, como 60 ou 37,5.",
+            Dominio.Financeiro.TipoDeRepasse.ValorFixoPorAtendimento => "Informe o valor por atendimento.",
+            _ => "Informe o valor por item.",
+        }),
         (regra.Base is null && regra.Origem != OrigemDaRegra.Particular, "Base", "Escolha se o repasse é sobre o faturado ou sobre o recebido."),
         (regra.VigenteDe is null, "VigenteDe", "Informe a partir de quando a regra vale."));
 

@@ -47,7 +47,8 @@ public class RepasseDoDiaTests
         f.Total.Should().Be(180m, "40% de R$ 350,00 da consulta e de R$ 100,00 da sessão");
         f.Itens.Should().BeEmpty("guia de convênio não entra no dia");
         f.Producao.Should().HaveCount(2).And.OnlyContain(i => i.FechamentoId == f.Id && i.EstornadoEm == null);
-        f.Producao.Select(i => i.ComoLinha()).Should().BeEquivalentTo(linhas);
+        // v121: o tipo de atendimento, a natureza e o "pela regra geral" só servem à conferência antes de fechar; não se gravam.
+        f.Producao.Select(i => i.ComoLinha()).Should().BeEquivalentTo(linhas, o => o.Excluding(l => l.OQueFoiFeito).Excluding(l => l.Natureza).Excluding(l => l.PelaRegraGeral));
         f.Vigente.Should().BeTrue();
         f.TituloId.Should().Be(Guid.Empty, "a conta a pagar é ligada por quem grava, no mesmo salvamento");
     }

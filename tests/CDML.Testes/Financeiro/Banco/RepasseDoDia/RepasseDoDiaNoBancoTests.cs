@@ -58,7 +58,8 @@ public class RepasseDoDiaNoBancoTests
             .Should().Be(((DateOnly?)Hoje, true, 2026, 11, c.Medica, 320m, c.QuemRecebe, "Renata Gestora", true));
         f.FechadoPorId.Should().Be(a.Usuario.Id);
         f.Itens.Should().BeEmpty("guia de convênio não entra no dia");
-        f.Producao.Select(i => i.ComoLinha()).Should().BeEquivalentTo(previa.AFechar, "o fechado é o que estava na prévia");
+        f.Producao.Select(i => i.ComoLinha()).Should().BeEquivalentTo(previa.AFechar,
+            o => o.Excluding(l => l.OQueFoiFeito).Excluding(l => l.Natureza).Excluding(l => l.PelaRegraGeral), "o fechado é o que estava na prévia");
 
         (await c.ContasDeRepasseAsync()).Should().Be(titulosAntes + 1);
         var titulo = await a.Banco().Set<Titulo>().SingleAsync(t => t.Id == f.TituloId);

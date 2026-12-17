@@ -20,6 +20,13 @@ public static class PortasDoFinanceiro
         new("notas", "Notas fiscais", "notas-fiscais"),
     ]);
 
+    /// <summary>v121 (dono): Repasses + Valores do repasse (a tabela de valores por atendimento, no molde de Serviços e preços).</summary>
+    public static readonly GrupoDeVisoes Repasses = new("repasses", "Repasses",
+    [
+        new("fechamento", "Fechamento", "repasses"),
+        new("valores", "Valores do repasse", "repasses/valores"),
+    ]);
+
     /// <summary>Fluxo de caixa: o realizado (Fluxo e resultado) e o previsto (Previsão de caixa).</summary>
     public static readonly GrupoDeVisoes FluxoDeCaixa = new("fluxo-de-caixa", "Fluxo de caixa",
     [
@@ -118,7 +125,7 @@ public static class PortasDoFinanceiro
     public static GrupoDeVisoes EntradasESaidasCom(bool radarLigado) =>
         radarLigado ? EntradasESaidas : EntradasESaidas with { Visoes = [.. EntradasESaidas.Visoes.Where(v => v.Endereco != EnderecoDoRadar)] };
 
-    public static IReadOnlyList<GrupoDeVisoes> Todos { get; } = [ContasAPagar, ContasAReceber, FluxoDeCaixa, Fechamento, Pacotes, Convenios, ServicosEPrecos, EntradasESaidas];
+    public static IReadOnlyList<GrupoDeVisoes> Todos { get; } = [ContasAPagar, ContasAReceber, Repasses, FluxoDeCaixa, Fechamento, Pacotes, Convenios, ServicosEPrecos, EntradasESaidas];
 
     /// <summary>
     /// As rotas do TISS da porta Convênios: saem do menu quando a clínica não tem convênio em uso (o endereço continua abrindo). O

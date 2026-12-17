@@ -63,7 +63,38 @@ public sealed record PreviaDoDia(
     public decimal Fechado => Fechamentos.Sum(f => f.Total);
 
     public SituacaoDoRepasse Situacao => Total > 0 ? SituacaoDoRepasse.AFechar : Fechamentos.Count > 0 ? SituacaoDoRepasse.Fechado : SituacaoDoRepasse.SemValor;
+
+    /// <summary>v121: as correções do dia ainda a fechar (cada uma também é uma linha de <see cref="AFechar"/>, a do ajuste).</summary>
+    public IReadOnlyList<CorrecaoDoDia> Correcoes { get; init; } = [];
+
+    /// <summary>
+    /// v121: o dia na MESMA folha do demonstrativo do mês. O que falta fechar é a prévia (<see cref="PreviaDoRepasse.Producao"/>, com
+    /// as correções como linhas de ajuste e o motivo); os fechamentos do dia vão como <see cref="PreviaDoRepasse.FechadosNoDia"/>,
+    /// com as linhas gravadas e quem fechou. Uma linha está num lado ou no outro, nunca nos dois: a folha não conta duas vezes.
+    /// </summary>
+    public PreviaDoRepasse ComoDemonstrativo() =>
+        new(ProfissionalId, Nome, Especialidade, Dia.Year, Dia.Month, Situacao, RegraEmFrase, [], DeFora, Total, Impedimento, [], null)
+        {
+            Producao = AFechar,
+            FechadosNoDia = Fechamentos,
+            Estornados = Estornados,
+        };
 }
+
+/// <summary>
+/// v121: uma correção de valor do dia ("Corrigir valor" na linha). Fica como ajuste com motivo: a linha corrigida não muda, e a
+/// correção entra no mesmo fechamento do dia (ou no do mês, se o dia não for fechado), uma vez só.
+/// </summary>
+/// <param name="ChaveDaLinha">A linha corrigida (a <see cref="LinhaDaProducao.ChaveDeOrigem"/> dela).</param>
+/// <param name="ChaveDoAjuste">A linha do ajuste em <see cref="PreviaDoDia.AFechar"/>.</param>
+/// <param name="Valor">A diferença: positiva soma, negativa abate.</param>
+public sealed record CorrecaoDoDia(Guid AjusteId, string ChaveDaLinha, string ChaveDoAjuste, decimal Valor, string Motivo, string CriadoPor, DateTimeOffset CriadoEm);
+
+/// <summary>
+/// v121: "O certo é: R$ ___" numa linha do dia. O serviço calcula a diferença; <paramref name="ValorVisto"/> é o que a tela mostrava
+/// (a linha com as correções de antes): se o recálculo der outro, nada é gravado.
+/// </summary>
+public sealed record PedidoDeCorrecaoDoDia(Guid ProfissionalId, DateOnly Dia, string ChaveDaLinha, decimal? ValorCerto, decimal ValorVisto, string? Motivo);
 
 /// <summary>O pedido de fechamento do dia. A categoria só vai quando o plano de contas não tem a de repasses; quem recebe o sistema resolve sozinho.</summary>
 /// <param name="Vencimento">A conta a pagar vence no próprio dia por padrão (ou hoje, se o dia já passou).</param>

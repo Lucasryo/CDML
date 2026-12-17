@@ -585,7 +585,7 @@ else
             {
                 <LinhaDoResumo Rotulo="Valores e repasse" Selo="@(f.Valores is null ? "Pulado" : null)" data-resumo-valores>@(f.Valores is { } v
                     ? string.Join(" · ", new[] { v.PrecoDaConsulta is { } c ? $"Consulta {Formato.Dinheiro(c)}" : null, v.PrecoDoRetorno is { } r ? $"Retorno {Formato.Dinheiro(r)}" : null,
-                        v.ValorDoRepasse is { } rp ? (v.TipoDoRepasse == TipoDeRepasse.Percentual ? $"Repasse {rp:0.##}%" : $"Repasse {Formato.Dinheiro(rp)}") : null }.Where(x => x is not null))
+                        v.ValorDoRepasse is { } rp ? (v.TipoDoRepasse == TipoDeRepasse.Percentual ? $"Repasse {rp:0.##}%" : $"Repasse {Formato.Dinheiro(rp)} por {(v.TipoDoRepasse == TipoDeRepasse.ValorFixo ? "item" : "atendimento")}") : null }.Where(x => x is not null))
                     : "Em Repasses, depois")</LinhaDoResumo>
             }
         </ResumoDaAcao>

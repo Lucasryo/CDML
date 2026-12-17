@@ -786,3 +786,29 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 - Regra: em cartão ou célula estreita, texto com nome de pessoa não leva `.num` sozinho; ou quebra (`white-space: normal;
   overflow-wrap: anywhere`) ou corta com reticências. Item de grade leva `min-width: 0`.
 - Como provar: o robô da tela em 390 com dado que já existe no banco (um exame anexado), não só a tela vazia.
+
+## 117. Entidade com campo novo sem migração: o sistema nem sobe
+
+- O que aconteceu (v121): `AjustesDeRepasse.Dia` e `ChaveDaLinha` entraram no modelo, e a migração ficou para o Chefe
+  gerar na rodada. Sem ela, a prévia e os robôs caem já na entrada com `PendingModelChangesWarning`. Na mesma rodada, 6
+  arquivos novos ficaram soltos em pastas cheias e o `conferir-pastas` barrou de novo (lição 114).
+- Regra: quem muda o modelo escreve no prontos.md "precisa de migração: <tabela.coluna>". O Chefe gera a migração
+  (`dotnet ef migrations add EtapaNN... -o Persistencia/Migracoes`), confere que o `Up` só tem `AddColumn`/`CreateTable`
+  e só então faz o push. Antes do commit, rode TODOS os `tools/conferir-*.py`, não só segredos e grade.
+- Como provar: `dotnet ef migrations has-pending-model-changes` sem pendência, e `for t in tools/conferir-*.py; do python3 $t; done`.
+
+## 118. Robô novo começa pela página em branco: abra uma tela antes do menu
+
+- **Sintoma (v121):** `Timeout 30000ms exceeded … waiting for Locator("[data-menu-do-sistema] [data-setor]")`, com `Endereço na falha: about:blank` e nenhuma navegação.
+- **Causa:** o `RodarAsync` entrega a página do robô vazia; `Menu.IrAsync` e `Ajuda.PelaPortaAsync` procuram o menu, mas nada foi aberto.
+- **Regra:** a primeira linha do corpo do robô abre uma tela, como `await s.IrParaAsync("/previa/ver-como?perfil=master");`, que leva ao Início com o menu e fixa o perfil (lição do `AnexoNaFichaTests`).
+
+## 119. Teste de corrida aceita as duas frases de quem perde (v121)
+`Duplo_envio_ao_mesmo_tempo_fecha_uma_vez_so` esperava só "já foi fechado". O envio que lê a prévia antes do vencedor gravar
+e a conferência depois cai em "em outro fechamento", que também é a recusa certa. Em teste de corrida, confira o que não pode
+acontecer (dois fechamentos, duas contas) e aceite cada frase legítima de recusa; nunca uma frase só.
+
+## 120. Robô de tela com visões confere em qual visão a tela abre (v121)
+`DemonstrativoDoRepasseEmPdfTests` esperava o ícone "Imprimir demonstrativo" da linha do Mês logo depois de Financeiro › Repasses,
+mas a tela abre no Dia e o ícone só existe no Mês. Robô que depende de uma visão (Dia/Mês, abas, filtros) clica nela e confere
+`aria-checked` antes de procurar o que só ela mostra; nunca conte com a visão padrão.

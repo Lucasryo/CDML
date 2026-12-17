@@ -288,6 +288,15 @@ public interface IServicoDeRepasses
     /// <summary>Encerra a regra: <paramref name="ultimoDia"/> é o último dia em que ela vale. Regra não se apaga.</summary>
     Task<Resultado> EncerrarRegraAsync(Guid regraId, DateOnly ultimoDia, CancellationToken ct = default);
 
+    /// <summary>v121: os valores do repasse de um profissional em tabela (tipo de atendimento × particular e convênios). Pede Financeiro.Ver.</summary>
+    Task<TabelaDoRepasse> LerTabelaAsync(Guid? profissionalId, CancellationToken ct = default);
+
+    /// <summary>
+    /// v121: muda uma célula da tabela. A regra própria que valia é encerrada ontem e a nova vale de hoje, no mesmo salvamento, com
+    /// a trilha; vazio só encerra. O que já foi fechado não muda. Pede Financeiro.ConfigurarRepasses.
+    /// </summary>
+    Task<Resultado> DefinirValorAsync(PedidoDeValorDoRepasse pedido, CancellationToken ct = default);
+
     /// <summary>Os indicadores e os profissionais com repasse na competência.</summary>
     Task<ResumoDosRepasses> ResumirAsync(int ano, int mes, CancellationToken ct = default);
 
@@ -350,6 +359,13 @@ public interface IServicoDeRepasses
 
     /// <summary>O repasse de um profissional no dia; nulo quando o profissional não existe. Pede Financeiro.Ver.</summary>
     Task<PreviaDoDia?> CalcularPreviaDoDiaAsync(Guid profissionalId, DateOnly dia, CancellationToken ct = default);
+
+    /// <summary>
+    /// v121: corrige o valor de uma linha a fechar do dia: a diferença vira ajuste com motivo (trilha no mesmo salvamento). Recusa o
+    /// mês já fechado, o dia que não chegou e o valor que mudou desde a tela. Desfaz-se com <see cref="CancelarAjusteAsync"/>.
+    /// Pede Financeiro.FecharRepasses.
+    /// </summary>
+    Task<Resultado<Guid>> CorrigirLinhaDoDiaAsync(PedidoDeCorrecaoDoDia pedido, CancellationToken ct = default);
 
     /// <summary>
     /// Fecha o que falta do dia: grava as linhas e a conta a pagar no mesmo salvamento. Pode fechar o dia de hoje e fechar de novo

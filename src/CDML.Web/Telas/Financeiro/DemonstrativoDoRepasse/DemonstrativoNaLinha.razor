@@ -1,0 +1,38 @@
+@namespace CDML.Web.Telas.Financeiro
+@using CDML.Aplicacao.Financeiro
+@inject IRepasses Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject Notificacoes Notificacoes
+@inject ILogger<DemonstrativoNaLinha> Log
+@* v121 (dono, 17/12/2026): "Imprimir demonstrativo" na linha do profissional, no repasse do mês, sem abrir o detalhe antes. Lê o
+   mesmo detalhe do pop-out (IRepasses.DetalharAsync) e abre a mesma folha (DemonstrativoDoRepasse), aqui num pop-out só, porque
+   a lista não tem outro aberto. A leitura que falha avisa e não abre nada. *@
+
+<Botao Tipo="icone" Compacto="true" Icone="arquivo" OnClick="AbrirAsync" RotuloAcessivel="@($"Imprimir o demonstrativo de {Nome}")" Dica="Imprimir demonstrativo" data-acao="demonstrativo-na-linha" />
+<DemonstrativoDoRepasse Repasse="_folha" Competencia="@Competencia" Agora="Relogio.Agora" OnFechar="() => _folha = null" />
+
+@code {
+    [Parameter, EditorRequired] public Guid ProfissionalId { get; set; }
+    [Parameter, EditorRequired] public string Nome { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public int Ano { get; set; }
+    [Parameter, EditorRequired] public int Mes { get; set; }
+    [Parameter, EditorRequired] public string Competencia { get; set; } = string.Empty;
+
+    private PreviaDoRepasse? _folha;
+
+    private async Task AbrirAsync()
+    {
+        try
+        {
+            _folha = await Servico.DetalharAsync(ProfissionalId, Ano, Mes);
+            if (_folha is null) Notificacoes.Erro("O cadastro deste profissional não existe mais. Recarregue o mês.");
+        }
+#pragma warning disable CA1031 // "não consegui ler" vira a frase na tela; nada foi alterado
+        catch (Exception ex)
+        {
+            Log.LogError(ex, "Repasses: demonstrativo da linha não lido");
+            Notificacoes.Erro("O demonstrativo não foi lido agora. Nada foi alterado: tente de novo.");
+        }
+#pragma warning restore CA1031
+    }
+}

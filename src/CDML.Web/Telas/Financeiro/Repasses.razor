@@ -19,7 +19,7 @@
    fechamento são da gestora (o serviço confere de novo). *@
 
 <PageTitle>Repasses · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Repasses" Serve="O fechamento do mês ou do dia: o repasse de cada profissional, com de onde veio cada valor. Fechar gera a conta a pagar, um a um ou em lote. As regras ficam no cadastro de cada profissional.">
+<CabecalhoDaPagina Titulo="Repasses" Serve="O fechamento do mês ou do dia: o repasse de cada profissional, com de onde veio cada valor. Fechar gera a conta a pagar, um a um ou em lote. Os valores ficam em Valores do repasse.">
     <Acoes>
         @* Repasses em lote (docs/decisoes/repasses-em-lote.md): a ação principal da lista abre a prévia do lote; nada grava sem ela. *@
         @if (_loteLigado && EhDia)
@@ -32,7 +32,7 @@
         }
     </Acoes>
 </CabecalhoDaPagina>
-
+<PortaComVisoes Grupo="PortasDoFinanceiro.Repasses" Ativa="fechamento" />
 @* Item 18 (financeiro-repasses.md): "Dia | Mês" no alto. Abre no Mês, como sempre; o Dia abre em hoje, e o endereço guarda a escolha. *@
 <div class="barra-ferramentas" data-visao="@_visao">
     <CampoSegmentado Rotulo="Ver por" Id="repasses-visao" Opcoes="Visoes" Valor="@_visao" ValorChanged="TrocarDeVisaoAsync" Classe="campo--sem-rotulo" />
@@ -81,7 +81,7 @@ else
                 var semRegra = r.Profissionais.Where(p => p.GuiasSemRegra > 0).ToList();
                 <Aviso Tipo="atencao" data-aviso="sem-regra">
                     <ChildContent><strong>@Formato.Quantos(r.GuiasSemRegra, "atendimento sem regra de repasse", "atendimentos sem regra de repasse")</strong> (@OndeFaltaRegra(semRegra.Sum(p => p.SemRegraDoConvenio), r.GuiasSemRegra)): @(r.GuiasSemRegra == 1 ? "fica" : "ficam") de fora até a regra ser cadastrada.@(semRegra.Count > 1 ? " Use o link na linha de cada profissional." : null)</ChildContent>
-                    <Acao>@if (semRegra.Count == 1) {<Botao Tipo="texto" Compacto="true" Href="@AbaDeValores(semRegra[0].ProfissionalId)" data-acao="regras-na-equipe">Cadastrar a regra de @semRegra[0].Nome</Botao>}</Acao></Aviso>
+                    <Acao>@if (semRegra.Count == 1) {<Botao Tipo="texto" Compacto="true" Href="@AbaDeValores(semRegra[0].ProfissionalId)" data-acao="regras-na-equipe">Definir os valores de @semRegra[0].Nome</Botao>}</Acao></Aviso>
             }
             @if (r.GuiasSemProfissionalCadastrado > 0)
             {
@@ -103,7 +103,7 @@ else
             <div class="tabela-caixa"><div class="tabela-rolagem">
                 <table class="tabela tabela--clicavel" data-profissionais>
                     <caption class="so-leitor">Repasse de cada profissional em @NomeDoMes</caption>
-                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Com repasse</th><th scope="col" class="num">Repasse do particular</th><th scope="col" class="num">Repasse do convênio</th><th scope="col" class="num">Repasse total</th>@if (porDia) {<th scope="col" class="num">Fechado por dia</th>}<th scope="col">Situação</th></tr></thead>
+                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Com repasse</th><th scope="col" class="num">Repasse do particular</th><th scope="col" class="num">Repasse do convênio</th><th scope="col" class="num">Repasse total</th>@if (porDia) {<th scope="col" class="num">Fechado por dia</th>}<th scope="col">Situação</th><th scope="col"><span class="so-leitor">Demonstrativo</span></th></tr></thead>
                     <tbody>
                         @foreach (var p in visiveis)
                         {
@@ -116,11 +116,12 @@ else
                                 <td class="num" data-rotulo="Convênio"><Valor Quantia="p.DoConvenio" /></td>
                                 <td class="num forte" data-rotulo="Repasse"><Valor Quantia="p.Valor" /></td>
                                 @(porDia ? FechadoPorDia(p.FechadoNoDia) : null)
-                                <td><Selo Texto="@RotuloDoMes(p.Situacao, p.FechadoNoDia)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.GuiasSemRegra > 0) {<div class="t-12 suave repasses__motivo" data-sem-regra>@SemRegraNaLinha(p) · <a href="@AbaDeValores(p.ProfissionalId)" @onclick:stopPropagation="true" data-acao="regra-na-linha" aria-label="@($"Cadastrar a regra de {p.Nome}")">Cadastrar regra</a></div>}@if (p.AntesDaRegra > 0 && p.RegraDesde is { } desde) {<div class="t-12 suave repasses__motivo" data-antes-da-regra>@p.AntesDaRegra @(p.AntesDaRegra == 1 ? "atendimento" : "atendimentos") de antes da regra (vale desde @Formato.Data(desde))</div>}@if (p.CadastroDesativado) {<div class="t-12 suave repasses__motivo" data-cadastro-desativado>Cadastro para pagamento desativado</div>}</td>
+                                <td><Selo Texto="@RotuloDoMes(p.Situacao, p.FechadoNoDia)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.GuiasSemRegra > 0) {<div class="t-12 suave repasses__motivo" data-sem-regra>@SemRegraNaLinha(p) · <a href="@AbaDeValores(p.ProfissionalId)" @onclick:stopPropagation="true" data-acao="regra-na-linha" aria-label="@($"Definir os valores de {p.Nome}")">Definir valores</a></div>}@if (p.AntesDaRegra > 0 && p.RegraDesde is { } desde) {<div class="t-12 suave repasses__motivo" data-antes-da-regra>@p.AntesDaRegra @(p.AntesDaRegra == 1 ? "atendimento" : "atendimentos") de antes da regra (vale desde @Formato.Data(desde))</div>}@if (p.CadastroDesativado) {<div class="t-12 suave repasses__motivo" data-cadastro-desativado>Cadastro para pagamento desativado</div>}</td>
+                                <td class="num" @onclick:stopPropagation="true"><DemonstrativoNaLinha ProfissionalId="p.ProfissionalId" Nome="@p.Nome" Ano="r.Ano" Mes="r.Mes" Competencia="@_periodo.Rotulo" /></td>
                             </tr>
                         }
                     </tbody>
-                    <tfoot><tr><td colspan="4">Repasse de @NomeDoMes</td><td class="num" data-total-do-mes>@Formato.Dinheiro(visiveis.Sum(p => p.Valor))</td>@if (porDia) {<td class="num" data-total-fechado-por-dia>@Formato.Dinheiro(visiveis.Sum(p => p.FechadoNoDia))</td>}<td></td></tr></tfoot>
+                    <tfoot><tr><td colspan="4">Repasse de @NomeDoMes</td><td class="num" data-total-do-mes>@Formato.Dinheiro(visiveis.Sum(p => p.Valor))</td>@if (porDia) {<td class="num" data-total-fechado-por-dia>@Formato.Dinheiro(visiveis.Sum(p => p.FechadoNoDia))</td>}<td colspan="2"></td></tr></tfoot>
                 </table>
             </div></div>
             @if (visiveis.Count == 0) {<p class="suave" data-sem-filtro>Nenhum profissional com esse nome neste mês.</p>}
@@ -212,7 +213,7 @@ else
                     @if (d.DeFora.Any(f => f.Motivo == MotivoDeFicarDeFora.SemRegra) || d.ParticularDeFora.Any(f => f.MotivoDoParticular == CDML.Dominio.Financeiro.MotivoDoParticularDeFora.SemRegra))
                     {
                         @* v93 (adendo C): a regra se cadastra no profissional (Equipe › pessoa › Valores e repasse). *@
-                        <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Href="@AbaDeValores(d.ProfissionalId)" data-acao="regra-do-profissional">Cadastrar a regra de @d.Nome</Botao></div>
+                        <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Href="@AbaDeValores(d.ProfissionalId)" data-acao="regra-do-profissional">Definir os valores de @d.Nome</Botao></div>
                     }
 
                     @if (d.Ajustes.Count > 0)
@@ -292,11 +293,10 @@ else
     <Rodape>
         @if (!((_demonstrativo) || (_ajustando)))
         {
-
         <Botao OnClick="FecharDetalhe">Voltar</Botao>
-        @if (_detalhe.Dado is { } dem && dem.ProfissionalId == _escolhido && (dem.Total != 0 || dem.Guias.Count + dem.Producao.Count + dem.Origens.Count > 0))
+        @if (_detalhe.Dado is { } dem && dem.ProfissionalId == _escolhido && (dem.Total != 0 || dem.Guias.Count + dem.Producao.Count + dem.Origens.Count + dem.FechadosNoDia.Count > 0))
         {
-            <Botao Icone="arquivo" OnClick="() => _demonstrativo = true" data-acao="abrir-demonstrativo">Demonstrativo A4</Botao>
+            <Botao Icone="arquivo" OnClick="() => _demonstrativo = true" data-acao="abrir-demonstrativo">Imprimir demonstrativo</Botao>
         }
         @if (_detalhe.Dado is { Fechamento: null, Impedimento: null } dp && dp.ProfissionalId == _escolhido)
         {
@@ -581,7 +581,7 @@ else
 
     private static IReadOnlyList<Opcao> Opcoes(IReadOnlyList<OpcaoDeLista>? lista) => (lista ?? []).Select(o => new Opcao(o.Id.ToString(), o.Detalhe is null ? o.Rotulo : $"{o.Rotulo} · {o.Detalhe}")).ToList();
 
-    private static string AbaDeValores(Guid profissionalId) => $"configuracao/equipe?profissional={profissionalId}&aba=valores";
+    private static string AbaDeValores(Guid profissionalId) => $"repasses/valores?profissional={profissionalId}";
 
     /// <summary>"guias de convênio", "particular" ou a divisão: quem tem regra do particular precisa saber que o que falta é a do convênio.</summary>
     private static string OndeFaltaRegra(int convenio, int total) =>

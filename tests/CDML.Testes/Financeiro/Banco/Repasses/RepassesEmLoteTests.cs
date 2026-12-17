@@ -108,7 +108,7 @@ public class RepassesEmLoteTests
         previa.Prontos.Select(p => (p.ProfissionalId, p.Valor)).Should().BeEquivalentTo([(c.Ana, 90m), (c.Bruno, 75m), (c.Caio, 60m)]);
         previa.Total.Should().Be(225m);
         previa.DeFora.Select(f => (f.ProfissionalId, f.Motivo, f.Valor)).Should().Equal((c.Davi, MotivoDeFicarForaDoLote.SemValor, 0m));
-        previa.DeFora[0].Frase.Should().Be("Sem valor a fechar: 1 atendimento sem regra de repasse. Cadastre a regra no profissional (Equipe › Valores e repasse).");
+        previa.DeFora[0].Frase.Should().Be("Sem valor a fechar: 1 atendimento sem regra de repasse. Defina o valor em Repasses › Valores do repasse.");
         (await a.Banco().Set<RegistroDeAuditoria>().CountAsync()).Should().Be(trilhaAntes, "a prévia não grava nada");
 
         // Os números são os da prévia individual: a mesma conta, num lugar só.

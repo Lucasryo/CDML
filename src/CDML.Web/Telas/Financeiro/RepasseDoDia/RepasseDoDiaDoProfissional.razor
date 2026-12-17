@@ -2,6 +2,7 @@
 @using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
 @using CDML.Aplicacao.Financeiro
 @using MotivoDoParticularDeFora = CDML.Dominio.Financeiro.MotivoDoParticularDeFora
+@using LinhaDaProducao = CDML.Dominio.Financeiro.LinhaDaProducao
 @inject IRepassesDoDia Servico
 @inject IRepasses Repasses
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
@@ -12,7 +13,9 @@
 @* O repasse de um profissional num dia (docs/decisoes/financeiro-repasses.md, item 18), no pop-out grande: as linhas que entram,
    o vencimento já sugerido (o próprio dia, ou hoje se o dia passou), a categoria só quando o sistema não sabe (como no mês;
    quem recebe o fechamento resolve sozinho), os fechamentos do dia com quem e quando, e "Reabrir o dia" (o mesmo estorno do mês, com motivo), aberto NO LUGAR: nunca
-   pop-out sobre pop-out. A tela só desenha: o cálculo e as recusas vêm do serviço. Fechar e reabrir pedem Financeiro.FecharRepasses. *@
+   pop-out sobre pop-out. "Corrigir valor" (v121) também abre no lugar: a linha fica, a diferença entra como correção com motivo
+   logo abaixo dela, e "Desfazer" a cancela. A tela só desenha: o cálculo e as recusas vêm do serviço. Fechar, reabrir e corrigir
+   pedem Financeiro.FecharRepasses. *@
 
 <Flutuante Aberto="ProfissionalId is not null" OnFechar="FecharAsync" Id="repasse-do-dia" Tipo="modal modal--acao modal--detalhe" RotuloDoFechar="Voltar à lista"
            Titulo="@(_detalhe.Dado?.Nome ?? "Repasse do dia")" Subtitulo="@($"Dia {Formato.Data(Dia)}")">
@@ -25,6 +28,34 @@
                     <p>A conta a pagar de @Formato.Dinheiro(fechamento.Total) é cancelada junto, e os atendimentos dela voltam a ficar a fechar. O fechamento reaberto continua na lista, com o motivo.</p>
                     @if (_rReabrir is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-reabrir>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
                     <CampoTexto Rotulo="Motivo" Id="rd-motivo" @bind-Valor="_motivo" Maximo="500" Erro="@_rReabrir?.Erro("Motivo")" Exemplo="Atendimento lançado no dia errado" data-foco />
+                </ChildContent>
+            </VistaNoLugar>
+        }
+        else if (_corrigindo is { } corr)
+        {
+            <VistaNoLugar Id="corrigir-valor" Titulo="Corrigir valor" Subtitulo="@($"{corr.Linha.Descricao} · {corr.Linha.Detalhe}")" OnVoltar="FecharVista">
+                <ChildContent>
+                    <p>Calculado: <span class="forte" data-valor-calculado>@Formato.Dinheiro(corr.Linha.Valor)</span> · @corr.Linha.Regra<span hidden="@(corr.Atual == corr.Linha.Valor)"> · com a correção: <span class="forte" data-valor-atual>@Formato.Dinheiro(corr.Atual)</span></span></p>
+                    @if (_rCorrigir is { Ok: false } recusa && recusa.Erro("Valor") is null && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-corrigir>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
+                    <div class="grade grade--2">
+                        <CampoDinheiro Rotulo="O certo é" Id="rd-certo" @bind-Valor="_certo" @bind-Valor:after="LimparRecusa" Erro="@_rCorrigir?.Erro("Valor")" data-foco />
+                        <CampoTexto Rotulo="Motivo" Id="rd-motivo-correcao" @bind-Valor="_motivo" @bind-Valor:after="LimparRecusa" Maximo="300" Erro="@_rCorrigir?.Erro("Motivo")" Exemplo="Valor por atendimento, não por item" />
+                    </div>
+                    @if (_certo is { } certo && certo != corr.Atual) {<p class="suave" data-diferenca>Diferença: <span class="forte">@ComSinal(certo - corr.Atual)</span></p>}
+                </ChildContent>
+            </VistaNoLugar>
+        }
+        else if (_imprimindo && _detalhe.Dado is { } folha)
+        {
+            <DemonstrativoDoRepasse Repasse="folha.ComoDemonstrativo()" Competencia="@($"Dia {Formato.Data(Dia)}")" Agora="Relogio.Agora" DoDia="true" NoLugar="true" OnFechar="() => _imprimindo = false" />
+        }
+        else if (_desfazendo is { } desf)
+        {
+            <VistaNoLugar Id="desfazer-correcao" Titulo="Desfazer a correção" Subtitulo="@LinhaCorrigida(desf)" OnVoltar="FecharVista">
+                <ChildContent>
+                    <p>A correção de @ComSinal(desf.Valor), feita por @desf.CriadoPor, sai do fechamento do dia. Ela fica na trilha, com os dois motivos.</p>
+                    @if (_rCorrigir is { Ok: false } recusa && recusa.Erro("Motivo") is null) {<Aviso Tipo="erro" data-recusa-desfazer>@(recusa.Erros.Values.FirstOrDefault() ?? recusa.Mensagem)</Aviso>}
+                    <CampoTexto Rotulo="Motivo" Id="rd-motivo-desfazer" @bind-Valor="_motivo" @bind-Valor:after="LimparRecusa" Maximo="300" Erro="@_rCorrigir?.Erro("Motivo")" Exemplo="Corrigido na linha errada" data-foco />
                 </ChildContent>
             </VistaNoLugar>
         }
@@ -47,7 +78,7 @@
                         var d = _detalhe.Dado!;
                         <div class="linha g-8 entre"><p class="suave" data-regra>@d.RegraEmFrase</p><Selo Texto="@RepassesDoDia.RotuloDaSituacao(d.Situacao)" Tipo="@RepassesDoDia.TipoDoSelo(d.Situacao)" /></div>
                         <FaixaDeIndicadores Colunas="2" Rotulo="Números do repasse do dia">
-                            <Indicador Rotulo="A fechar" Indice="0" Apoio="@Formato.Quantos(d.AFechar.Count, "atendimento", "atendimentos")"><span class="forte" data-total-a-fechar><Valor Quantia="d.Total" /></span></Indicador>
+                            <Indicador Rotulo="A fechar" Indice="0" Apoio="@Formato.Quantos(d.AFechar.Count - d.Correcoes.Count, "atendimento", "atendimentos")"><span class="forte" data-total-a-fechar><Valor Quantia="d.Total" /></span></Indicador>
                             <Indicador Rotulo="Fechado no dia" Indice="1" Apoio="@Formato.Quantos(d.Fechamentos.Count, "fechamento", "fechamentos")"><span data-total-fechado><Valor Quantia="d.Fechado" /></span></Indicador>
                         </FaixaDeIndicadores>
 
@@ -56,19 +87,32 @@
                             <div class="tabela-caixa"><div class="tabela-rolagem">
                                 <table class="tabela" data-linhas-do-dia data-tabela-rotulada>
                                     <caption class="so-leitor">O que entra no fechamento do dia de @d.Nome</caption>
-                                    <thead><tr><th scope="col">Atendimento</th><th scope="col" class="num">Base</th><th scope="col">Regra</th><th scope="col" class="num">Repasse</th></tr></thead>
+                                    <thead><tr><th scope="col">Atendimento</th><th scope="col" class="num">Base</th><th scope="col">Regra</th><th scope="col" class="num">Repasse</th>@if (PodeCorrigir) {<th scope="col"><span class="so-leitor">Ação</span></th>}</tr></thead>
                                     <tbody>
-                                        @foreach (var l in d.AFechar)
+                                        @foreach (var (l, c) in CorrecaoNaTela.EmOrdem(d))
                                         {
-                                            <tr @key="l.ChaveDeOrigem" data-linha-do-dia="@l.Origem">
+                                            <tr @key="l.ChaveDeOrigem" data-linha-do-dia="@l.Origem" data-correcao="@(c is null ? null : "")">
                                                 <td class="quebra"><Celula Sub="@l.Detalhe">@l.Descricao</Celula></td>
-                                                <td class="num" data-rotulo="Base"><Valor Quantia="l.ValorBase" /></td>
+                                                <td class="num" data-rotulo="Base">@if (c is null) {<Valor Quantia="l.ValorBase" />}</td>
                                                 <td class="quebra" data-rotulo="Regra">@l.Regra</td>
-                                                <td class="num forte" data-rotulo="Repasse"><Valor Quantia="l.Valor" /></td>
+                                                <td class="num forte" data-rotulo="Repasse">@if (c is null) {<Valor Quantia="l.Valor" />} else {@ComSinal(c.Valor)}</td>
+                                                @if (PodeCorrigir)
+                                                {
+                                                    <td class="num">
+                                                        @if (c is not null)
+                                                        {
+                                                            <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirDesfazer(c)" data-acao="desfazer-correcao" aria-label="@($"Desfazer a correção de {ComSinal(c.Valor)}")">Desfazer</Botao>
+                                                        }
+                                                        else if (CDML.Dominio.Financeiro.AjusteDeRepasse.Corrigivel(l.Origem))
+                                                        {
+                                                            <Botao Tipo="texto" Compacto="true" OnClick="() => AbrirCorrigir(d, l)" data-acao="corrigir-valor" aria-label="@($"Corrigir o valor de {l.Descricao}, {l.Detalhe}")">Corrigir valor</Botao>
+                                                        }
+                                                    </td>
+                                                }
                                             </tr>
                                         }
                                     </tbody>
-                                    <tfoot><tr><td colspan="3">A fechar no dia</td><td class="num" data-rotulo="Total">@Formato.Dinheiro(d.Total)</td></tr></tfoot>
+                                    <tfoot><tr><td colspan="3">A fechar no dia</td><td class="num" data-rotulo="Total">@Formato.Dinheiro(d.Total)</td>@if (PodeCorrigir) {<td></td>}</tr></tfoot>
                                 </table>
                             </div></div>
                         }
@@ -84,7 +128,7 @@
 
                         @if (d.DeFora.Any(f => f.MotivoDoParticular == MotivoDoParticularDeFora.SemRegra))
                         {
-                            <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Href="@($"configuracao/equipe?profissional={d.ProfissionalId}&aba=valores")" data-acao="regra-do-profissional">Cadastrar a regra de @d.Nome</Botao></div>
+                            <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Href="@($"repasses/valores?profissional={d.ProfissionalId}")" data-acao="regra-do-profissional">Definir os valores de @d.Nome</Botao></div>
                         }
 
                         @if (d.Total != 0 && d.Impedimento is not null)
@@ -93,7 +137,7 @@
                         }
                         else if (d.Total > 0 && PodeFechar && _conferencia is { } conferencia)
                         {
-                            <PassosDoFechamento Conferencia="conferencia" Campos="CamposDoFechamento(d)" LinkDaRegra="@($"configuracao/equipe?profissional={d.ProfissionalId}&aba=valores")" />
+                            <PassosDoFechamento Conferencia="conferencia" Campos="CamposDoFechamento(d)" LinkDaRegra="@($"repasses/valores?profissional={d.ProfissionalId}")" />
                         }
                         else if (d.Total > 0 && PodeFechar)
                         {
@@ -150,9 +194,23 @@
             <Botao OnClick="() => _reabrindo = null">Voltar</Botao>
             <Botao Tipo="perigo" OnClick="ReabrirAsync" data-acao="confirmar-reabrir-o-dia">@RotuloDoReabrir</Botao>
         }
-        else
+        else if (_corrigindo is not null)
+        {
+            <Botao OnClick="FecharVista">Voltar</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="CorrigirAsync" data-acao="confirmar-corrigir-valor">Corrigir valor</Botao>
+        }
+        else if (_desfazendo is not null)
+        {
+            <Botao OnClick="FecharVista">Voltar</Botao>
+            <Botao Tipo="perigo" OnClick="DesfazerAsync" data-acao="confirmar-desfazer-correcao">Desfazer a correção</Botao>
+        }
+        else if (!_imprimindo)
         {
             <Botao OnClick="FecharAsync">Voltar</Botao>
+            @if (_detalhe.Dado is { } dd && dd.ProfissionalId == ProfissionalId && dd.Dia == Dia && (dd.AFechar.Count > 0 || dd.Fechamentos.Count > 0))
+            {
+                <Botao Icone="arquivo" OnClick="() => _imprimindo = true" data-acao="abrir-demonstrativo-do-dia">Imprimir demonstrativo</Botao>
+            }
             @if (_detalhe.Dado is { Total: > 0, Impedimento: null } dp && dp.ProfissionalId == ProfissionalId && dp.Dia == Dia)
             {
                 <Botao Tipo="principal" Icone="check" OnClick="FecharDiaAsync" Desabilitado="@(!PodeFechar || _conferencia is { PodeFechar: false })" Dica="@(!PodeFechar ? "Só a gestora fecha o repasse" : _conferencia is { PodeFechar: false } nao ? nao.Titulo : null)" data-acao="fechar-o-dia">Fechar o dia</Botao>
@@ -179,17 +237,25 @@
     private FechamentoDoDia? _reabrindo;
     private string? _motivo;
     private ResultadoDaAcao? _rReabrir;
+    private (LinhaDaProducao Linha, decimal Atual)? _corrigindo;   // v121: a linha e o valor que a tela mostra (com as correções de antes)
+    private CorrecaoDoDia? _desfazendo;
+    private decimal? _certo;
+    private ResultadoDaAcao? _rCorrigir;
+    private bool _imprimindo;   // v121: o demonstrativo do dia, no lugar (a mesma folha do mês)
 
     private bool PodeFechar => Usuario.Pode(P.FecharRepasses);
+
+    /// <summary>Corrigir só no dia que já chegou (o mês fechado o serviço recusa, com a frase).</summary>
+    private bool PodeCorrigir => PodeFechar && CDML.Dominio.Financeiro.FechamentoDeRepasse.ImpedimentoDoDia(Dia, Relogio.Hoje) is null;
 
     /// <summary>Outro profissional ou outro dia: o formulário volta ao começo, com o vencimento sugerido, e o repasse é lido.</summary>
     protected override Task OnParametersSetAsync()
     {
-        if (ProfissionalId is not { } id) { _lido = null; _reabrindo = null; return Task.CompletedTask; }
+        if (ProfissionalId is not { } id) { _lido = null; _reabrindo = null; FecharVista(); return Task.CompletedTask; }
         if (_lido == (id, Dia)) return Task.CompletedTask;
         _lido = (id, Dia);
         _vencimento = CDML.Web.Ligacoes.FormularioDoRepasseDoDia.VencimentoSugerido(Dia, Relogio.Hoje);
-        _categoria = null; _rFechar = null; _reabrindo = null; _pronto = null; _conferido = null;
+        _categoria = null; _rFechar = null; _reabrindo = null; _pronto = null; _conferido = null; FecharVista();
         return CarregarAsync();
     }
 
@@ -204,7 +270,46 @@
         if (_conferencia is not null) _categoria ??= PassosDoFechamentoNaTela.CategoriaSugerida(_detalhe.Dado!.Categorias);
     }
 
-    private Task FecharAsync() { _reabrindo = null; return OnFechar.InvokeAsync(); }
+    private Task FecharAsync() { _reabrindo = null; FecharVista(); return OnFechar.InvokeAsync(); }
+
+    private void FecharVista() { _corrigindo = null; _desfazendo = null; _rCorrigir = null; _imprimindo = false; }
+
+    /// <summary>A frase vermelha some assim que a pessoa mexe no campo: a tela não mente até o próximo clique.</summary>
+    private void LimparRecusa() => _rCorrigir = null;
+
+    /// <summary>A linha que a correção corrigiu ("Exame · Paciente · recibo"); o profissional já está no título do pop-out.</summary>
+    private string? LinhaCorrigida(CorrecaoDoDia c) =>
+        _detalhe.Dado?.AFechar.FirstOrDefault(l => l.ChaveDeOrigem == c.ChaveDaLinha) is { } l ? $"{l.Descricao} · {l.Detalhe}" : null;
+
+    private void AbrirCorrigir(PreviaDoDia d, LinhaDaProducao l) { FecharVista(); _corrigindo = (l, CorrecaoNaTela.Atual(d, l)); _certo = null; _motivo = null; }
+
+    private void AbrirDesfazer(CorrecaoDoDia c) { FecharVista(); _desfazendo = c; _motivo = null; }
+
+    /// <summary>A correção leva o valor que a tela mostrou: se o serviço recalcular outro, recusa e a pessoa recarrega.</summary>
+    private async Task CorrigirAsync()
+    {
+        if (_corrigindo is not { } c || ProfissionalId is not { } id) return;
+        _rCorrigir = await Servico.CorrigirLinhaAsync(new PedidoDeCorrecaoDoDia(id, Dia, c.Linha.ChaveDeOrigem, _certo, c.Atual, _motivo));
+        await DepoisDaCorrecaoAsync();
+    }
+
+    private async Task DesfazerAsync()
+    {
+        if (_desfazendo is not { } c) return;
+        _rCorrigir = await Servico.DesfazerCorrecaoAsync(c.AjusteId, _motivo);
+        await DepoisDaCorrecaoAsync();
+    }
+
+    private async Task DepoisDaCorrecaoAsync()
+    {
+        if (_rCorrigir is not { Ok: true } feito) return;
+        FecharVista();
+        await OnMudou.InvokeAsync();
+        await CarregarAsync();
+        Notificacoes.Sucesso(feito.Mensagem);
+    }
+
+    private static string ComSinal(decimal v) => (v > 0 ? "+" : "−") + Formato.Dinheiro(Math.Abs(v));
 
     private async Task FecharDiaAsync()
     {

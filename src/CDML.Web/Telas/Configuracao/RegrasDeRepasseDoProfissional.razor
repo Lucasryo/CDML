@@ -19,10 +19,14 @@
             <h3 class="t-16" id="rg-titulo">Regras de repasse</h3>
             <p class="t-12 suave">Por atendimento, procedimento ou convênio. A mais específica vale; o que já foi fechado não muda.</p>
         </div>
-        @if (PodeConfigurar && _form is null && _encerrando is null)
-        {
-            <Botao Icone="mais" OnClick="NovaRegraAsync" data-acao="nova-regra">Nova regra</Botao>
-        }
+        @* v121 (dono): o valor de cada atendimento se dá na tabela de Repasses › Valores do repasse; aqui fica a trilha e a regra por código. *@
+        <div class="linha g-8">
+            <Botao Href="@($"repasses/valores?profissional={ProfissionalId}")" Icone="repasse" data-acao="abrir-valores-do-repasse">Valores do repasse</Botao>
+            @if (PodeConfigurar && _form is null && _encerrando is null)
+            {
+                <Botao Tipo="texto" Icone="mais" OnClick="NovaRegraAsync" data-acao="nova-regra">Nova regra</Botao>
+            }
+        </div>
     </div>
 
     @if (_form is { } f)
@@ -30,7 +34,7 @@
         <div class="cartao pilha g-16" data-form-da-regra role="group" aria-label="Nova regra de repasse">
             <p class="t-12 suave">Não se altera depois: para mudar, encerre e cadastre outra.</p>
             @if (_rRegra is { Ok: false } recusa && (recusa.Erros.Count == 0 || recusa.Erro("Profissional") is not null)) {<Aviso Tipo="erro" data-recusa>@(recusa.Erro("Profissional") ?? recusa.Mensagem)</Aviso>}
-            <CampoSegmentado Rotulo="Vale para" Id="rg-origem" Opcoes="Origens" @bind-Valor="f.Origem" Erro="@_rRegra?.Erro("Origem")" />
+            <CampoSegmentado Rotulo="Vale para" Id="rg-origem" Opcoes="Origens" Valor="@f.Origem" ValorChanged="v => TrocarOrigem(f, v)" Erro="@_rRegra?.Erro("Origem")" />
             @if (f.Origem == nameof(OrigemDaRegra.Particular))
             {
                 <div class="grade grade--2" data-campos-do-particular>
@@ -46,14 +50,15 @@
                 <CampoEscolha Rotulo="Procedimento" Id="rg-procedimento" Opcoes="@([new(Todos, "Todos os procedimentos"), .. EscolhaDeProcedimento(f)])" Valor="@(f.Procedimento ?? Todos)" ValorChanged="v => f.Procedimento = SemTodos(v)" Opcional="true" Procurar="Nome ou código" Erro="@_rRegra?.Erro("Procedimento")" />
             </div>
             <div class="grade grade--2">
-                <CampoSegmentado Rotulo="Como" Id="rg-tipo" Opcoes="Tipos" Valor="@f.Tipo.ToString()" ValorChanged="v => TrocarTipo(f, v)" Erro="@_rRegra?.Erro("Tipo")" />
+                <CampoSegmentado Rotulo="Como" Id="rg-tipo" Opcoes="@(f.Origem == nameof(OrigemDaRegra.Particular) ? TiposDoParticular : Tipos)" Valor="@f.Tipo.ToString()" ValorChanged="v => TrocarTipo(f, v)" Erro="@_rRegra?.Erro("Tipo")" />
                 @if (f.Tipo == TipoDeRepasse.Percentual)
                 {
                     <CampoTexto Rotulo="Percentual" Id="rg-valor" @bind-Valor="f.Percentual" Numerico="true" Maximo="6" Exemplo="60" Erro="@_rRegra?.Erro("Valor")" Dica="De 0,01 a 100, sem o sinal de %." data-foco />
                 }
                 else
                 {
-                    <CampoDinheiro Rotulo="Valor por procedimento" Id="rg-valor" @bind-Valor="f.Fixo" Erro="@_rRegra?.Erro("Valor")" />
+                    <CampoDinheiro Rotulo="@(f.Tipo == TipoDeRepasse.ValorFixoPorAtendimento ? "Valor por atendimento" : "Valor por item")" Id="rg-valor" @bind-Valor="f.Fixo" Erro="@_rRegra?.Erro("Valor")"
+                                   Dica="@(f.Tipo == TipoDeRepasse.ValorFixoPorAtendimento ? "Uma vez por atendimento, quantos procedimentos ele tiver." : "Conta a consulta e cada procedimento.")" />
                 }
             </div>
             <div class="grade grade--2">
@@ -127,7 +132,9 @@
 @code {
     [Parameter, EditorRequired] public Guid ProfissionalId { get; set; }
 
-    private static readonly IReadOnlyList<Opcao> Tipos = [new(nameof(TipoDeRepasse.Percentual), "%"), new(nameof(TipoDeRepasse.ValorFixo), "R$ por procedimento")];
+    private static readonly IReadOnlyList<Opcao> Tipos = [new(nameof(TipoDeRepasse.Percentual), "%"), new(nameof(TipoDeRepasse.ValorFixo), "R$ por item")];
+    // v121: o valor por atendimento é só do balcão; a guia não tem atendimento com vários itens.
+    private static readonly IReadOnlyList<Opcao> TiposDoParticular = [.. Tipos, new(nameof(TipoDeRepasse.ValorFixoPorAtendimento), "R$ por atendimento")];
     private static readonly IReadOnlyList<Opcao> Origens = [new(nameof(OrigemDaRegra.Todas), "Particular e convênio"), new(nameof(OrigemDaRegra.Particular), "Só o particular"), new(nameof(OrigemDaRegra.Convenio), "Só o convênio")];
     private static readonly IReadOnlyList<Opcao> Calculos = [new(nameof(CalculoDoParticular.Liquido), "O que entrou, depois do desconto"), new(nameof(CalculoDoParticular.Bruto), "O valor cobrado, antes do desconto")];
     private static readonly IReadOnlyList<Opcao> TiposDeAtendimento = Enum.GetValues<CDML.Dominio.Recepcao.TipoDeAgendamento>().Select(t => new Opcao(t.ToString(), CDML.Dominio.Recepcao.Agendamento.Rotulo(t))).ToList();
@@ -171,7 +178,14 @@
         _form = new FormularioDaRegra();
     }
 
-    private static void TrocarTipo(FormularioDaRegra f, string? valor) => f.Tipo = valor == nameof(TipoDeRepasse.ValorFixo) ? TipoDeRepasse.ValorFixo : TipoDeRepasse.Percentual;
+    private static void TrocarTipo(FormularioDaRegra f, string? valor) => f.Tipo = Enum.TryParse<TipoDeRepasse>(valor, out var t) ? t : TipoDeRepasse.Percentual;
+
+    /// <summary>Sair de "Só o particular" com o valor por atendimento escolhido volta para o valor por item (o mesmo valor digitado).</summary>
+    private static void TrocarOrigem(FormularioDaRegra f, string? origem)
+    {
+        f.Origem = origem;
+        if (origem != nameof(OrigemDaRegra.Particular) && f.Tipo == TipoDeRepasse.ValorFixoPorAtendimento) f.Tipo = TipoDeRepasse.ValorFixo;
+    }
 
     private async Task SalvarRegraAsync()
     {

@@ -174,7 +174,7 @@ public class RepassesTests
         semRegra!.Situacao.Should().Be(SituacaoDoRepasse.SemValor);
         semRegra.Total.Should().Be(0m);
         semRegra.RegraEmFrase.Should().Be("Sem regra de repasse vigente no fim de outubro de 2026.");
-        semRegra.DeFora.Should().ContainSingle().Which.Frase.Should().Be("1 guia (R$ 150,00) sem regra de repasse para Consulta em consultório. Cadastre a regra no profissional (Equipe › Valores e repasse) para ela entrar.");
+        semRegra.DeFora.Should().ContainSingle().Which.Frase.Should().Be("1 guia (R$ 150,00) sem regra de repasse para Consulta em consultório. Defina o valor em Repasses › Valores do repasse para ela entrar.");
         semRegra.Impedimento.Should().Be("Não há valor de repasse a fechar neste mês.");
 
         var novembro = await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 11);
@@ -338,7 +338,9 @@ public class RepassesTests
         var respostas = await Task.WhenAll(servicos.Select(s => Task.Run(() => s.FecharAsync(pedido))));
 
         respostas.Count(r => r.Sucesso).Should().Be(1, "só um dos envios fecha");
-        respostas.Where(r => !r.Sucesso).Select(r => r.Mensagem).Should().OnlyContain(m => m!.Contains("já foi fechado", StringComparison.Ordinal));
+        // Quem perde a corrida lê o mês já fechado ou, se leu a prévia antes do vencedor gravar, os atendimentos já no outro fechamento.
+        respostas.Where(r => !r.Sucesso).Select(r => r.Mensagem).Should().OnlyContain(m =>
+            m!.Contains("já foi fechado", StringComparison.Ordinal) || m.Contains("em outro fechamento", StringComparison.Ordinal));
         (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(1);
         (await a.Banco().Set<Titulo>().CountAsync(t => t.Origem == OrigemDoTitulo.Repasse)).Should().Be(1);
         (await a.Banco().Set<ItemDoFechamentoDeRepasse>().CountAsync()).Should().Be(2);

@@ -40,7 +40,7 @@ public sealed partial class ServicoDeRepasses
             var chave = ajuste.ChaveDeOrigem;
             if (await Dados.ExisteAsync(Dados.Ler<ItemDaProducaoNoFechamento>().Where(i => i.ChaveDeOrigem == chave && i.EstornadoEm == null), ct).ConfigureAwait(false))
             {
-                throw new RegraVioladaException("Este ajuste já está num fechamento: para tirá-lo, reabra o mês.", "ajuste");
+                throw new RegraVioladaException(ajuste.Dia is null ? "Este ajuste já está num fechamento: para tirá-lo, reabra o mês." : "Esta correção já está num fechamento: para tirá-la, reabra o fechamento.", "ajuste");
             }
 
             ajuste.Cancelar(motivo, Autor, Agora);
@@ -241,7 +241,7 @@ public sealed partial class ServicoDeRepasses
 
             itens.AddRange(procs.Select(p => new ItemDaProducaoParticular(p.Id.ToString("N"), null, p.Codigo, p.Descricao, p.Quantidade, p.Valor)));
             producao.Add(new ProducaoParticular(r.AgendamentoId, r.Id, RecebimentoNoBalcao.Formatar(r.RecebidoEm.Year, r.Numero), Paciente(r.PacienteId), r.Data, r.RecebidoEm,
-                r.Valor, r.Desconto, itens, r.DoExtra ? repetido : primeiros.TryGetValue(r.AgendamentoId, out var primeiro) && primeiro != r.Id, r.TabelaDoConvenioId) { ItensJaRepassados = jaRepassados });
+                r.Valor, r.Desconto, itens, r.DoExtra ? repetido : primeiros.TryGetValue(r.AgendamentoId, out var primeiro) && primeiro != r.Id, r.TabelaDoConvenioId) { ItensJaRepassados = jaRepassados, DoExtra = r.DoExtra });
         }
 
         deFora.AddRange(atendidosSemDinheiro.Select(a => new ParticularForaDoRepasse(a.Id, Paciente(a.PacienteId), a.Data, 0m, MotivoDoParticularDeFora.AguardandoPagamento, null)));
