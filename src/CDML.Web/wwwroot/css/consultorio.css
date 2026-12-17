@@ -572,6 +572,9 @@ html:has(.atendimento-pe) { scroll-padding-bottom: calc(var(--controle-40) + var
   background: var(--cor-superficie-2); color: var(--cor-acao-texto); }
 .exames-trazidos__miniatura img { width: 100%; height: 100%; object-fit: cover; }
 .exames-trazidos__nome { overflow-wrap: anywhere; }
+/* Quem enviou e a hora quebram dentro do cartão: num cartão de 96 px no celular, "nome · hora" numa linha só passava da tela. */
+.exames-trazidos > li { min-width: 0; }
+.exames-trazidos__quem { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 @media (pointer: coarse), (max-width: 1023px) {
   .exames-do-agendamento__camera { display: inline-flex; align-items: center; gap: var(--esp-8); min-height: var(--esp-48); }
   .exames-do-agendamento__item .botao { min-height: var(--esp-48); }

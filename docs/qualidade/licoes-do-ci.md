@@ -776,3 +776,13 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   pasta `Fundacao/`.
 - Regra: quem cria permissão com `PerfisDePartida` muda, no mesmo commit, a lista do perfil no teste do catálogo, com o porquê.
 - Como provar: `FullyQualifiedName~PermissoesNoCatalogo` junto do filtro da mudança.
+
+## 116. Texto com `.num` dentro de cartão estreito: `.num` não quebra linha
+
+- O que aconteceu (v120, issue #10): no celular (390), o cartão do exame trazido no atendimento (grade de 96 px) mostrava
+  "nome · hora" com a classe `.num`, que tem `white-space: nowrap`. O texto passou da tela e dois robôs caíram
+  (`PainelDoPacienteTests` e `VozECalculadorasTests`, "passa da caixa"). Com as 5 partes novas, o robô dos exames trazidos
+  passou a rodar antes, no mesmo banco, e deixou o exame anexado no atendimento que os outros abrem.
+- Regra: em cartão ou célula estreita, texto com nome de pessoa não leva `.num` sozinho; ou quebra (`white-space: normal;
+  overflow-wrap: anywhere`) ou corta com reticências. Item de grade leva `min-width: 0`.
+- Como provar: o robô da tela em 390 com dado que já existe no banco (um exame anexado), não só a tela vazia.
