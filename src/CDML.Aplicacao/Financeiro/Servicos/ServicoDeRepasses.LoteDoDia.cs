@@ -52,7 +52,19 @@ public sealed partial class ServicoDeRepasses
                     }
                     else
                     {
-                        prontos.Add(new RepasseProntoNoLote(p.ProfissionalId, p.Nome, p.AFechar, p.AFechar, 0m, p.Atendimentos));
+                        // Issue #10: a mesma conferência do individual. O bloqueio tira do lote, com a frase; o aviso vai junto da linha.
+                        var conferencia = await ConferirFechamentoDoDiaAsync(p.ProfissionalId, dia, ct).ConfigureAwait(false);
+                        if (conferencia is { PodeFechar: false })
+                        {
+                            deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.AFechar, MotivoDeFicarForaDoLote.Conferencia, conferencia.Bloqueios.First().Frase));
+                        }
+                        else
+                        {
+                            prontos.Add(new RepasseProntoNoLote(p.ProfissionalId, p.Nome, p.AFechar, p.AFechar, 0m, p.Atendimentos)
+                            {
+                                Avisos = conferencia?.Avisos.Select(x => x.Frase).ToList() ?? [],
+                            });
+                        }
                     }
 
                     break;

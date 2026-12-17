@@ -310,6 +310,8 @@
         _pedirEscolha = !Pagar && string.Equals(AcaoNaUrl, "receber", StringComparison.Ordinal);
         (_selecionada, _ultimo, _cartaoDe, _aBaixar, _aDesfazer) = (null, null, null, null, null);
         await CarregarAsync();
+        // "Registrar o pagamento" do repasse (issue #10): pagar?acao=pagar com a busca que acha uma conta só abre o pagamento dela.
+        if (Pagar && PodeBaixar && string.Equals(AcaoNaUrl, "pagar", StringComparison.Ordinal) && _leitura.Dado?.Linhas is [{ PagaEm: null } unica]) AbrirBaixa(unica);
     }
 
     internal static (AbaDasContas Aba, bool VenceHoje) AbaDoEndereco(string? situacao, string? aba) => situacao?.Trim().ToLowerInvariant() switch

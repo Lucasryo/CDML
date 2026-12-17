@@ -1,0 +1,76 @@
+@namespace CDML.Web.Telas.Financeiro
+@using CDML.Aplicacao.Financeiro
+@* O fechamento guiado do repasse (issue #10), no MESMO pop-out do profissional, para o mês e para o dia: a Trilha viva com os
+   três passos (Conferir → Confirmar → Pronto), a conferência em frase (o que impede e o que pede atenção), os campos da
+   confirmação (de quem chama, já preenchidos) e, no fim, a conta a pagar gerada com "Ver a conta a pagar" e "Registrar o
+   pagamento" (o ato de Contas a pagar, levado pelo endereço). A conferência vem do serviço; o fechamento confere de novo. *@
+
+<section class="passos-do-fechamento pilha g-16" data-passos-do-fechamento data-passo="@TrilhaDoRepasseGuiado.Passo(Conferencia, Pronto)" aria-label="Fechar o repasse">
+    <div class="trilha-estreita" data-trilha-do-fechamento><Trilha Estado="TrilhaDoRepasseGuiado.Montar(Conferencia, Pronto)" /></div>
+
+    @if (Pronto is { } p)
+    {
+        <Aviso Tipo="sucesso" data-pronto>
+            <ChildContent><strong>Pronto.</strong> @TrilhaDoRepasseGuiado.FraseDoPronto(p)</ChildContent>
+            <Acao>
+                <span class="linha g-8 linha--quebra fim">
+                    <Botao Tipo="secundario" Compacto="true" Href="@p.LinkDaConta" data-acao="pronto-ver-conta">Ver a conta a pagar</Botao>
+                    @if (p.LinkParaPagar is { } pagar)
+                    {
+                        <Botao Tipo="principal" Compacto="true" Icone="check" Href="@pagar" data-acao="pronto-registrar-pagamento">Registrar o pagamento</Botao>
+                    }
+                </span>
+            </Acao>
+        </Aviso>
+    }
+    else
+    {
+        <div class="pilha g-8" data-conferencia="@Conferencia.Nivel">
+            <h3 class="t-14 forte">Conferir antes de fechar</h3>
+            <Aviso Tipo="@TrilhaDoRepasseGuiado.TipoDoNivel(Conferencia.Nivel)" data-conferencia-titulo>
+                <strong>@Conferencia.Titulo.</strong> @TrilhaDoRepasseGuiado.Resumo(Conferencia)
+            </Aviso>
+            <p class="t-12 suave" data-conferencia-regras>@Conferencia.Regras</p>
+            @if (Conferencia.Itens.Count > 0)
+            {
+                <ul class="pilha g-8" data-itens-da-conferencia>
+                    @foreach (var item in Conferencia.Itens)
+                    {
+                        <li @key="item" data-item-da-conferencia="@item.Assunto" data-nivel="@item.Nivel">
+                            <Aviso Tipo="@TrilhaDoRepasseGuiado.TipoDoNivel(item.Nivel)" Compacto="true">
+                                <ChildContent>@item.Frase</ChildContent>
+                                <Acao>
+                                    @if (item.Assunto == AssuntoDaConferencia.SemRegra && LinkDaRegra is not null)
+                                    {
+                                        <Botao Tipo="texto" Compacto="true" Href="@LinkDaRegra" data-acao="conferencia-cadastrar-regra">Cadastrar a regra</Botao>
+                                    }
+                                </Acao>
+                            </Aviso>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+        @if (Conferencia.PodeFechar && Campos is not null)
+        {
+            <div class="pilha g-8" data-confirmar>
+                <h3 class="t-14 forte">Confirmar</h3>
+                @Campos
+            </div>
+        }
+    }
+</section>
+
+@code {
+    /// <summary>A conferência do serviço (ConferirFechamentoAsync ou ConferirFechamentoDoDiaAsync).</summary>
+    [Parameter, EditorRequired] public ConferenciaDoRepasse Conferencia { get; set; } = null!;
+
+    /// <summary>Os campos da confirmação (vencimento e categoria), de quem chama: o botão de fechar fica no pé do pop-out.</summary>
+    [Parameter] public RenderFragment? Campos { get; set; }
+
+    /// <summary>A conta acabou de ser gerada: o passo "Pronto".</summary>
+    [Parameter] public ContaGeradaNoFechamento? Pronto { get; set; }
+
+    /// <summary>Onde se cadastra a regra do profissional (a aba "Valores e repasse").</summary>
+    [Parameter] public string? LinkDaRegra { get; set; }
+}

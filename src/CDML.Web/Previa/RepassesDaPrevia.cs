@@ -151,6 +151,21 @@ public sealed class RepassesDaPrevia : IRepasses
         }
     }
 
+    /// <summary>
+    /// Issue #10 na prévia: a mesma regra (RegrasDaConferencia) sobre o detalhe. Os valores do convênio aqui são somas, não
+    /// linhas: entram no total e no "sem regra", e a conta das linhas fica com os atendimentos.
+    /// </summary>
+    public async Task<ConferenciaDoRepasse?> ConferirAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default)
+    {
+        if (await DetalharAsync(profissionalId, ano, mes, ct) is not { Fechamento: null, Impedimento: null } d) return null;
+        var entrada = new CDML.Aplicacao.Financeiro.Repasses.EntradaDaConferencia(d.Total, d.Producao, [],
+            d.DeFora.Where(f => f.Motivo == MotivoDeFicarDeFora.SemRegra).Sum(f => f.Guias));
+        return new ConferenciaDoRepasse(d.ProfissionalId, d.Nome, $"{mes:00}/{ano}", d.Total,
+            d.Origens.Sum(o => o.ValorBase) + CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.Base(entrada),
+            d.Origens.Sum(o => o.Guias) + CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.QuantosEntram(entrada), d.RegraEmFrase,
+            CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.Conferir(entrada), CDML.Aplicacao.Financeiro.Repasses.RegrasDaConferencia.Vencimento(_hoje, null));
+    }
+
     public async Task<ResultadoDaAcao> IncluirAjusteAsync(NovoAjusteDeRepasse ajuste, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(ajuste);

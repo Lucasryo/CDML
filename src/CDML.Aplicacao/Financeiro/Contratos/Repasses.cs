@@ -302,6 +302,15 @@ public interface IServicoDeRepasses
     Task<PreviaDoRepasse?> CalcularPreviaAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default);
 
     /// <summary>
+    /// Conferir antes de fechar (issue #10): o resumo do fechamento do mês e cada bloqueio (impede fechar) e aviso (deixa fechar),
+    /// em frase. O fechamento confere de novo. Pede Financeiro.Ver; não grava nada. Nulo quando o profissional não existe.
+    /// </summary>
+    Task<ConferenciaDoRepasse?> ConferirFechamentoAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default);
+
+    /// <summary>A mesma conferência, do fechamento do dia (item 18).</summary>
+    Task<ConferenciaDoRepasse?> ConferirFechamentoDoDiaAsync(Guid profissionalId, DateOnly dia, CancellationToken ct = default);
+
+    /// <summary>
     /// Fecha o repasse: grava as linhas e cria a conta a pagar do profissional no mesmo salvamento
     /// (inteiro ou nada). O segundo envio da mesma competência é recusado, na aplicação e no banco.
     /// </summary>

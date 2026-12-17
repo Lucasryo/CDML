@@ -14,6 +14,8 @@ public sealed class RepassesDoDiaSobreOMotor(IServicoDeRepasses repasses) : IRep
 
     public Task<PreviaDoDia?> DetalharDiaAsync(Guid profissionalId, DateOnly dia, CancellationToken ct = default) => repasses.CalcularPreviaDoDiaAsync(profissionalId, dia, ct);
 
+    public Task<ConferenciaDoRepasse?> ConferirDiaAsync(Guid profissionalId, DateOnly dia, CancellationToken ct = default) => repasses.ConferirFechamentoDoDiaAsync(profissionalId, dia, ct);
+
     public async Task<ResultadoDaAcao> FecharDiaAsync(PedidoDeFechamentoDoDia pedido, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pedido);
@@ -60,6 +62,11 @@ internal static class FormularioDoRepasseDoDia
     /// </summary>
     public static string LinkDaConta(string? conta, DateOnly? vencimento, bool paga, DateOnly hoje) =>
         CDML.Web.Design.BuscaNoEndereco.Com(paga ? "pagar?situacao=paga" : vencimento < hoje ? "pagar?situacao=vencida" : "pagar", conta);
+
+    /// <summary>"Registrar o pagamento" (issue #10): a mesma lista de "Ver a conta a pagar", com acao=pagar, que abre o pagamento
+    /// da conta quando a busca acha só ela (o ato é o de Contas a pagar; nada duplicado aqui).</summary>
+    public static string LinkParaPagar(string? conta, DateOnly? vencimento, DateOnly hoje) =>
+        CDML.Web.Design.BuscaNoEndereco.Com(vencimento < hoje ? "pagar?situacao=vencida&acao=pagar" : "pagar?acao=pagar", conta);
 
     /// <summary>O vencimento que a tela sugere: o próprio dia, ou hoje se o dia já passou (o motor recusa vencimento antes de hoje).</summary>
     public static DateOnly VencimentoSugerido(DateOnly dia, DateOnly hoje) => dia < hoje ? hoje : dia;

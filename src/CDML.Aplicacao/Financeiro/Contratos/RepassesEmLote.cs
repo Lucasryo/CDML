@@ -16,10 +16,17 @@ public enum MotivoDeFicarForaDoLote
 
     /// <summary>O plano de contas não tem a categoria de repasses: fecha-se um a um, escolhendo a categoria.</summary>
     SemCategoria = 4,
+
+    /// <summary>A conferência antes de fechar (issue #10) achou um bloqueio: repasse maior que o que entrou, atendimento em outro fechamento.</summary>
+    Conferencia = 5,
 }
 
 /// <summary>Um repasse pronto para entrar no lote, com os mesmos números da lista da competência.</summary>
-public sealed record RepasseProntoNoLote(Guid ProfissionalId, string Nome, decimal Valor, decimal DoParticular, decimal DoConvenio, int Atendimentos);
+public sealed record RepasseProntoNoLote(Guid ProfissionalId, string Nome, decimal Valor, decimal DoParticular, decimal DoConvenio, int Atendimentos)
+{
+    /// <summary>Os avisos da conferência antes de fechar (issue #10): deixam fechar, mas a pessoa lê antes.</summary>
+    public IReadOnlyList<string> Avisos { get; init; } = [];
+}
 
 /// <summary>Um profissional com repasse no mês que não entra no lote, com o motivo em frase e a saída.</summary>
 /// <param name="Valor">O valor calculado agora (ou o fechado, quando já foi fechado).</param>

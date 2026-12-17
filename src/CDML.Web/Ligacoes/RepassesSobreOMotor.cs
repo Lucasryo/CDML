@@ -15,6 +15,8 @@ public sealed class RepassesSobreOMotor(IServicoDeRepasses repasses) : IRepasses
 
     public Task<PreviaDoRepasse?> DetalharAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) => repasses.CalcularPreviaAsync(profissionalId, ano, mes, ct);
 
+    public Task<ConferenciaDoRepasse?> ConferirAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) => repasses.ConferirFechamentoAsync(profissionalId, ano, mes, ct);
+
     public async Task<ResultadoDaAcao> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pedido);
