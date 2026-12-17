@@ -732,3 +732,15 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   o tempo dele no json na rodada em que entra; parte que passar de ~10 min de robô pede mais uma parte, nunca um teto maior.
 - Como provar: `python3 tools/robos-afetados.py mudou.txt --completo` mostra as partes; no CI, cada `demais-N` fica perto das outras.
 
+
+## 111. Clicar no menu sem esperar a tela trocar, e ler a tela em várias contas: o robô vê a tela de antes
+- O que aconteceu (v120, issue #3): `ReceberDivididoEChegouTests.No_tablet` caiu na parte `demais-4` com "0 Chegou em contorno".
+  Abaixo de 1024 o robô só clicava no menu (`Menu.ClicarAsync`), sem a espera do `Menu.IrAsync`. O "Chegou" que ele viu era o da
+  Recepção de antes do clique; as contas seguintes (cheio, todos, contorno) pegaram a lista sendo trocada. No mesmo CI,
+  `recepcao-e-telas` caiu no `PainelTests` por prazo: um redesenho só em 5 s com a máquina cheia.
+- Por que não apareceu antes: as duas dependem do tempo da máquina. A divisão em partes não criou dependência de ordem nem estado
+  novo: cada parte tem a prévia dela, os outros 3 casos do mesmo robô passaram antes na mesma prévia, e ele só usa pacientes livres.
+- Regra: navegar pelo menu é sempre `Menu.IrAsync` (espera a tela), em toda largura. O que se compara da mesma tela se lê numa
+  leitura só (`EvaluateAsync`), depois de um `Expect` que espera. Nas telas do bUnit o prazo (`ContextoDasTelas.Prazo`) é 15 s:
+  espera estado, nunca tempo.
+- Como provar: `FullyQualifiedName~ReceberDivididoEChegou` nos 4 casos e `FullyQualifiedName~PainelTests`.

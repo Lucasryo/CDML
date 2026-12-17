@@ -77,13 +77,23 @@ public sealed class ReceberDivididoEChegouTests(AmbienteDosRobos ambiente) : Rob
         {
             s.Passo("prévia: ver como Recepção; menu Recepção › Recepção do dia");
             await s.IrParaAsync("/previa/ver-como?perfil=recepcao");
-            if (largura >= 1024) await Menu.IrAsync(s, "Recepção", "Recepção do dia"); else await Menu.ClicarAsync(p, "Recepção > Recepção do dia");
+            // v120 (lição 111): em toda largura pelo IrAsync, que espera a tela do menu assentar. No tablet e no celular era só o clique:
+            // o "Chegou" visível ainda era o da Recepção de antes do clique, e as contas abaixo pegavam a lista sendo trocada.
+            await Menu.IrAsync(s, "Recepção", "Recepção do dia");
             await Expect(p.Locator("[data-acao-rapida=chegada]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
 
             s.Passo("U5: um Chegou cheio só; os outros em contorno");
-            (await p.Locator("[data-acao-rapida=chegada].botao--principal").CountAsync()).Should().Be(1);
-            if (await p.Locator("[data-acao-rapida=chegada]").CountAsync() > 1)
-                (await p.Locator("[data-acao-rapida=chegada].botao--secundario").CountAsync()).Should().BeGreaterThan(0, "prova negativa: os outros existem");
+            // As três contas numa leitura só da página (antes, três leituras: a tela que se redesenha entre elas dava "0 em contorno").
+            await Expect(p.Locator("[data-acao-rapida=chegada].botao--principal")).ToHaveCountAsync(1, new() { Timeout = 15_000 });
+            var botoes = await p.EvaluateAsync<int[]>("""
+                () => {
+                  const todos = [...document.querySelectorAll('[data-acao-rapida=chegada]')];
+                  return [todos.length, todos.filter(b => b.classList.contains('botao--principal')).length,
+                          todos.filter(b => b.classList.contains('botao--secundario')).length];
+                }
+                """);
+            botoes[1].Should().Be(1, "um Chegou cheio só");
+            botoes[2].Should().Be(botoes[0] - 1, "prova negativa: os outros Chegou existem e ficam em contorno");
 
             s.Passo("Chegou de um particular a receber → Próximo: receber → Dividir");
             var linha = p.Locator("tbody tr, [data-linha]").Filter(new() { Has = p.Locator("[data-acao-rapida=chegada]") }).Filter(new() { Has = p.Locator("[data-acao-rapida=receber]") })
