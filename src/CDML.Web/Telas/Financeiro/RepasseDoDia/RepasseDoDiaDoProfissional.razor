@@ -14,7 +14,7 @@
    no mês), os fechamentos do dia com quem e quando, e "Reabrir o dia" (o mesmo estorno do mês, com motivo), aberto NO LUGAR: nunca
    pop-out sobre pop-out. A tela só desenha: o cálculo e as recusas vêm do serviço. Fechar e reabrir pedem Financeiro.FecharRepasses. *@
 
-<Flutuante Aberto="ProfissionalId is not null" OnFechar="FecharAsync" Id="repasse-do-dia" Tipo="modal modal--acao modal--detalhe"
+<Flutuante Aberto="ProfissionalId is not null" OnFechar="FecharAsync" Id="repasse-do-dia" Tipo="modal modal--acao modal--detalhe" RotuloDoFechar="Voltar à lista"
            Titulo="@(_detalhe.Dado?.Nome ?? "Repasse do dia")" Subtitulo="@($"Dia {Formato.Data(Dia)}")">
     <Miniatura>@CDML.Web.Design.TitulosDoPopout.Iniciais(_detalhe.Dado?.Nome ?? "?")</Miniatura>
     <ChildContent>

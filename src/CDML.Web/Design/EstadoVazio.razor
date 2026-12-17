@@ -5,7 +5,7 @@
    (Passo + PassoHref). O botão só aparece para quem pode abrir a tela de destino; para os outros fica a frase. Uma saída só:
    o vazio que já tem Acoes da própria tela não precisa de Passo. *@
 @inject IEnumerable<CDML.Aplicacao.Portas.IUsuarioAtual> Usuarios
-<div @attributes="Atributos" class="vazio" data-estado="vazio">
+<div @attributes="Atributos" class="@(Curto ? "vazio vazio--curto" : "vazio")" data-estado="vazio">
     @if (!string.IsNullOrWhiteSpace(Icone)) {<span class="vazio__icone" aria-hidden="true" data-vazio-icone="@Icone"><CDML.Web.Design.Icone Nome="@Icone" /></span>}
     <h2>@Titulo</h2>
     <p>@Texto</p>
@@ -22,6 +22,9 @@
     [Parameter] public string? Passo { get; set; }
     /// <summary>v113: o endereço da tela do próximo passo ("recepcao/agenda"). Sem permissão para abrir, o botão não aparece.</summary>
     [Parameter] public string? PassoHref { get; set; }
+    /// <summary>v120: o vazio de uma seção DENTRO de um formulário (as regras de repasse no cadastro): sem altura mínima e com
+    /// meio respiro, para não abrir um bloco de 200 px que, no pé do pop-out, parecia uma área em branco.</summary>
+    [Parameter] public bool Curto { get; set; }
     /// <summary>v95.2: marcas da tela (data-…) passam para a caixa. Sem isto, um atributo a mais derrubava a tela inteira.</summary>
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 

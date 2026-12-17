@@ -500,7 +500,7 @@ h1, h2, h3, .passo-cartao__texto, .cartao__cab h2 { text-wrap: balance; }
 .vazio__icone svg { width: var(--esp-32); height: var(--esp-32); }
 .vazio h2, .falha h2 { font: var(--tipo-nome); }
 .vazio p { max-width: var(--larg-480); color: var(--cor-texto-suave); }
-.vazio .linha, .falha .linha { margin-top: var(--esp-8); }
+.vazio .linha, .falha .linha { margin-top: var(--esp-8); } .vazio--curto { min-height: 0; padding: var(--esp-16) var(--esp-24); gap: var(--esp-4); } /* v120: EstadoVazio Curto, o vazio de uma seção dentro do formulário */
 .falha { align-items: flex-start; background: var(--cor-erro-fundo); color: var(--cor-texto); }
 .falha h2 { display: flex; align-items: center; gap: var(--esp-8); }
 .falha h2 .icone { color: var(--cor-erro-texto); }
@@ -1395,7 +1395,7 @@ tr[data-anima-oculta] { display: none; }
 [data-fantasma] { pointer-events: none; }
 
 /* P3 · um traço só (abas) ou uma pílula só (seletor), que desliza até a escolhida */
-.segmentado[data-abas] { position: relative; }
+.segmentado[data-abas] { position: relative; } .flutua__corpo > .segmentado--abas[data-abas]:first-child { position: sticky; top: 0; z-index: 1; background: var(--cor-superficie); } /* v120: no pop-out, as abas ficam à vista ao rolar (antes saía o texto e ficava um traço solto) */
 .segmentado__traco { position: absolute; left: 0; bottom: 0; height: var(--indicador-ativo); border-radius: var(--raio-pilula); background: var(--cor-acao); pointer-events: none; }
 .segmentado__pilula { position: absolute; left: 0; top: 0; border-radius: var(--raio-chip); background: var(--cor-texto); pointer-events: none; }
 [data-anima] .segmentado--abas[data-abas] .segmento[aria-selected="true"], [data-anima] .segmentado--abas[data-abas] .segmento[aria-current="page"] { box-shadow: none; }

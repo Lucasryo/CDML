@@ -7,7 +7,7 @@
    financeiro-repasses.md): a prévia (quem entra, com o valor, e quem fica de fora, com o motivo), o vencimento, a confirmação e o
    resultado de cada um. Nada grava sem a prévia; a chave de idempotência nasce ao abrir. Quem chama diz como prever e como fechar. *@
 
-<Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="@Id" Tipo="modal modal--acao modal--detalhe" Titulo="@Titulo" Subtitulo="@Subtitulo">
+<Flutuante Aberto="Aberto" OnFechar="FecharAsync" Id="@Id" Tipo="modal modal--acao modal--detalhe" RotuloDoFechar="Voltar à lista" Titulo="@Titulo" Subtitulo="@Subtitulo">
     <Miniatura><Icone Nome="check" /></Miniatura>
     <ChildContent>
         <section class="pilha g-24" aria-label="@Titulo" data-lote>

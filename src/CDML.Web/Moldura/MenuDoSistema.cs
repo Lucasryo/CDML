@@ -70,10 +70,12 @@ public static class MenuDoSistema
         [
             Porta(PortasDoFinanceiro.ContasAReceber, "receber", "receber"),
             Porta(PortasDoFinanceiro.ContasAPagar, "pagar", "pagar"),
+            // v120 (teste de uso leigo): Repasses sobe para o terceiro lugar. Em 1024 a barra mostra três funções; em quinto, ele
+            // ficava no "Mais" e a gestora não o achava. Sem item novo: o menu segue com 30.
+            new("repasses", "Repasses", "repasse"),
             // v93 (dono, palavras simples): "Conciliação" vira "Conferir o extrato"; a palavra antiga segue achando a tela no Ctrl K.
             new("conciliacao", "Conferir o extrato", "conciliar", "conciliacao"),
             Porta(PortasDoFinanceiro.FluxoDeCaixa, "fluxo"),
-            new("repasses", "Repasses", "repasse"),
             new("estoque", "Estoque", "material"),
             Porta(PortasDoFinanceiro.Fechamento, "cadeado"),
         ]),

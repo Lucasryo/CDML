@@ -389,4 +389,26 @@ public class ComponentesTests : ContextoDasTelas
         vazio.Find(".vazio").HasAttribute("data-sem-regras").Should().BeTrue();
         vazio.Find(".vazio").GetAttribute("data-estado").Should().Be("vazio", "a marca da tela não troca a do componente");
     }
+
+    [Fact]
+    public void Estado_vazio_curto_e_so_a_variante_pedida()
+    {
+        // v120 (teste de uso leigo): o vazio das regras de repasse, no pé do cadastro, abria 200 px e parecia uma área em branco.
+        RenderComponent<EstadoVazio>(p => p.Add(x => x.Titulo, "Nada").Add(x => x.Texto, "Sem itens.").Add(x => x.Curto, true))
+            .Find(".vazio").ClassList.Should().Contain("vazio--curto");
+        RenderComponent<EstadoVazio>(p => p.Add(x => x.Titulo, "Nada").Add(x => x.Texto, "Sem itens."))
+            .Find(".vazio").ClassList.Should().NotContain("vazio--curto", "o vazio de uma tela inteira segue com a altura de sempre");
+    }
+
+    [Fact]
+    public void O_x_do_pop_out_pode_ter_outro_nome_quando_a_acao_principal_e_fechar()
+    {
+        // v120: no repasse, "Fechar o dia" ao lado de um X chamado "Fechar" dava dois sentidos à mesma palavra.
+        var padrao = RenderComponent<Flutuante>(p => p.Add(x => x.Aberto, true).Add(x => x.Titulo, "Conta").Add(x => x.Tipo, "modal").Add(x => x.OnFechar, () => { }));
+        padrao.Find(".flutua__fechar button").GetAttribute("aria-label").Should().Be("Fechar");
+        var repasse = RenderComponent<Flutuante>(p => p.Add(x => x.Aberto, true).Add(x => x.Titulo, "Repasse").Add(x => x.Tipo, "modal")
+            .Add(x => x.RotuloDoFechar, "Voltar à lista").Add(x => x.OnFechar, () => { }));
+        repasse.Find(".flutua__fechar button").GetAttribute("aria-label").Should().Be("Voltar à lista");
+        repasse.Find(".flutua__fechar button").GetAttribute("title").Should().Be("Voltar à lista (Esc)");
+    }
 }

@@ -46,7 +46,7 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     // v88 (dono, 28/11/2026, "Tudo até segunda"): o menu de 30 itens; as telas juntadas viram abas da porta (o item leva à
     // primeira visão que o perfil abre e acende em todas).
     private const string Convenios = " | Convênios: Convênios";
-    private const string Financeiro = " | Financeiro: Contas a receber, Contas a pagar, Conferir o extrato, Fluxo de caixa, Repasses, Estoque, Fechamento do mês";
+    private const string Financeiro = " | Financeiro: Contas a receber, Contas a pagar, Repasses, Conferir o extrato, Fluxo de caixa, Estoque, Fechamento do mês";
 
     /// <summary>A Recepção com o Particular dentro: o Caixa único e os Pacotes (v89: Orçamentos saiu do menu).</summary>
     private const string Recepcao = " | Recepção: Recepção do dia, Agenda, Pacientes, Entradas e saídas, Contato com pacientes, Recados e pendências, Pacotes";

@@ -127,7 +127,7 @@ else
     }
 }
 
-<Flutuante Aberto="_escolhido is not null" OnFechar="FecharDetalhe" Id="repasse-do-profissional" Tipo="modal modal--acao modal--detalhe"
+<Flutuante Aberto="_escolhido is not null" OnFechar="FecharDetalhe" Id="repasse-do-profissional" Tipo="modal modal--acao modal--detalhe" RotuloDoFechar="Voltar à lista"
            Titulo="@(_detalhe.Dado?.Nome ?? "Repasse")" Subtitulo="@(_detalhe.Dado is not null ? _periodo.Rotulo : null)">
     <Miniatura>@Iniciais(_detalhe.Dado?.Nome ?? "?")</Miniatura>
     <ChildContent>
