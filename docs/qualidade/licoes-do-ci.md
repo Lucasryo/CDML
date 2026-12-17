@@ -807,3 +807,8 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
 `Duplo_envio_ao_mesmo_tempo_fecha_uma_vez_so` esperava só "já foi fechado". O envio que lê a prévia antes do vencedor gravar
 e a conferência depois cai em "em outro fechamento", que também é a recusa certa. Em teste de corrida, confira o que não pode
 acontecer (dois fechamentos, duas contas) e aceite cada frase legítima de recusa; nunca uma frase só.
+
+## 120. Robô de tela com visões confere em qual visão a tela abre (v121)
+`DemonstrativoDoRepasseEmPdfTests` esperava o ícone "Imprimir demonstrativo" da linha do Mês logo depois de Financeiro › Repasses,
+mas a tela abre no Dia e o ícone só existe no Mês. Robô que depende de uma visão (Dia/Mês, abas, filtros) clica nela e confere
+`aria-checked` antes de procurar o que só ela mostra; nunca conte com a visão padrão.

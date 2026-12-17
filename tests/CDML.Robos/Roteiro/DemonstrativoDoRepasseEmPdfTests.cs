@@ -26,6 +26,10 @@ public sealed partial class DemonstrativoDoRepasseEmPdfTests(AmbienteDosRobos am
         s.Passo("Financeiro > Repasses: o demonstrativo do mês na linha do profissional");
         await Menu.IrAsync(s, "Financeiro", "Repasses");
         await s.EsperarAsync();
+        // Repasses abre no Dia (CI v121): o ícone da linha só existe no Mês.
+        await p.Locator("#repasses-visao-mes").ClickAsync();
+        await Expect(p.Locator("#repasses-visao-mes")).ToHaveAttributeAsync("aria-checked", "true");
+        await s.EsperarAsync();
         var naLinha = p.Locator("[data-acao=demonstrativo-na-linha]");
         await Expect(naLinha.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
         await naLinha.First.ClickAsync();
