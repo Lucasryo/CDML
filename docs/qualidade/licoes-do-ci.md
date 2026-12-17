@@ -713,3 +713,12 @@ num robô Playwright quer dizer que ele foi pulado (01/12, item 2 da Clínica e 
   - Robô cuja ação depende de o dado estar "limpo" (devolver, desfazer, cancelar) lê o estado antes de agir. Se outro robô já lançou algo e só aquele dado pode ser usado (B22: um atendimento em curso por médico), o robô confere a recusa com a frase, sem gravar nada, e sai. Finalizar ou apagar para abrir caminho muda o dado dos robôs seguintes.
   - Na máquina, rode o robô novo junto dos robôs da mesma tela que vêm antes dele na ordem do CI (alfabética), não só sozinho.
 - Como provar: `FullyQualifiedName~CopilotoDoConsultorioTests|FullyQualifiedName~DevolverAEsperaTests` no mesmo processo. Sem o caminho da recusa, os 3 tamanhos do `DevolverAEspera` caem com o mesmo aviso ausente do CI.
+
+## 109. Ler a opção pela posição e clicar de novo pela posição: o toque cai no vizinho
+- O que aconteceu (v120): `CorrigirProfissionalOuPacienteTests.No_celular` leu o `data-opcao` de `opcoes.Nth(i)` e depois clicou em
+  `opcoes.Nth(i)` outra vez. O Playwright resolve o localizador de novo a cada ação; a lista do pop-out se redesenhou no meio e o
+  clique escolheu outro profissional ("expected data-valor X, but was Y"). Passou na rodada anterior com o mesmo código.
+- Por que não apareceu antes: depende de a lista mudar entre as duas ações, o que só acontece de vez em quando (no celular, mais).
+- Regra: depois de ler o valor de um item da lista, aja pelo valor (`[data-opcao='{valor}']`), nunca pela posição de novo.
+- Como provar: `FullyQualifiedName~CorrigirProfissionalOuPaciente` nos 4 tamanhos; o valor escolhido é o que o robô leu.
+

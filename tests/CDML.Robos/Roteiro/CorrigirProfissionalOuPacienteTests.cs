@@ -58,7 +58,9 @@ public sealed class CorrigirProfissionalOuPacienteTests(AmbienteDosRobos ambient
                 await Expect(opcoes.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 if (i >= await opcoes.CountAsync()) break;
                 var valor = await opcoes.Nth(i).GetAttributeAsync("data-opcao");
-                await opcoes.Nth(i).ClickAsync();
+                // CI da v120 (lição 109, No_celular): clicar de novo em Nth(i) resolve a lista outra vez; se ela se redesenhou entre a
+                // leitura e o clique, o toque caía no vizinho. Clica na opção pelo valor lido.
+                await popout.Locator($"[data-escolha-popout='ch-profissional'] [role=option][data-opcao='{valor}']").ClickAsync();
                 // CI da v118 (PR #33, No_notebook): sem esta espera, a recusa da escolha anterior ainda estava na tela, o laço seguia
                 // e escolhia de novo antes de a prévia voltar. O campo com o valor novo vem no mesmo desenho que limpa o resultado
                 // velho; só depois dele o resultado lido é o desta escolha.
