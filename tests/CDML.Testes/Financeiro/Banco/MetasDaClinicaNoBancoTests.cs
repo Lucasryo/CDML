@@ -21,9 +21,9 @@ namespace CDML.Testes.Financeiro.Banco;
 
 /// <summary>
 /// v111, "Metas da clínica" num PostgreSQL de verdade: os números da visão são os do RDO (o mesmo dia fictício do
-/// <see cref="RdoNoBancoTests"/>: quinta, 12/11/2026, mais o Retorno de ontem e uma Consulta em 08/10), a meta vale até mudar,
+/// <see cref="RdoNoBancoTests"/>: quinta, 12/11/2026, mais o Retorno de ontem e uma Consulta em 20/10), a meta vale até mudar,
 /// só a gerência define e o recurso desligado fecha a visão. No mês até o dia: agendados 5, faltas 1 (20%), realizados 4,
-/// faturado 690, ticket 690 ÷ 4 = 172,50, recebido 400. Em outubro até o dia 12: 1 realizado de R$ 200, nada recebido.
+/// faturado 690, ticket 690 ÷ 4 = 172,50, recebido 400. Em outubro inteiro: 1 realizado de R$ 200, no dia 20, nada recebido.
 /// </summary>
 public class MetasDaClinicaNoBancoTests
 {
@@ -69,8 +69,9 @@ public class MetasDaClinicaNoBancoTests
             (await atendimento.MarcarAtendidoAsync(ag)).Sucesso.Should().BeTrue();
         }
 
-        // Outubro (o "mês passado" até o mesmo dia): uma Consulta atendida na quinta, 08/10, sem pagar.
-        var outubro = new DateOnly(2026, 10, 8);
+        // Outubro (o "mês passado", inteiro): uma Consulta atendida na terça, 20/10, sem pagar. Fica DEPOIS do dia 12 de propósito
+        // (R2-5): só até o mesmo dia de hoje, o mês passado sairia zerado enquanto o Resultado mostra o mês inteiro.
+        var outubro = new DateOnly(2026, 10, 20);
         a.Relogio.Hoje = outubro.AddDays(-2);
         var deOutubro = await MarcarAsync(pacientes[6], outubro, 8, 0);
         a.Relogio.Hoje = outubro;
@@ -125,8 +126,8 @@ public class MetasDaClinicaNoBancoTests
         Linha(painel, IndicadorDaMeta.Ocupacao).Apoio.Should().Be($"5 de {ofertados} horários");
         Linha(painel, IndicadorDaMeta.Faltas).Apoio.Should().Be("1 de 5 agendados");
 
-        // O mesmo período do mês passado (01/10 a 12/10) é o RDO desse intervalo.
-        var outubro = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 12)));
+        // O mês passado inteiro (01/10 a 31/10) é o RDO desse intervalo.
+        var outubro = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31)));
         Linha(painel, IndicadorDaMeta.Ticket).MesPassado.Should().Be(NumerosDoRdo.Numero(outubro, "Ticket médio")).And.Be(200m);
         Linha(painel, IndicadorDaMeta.Ocupacao).MesPassado.Should().Be(NumerosDoRdo.Numero(outubro, "Ocupação")).And.NotBeNull();
         Linha(painel, IndicadorDaMeta.Receita).MesPassado.Should().Be(0m, "a Consulta de outubro não foi paga");
