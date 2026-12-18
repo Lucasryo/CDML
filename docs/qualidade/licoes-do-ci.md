@@ -818,3 +818,9 @@ O CI da v122 caiu em 17 s no `conferir-pastas` (um arquivo novo solto em `Aplica
 O laço do CI para na primeira falha, e o `conferir-tamanho` (quatro arquivos grandes que cresceram) cairia logo depois. Antes do
 push: `for s in tools/conferir-*.py; do python3 $s >/dev/null || echo "FALHOU $s"; done`, sem parar na primeira. Arquivo grande que
 precisa crescer: a parte nova vai para um `partial` (`Tela.Parte.razor.cs`) ou para o CSS/JS da própria frente; nunca para a base.
+
+## 122. Rótulo de gráfico com nome de pessoa: curto, ou passa da borda no celular (v122)
+O robô de 390 e 428 px caiu em `/gestao/agenda`: "passa da caixa" com texto vazio (é o `<text>` do SVG, que não tem `innerText`).
+No celular o eixo do `GraficoDeBarras` vai a 12 px reais e o último rótulo sempre aparece, centrado na barra: o nome inteiro do
+profissional saía do cartão. Rótulo de pessoa ou de dia vai por `NumeroDaGestao.RotuloDoGrafico` (primeiro nome, sem "Dra.", sem
+"-feira"); o nome inteiro fica na lista abaixo do gráfico. "Passa da caixa" com `""` quase sempre é texto de SVG.

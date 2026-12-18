@@ -70,4 +70,14 @@ public static class NumeroDaGestao
 
     /// <summary>A cor da variação: subir é bom para o que entra e o que sobra, ruim para o que sai.</summary>
     public static string TipoDaVariacao(decimal valor, bool subirEBom) => valor == 0 ? "neutra" : (valor > 0) == subirEBom ? "bom" : "ruim";
+
+    /// <summary>O rótulo embaixo da barra: o primeiro nome, sem o título ("Dra."), e o dia sem o "-feira". No celular o texto do
+    /// eixo vai a 12 px reais e o nome inteiro passava da borda do cartão (robô de 390 px, v122). O nome inteiro segue na lista.</summary>
+    public static string RotuloDoGrafico(string nome)
+    {
+        var partes = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var primeiro = partes.FirstOrDefault(p => !p.EndsWith('.')) ?? partes.FirstOrDefault() ?? nome;
+        var dia = primeiro.Split('-')[0];
+        return dia.Length > 10 ? dia[..9] + "…" : dia;
+    }
 }

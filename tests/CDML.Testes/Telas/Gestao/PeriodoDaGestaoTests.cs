@@ -62,4 +62,12 @@ public class PeriodoDaGestaoTests
     [InlineData(0, true, "neutra")]
     public void A_variacao_e_boa_ou_ruim_conforme_a_conta(int valor, bool subirEBom, string tipo) =>
         NumeroDaGestao.TipoDaVariacao(valor, subirEBom).Should().Be(tipo);
+
+    [Theory]
+    [InlineData("Dra. Exemplo Cora Lima", "Exemplo")]
+    [InlineData("Bento Fictício", "Bento")]
+    [InlineData("Segunda-feira", "Segunda")]
+    [InlineData("Maximilianoexemplo Souza", "Maximilia…")]
+    public void O_rotulo_do_grafico_e_curto_para_caber_no_celular(string nome, string rotulo) =>
+        NumeroDaGestao.RotuloDoGrafico(nome).Should().Be(rotulo);
 }

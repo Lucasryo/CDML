@@ -56,7 +56,7 @@
             <div class="cartao">
                 <ParteSegura Nome="O gráfico">
                     <GraficoDeBarras Grupos="top.Select(p => (IReadOnlyList<decimal?>)[p.Recebido, p.Repasse]).ToList()" Classes="ClassesDasBarras" Series="SeriesDasBarras" Dinheiro="true"
-                                     Rotulos="top.Select(p => p.Nome).ToList()" Descricao="O recebido e o repasse de cada profissional; os números estão na lista abaixo." />
+                                     Rotulos="top.Select(p => NumeroDaGestao.RotuloDoGrafico(p.Nome)).ToList()" Descricao="O recebido e o repasse de cada profissional; os números estão na lista abaixo." />
                 </ParteSegura>
                 <div class="legenda">
                     <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-1)"></span>Recebido</span>

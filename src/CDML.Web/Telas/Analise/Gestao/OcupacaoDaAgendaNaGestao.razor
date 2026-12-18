@@ -55,7 +55,7 @@
             <div class="cartao">
                 <ParteSegura Nome="O gráfico">
                     <GraficoDeBarras Grupos="graf.Select(l => (IReadOnlyList<decimal?>)[l.Ocupacao, l.TaxaDeFaltas]).ToList()" Classes="ClassesDasBarras" Series="SeriesDasBarras" Maximo="100"
-                                     Rotulos="graf.Select(l => l.Nome).ToList()" Descricao="A ocupação e a taxa de faltas de cada linha, em porcentagem; os números estão na lista abaixo." />
+                                     Rotulos="graf.Select(l => NumeroDaGestao.RotuloDoGrafico(l.Nome)).ToList()" Descricao="A ocupação e a taxa de faltas de cada linha, em porcentagem; os números estão na lista abaixo." />
                 </ParteSegura>
                 <div class="legenda">
                     <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-1)"></span>Ocupação %</span>
