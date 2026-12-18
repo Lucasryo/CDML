@@ -447,17 +447,17 @@ public sealed partial class CentralDeRelatorios(
         var numeros = new List<NumeroDoRelatorio>
         {
             new("Guias do período", guias.Count(g => g.Situacao != SituacaoDaGuia.Cancelada), TipoDaColuna.Inteiro, "pela data do atendimento, sem as canceladas"),
-            new("Glosa", ind.PercentualDeGlosa, TipoDaColuna.Percentual, ind.GuiasComRetorno == 0 ? "sem guia com retorno no período" : $"{Formatar(ind.Glosado, TipoDaColuna.Dinheiro)} de {Formatar(ind.Apresentado, TipoDaColuna.Dinheiro)}"),
+            new("Glosa", ind.PercentualDeGlosa, TipoDaColuna.Percentual, ind.GuiasComRetorno == 0 ? "sem resposta do convênio no período" : $"{Formatar(ind.Glosado, TipoDaColuna.Dinheiro)} de {Formatar(ind.Apresentado, TipoDaColuna.Dinheiro)}"),
             new("Prazo médio de pagamento", ind.PrazoRealEmDias, TipoDaColuna.Dias, "da baixa ao retorno registrado"),
         };
         return new Montado(numeros,
         [
             new TabelaDoRelatorio("Guias por situação", Colunas(("Situação", TipoDaColuna.Texto), ("Guias", TipoDaColuna.Inteiro), ("Valor", TipoDaColuna.Dinheiro)), porSituacao,
                 Linha("Total", guias.Count, guias.Sum(g => g.Valor)), "Nenhuma guia com atendimento no período."),
-            new TabelaDoRelatorio("Glosa e prazo por convênio", Colunas(("Convênio", TipoDaColuna.Texto), ("Guias com retorno", TipoDaColuna.Inteiro), ("Apresentado", TipoDaColuna.Dinheiro),
+            new TabelaDoRelatorio("Glosa e prazo por convênio", Colunas(("Convênio", TipoDaColuna.Texto), ("Guias respondidas", TipoDaColuna.Inteiro), ("Apresentado", TipoDaColuna.Dinheiro),
                     ("Glosado", TipoDaColuna.Dinheiro), ("Glosa", TipoDaColuna.Percentual), ("Prazo real", TipoDaColuna.Dias), ("Combinado", TipoDaColuna.Dias)),
                 ind.Convenios.Select(c => Linha(c.Nome, c.GuiasComRetorno, c.Apresentado, c.Glosado, c.PercentualDeGlosa, c.PrazoRealEmDias, c.PrazoCombinadoEmDias)).ToList(),
-                Linha("Total", ind.GuiasComRetorno, ind.Apresentado, ind.Glosado, ind.PercentualDeGlosa, ind.PrazoRealEmDias, null), "Nenhuma guia com retorno registrado no período."),
+                Linha("Total", ind.GuiasComRetorno, ind.Apresentado, ind.Glosado, ind.PercentualDeGlosa, ind.PrazoRealEmDias, null), "Nenhuma resposta do convênio registrada no período."),
         ], p.ProfissionalId is null ? [] : ["O profissional filtra as guias por situação; glosa e prazo são do convênio inteiro."]);
     }
 

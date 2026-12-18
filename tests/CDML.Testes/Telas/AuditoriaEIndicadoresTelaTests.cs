@@ -103,7 +103,7 @@ public class IndicadoresTelaTests : ContextoDasTelas
         t.Find("[data-periodo]").TextContent.Should().Be("De 01/11/2026 até hoje, 12/11/2026.");
         t.FindAll(".segmentado:not(.segmentado--abas) [role=tab]").Select(a => a.TextContent).Should().Equal("Semana", "Mês", "Trimestre", "Ano");
         RotulosDoTopo(t).Should().Equal("Receita sobre a meta", "Prazo real de pagamento", "Glosa");
-        t.Find("[data-numero=prazo]").TextContent.Should().Contain("31").And.Contain("do registro da guia ao retorno registrado, em 2 guias");
+        t.Find("[data-numero=prazo]").TextContent.Should().Contain("31").And.Contain("do registro da guia à resposta do convênio, em 2 guias");
         t.Find("[data-numero=glosa] [data-conta]").TextContent.Should().Be("34,5%");
         t.Find("[data-numero=glosa]").TextContent.Should().Contain($"{Formato.Dinheiro(120.75m)} de {Formato.Dinheiro(350.20m)}");
         t.Find("[data-glosa-anterior]").TextContent.Should().Be("era 54,4% em outubro");
@@ -117,7 +117,7 @@ public class IndicadoresTelaTests : ContextoDasTelas
         prazos.Select(l => l.QuerySelector("[data-prazo-real]")!.TextContent).Should().Equal("34 dias", "27 dias");
         prazos[0].TextContent.Should().Contain("30 dias").And.Contain("4 dias além do combinado");
         prazos[1].TextContent.Should().Contain("3 dias antes do combinado");
-        t.Find("[data-prazo-por-convenio]").TextContent.Should().Contain("ao retorno registrado em Guias").And.NotContain("crédito no banco");
+        t.Find("[data-prazo-por-convenio]").TextContent.Should().Contain("à resposta do convênio registrada em Guias").And.NotContain("crédito no banco");
         t.FindAll("[data-glosa-do-convenio]").Select(l => l.QuerySelector("[data-glosa-percentual]")!.TextContent).Should().Equal("50,0%", "25,0%");
         t.Find("[data-glosa-total]").TextContent.Should().Contain("34,5%");
         t.FindAll(".botao--principal").Should().BeEmpty("a tela é de leitura");
@@ -174,8 +174,12 @@ public class IndicadoresTelaTests : ContextoDasTelas
         var t = Abrir();
         AbaConvenios(t);
         t.FindAll("[data-numero=prazo] [data-sem-dado], [data-numero=glosa] [data-sem-dado]").Select(s => s.TextContent).Should().Equal("Sem dado", "Sem dado");
-        t.Find("[data-numero=glosa]").TextContent.Should().Contain("nenhuma guia com retorno no período").And.NotContain("0,0%");
-        t.Find("[data-estado=vazio]").TextContent.Should().Contain("Nenhuma guia com retorno no período").And.Contain("escolha um período maior");
+        t.Find("[data-numero=glosa]").TextContent.Should().Contain("nenhuma resposta do convênio no período").And.NotContain("0,0%");
+        t.Find("[data-estado=vazio]").TextContent.Should().Contain("Nenhuma resposta do convênio no período").And.Contain("escolha um período maior");
+        // v122 (A29): sem resposta, os atendimentos de convênio do período seguem na aba, e ela não conta zero.
+        t.FindAll("[data-atendidos-do-convenio]").Should().NotBeEmpty();
+        Abas(t).Should().NotContain("Convênios0");
+        t.Markup.Should().NotContain("com retorno");
     }
 
     [Fact]

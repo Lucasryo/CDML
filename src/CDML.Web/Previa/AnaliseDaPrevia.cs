@@ -94,7 +94,13 @@ public sealed class IndicadoresDaPrevia(BancoDaPrevia b, BancoDasGuiasDaPrevia g
                     guias.Guias.Where(g => g.Situacao != SituacaoDaGuia.Cancelada && g.RetornoEm is { } r && r >= de && r <= ate && g.BaixadaEm is not null && g.ValorBaixado is not null)
                         .Select(g => new RetornoDeGuia(g.ConvenioId, guias.ConvenioDe(g.ConvenioId).Nome, guias.ConvenioDe(g.ConvenioId).Convenio.PrazoDePagamentoEmDias, g.BaixadaEm!.Value, g.RetornoEm!.Value,
                             g.ValorBaixado!.Value, g.ValorGlosado ?? 0m)), de, ate);
-                convenios = Ler(i.Inicio, i.Fim);
+                // v122 (A29): na prévia, o atendimento de convênio é a guia fictícia do dia (com guia, então).
+                convenios = Ler(i.Inicio, i.Fim) with
+                {
+                    Atendidos = guias.Guias.Where(g => g.Situacao != SituacaoDaGuia.Cancelada && g.DataDoAtendimento >= i.Inicio && g.DataDoAtendimento <= i.Fim)
+                        .GroupBy(g => g.ConvenioId).Select(x => new AtendidosDoConvenio(x.Key, guias.ConvenioDe(x.Key).Nome, x.Count(), x.Count()))
+                        .OrderByDescending(a => a.Atendimentos).ThenBy(a => a.Nome, StringComparer.Ordinal).ToList(),
+                };
                 glosaAntes = Ler(i.AnteriorInicio, i.AnteriorFim).PercentualDeGlosa;
             }
         }

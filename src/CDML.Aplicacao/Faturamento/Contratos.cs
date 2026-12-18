@@ -595,7 +595,20 @@ public sealed record ConvenioNosIndicadores(Guid ConvenioId, string Nome, int Gu
 /// a tela mostra estado vazio, nunca zero.
 /// </summary>
 public sealed record IndicadoresDosConvenios(DateOnly De, DateOnly Ate, int GuiasComRetorno, decimal Apresentado, decimal Glosado, decimal? PercentualDeGlosa, int? PrazoRealEmDias,
-    IReadOnlyList<ConvenioNosIndicadores> Convenios);
+    IReadOnlyList<ConvenioNosIndicadores> Convenios)
+{
+    /// <summary>
+    /// v122 (A29): os atendimentos de convênio do período, com ou sem resposta do convênio (D070: atendido na agenda, pela data do
+    /// horário). A aba Convênios conta e mostra estes também: o convênio que ainda não respondeu não some.
+    /// </summary>
+    public IReadOnlyList<AtendidosDoConvenio> Atendidos { get; init; } = [];
+
+    /// <summary>Quantos convênios a aba mostra: os com atendimento no período e os com resposta, sem repetir.</summary>
+    public int ConveniosNoPeriodo => Atendidos.Select(a => a.ConvenioId).Union(Convenios.Select(c => c.ConvenioId)).Count();
+}
+
+/// <param name="ComGuia">Desses atendimentos, quantos já têm guia.</param>
+public sealed record AtendidosDoConvenio(Guid ConvenioId, string Nome, int Atendimentos, int ComGuia);
 
 // ═════════════ Cadastros do faturamento: carteirinhas e profissionais ═════════════
 
