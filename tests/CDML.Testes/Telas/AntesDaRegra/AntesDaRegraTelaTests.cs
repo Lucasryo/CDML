@@ -30,7 +30,9 @@ public class AntesDaRegraTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-linha-profissional]").Count == 2);
 
         var comRegra = t.Find("[data-linha-profissional='Dra. Exemplo Antes']");
-        comRegra.QuerySelector("[data-antes-da-regra]")!.TextContent.Should().Be("21 atendimentos de antes da regra (vale desde 07/12/2026)");
+        comRegra.QuerySelector("[data-antes-da-regra-frase]")!.TextContent.Should()
+            .Be("21 atendimentos ficam fora: são de antes de 07/12/2026, quando a regra começa a valer");
+        comRegra.QuerySelector("[data-acao=vale-desde-na-linha]")!.GetAttribute("href").Should().Contain("profissional=", "leva aos valores dela, onde o \"Vale desde\" muda");
         comRegra.QuerySelector("[data-acao=regra-na-linha]").Should().BeNull("a regra existe: não há o que cadastrar");
         comRegra.QuerySelector("[data-sem-regra]").Should().BeNull();
 

@@ -225,6 +225,10 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
             .Where(t => t.ChaveDeOrigem != null && chaves.Contains(t.ChaveDeOrigem) && t.CanceladoEm == null), ct).ConfigureAwait(false))
             .Where(t => t.Parcelas.Sum(p => p.Saldo) > 0m).Select(t => chavesDoExtra[t.ChaveDeOrigem!]).ToHashSet();
         var aDevolver = await ServicoDasDevolucoesPendentes.PorAtendimentoAsync(Dados, linhas.Select(l => l.A.Id).ToList(), ct).ConfigureAwait(false);
+        // v122: o nome do tipo de atendimento de cada linha, numa leitura só (a recepção vê qual exame está gravado).
+        var comTipo = linhas.Where(l => l.A.TipoDeAtendimentoId is not null).Select(l => l.A.TipoDeAtendimentoId!.Value).Distinct().ToList();
+        var nomesDosTipos = comTipo.Count == 0 ? [] : (await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => comTipo.Contains(t.Id))
+            .Select(t => new { t.Id, t.Nome }), ct).ConfigureAwait(false)).ToDictionary(t => t.Id, t => t.Nome);
         var hoje = Hoje;
         // B55: o particular com pacote ativo que cobre não é "a receber" (a regra única PacoteQueCobre).
         var semPagar = linhas.Where(l => l.A.ConvenioId == null && !pagos.Contains(l.A.Id)).Select(l => l.A).ToList();
@@ -250,6 +254,7 @@ public abstract class BaseDaRecepcao(IDadosDoFinanceiro dados, IUsuarioAtual usu
                     RecebimentoId = recebimentos.Where(r => r.AgendamentoId == a.Id).OrderByDescending(r => r.RecebidoEm).Select(r => (Guid?)r.Id).FirstOrDefault(),
                     ValorAReceber = saldos.TryGetValue(a.Id, out var saldo) && saldo > 0m ? saldo : null,
                     SemTipo = a.TipoDeAtendimentoId is null,
+                    Atendimento = a.TipoDeAtendimentoId is { } tipo ? nomesDosTipos.GetValueOrDefault(tipo) : null,
                     SemConta = a.ConvenioId is null && !comConta.Contains(a.Id),
                     SemPreco = semPreco.Contains(a.Id),
                     ADevolver = aDevolver.TryGetValue(a.Id, out var devolver) ? devolver : null,

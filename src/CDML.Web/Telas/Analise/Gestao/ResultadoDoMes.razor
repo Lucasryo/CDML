@@ -1,0 +1,149 @@
+@page "/gestao/resultado"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(G.VerResultado + "&" + Fin.Ver)]
+@using CDML.Aplicacao.Analise.Gestao
+@using G = CDML.Aplicacao.Gestao.PermissoesDaGestao
+@using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject IResultadoEProjecao Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<ResultadoDoMes> Log
+@* Gestão › Resultado e projeção › Resultado do mês (v122): o que entrou, os repasses pagos, as demais contas pagas e o que sobrou,
+   pelo caixa, ao lado do período anterior. A conta é a do Fluxo de caixa (a regra única do "Entrou"; um teste de banco compara).
+   Cada linha abre o detalhe em pop-out grande (de onde veio, nas duas colunas). Tela de leitura: a ação é imprimir. *@
+
+<PageTitle>Resultado do mês · CDML</PageTitle>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Resultado do mês</h1>
+        <AjudaDaTela Tela="Resultado do mês" Serve="Mostra o que entrou, o que saiu em repasses e contas e o que sobrou, ao lado do período anterior." Termos="Termos" />
+    </div>
+    <Botao Icone="arquivo" OnClick="() => _folha = true" Desabilitado="@(_leitura.Dado is null)" data-acao="imprimir-resultado">Imprimir</Botao>
+</header>
+<PortaComVisoes Grupo="PortasDaAnaliseEGestao.ResultadoEProjecao" Ativa="resultado" />
+<FiltroDaGestaoNaTela Id="resultado" Hoje="Relogio.Hoje" FiltroChanged="TrocarAsync" />
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando o resultado…</p>
+        <FaixaDeIndicadores Rotulo="Números do resultado">@foreach (var r in Contas) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="grafico" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar o resultado" OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    case EstadoDaLeitura.Vazio:
+        <EstadoVazio Titulo="Nada entrou nem saiu" Texto="@($"Em {RotuloDoPeriodo} e no período anterior não há recebimento, repasse pago nem conta paga.")" Icone="dinheiro" data-gestao-vazio />
+        break;
+    default:
+        var d = _leitura.Dado!;
+        var linhas = Linhas(d);
+        <FaixaDeIndicadores Rotulo="Números do resultado">
+            @for (var k = 0; k < linhas.Count; k++)
+            {
+                var l = linhas[k];
+                <Indicador Rotulo="@l.Conta" Indice="k" Apoio="@($"{RotuloDoAnterior}: {Formato.Dinheiro(l.Anterior)}")" data-numero="@l.Chave">
+                    <ChildContent><Valor Quantia="l.Atual" Contar="true" ComSinal="@(l.Chave == "sobra")" /></ChildContent>
+                    <Variacao>@if (RegrasDaGestao.Variacao(l.Atual, l.Anterior) is { } v) {<Variacao Texto="@NumeroDaGestao.Variacao(v)" Tipo="@NumeroDaGestao.TipoDaVariacao(v, l.SubirEBom)" />}</Variacao>
+                </Indicador>
+            }
+        </FaixaDeIndicadores>
+        <div class="cartao">
+            <ParteSegura Nome="O gráfico">
+                <GraficoDeBarras Grupos="linhas.Take(3).Select(l => (IReadOnlyList<decimal?>)[l.Anterior, l.Atual]).ToList()" Classes="ClassesDasBarras" Series="@([RotuloDoAnterior, RotuloDoPeriodo])"
+                                 Dinheiro="true" Rotulos="linhas.Take(3).Select(l => l.Conta).ToList()" Descricao="O que entrou, os repasses e as contas pagas, no período e no anterior; os números estão na tabela abaixo." />
+            </ParteSegura>
+            <div class="legenda">
+                <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-previsto)"></span>@RotuloDoAnterior</span>
+                <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-1)"></span>@RotuloDoPeriodo</span>
+            </div>
+        </div>
+        <TabelaExtrato TItem="ContaDoResultado" Itens="linhas" Chave="l => l.Chave" Legenda="@($"Resultado de {RotuloDoPeriodo} comparado a {RotuloDoAnterior}")" Paginada="false"
+                       DetalheGrande="true" RotuloDoDetalhe="De onde veio" TituloDoDetalhe="@(l => l.Conta)" AtributosDaLinha="@(l => new Dictionary<string, object> { ["data-conta"] = l.Chave })">
+            <Cabecalho><th scope="col">Conta</th><th scope="col" class="num">@RotuloDoPeriodo</th><th scope="col" class="num">@RotuloDoAnterior</th><th scope="col" class="num">Variação</th></Cabecalho>
+            <Linha Context="l">
+                <td data-rotulo="Conta">@if (l.Chave == "sobra") {<strong>@l.Conta</strong>} else {@l.Conta}</td>
+                <td class="num" data-rotulo="@RotuloDoPeriodo"><Valor Quantia="l.Atual" ComSinal="@(l.Chave == "sobra")" /></td>
+                <td class="num" data-rotulo="@RotuloDoAnterior"><Valor Quantia="l.Anterior" ComSinal="@(l.Chave == "sobra")" /></td>
+                <td class="num" data-rotulo="Variação">@if (RegrasDaGestao.Variacao(l.Atual, l.Anterior) is { } v) {<Variacao Texto="@NumeroDaGestao.Variacao(v)" Tipo="@NumeroDaGestao.TipoDaVariacao(v, l.SubirEBom)" />} else {<span class="suave">–</span>}</td>
+            </Linha>
+            <Detalhe Context="l">
+                <div class="detalhe-grande__colunas" data-detalhe-conta="@l.Chave">
+                    @foreach (var (rotulo, partes, total) in new[] { (RotuloDoPeriodo, l.PartesAtual, l.Atual), (RotuloDoAnterior, l.PartesAnterior, l.Anterior) })
+                    {
+                        <section class="detalhe-grande__bloco pilha g-8">
+                            <h3 class="detalhe-grande__titulo">@rotulo</h3>
+                            @if (partes.Count == 0)
+                            {
+                                <p class="suave">@(l.Chave == "sobra" ? "O que entrou menos o que saiu." : "Nada neste período.")</p>
+                            }
+                            else
+                            {
+                                <dl class="dados">@foreach (var p in partes) {<dt>@p.Nome</dt><dd class="num">@Formato.Dinheiro(p.Valor)</dd>}</dl>
+                            }
+                            <p class="linha g-8"><span class="cresce">Total</span><Valor Quantia="total" ComSinal="@(l.Chave == "sobra")" Tamanho="medio" /></p>
+                        </section>
+                    }
+                </div>
+            </Detalhe>
+        </TabelaExtrato>
+        <FolhaDaGestao Id="resultado" Aberto="_folha" OnFechar="() => _folha = false" Titulo="Resultado do mês" Periodo="@RotuloDoPeriodo" Agora="Relogio.Agora"
+                       Apoio="@($"Comparado a {RotuloDoAnterior}. Pelo caixa: o que entrou e o que foi pago no período.")">
+            <table class="demonstrativo__tabela" data-folha-resultado>
+                <thead><tr><th scope="col">Conta</th><th scope="col" class="num">@RotuloDoPeriodo</th><th scope="col" class="num">@RotuloDoAnterior</th></tr></thead>
+                <tbody>
+                    @foreach (var l in linhas)
+                    {
+                        <tr><td>@l.Conta</td><td class="num">@Formato.Dinheiro(l.Atual)</td><td class="num">@Formato.Dinheiro(l.Anterior)</td></tr>
+                        @foreach (var p in l.PartesAtual) {<tr class="suave"><td>&nbsp;&nbsp;@p.Nome</td><td class="num">@Formato.Dinheiro(p.Valor)</td><td></td></tr>}
+                    }
+                </tbody>
+            </table>
+        </FolhaDaGestao>
+        break;
+}
+
+@code {
+    private static readonly IReadOnlyList<string> Contas = ["Recebido", "Repasses pagos", "Contas pagas", "Sobra"];
+    private static readonly IReadOnlyList<string> ClassesDasBarras = ["grafico__barra--prev", "grafico__barra"];
+
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Recebido", "o que entrou no caixa no período: balcão, contas recebidas e guias pagas; transferência entre contas não conta."),
+        new("Repasses pagos", "o que foi pago aos profissionais no período."),
+        new("Contas pagas", "as demais contas pagas no período, por categoria."),
+        new("Sobra", "o recebido menos os repasses e as contas pagas."),
+        new("Período anterior", "o mês anterior; em \"Este mês\", o mês anterior até o mesmo dia; num intervalo escolhido, os mesmos dias logo antes."),
+    ];
+
+    private readonly Leitura<ResultadoDaGestao> _leitura = new();
+    private FiltroDaGestao _filtro = null!;
+    private bool _folha;
+
+    private string RotuloDoPeriodo => PeriodoDaGestao.Rotulo(_filtro.Inicio, _filtro.Fim, Relogio.Hoje);
+    private string RotuloDoAnterior => _leitura.Dado is { } d ? PeriodoDaGestao.RotuloDoAnterior(d.Anterior.Inicio, d.Anterior.Fim) : "Anterior";
+
+    protected override Task OnInitializedAsync()
+    {
+        _filtro = FiltroDaGestaoNaTela.Inicial(Relogio.Hoje);
+        return CarregarAsync();
+    }
+
+    private Task TrocarAsync(FiltroDaGestao filtro) { _filtro = filtro; return CarregarAsync(); }
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.ResultadoAsync(_filtro.Inicio, _filtro.Fim, ct), Vazio, () => Relogio.Agora,
+        ex => Log.LogError(ex, "Gestão, resultado do mês: leitura falhou"));
+
+    private static bool Vazio(ResultadoDaGestao r) => r.Atual.Recebido == 0 && r.Atual.Saiu == 0 && r.Anterior.Recebido == 0 && r.Anterior.Saiu == 0;
+
+    /// <summary>As quatro linhas da tela, na ordem da conta: recebido − repasses − contas pagas = sobra.</summary>
+    private static List<ContaDoResultado> Linhas(ResultadoDaGestao r) =>
+    [
+        new("recebido", "Recebido", r.Atual.Recebido, r.Anterior.Recebido, true, r.Atual.RecebidoPorCategoria, r.Anterior.RecebidoPorCategoria),
+        new("repasses", "Repasses pagos", r.Atual.Repasses, r.Anterior.Repasses, false, r.Atual.RepassesPorProfissional, r.Anterior.RepassesPorProfissional),
+        new("contas", "Contas pagas", r.Atual.ContasPagas, r.Anterior.ContasPagas, false, r.Atual.ContasPorCategoria, r.Anterior.ContasPorCategoria),
+        new("sobra", "Sobra", r.Atual.Sobra, r.Anterior.Sobra, true, [], []),
+    ];
+
+    private sealed record ContaDoResultado(string Chave, string Conta, decimal Atual, decimal Anterior, bool SubirEBom,
+        IReadOnlyList<ParteDoResultado> PartesAtual, IReadOnlyList<ParteDoResultado> PartesAnterior);
+}

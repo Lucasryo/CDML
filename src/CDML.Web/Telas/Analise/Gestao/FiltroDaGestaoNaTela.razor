@@ -1,0 +1,68 @@
+@using CDML.Aplicacao.Analise.Gestao
+@using CDML.Aplicacao.Analise.Relatorios
+@* O filtro das telas da gestão (v122): o período (Hoje, Este mês, Mês anterior, Escolher, com De e Até) e, quando a tela recorta
+   por profissional, o profissional ("A clínica" = todos). Só devolve o filtro pronto: datas erradas ficam com a frase junto do
+   campo "Até" e a tela continua no último período certo. A conta do período mora em PeriodoDaGestao (com teste). *@
+<div class="gestao-filtro" data-gestao-filtro>
+    <EscolhaDaGestao Rotulo="Período" Id="@($"{Id}-periodo")" Opcoes="PeriodoDaGestao.Opcoes" Valor="@_escolha" ValorChanged="EscolherAsync" />
+    @if (_escolha == PeriodoDaGestao.Escolher)
+    {
+        <div class="gestao-filtro__datas">
+            <CampoData Rotulo="De" Id="@($"{Id}-de")" Valor="_de" ValorChanged="DeAsync" />
+            <CampoData Rotulo="Até" Id="@($"{Id}-ate")" Valor="_ate" ValorChanged="AteAsync" Erro="@PeriodoDaGestao.ErroDoIntervalo(_de, _ate)" />
+        </div>
+    }
+    @if (Profissionais is { Count: > 0 })
+    {
+        <CampoEscolha Rotulo="Profissional" Id="@($"{Id}-profissional")" Opcoes="_profissionais" Valor="@(_profissional?.ToString() ?? Todos)" ValorChanged="ProfissionalAsync"
+                      Classe="gestao-filtro__profissional" />
+    }
+</div>
+
+@code {
+    private const string Todos = "clinica";
+
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public DateOnly Hoje { get; set; }
+
+    /// <summary>Os profissionais do filtro; nulo ou vazio, a tela é da clínica inteira e o campo não aparece.</summary>
+    [Parameter] public IReadOnlyList<OpcaoDoRelatorio>? Profissionais { get; set; }
+
+    [Parameter] public EventCallback<FiltroDaGestao> FiltroChanged { get; set; }
+
+    private string _escolha = PeriodoDaGestao.Mes;
+    private DateOnly? _de, _ate;
+    private Guid? _profissional;
+    private IReadOnlyList<OpcaoDeEscolha> _profissionais = [];
+
+    /// <summary>O filtro com que toda tela da gestão abre: este mês, a clínica inteira.</summary>
+    public static FiltroDaGestao Inicial(DateOnly hoje) => new(new DateOnly(hoje.Year, hoje.Month, 1), hoje);
+
+    protected override void OnParametersSet() =>
+        _profissionais = [new(Todos, "A clínica", "todos os profissionais"), .. (Profissionais ?? []).Select(p => new OpcaoDeEscolha(p.Id.ToString(), p.Nome))];
+
+    private Task EscolherAsync(string escolha)
+    {
+        _escolha = escolha;
+        if (escolha == PeriodoDaGestao.Escolher)
+        {
+            _de ??= new DateOnly(Hoje.Year, Hoje.Month, 1);
+            _ate ??= Hoje;
+        }
+
+        return AvisarAsync();
+    }
+
+    private Task DeAsync(DateOnly? de) { _de = de; return AvisarAsync(); }
+    private Task AteAsync(DateOnly? ate) { _ate = ate; return AvisarAsync(); }
+
+    private Task ProfissionalAsync(string? valor)
+    {
+        _profissional = Guid.TryParse(valor, out var id) ? id : null;
+        return AvisarAsync();
+    }
+
+    private Task AvisarAsync() => PeriodoDaGestao.Intervalo(_escolha, Hoje, _de, _ate) is { } i
+        ? FiltroChanged.InvokeAsync(new FiltroDaGestao(i.Inicio, i.Fim, _profissional))
+        : Task.CompletedTask;
+}

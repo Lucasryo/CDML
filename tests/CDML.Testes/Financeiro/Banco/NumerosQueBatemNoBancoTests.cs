@@ -1,3 +1,5 @@
+using CDML.Aplicacao.Analise.Gestao;
+using CDML.Aplicacao.Analise.Metas;
 using CDML.Aplicacao.Analise.Relatorios;
 using CDML.Aplicacao.Financeiro;
 using CDML.Aplicacao.Financeiro.Particular;
@@ -99,6 +101,15 @@ public class NumerosQueBatemNoBancoTests
         var mes = await a.Servico<ICentralDeRelatorios>().GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30)));
         Numero(mes, "Recebido").Should().Be(1050m);
 
+        // 4b. v122 (A3/A30, regra 13): o "Recebido no mês" é UMA leitura. Indicadores (e a receita sobre a meta), Resultado da Gestão,
+        // RDO e Metas da clínica dão o mesmo número; nenhuma tabela do RDO precisa de linha de ajuste quando o caixa e o balcão batem.
+        var novembro = (Inicio: new DateOnly(2026, 11, 1), Fim: new DateOnly(2026, 11, 30));
+        (await a.Servico<ILeiturasDoPainel>().SerieAsync(novembro.Inicio, novembro.Fim)).TotalRecebido.Should().Be(1050m, "o Entrou dos Indicadores e da meta");
+        (await a.Servico<IResultadoEProjecao>().ResultadoAsync(novembro.Inicio, novembro.Fim)).Atual.Recebido.Should().Be(1050m, "o Recebido do Resultado da Gestão");
+        var metas = await a.Servico<IMetasDaClinica>().PainelAsync();
+        metas.Linhas.Single(l => l.Indicador == IndicadorDaMeta.Receita).Atual.Should().Be(1050m, "as Metas da clínica leem o Recebido do RDO");
+        mes.Tabelas.SelectMany(t => t.Linhas).Select(l => l[0] as string).Should().NotContain(s => s != null && s.StartsWith("Ajustes do caixa"));
+
         // 5. O dinheiro nas contas: a gaveta mexeu 50 (o saldo do dinheiro na tela); o banco, o PIX e os cartões.
         var banco = a.Banco();
         (await banco.Set<Movimento>().Where(m => m.ContaFinanceiraId == c.Gaveta).SumAsync(m => m.Valor)).Should().Be(es.PorForma.Single(f => f.Forma == FormaNoBalcao.Dinheiro).Saldo);
@@ -111,6 +122,22 @@ public class NumerosQueBatemNoBancoTests
         a.Usuario.Entrar("Joana Recepção", DaRecepcao, Guid.NewGuid());
         (await balcao.CobrancaAsync(ag16))!.EmAberto.Should().Be(200m);
         (await balcao.CobrancaAsync(ag14))!.EmAberto.Should().Be(350m);
+
+        // 7. Prova negativa (A3/A30): o caixa registra o débito em outro dia que o comprovante. O Recebido continua o do caixa (o dos
+        // Indicadores) e a diferença aparece com nome em cada tabela, que fecha com o total; antes, o RDO somava o comprovante.
+        a.Usuario.EntrarComoGestor();
+        var doDebito = await banco.Set<RecebimentoNoBalcao>().SelectMany(r => r.Partes).Where(p => p.Forma == FormaNoBalcao.CartaoDeDebito).Select(p => p.MovimentoId).SingleAsync();
+        await banco.Set<Movimento>().Where(m => m.Id == doDebito).ExecuteUpdateAsync(u => u.SetProperty(m => m.Data, Hoje.AddDays(-1)));
+        var torto = await a.Servico<ICentralDeRelatorios>().GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, Hoje, Hoje));
+        Numero(torto, "Recebido").Should().Be(750m, "o caixa não registrou o débito hoje");
+        torto.Numeros.Single(n => n.Rotulo == "Recebido").Apoio.Should().EndWith("− R$ 300,00 de ajustes do caixa");
+        foreach (var titulo in new[] { "Recebimentos por forma", "Recebimentos × antecipações" })
+        {
+            var t = Tabela(torto, titulo);
+            Dia(t, "Ajustes do caixa").Should().Be(-300m, titulo);
+        }
+
+        torto.Ponte.Should().Contain("− ajustes do caixa R$ 300,00");
     }
 
     private static decimal? Numero(RelatorioPronto r, string rotulo) =>

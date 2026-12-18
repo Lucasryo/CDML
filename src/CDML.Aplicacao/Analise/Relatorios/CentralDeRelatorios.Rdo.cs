@@ -48,7 +48,7 @@ public sealed partial class CentralDeRelatorios
 
     /// <summary>Um recorte do período (o dia ou o acumulado): os horários, as linhas do balcão e a oferta da grade.</summary>
     private sealed class Corte(DateOnly de, DateOnly ate, List<HorarioDoRdo> horarios, List<EntradaOuSaida> linhas, int ofertados, int bloqueados,
-        int ocupadosNaGrade, IReadOnlyDictionary<Guid, AtendimentoDoRecebimento> atendimentos)
+        int ocupadosNaGrade, IReadOnlyDictionary<Guid, AtendimentoDoRecebimento> atendimentos, decimal? entrouNoCaixa = null)
     {
         public DateOnly De => de;
         public DateOnly Ate => ate;
@@ -73,7 +73,17 @@ public sealed partial class CentralDeRelatorios
         public int Faltas => NaoCancelados.Count(h => RegraDosAtendimentos.Falta(h.A.Situacao));
         public decimal Faturado => Realizados.Sum(h => h.Faturado ?? 0m);
         public decimal AReceber => Realizados.Sum(h => h.Previsao?.AReceber ?? 0m);
-        public decimal Recebido => LeituraDasEntradasESaidas.Totais(Linhas.Select(l => l.Lancamento)).Entrou;
+        /// <summary>
+        /// v122 (A3/A30): sem filtro, o Recebido é a regra única do "Entrou" (<see cref="BaseDeLeitura.EntrouNoPeriodo"/>), a mesma dos
+        /// Indicadores, do Início e da Gestão; as Metas leem este número. Com filtro, é o dinheiro dos atendimentos do filtro (as linhas).
+        /// </summary>
+        public decimal Recebido => entrouNoCaixa ?? RecebidoNasLinhas;
+
+        /// <summary>O balcão mais o fora do balcão, linha a linha (a soma das formas na tabela "Recebimentos por forma").</summary>
+        public decimal RecebidoNasLinhas => LeituraDasEntradasESaidas.Totais(Linhas.Select(l => l.Lancamento)).Entrou;
+
+        /// <summary>O que o caixa registrou e as linhas não explicam (ajuste de forma, devolução, lançamento sem par): fica à vista, nunca some.</summary>
+        public decimal DiferencaDoCaixa => Recebido - RecebidoNasLinhas;
         public decimal Saiu => LeituraDasEntradasESaidas.Totais(Linhas.Select(l => l.Lancamento)).Saiu;
         public int Divisor => Realizados.Count(h => h.NoDivisor);
 
@@ -102,8 +112,19 @@ public sealed partial class CentralDeRelatorios
     /// <summary>Ticket médio (Chefe, 26/11/2026): o faturado dos realizados com valor maior que zero ÷ quantos são; sem nenhum, sem dado.</summary>
     private static decimal? TicketDe(IEnumerable<HorarioDoRdo> realizados)
     {
-        var comValor = realizados.Where(h => h.NoDivisor).ToList();
-        return comValor.Count == 0 ? null : Math.Round(comValor.Sum(h => h.Faturado ?? 0m) / comValor.Count, 2, MidpointRounding.AwayFromZero);
+        // v122: a regra mora em RegrasDaGestao.Ticket (o ranking da gestão usa a mesma).
+        return CDML.Aplicacao.Analise.Gestao.RegrasDaGestao.Ticket(realizados.Where(h => h.Realizado).Select(h => (h.Faturado, h.Modalidade == ModalidadeSessaoDePacote)));
+    }
+
+    /// <summary>A linha que fecha a tabela de formas com o Recebido quando o caixa e as linhas do balcão não batem (v122, A3/A30).</summary>
+    private const string RotuloDaDiferenca = "Ajustes do caixa (registrados no caixa sem linha no balcão)";
+
+    /// <summary>Q15 (07/12): o Recebido se divide em "no balcão" e "fora do balcão"; v122: a diferença do caixa, se houver, é a terceira parte.</summary>
+    private static string TextoDoRecebido(Corte c)
+    {
+        var texto = $"{Dinheiro(c.RecebidoDe(l => !l.ForaDoBalcao))} no balcão + {Dinheiro(c.RecebidoDe(l => l.ForaDoBalcao))} fora do balcão";
+        if (c.DiferencaDoCaixa == 0m) return texto;
+        return $"{texto} {(c.DiferencaDoCaixa > 0 ? "+" : "−")} {Dinheiro(Math.Abs(c.DiferencaDoCaixa))} de ajustes do caixa";
     }
 
     private static decimal Sinal(EntradaOuSaida l) => l.Lancamento.Tipo == TipoDoLancamentoDoDia.Estorno ? -l.Lancamento.Valor : l.Lancamento.Valor;
@@ -140,6 +161,9 @@ public sealed partial class CentralDeRelatorios
             return new HorarioDoRdo(a, prev, modalidade, segmento, RegraDosAtendimentos.Atendido(a.Situacao) && primeiroAtendimento.TryGetValue(a.PacienteId, out var pr) && pr == a.Id, origem);
         }).ToList();
 
+        // v122 (A3/A30): o "Entrou" de cada dia pela regra única, para o Recebido sem filtro bater com os Indicadores e a Gestão.
+        var entrouPorDia = (await Dados.ListarAsync(BaseDeLeitura.EntrouNoPeriodo(Dados.Ler<Movimento>(), carga.Inicio, carga.Fim)
+            .GroupBy(m => m.Data).Select(g => new { Data = g.Key, Valor = g.Sum(m => m.Valor) }), ct).ConfigureAwait(false)).ToDictionary(x => x.Data, x => x.Valor);
         var linhas = await LeituraDasEntradasESaidas.DoPeriodoAsync(Dados, carga.Inicio, carga.Fim, ct).ConfigureAwait(false);
         linhas.AddRange(await EntradasForaDoBalcaoAsync(carga.Inicio, carga.Fim, ct).ConfigureAwait(false));
         // O desconto de 100% não deixa linha de entrada: o atendimento dele também entra na leitura.
@@ -174,7 +198,7 @@ public sealed partial class CentralDeRelatorios
         Corte Cortar(DateOnly de, DateOnly ate) => new(de, ate, horarios.Where(h => h.A.Data >= de && h.A.Data <= ate).ToList(),
             linhas.Where(l => l.Data >= de && l.Data <= ate).ToList(),
             ofertados.Where(k => k.Key.Dia >= de && k.Key.Dia <= ate).Sum(k => k.Value), bloqueados.Where(k => k.Key.Dia >= de && k.Key.Dia <= ate).Sum(k => k.Value),
-            OcupadosNaGrade(de, ate), atendimentos);
+            OcupadosNaGrade(de, ate), atendimentos, filtrado ? null : entrouPorDia.Where(x => x.Key >= de && x.Key <= ate).Sum(x => x.Value));
         var periodo = Cortar(p.Inicio, p.Fim);
         var d = Cortar(dia, dia);
         var acc = Cortar(desde, dia);
@@ -194,7 +218,7 @@ public sealed partial class CentralDeRelatorios
             new("Faturado", periodo.Faturado, TipoDaColuna.Dinheiro, semValor > 0 ? Quantos(semValor, "atendimento sem valor", "atendimentos sem valor") : umDia ? $"{Dinheiro(acc.Faturado)} no mês até o dia" : "dos atendimentos realizados"),
             // Q15 (Chefe, 07/12/2026): o Recebido se divide em "no balcão" (o "Entrou no balcão" de Entradas e saídas) e "fora do balcão"
             // (Contas a receber, convênio, outra receita); as duas partes somam o total.
-            new("Recebido", periodo.Recebido, TipoDaColuna.Dinheiro, $"{Dinheiro(periodo.RecebidoDe(l => !l.ForaDoBalcao))} no balcão + {Dinheiro(periodo.RecebidoDe(l => l.ForaDoBalcao))} fora do balcão"),
+            new("Recebido", periodo.Recebido, TipoDaColuna.Dinheiro, TextoDoRecebido(periodo)),
             new("A receber", periodo.AReceber, TipoDaColuna.Dinheiro, "dos atendimentos realizados, inclui quem saiu sem pagar"),
             new("Ticket médio", periodo.Ticket, TipoDaColuna.Dinheiro, periodo.Divisor == 0 ? "sem atendimento com valor" : TextoDoTicket(periodo)),
             new("Espera média", espera, TipoDaColuna.Minutos, "da chegada ao início do atendimento"),
@@ -225,6 +249,11 @@ public sealed partial class CentralDeRelatorios
             Pct(acc.RecebidoDe(l => Da(l, f)), acc.Recebido))).ToList();
         porForma.Add(Linha("Outras formas (transferência, boleto, sem forma)", d.RecebidoDe(l => l.OutraForma), acc.RecebidoDe(l => l.OutraForma),
             Pct(acc.RecebidoDe(l => l.OutraForma), acc.Recebido)));
+        if (d.DiferencaDoCaixa != 0m || acc.DiferencaDoCaixa != 0m)
+        {
+            porForma.Add(Linha(RotuloDaDiferenca, d.DiferencaDoCaixa, acc.DiferencaDoCaixa, Pct(acc.DiferencaDoCaixa, acc.Recebido)));
+        }
+
         porForma.Add(Linha("Convênio a faturar", ConvenioAFaturar(d), ConvenioAFaturar(acc), null));
         tabelas.Add(new TabelaDoRelatorio("Recebimentos por forma", [new ColunaDoRelatorio("Forma"), .. colunasValor], porForma,
             Linha("Total recebido", d.Recebido, acc.Recebido, acc.Recebido == 0 ? null : 100m)));
@@ -320,6 +349,11 @@ public sealed partial class CentralDeRelatorios
             producao.Add(DoProfissional("Outras entradas (sem atendimento)", _ => false, (_, l) => l.AgendamentoId is null && l.ForaDoBalcao));
         }
 
+        if (d.DiferencaDoCaixa != 0m || acc.DiferencaDoCaixa != 0m)
+        {
+            producao.Add(Linha(RotuloDaDiferenca, null, null, d.DiferencaDoCaixa, null, null, null, acc.DiferencaDoCaixa, null));
+        }
+
         tabelas.Add(new TabelaDoRelatorio("Produção por profissional",
             Colunas(("Profissional", TipoDaColuna.Texto), ("Dia: atendimentos", TipoDaColuna.Inteiro), ("Dia: produzido", TipoDaColuna.Dinheiro), ("Dia: recebido", TipoDaColuna.Dinheiro),
                 ("Dia: ticket", TipoDaColuna.Dinheiro), ("Acumulado: atendimentos", TipoDaColuna.Inteiro), ("Acumulado: produzido", TipoDaColuna.Dinheiro),
@@ -333,13 +367,20 @@ public sealed partial class CentralDeRelatorios
         decimal DeAntes(Corte c) => c.RecebidoDe(l => c.Atendimento(l) is { } a ? a.Data < c.De : l.ForaDoBalcao);
         decimal AoMarcar(Corte c) => c.RecebidoDe(l => c.Atendimento(l) is { } a && a.Data > c.Ate);
         decimal Pacotes(Corte c) => c.RecebidoDe(l => l.AgendamentoId is null && !l.ForaDoBalcao);
-        tabelas.Add(new TabelaDoRelatorio("Recebimentos × antecipações", [new ColunaDoRelatorio("Item"), .. colunasValor],
+        List<IReadOnlyList<object?>> antecipacoes =
         [
             Linha("Recebido de atendimentos do próprio período", DoProprioPeriodo(d), DoProprioPeriodo(acc), Pct(DoProprioPeriodo(acc), acc.Recebido)),
             Linha("Recebido de dias anteriores (atendimentos passados e contas a receber)", DeAntes(d), DeAntes(acc), Pct(DeAntes(acc), acc.Recebido)),
             Linha("Antecipado: pago ao marcar (atendimento futuro)", AoMarcar(d), AoMarcar(acc), Pct(AoMarcar(acc), acc.Recebido)),
             Linha("Antecipado: pacotes vendidos", Pacotes(d), Pacotes(acc), Pct(Pacotes(acc), acc.Recebido)),
-        ], Linha("Total recebido", d.Recebido, acc.Recebido, acc.Recebido == 0 ? null : 100m)));
+        ];
+        if (d.DiferencaDoCaixa != 0m || acc.DiferencaDoCaixa != 0m)
+        {
+            antecipacoes.Add(Linha(RotuloDaDiferenca, d.DiferencaDoCaixa, acc.DiferencaDoCaixa, Pct(acc.DiferencaDoCaixa, acc.Recebido)));
+        }
+
+        tabelas.Add(new TabelaDoRelatorio("Recebimentos × antecipações", [new ColunaDoRelatorio("Item"), .. colunasValor], antecipacoes,
+            Linha("Total recebido", d.Recebido, acc.Recebido, acc.Recebido == 0 ? null : 100m)));
 
         // Bloco 11. Saídas do balcão e a receber do período (quem saiu sem pagar).
         var saidas = periodo.Linhas.Where(l => l.Lancamento.Tipo == TipoDoLancamentoDoDia.Saida && l.Lancamento.Situacao != SituacaoDoLancamento.Estornado)
@@ -403,12 +444,13 @@ public sealed partial class CentralDeRelatorios
         var realizados = c.Realizados.Select(h => h.A.Id).ToHashSet();
         var dosRealizados = c.RecebidoDe(l => l.AgendamentoId is { } id && realizados.Contains(id));
         var naoFinalizados = doProprioPeriodo - dosRealizados;
-        var outros = c.Recebido - (dosRealizados + naoFinalizados + deAntes + antecipado);
+        var outros = c.Recebido - c.DiferencaDoCaixa - (dosRealizados + naoFinalizados + deAntes + antecipado);
         static string Termo(string rotulo, decimal valor) => valor < 0 ? $" − {rotulo} {Dinheiro(-valor)}" : $" + {rotulo} {Dinheiro(valor)}";
         return $"Recebido {Dinheiro(c.Recebido)} = Faturado {Dinheiro(c.Faturado)}" 
             + (c.Faturado - dosRealizados is var semEntrada && semEntrada >= 0 ? $" − faturado sem entrada no período {Dinheiro(semEntrada)}" : Termo("pago além do faturado pelos finalizados", -semEntrada))
             + Termo("pago de quem ainda não finalizou", naoFinalizados) + Termo("recebido de dias anteriores", deAntes) + Termo("antecipado (ao marcar e pacotes)", antecipado)
             + (outros == 0 ? string.Empty : Termo("outras entradas", outros))
+            + (c.DiferencaDoCaixa == 0 ? string.Empty : Termo("ajustes do caixa", c.DiferencaDoCaixa))
             + (estornos == 0 ? "." : $" (estornos e devoluções do período, {Dinheiro(estornos)}, já descontados).");
     }
 
@@ -542,7 +584,7 @@ public sealed partial class CentralDeRelatorios
         return civis.ToDictionary(c => c.Id, c => Paciente.NomeParaChamar(c.Nome, sociais.GetValueOrDefault(c.Id)));
     }
 
-    private static decimal? Pct(decimal parte, decimal todo) => todo == 0 ? null : Math.Round(parte * 100m / todo, 1, MidpointRounding.AwayFromZero);
+    private static decimal? Pct(decimal parte, decimal todo) => CDML.Aplicacao.Analise.Gestao.RegrasDaGestao.Percentual(parte, todo);
 
     private static string Hora(DateTimeOffset em, bool umDia)
     {

@@ -84,13 +84,13 @@ public sealed class TabelaDoRepasseDaPrevia : ITabelaDoRepasseNaTela
             if (coluna is null || (tipo is null && pedido.Linha != LinhaDoRepasse.Geral)) return ResultadoDaAcao.Recusado("Este valor não se muda aqui: recarregue a tabela.");
             try
             {
-                var (_, nova) = M.Mudar(_regras, pedido.ProfissionalId, tipo, coluna, pedido.Texto, _relogio.Hoje, Usuaria, _relogio.Agora);
+                var (_, nova) = M.Mudar(_regras, pedido.ProfissionalId, tipo, coluna, pedido.Texto, M.ValeDesde(pedido.ValeDesde, _relogio.Hoje), Usuaria, _relogio.Agora);
                 if (nova is not null) _regras.Add(nova);
                 return ResultadoDaAcao.Feito(TabelaDoRepasseSobreOMotor.Gravado);
             }
             catch (RegraVioladaException e)
             {
-                return CadastrosDoFaturamentoDaPrevia.Erro("Valor", e.Message);
+                return CadastrosDoFaturamentoDaPrevia.Erro(e.Campo == "valeDesde" ? "ValeDesde" : "Valor", e.Message);
             }
         }
     }

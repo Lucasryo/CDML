@@ -79,6 +79,8 @@ public static class RegistroDosRelatorios
         servicos.AddScoped<ICentralDeRelatorios, CentralDeRelatorios>();
         servicos.AddScoped<CDML.Aplicacao.Analise.Radar.IRadarDoDia, CentralDeRelatorios>();   // v111: o Radar do dia usa as leituras do RDO
         servicos.AddScoped<CDML.Aplicacao.Analise.Radar.IMesQueVemAi, CentralDeRelatorios>();   // v111: O mês que vem aí
+        servicos.AddScoped<CDML.Aplicacao.Analise.Gestao.IResultadoEProjecao, CentralDeRelatorios>();   // v122: Gestão › Resultado e projeção
+        servicos.AddScoped<CDML.Aplicacao.Analise.Gestao.IProducaoEAgenda, CentralDeRelatorios>();   // v122: Gestão › Produção e agenda
         // v115: o resumo do dia da gestão lê a central (agenda, receita prevista e o Recebido do Radar); as glosas com prazo e os
         // repasses a fechar entram em "Precisa de você" do Início (IPendenciasDaGestao), não no resumo.
         servicos.TryAddScoped<CentralDeRelatorios>();

@@ -35,7 +35,7 @@ public sealed partial class ServicoDeRepasses
         ExecutarAsync(PermissoesDoFinanceiro.ConfigurarRepasses, async () =>
         {
             ArgumentNullException.ThrowIfNull(pedido);
-            var hoje = Hoje;
+            var hoje = MontagemDaTabelaDoRepasse.ValeDesde(pedido.ValeDesde, Hoje);
             var profissional = await ObterAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == pedido.ProfissionalId), "Escolha o profissional.", "profissional", ct)
                 .ConfigureAwait(false);
             var coluna = (await ColunasDaTabelaAsync(ct).ConfigureAwait(false)).FirstOrDefault(c => c.ConvenioId == pedido.ConvenioId)

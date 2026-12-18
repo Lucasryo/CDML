@@ -289,6 +289,9 @@ public sealed record AgendamentoNaTela(
     /// <summary>v104: marcado sem o tipo de atendimento (os importados): o preço não tem de onde sair até escolher o tipo.</summary>
     public bool SemTipo { get; init; }
 
+    /// <summary>v122: o nome do tipo de atendimento gravado ("USG Gestação inicial"); nulo sem tipo. É o que muda o preço e o repasse.</summary>
+    public string? Atendimento { get; init; }
+
     /// <summary>v104: nenhuma conta do atendimento (nem cancelada à mão).</summary>
     public bool SemConta { get; init; }
 

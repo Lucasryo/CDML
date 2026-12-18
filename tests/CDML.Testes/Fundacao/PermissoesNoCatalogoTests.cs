@@ -24,6 +24,7 @@ public class PermissoesNoCatalogoTests
         [typeof(PermissoesDaRecepcao)],
         [typeof(PermissoesDoParticular)],
         [typeof(PermissoesDasPendencias)],
+        [typeof(CDML.Aplicacao.Gestao.PermissoesDaGestao)],
     ];
 
     [Theory]
@@ -58,6 +59,19 @@ public class PermissoesNoCatalogoTests
         PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Gerente, catalogo).Should().Contain(configurar.Codigo);
         PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Recepcao, catalogo).Should().NotContain(configurar.Codigo)
             .And.Contain(PermissoesDaRecepcao.ConfigurarAgenda, "a grade, os bloqueios e as salas continuam com a recepção");
+    }
+
+    [Fact]
+    public void Resultado_e_producao_da_gestao_nascem_so_com_o_gerente()
+    {
+        var catalogo = new CatalogoDePermissoes(CatalogoDePermissoes.AssembliesDoSistema());
+        foreach (var codigo in new[] { CDML.Aplicacao.Gestao.PermissoesDaGestao.VerResultado, CDML.Aplicacao.Gestao.PermissoesDaGestao.VerProducao })
+        {
+            catalogo.Todas.Single(p => p.Codigo == codigo).PerfisDePartida.Should().Be(PerfilDePartida.Gerente, "v122: só Master e Gerente veem a gestão");
+            PerfisDoSistema.PermissoesDePartida(PerfilDePartida.Gerente, catalogo).Should().Contain(codigo);
+            foreach (var outro in new[] { PerfilDePartida.Recepcao, PerfilDePartida.Profissional, PerfilDePartida.Financeiro })
+                PerfisDoSistema.PermissoesDePartida(outro, catalogo).Should().NotContain(codigo, $"{outro} não nasce vendo a gestão");
+        }
     }
 
     [Fact]
