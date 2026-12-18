@@ -106,6 +106,23 @@ public static class MontagemDaTabelaDoRepasse
     /// na véspera (a que nasceu hoje e muda de novo hoje nunca chega a valer); a nova vale de hoje. A base e o cálculo do particular
     /// seguem a regra que valia ali (a própria ou a de cima); sem nenhuma, o recebido e o líquido. Recusa com a frase do campo.
     /// </summary>
+    /// <summary>
+    /// v122 (A22): o primeiro dia do valor novo. Vazio é hoje; data futura é recusada (o valor que só começa depois se marca na regra do
+    /// profissional, em Configuração › Equipe). A data passada refaz os dias ainda abertos; o fechado guarda o valor do fechamento.
+    /// </summary>
+    public static DateOnly ValeDesde(DateOnly? pedido, DateOnly hoje)
+    {
+        if (pedido is not { } desde) return hoje;
+        if (desde > hoje)
+        {
+            throw new RegraVioladaException($"O valor vale desde um dia até hoje ({hoje:dd/MM/yyyy}). Para começar depois, use a regra do profissional em Configuração › Equipe.",
+                "valeDesde");
+        }
+
+        return desde;
+    }
+
+    /// <param name="hoje">O primeiro dia do valor novo (o "Vale desde"; por padrão, hoje): a regra própria que valia fecha na véspera.</param>
     public static MudancaDaCelula Mudar(IReadOnlyCollection<RegraDeRepasse> regras, Guid profissionalId, TipoNaTabela? tipo, ColunaDoRepasse coluna, string? texto,
         DateOnly hoje, Autor autor, DateTimeOffset agora)
     {
@@ -122,7 +139,8 @@ public static class MontagemDaTabelaDoRepasse
             && r.ValeApartirDe(hoje)).ToList();
         if (mesmoAlcance.FirstOrDefault(r => r.VigenteDe > hoje) is { } futura)
         {
-            throw new RegraVioladaException($"Já há um valor marcado para começar em {futura.VigenteDe:dd/MM/yyyy}: encerre-o em Regras de repasse antes de mudar aqui.", "valor");
+            throw new RegraVioladaException(
+                $"Já há um valor que começa em {futura.VigenteDe:dd/MM/yyyy}: ponha o \"Vale desde\" nesse dia ou depois, ou encerre-o em Regras de repasse.", "valor");
         }
 
         var atual = Propria(mesmoAlcance, profissionalId, alcance, hoje);

@@ -40,7 +40,7 @@ public class ValoresDoRepasseTelaTests : ContextoDasTelas
         var retorno = Celula(t, "Retorno", "particular");
         retorno.GetAttribute("data-propria").Should().BeNull();
         Texto(retorno).Should().Contain("50%").And.Contain("regra geral");
-        t.Find("[data-vale-de-hoje]").TextContent.Should().Contain("12/11/2026");
+        t.Find("#vr-vale-desde").GetAttribute("value").Should().Be("01/11/2026", "o \"Vale desde\" já vem no 1º dia do mês aberto");
         t.Markup.Should().NotContain("@if").And.NotContain("{{");
     }
 
@@ -75,6 +75,28 @@ public class ValoresDoRepasseTelaTests : ContextoDasTelas
         Esperar(t, () => Celula(t, "Retorno", "particular").GetAttribute("data-propria") == "sim");
         Texto(Celula(t, "Retorno", "particular")).Should().Contain("70,00");
         Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto.StartsWith("Valor salvo.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Vale_desde_futuro_volta_junto_da_data_e_a_celula_nao_muda()
+    {
+        var t = Abrir();
+        NaFila(t, () => t.Find("#vr-vale-desde").Change("20/11/2026"));
+        NaFila(t, () => Celula(t, "Retorno", "particular").QuerySelector("[data-acao=editar-repasse]")!.Click());
+        Esperar(t, () => t.FindAll("#vr-celula").Count == 1);
+        NaFila(t, () => t.Find("#vr-celula").Change("70"));
+        NaFila(t, () => t.Find("[data-acao=salvar-repasse]").Click());
+
+        Esperar(t, () => t.Find("#vr-vale-desde").GetAttribute("aria-invalid") == "true");
+        t.Markup.Should().Contain("Configuração › Equipe");
+        t.FindAll("[data-erro-da-celula]").Should().BeEmpty("o erro é da data, não do valor");
+        Celula(t, "Retorno", "particular").GetAttribute("data-propria").Should().BeNull();
+
+        // Prova negativa: com a data de hoje, o mesmo valor grava.
+        NaFila(t, () => t.Find("#vr-vale-desde").Change("12/11/2026"));
+        NaFila(t, () => t.Find("[data-acao=salvar-repasse]").Click());
+        Esperar(t, () => Celula(t, "Retorno", "particular").GetAttribute("data-propria") == "sim");
+        t.Find("#vr-vale-desde").GetAttribute("aria-invalid").Should().BeNull();
     }
 
     [Fact]

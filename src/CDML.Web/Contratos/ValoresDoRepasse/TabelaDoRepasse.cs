@@ -11,6 +11,6 @@ public interface ITabelaDoRepasseNaTela
     /// <summary>A tabela do profissional (nulo ou que saiu: o primeiro ativo).</summary>
     Task<TabelaDoRepasse> LerAsync(Guid? profissionalId, CancellationToken ct = default);
 
-    /// <summary>Muda uma célula: vale de hoje; o que já foi fechado não muda. A recusa volta no campo Valor.</summary>
+    /// <summary>Muda uma célula: vale desde o dia pedido (nulo: hoje); o que já foi fechado não muda. A recusa volta no campo Valor.</summary>
     Task<ResultadoDaAcao> DefinirAsync(PedidoDeValorDoRepasse pedido, CancellationToken ct = default);
 }

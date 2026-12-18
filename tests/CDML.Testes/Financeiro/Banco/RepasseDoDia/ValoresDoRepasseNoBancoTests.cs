@@ -43,6 +43,34 @@ public class ValoresDoRepasseNoBancoTests
         tabela.Linhas[0].Celula(null)!.Should().Match<CelulaDoRepasse>(x => x.Propria && x.Valor == "50%");
     }
 
+    /// <summary>
+    /// v122 (A22): o "Vale desde" num dia passado refaz o dia ainda aberto pelo valor novo, com a data na trilha; a data futura volta
+    /// no campo da data e nada muda.
+    /// </summary>
+    [FatoComBanco]
+    public async Task Vale_desde_um_dia_aberto_paga_o_valor_novo_e_a_data_futura_e_recusada()
+    {
+        await using var c = await CenarioDoRepasseDoDia.CriarAsync();
+        await c.AtendidoEPagoAsync(Dia10, 9);
+        c.A.Relogio.Hoje = Hoje;
+        (await c.Repasses.CalcularPreviaDoDiaAsync(c.Medica, Dia10))!.Total.Should().Be(140m, "antes, 40% de R$ 350,00");
+
+        var futura = await c.Repasses.DefinirValorAsync(new PedidoDeValorDoRepasse(c.Medica, LinhaDoRepasse.Geral, null, "50%", Hoje.AddDays(1)));
+        futura.Sucesso.Should().BeFalse();
+        futura.Campo.Should().Be("valeDesde");
+        (await c.A.Banco().Set<RegraDeRepasse>().AsNoTracking().CountAsync(x => x.ProfissionalId == c.Medica)).Should().Be(1);
+
+        var r = await c.Repasses.DefinirValorAsync(new PedidoDeValorDoRepasse(c.Medica, LinhaDoRepasse.Geral, null, "50%", Dia10));
+        r.Sucesso.Should().BeTrue(r.Mensagem);
+
+        var regras = await c.A.Banco().Set<RegraDeRepasse>().AsNoTracking().Where(x => x.ProfissionalId == c.Medica).OrderBy(x => x.VigenteDe).ToListAsync();
+        (regras[0].Id, regras[0].VigenteAte).Should().Be((c.Regra, Dia10.AddDays(-1)));
+        (regras[1].VigenteDe, regras[1].Valor).Should().Be((Dia10, 50m));
+        (await c.A.Banco().Set<RegistroDeAuditoria>().Where(x => x.Acao == "repasse.regra.incluida").Select(x => x.Resumo).ToListAsync())
+            .Should().ContainSingle(x => x.EndsWith("a partir de 10/11/2026", StringComparison.Ordinal));
+        (await c.Repasses.CalcularPreviaDoDiaAsync(c.Medica, Dia10))!.Total.Should().Be(175m, "o dia 10 ainda aberto passa a 50%");
+    }
+
     [FatoComBanco]
     public async Task Sem_a_permissao_recusa_e_nada_muda()
     {
