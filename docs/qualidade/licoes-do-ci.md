@@ -845,3 +845,10 @@ Depois da lição 124, o `ValoresDoRepasseTests` caiu de novo na primeira largur
 `/repasses` em 650 ms. A navegação do item do menu terminou DEPOIS do clique na aba e devolveu o robô à porta; chegar ao endereço
 da aba não bastava. `Ajuda.PelaPortaAsync` agora clica na aba, espera o endereço dela ficar 800 ms seguidos (contagem que recomeça
 se voltar, sem espera fixa) e clica de novo até 3 vezes. Navegação de duas etapas (menu e aba) confere que a última ficou.
+
+## 126. Porta de duas etapas: espere o endereço PARAR antes da aba, e mais tempo depois (v122)
+Depois da lição 125, o `ValoresDoRepasseTests` caiu pela terceira vez: `/receber` → `/repasses` (130 ms depois) → `/repasses/valores`
+→ `/repasses` 1,2 s depois da aba. O robô clicava no setor e no item quase juntos, o servidor ainda respondia ao item quando a aba
+foi clicada, e os 800 ms de "ficou" passaram antes da volta. `Ajuda.PelaPortaAsync` agora espera o endereço ficar parado 1,5 s antes
+de clicar na aba (como a pessoa, que olha a tela) e confere a aba por 2 s seguidos. Tempo de "ficou" menor que a volta mais lenta vista
+no CI não prova nada: meça a volta no relatório ("Últimas navegações") e use folga de pelo menos 1,5×.
