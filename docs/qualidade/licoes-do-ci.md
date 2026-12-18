@@ -839,3 +839,9 @@ O CI da v122 caiu no `ValoresDoRepasseTests`: vinda de `/repasses/valores`, o ro
 lá (contagem 0 em `/repasses`). A tela estava certa; a corrida era do robô, e apareceu com a largura nova (768) no laço. Agora
 `Menu.ClicarAsync` espera o endereço chegar ao `href` do item (espera curta, sem falhar, para o item que redireciona), e o robô que
 troca de visão confere o endereço da visão antes de medir. Laço que volta ao mesmo menu sempre confere onde chegou.
+
+## 125. Clicar na aba da porta não é ficar nela: confira que o endereço PERMANECE (v122)
+Depois da lição 124, o `ValoresDoRepasseTests` caiu de novo na primeira largura: `/receber` → `/repasses` → `/repasses/valores` →
+`/repasses` em 650 ms. A navegação do item do menu terminou DEPOIS do clique na aba e devolveu o robô à porta; chegar ao endereço
+da aba não bastava. `Ajuda.PelaPortaAsync` agora clica na aba, espera o endereço dela ficar 800 ms seguidos (contagem que recomeça
+se voltar, sem espera fixa) e clica de novo até 3 vezes. Navegação de duas etapas (menu e aba) confere que a última ficou.

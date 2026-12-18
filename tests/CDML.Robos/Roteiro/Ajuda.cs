@@ -143,11 +143,27 @@ internal static partial class Ajuda
         }
 
         var link = pagina.Locator($"[data-porta={porta}] a", new() { HasText = aba });
-        await link.First.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 15_000 });
-        if (await link.First.GetAttributeAsync("aria-current") != "page")
+        // CI v122 (lição 125): a navegação do menu pode terminar DEPOIS do clique na aba e devolver à porta; confere que a aba ficou e clica de novo.
+        for (var tentativa = 0; tentativa < 3; tentativa++)
         {
+            await link.First.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+            if (await link.First.GetAttributeAsync("aria-current") == "page") return;
+            var destino = await link.First.EvaluateAsync<string>("a => new URL(a.href, location.href).pathname.replace(/\\/$/, '')");
+            await pagina.EvaluateAsync("() => { window.__cdmlAba = null; }");
             await link.First.ClickAsync();
             await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            try
+            {
+                // o endereço da aba por 800 ms seguidos (sem espera fixa: a contagem recomeça se a porta voltar)
+                await pagina.WaitForFunctionAsync(
+                    "d => { if (location.pathname.replace(/\\/$/, '') !== d) { window.__cdmlAba = null; return false; } window.__cdmlAba ??= performance.now(); return performance.now() - window.__cdmlAba > 800; }",
+                    destino, new() { Timeout = 8_000, PollingInterval = 100 });
+                return;
+            }
+            catch (TimeoutException)
+            {
+                // voltou à porta: clica de novo
+            }
         }
     }
 
