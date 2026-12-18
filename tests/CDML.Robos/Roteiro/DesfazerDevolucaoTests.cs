@@ -22,7 +22,7 @@ public sealed class DesfazerDevolucaoTests(AmbienteDosRobos ambiente) : RoboBase
         await s.IrParaAsync("/previa/ver-como?perfil=master");
         await s.IrParaAsync("/");
         if (largura >= 1024) await Menu.IrAsync(s, "Recepção", "Entradas e saídas"); else await Menu.ClicarAsync(p, "Recepção > Entradas e saídas");
-        var motivo = $"Devolvi sem querer (fictício {Ajuda.Sufixo()})";
+        var motivo = $"Devolvi sem querer (fictício {Unico()})";
 
         s.Passo("devolve R$ 5 de uma entrada (o erro)");
         var entrada = (await Ajuda.NasPaginasAsync(p, p.Locator("[data-lancamento=entrada][data-situacao=Valido][data-comprovante=sim]"))).First;
@@ -58,7 +58,8 @@ public sealed class DesfazerDevolucaoTests(AmbienteDosRobos ambiente) : RoboBase
         await CapturarAsync(p, $"2-sem-motivo-{largura}.png");
 
         s.Passo("com motivo e clique duplo: desfaz uma vez só");
-        var volta = $"Não era para devolver (fictício {Ajuda.Sufixo()})";
+        // As três larguras dividem o mesmo dia no banco: o motivo leva um sufixo que não se repete (lição 127).
+        var volta = $"Não era para devolver (fictício {Unico()})";
         await janela.Locator("#es-motivo").FillAsync(volta);
         await janela.Locator("#es-motivo").PressAsync("Tab");
         await Expect(janela.Locator("#es-motivo-erro")).ToHaveCountAsync(0); // quem já escreveu não continua vendo a cobrança
@@ -107,4 +108,7 @@ public sealed class DesfazerDevolucaoTests(AmbienteDosRobos ambiente) : RoboBase
     {
         if (Environment.GetEnvironmentVariable("CDML_CAPTURAS") is { Length: > 0 } pasta) await p.ScreenshotAsync(new() { Path = Path.Combine(pasta, nome), Animations = ScreenshotAnimations.Disabled });
     }
+
+    /// <summary>Sufixo de 8 letras de um Guid: os 4 dígitos do Sufixo() repetiram entre as larguras e o robô viu 2 linhas (lição 127).</summary>
+    private static string Unico() => Guid.NewGuid().ToString("N")[..8];
 }

@@ -852,3 +852,10 @@ Depois da lição 125, o `ValoresDoRepasseTests` caiu pela terceira vez: `/receb
 foi clicada, e os 800 ms de "ficou" passaram antes da volta. `Ajuda.PelaPortaAsync` agora espera o endereço ficar parado 1,5 s antes
 de clicar na aba (como a pessoa, que olha a tela) e confere a aba por 2 s seguidos. Tempo de "ficou" menor que a volta mais lenta vista
 no CI não prova nada: meça a volta no relatório ("Últimas navegações") e use folga de pelo menos 1,5×.
+
+## 127. Texto "único" com 4 dígitos sorteados não é único: robôs que dividem o dia colidem (v122)
+O `DesfazerDevolucaoTests.No_celular` viu 2 linhas de estorno com o mesmo motivo. A captura mostrou 3 pares devolução/desfeita (1366,
+1024 e 390, no mesmo dia do banco), cada um desfeito uma vez só; os motivos da volta tinham o mesmo sufixo de `Ajuda.Sufixo()` (4
+dígitos). Não era lançamento em dobro: `DevolucoesNoBalcao.ChaveDeIdempotencia` tem índice único. Quando o filtro do robô procura uma
+linha pelo texto e a tela junta execuções de outras larguras, o sufixo tem de ser de verdade único (Guid, 8 letras). Antes de achar
+"lançamento em dobro", olhe a captura: hora, número e quem lançou de cada linha.
