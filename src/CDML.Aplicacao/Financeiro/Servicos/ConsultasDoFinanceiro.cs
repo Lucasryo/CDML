@@ -23,6 +23,8 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         }
 
         var receberVencido = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Receber && p.TipoDeContraparte != TipoDeContraparte.Paciente && p.Vencimento < hoje)).ConfigureAwait(false);
+        // v122 (R2-6): o paciente paga no ato e não tem "vencido"; o que ele deixou em aberto há mais de 1 dia vem numa linha à parte.
+        var pacientesEmAberto = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Receber && p.TipoDeContraparte == TipoDeContraparte.Paciente && p.Vencimento < hoje.AddDays(-1))).ConfigureAwait(false);
         var receberHoje = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Receber && p.Vencimento == hoje)).ConfigureAwait(false);
         var pagarHoje = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Pagar && p.Vencimento == hoje)).ConfigureAwait(false);
         var pagarVencido = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Pagar && p.Vencimento < hoje)).ConfigureAwait(false);
@@ -69,7 +71,7 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         }
 
         return new PainelFinanceiro(hoje, receberVencido, receberHoje, pagarHoje, pagarVencido, contas.Sum(c => c.Saldo), contas, conferidoAte,
-            entradas, saidas, entradas - saidas, previstoNoMes, diaADia, topConvenios, pendencias, passo?.Frase, passo);
+            entradas, saidas, entradas - saidas, previstoNoMes, diaADia, topConvenios, pendencias, passo?.Frase, passo, pacientesEmAberto);
     }
 
     public async Task<ListaDeTitulos> ListarTitulosAsync(FiltroDeTitulos filtro, CancellationToken ct = default)

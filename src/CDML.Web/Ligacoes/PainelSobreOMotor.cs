@@ -38,7 +38,8 @@ public sealed class PainelSobreOMotor(IConsultasDoFinanceiro consultas, CDML.Apl
         var sem = p.Contas.Count == 0 && p.AReceberVencido.Quantidade == 0 && p.APagarHoje.Quantidade == 0 && p.EntradasNoMes == 0 && p.SaidasNoMes == 0;
         return new(sem,
             new(p.AReceberVencido.Valor, p.AReceberVencido.Quantidade, p.AReceberVencido.MaisAntigo, p.APagarHoje.Valor, p.APagarHoje.Quantidade,
-                p.SaldoNasContas, p.ExtratoConferidoAte, p.AReceberHoje.Valor, p.AReceberHoje.Quantidade),
+                p.SaldoNasContas, p.ExtratoConferidoAte, p.AReceberHoje.Valor, p.AReceberHoje.Quantidade,
+                p.PacientesEmAberto?.Valor ?? 0m, p.PacientesEmAberto?.Quantidade ?? 0),
             p.Passo is { } passo ? new ProximoPasso(passo.Frase, null, passo.RotuloDoBotao, Destino(passo.Tipo).Endereco is { Length: > 0 } e ? e : null)
                 : p.ProximoPasso is null ? null : new ProximoPasso(p.ProximoPasso, null, null, null),
             [.. p.Pendencias.Select(Pendencia), .. (daGestao is null ? [] : (await daGestao.ListarAsync(comOsAlertasDoDinheiro, ct)).Select(Pendencia)),

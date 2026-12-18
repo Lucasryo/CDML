@@ -81,8 +81,15 @@
                 @* Configuração › Recursos: "Saldo em contas" desligado tira o card do saldo; os três que ficam vão numa linha (sem buraco). *@
                 <FaixaDeIndicadores Colunas="@(_saldoEmContas ? 2 : 3)" Rotulo="Números de hoje">
                     <Indicador Rotulo="Vencido a receber" Indice="1" Chave="vencido" RotuloDoDetalhe="A receber vencido" Aberto="@(_aberto == "vencido")" AoAlternar='() => AlternarTitulosAsync("vencido", SituacaoDoTitulo.Vencido)'
-                               Apoio="@($"{Formato.Quantos(i.TitulosVencidos, "título", "títulos")}{(i.VencidoMaisAntigo is { } va ? $", o mais antigo {Ha(va)}" : "")}")">
+                               >
                         <ChildContent><span class="@(i.AReceberVencido > 0 ? "indicador--vencido" : null)" data-indicador="vencido"><Valor Quantia="i.AReceberVencido" Acao="_acao" /></span></ChildContent>
+                        <ApoioRico>
+                            <span class="indicador__apoio-linha" data-vencido-apoio>@ApoioDoVencido(i)</span>
+                            @if (i.ContasDePacientes > 0)
+                            {
+                                <span class="indicador__apoio-linha" data-pacientes-em-aberto>@($"Pacientes devem {Formato.Dinheiro(i.PacientesEmAberto)} há mais de 1 dia")</span>
+                            }
+                        </ApoioRico>
                         <Detalhe>@TitulosNoPopout("A receber vencido", i.AReceberVencido, Enderecos.Receber(SituacaoDoTitulo.Vencido), true, "vencido", "vencidos")</Detalhe>
                     </Indicador>
                     <Indicador Rotulo="@RotuloDoEntrou" Indice="2" Chave="entrou" RotuloDoDetalhe="Recebido e previsto do período" Lado="baixo-esq" Aberto="@(_aberto == "entrou")" AoAlternar='() => AlternarTitulosAsync("entrou", SituacaoDoTitulo.VenceHoje)'
@@ -265,7 +272,7 @@
     private static readonly IReadOnlyList<TermoDaAjuda> Termos =
     [
         new("Previsto", "a soma das contas a receber que vencem no período."),
-        new("Vencido a receber", "conta a receber que passou do vencimento e ainda tem saldo."),
+        new("Vencido a receber", "conta de convênio ou de empresa que passou do vencimento e ainda tem saldo. O paciente paga no ato: o que ele deixou em aberto há mais de 1 dia aparece na linha de baixo."),
         new("Guias", "guias registradas no portal do convênio que ainda esperam o pagamento."),
         new("Combinado", "o prazo de pagamento do cadastro do convênio."),
         new("O sistema notou", "uma frase escolhida por regra fixa entre os números desta tela: o vencido, o que vence hoje ou quanto falta para o previsto do mês."),
@@ -330,6 +337,10 @@
     }
 
     /// <summary>"há 47 dias": só apresentação da data que o serviço deu.</summary>
+    /// <summary>R2-6: a mesma frase da aba Vencidas (convênio e empresa), com a contagem e o mais antigo.</summary>
+    private string ApoioDoVencido(IndicadoresDoPainel i) =>
+        $"de convênio e empresa, {Formato.Quantos(i.TitulosVencidos, "título", "títulos")}{(i.VencidoMaisAntigo is { } va ? $", o mais antigo {Ha(va)}" : "")}";
+
     private string Ha(DateOnly desde) => $"há {Formato.Quantos(Relogio.Hoje.DayNumber - desde.DayNumber, "dia", "dias")}";
 
     protected override async Task OnInitializedAsync()

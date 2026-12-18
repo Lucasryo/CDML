@@ -49,6 +49,10 @@ public class LeiturasReciboEPacoteTests
         var p = await a.Servico<IConsultasDoFinanceiro>().ObterPainelAsync();
 
         p.AReceberVencido.Should().Be(new TotalComQuantidade(5000m, 1, new DateOnly(2026, 10, 20)));
+        var abaVencidas = await a.Servico<IConsultasDoFinanceiro>().ListarTitulosAsync(new FiltroDeTitulos(NaturezaDoTitulo.Receber, SituacaoNoFiltro.Vencidos));
+        (abaVencidas.SaldoDoFiltro, abaVencidas.Pagina.Total).Should().Be((p.AReceberVencido.Valor, p.AReceberVencido.Quantidade), "o cartão é a aba Vencidas (convênio e empresa)");
+        p.PacientesEmAberto.Should().Be(new TotalComQuantidade(947.80m + 100m, 2, new DateOnly(2026, 8, 10)),
+            "o que pacientes deixaram em aberto há mais de 1 dia; o de hoje (José) fica fora");
         p.AReceberHoje.Valor.Should().Be(218.90m);
         p.APagarHoje.Should().Be(new TotalComQuantidade(1850m, 1, new DateOnly(2026, 11, 12)));
         p.APagarVencido.Valor.Should().Be(478.35m);

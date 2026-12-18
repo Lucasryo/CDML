@@ -97,7 +97,8 @@ public sealed record PainelFinanceiro(
     IReadOnlyList<AReceberPorContraparte> AReceberDeConvenios,
     IReadOnlyList<Pendencia> Pendencias,
     string? ProximoPasso,
-    PassoSeguinte? Passo = null)
+    PassoSeguinte? Passo = null,
+    TotalComQuantidade? PacientesEmAberto = null)
 {
     /// <summary>A frase do bloco "O sistema notou", pela <see cref="RegraDoDestaqueDoDia"/>; nulo quando não há o que dizer.</summary>
     public DestaqueDoDia? Destaque => RegraDoDestaqueDoDia.Escolher(new(Hoje, AReceberVencido, AReceberHoje, EntradasNoMes, EntradasPrevistasNoMes));

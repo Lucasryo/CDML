@@ -341,6 +341,7 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .indicador__valor--medio { font-size: var(--texto-24); line-height: var(--linha-24); }
 .indicador__valor--medio .valor { --valor-menor: var(--texto-16); }
 .indicador__apoio { color: var(--cor-texto-suave); font: var(--tipo-meta); }
+.indicador__apoio-linha { display: block; }
 .variacao { display: inline-flex; align-items: center; gap: var(--esp-4); height: var(--controle-24); padding: 0 var(--esp-4); border-radius: var(--raio-4); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-forte); font-variant-numeric: tabular-nums; letter-spacing: 0; background: transparent; color: var(--cor-sucesso-texto); }
 .variacao .icone { width: var(--esp-16); height: var(--esp-16); }
 .variacao--ruim { color: var(--cor-erro-texto); }
