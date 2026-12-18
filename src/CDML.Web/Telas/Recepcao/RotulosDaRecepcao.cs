@@ -55,9 +55,21 @@ public static class RotulosDaRecepcao
     /// </summary>
     public static string Atendimento(AgendamentoNaTela a) => a.Atendimento is { Length: > 0 } nome ? nome : Tipo(a.Tipo);
 
-    /// <summary>v122: o "Tipo" do detalhe: "Exame · USG Gestação inicial"; sem tipo de atendimento (ou com o mesmo nome), só "Exame".</summary>
-    public static string TipoComAtendimento(AgendamentoNaTela a) =>
-        a.Atendimento is { Length: > 0 } nome && !string.Equals(nome.Trim(), Tipo(a.Tipo), StringComparison.OrdinalIgnoreCase) ? $"{Tipo(a.Tipo)} · {nome}" : Tipo(a.Tipo);
+    /// <summary>
+    /// v122: o "Tipo" do detalhe: "Exame · USG Gestação inicial"; sem tipo de atendimento (ou com o mesmo nome), só "Exame". Quando o
+    /// nome já começa pela natureza ("Consulta de Clínica Geral"), fica só o nome, sem repetir a palavra (revisão do Design, 17/12).
+    /// </summary>
+    public static string TipoComAtendimento(AgendamentoNaTela a)
+    {
+        var tipo = Tipo(a.Tipo);
+        if (a.Atendimento is not { Length: > 0 } bruto || bruto.Trim() is not { Length: > 0 } nome) return tipo;
+        return ComecaPela(nome, tipo) ? nome : $"{tipo} · {nome}";
+    }
+
+    /// <summary>"Consulta de X" começa por "Consulta"; "Consultório" não (a palavra inteira, sem caixa).</summary>
+    private static bool ComecaPela(string nome, string palavra) =>
+        nome.StartsWith(palavra, StringComparison.CurrentCultureIgnoreCase)
+        && (nome.Length == palavra.Length || !char.IsLetterOrDigit(nome[palavra.Length]));
 
     /// <summary>A linha de apoio do paciente: por onde vai (particular, o convênio ou, v114, o nome da assistência sem ANS) e o encaixe.</summary>
     public static string Pagador(AgendamentoNaTela a) => VaiPorNaTela.Nome(a) + (a.Encaixe ? " · encaixe" : string.Empty) + (a.SemHorario ? " · sem horário" : string.Empty);
