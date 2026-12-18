@@ -284,7 +284,7 @@ public class FluxoPacienteNovoEAgendarTests : ContextoDasTelas
     {
         var m = RegrasDoFluxoDeAgendar.MensagemDeConfirmacao("Laura Inventada Campos", "Clínica Exemplo", "Dra. Lívia Moraes", new DateOnly(2026, 11, 27), new TimeOnly(8, 20));
         m.Should().Be("Olá, Laura! Seu horário na Clínica Exemplo com Dra. Lívia Moraes está marcado para 27/11/2026, às 08:20. Você confirma a presença? "
-            + "Se precisar remarcar ou cancelar, toque no botão e a recepção cuida do seu pedido.");
+            + "Se precisar remarcar ou cancelar, responda esta mensagem e a recepção cuida do seu pedido.", "copiada para o WhatsApp comum, não há botão (B7)");
         RegrasDoFluxoDeAgendar.MensagemDeConfirmacao("Laura", null, "Dr. X", new DateOnly(2026, 11, 27), new TimeOnly(9, 0)).Should().Contain("na clínica com Dr. X");
     }
 }

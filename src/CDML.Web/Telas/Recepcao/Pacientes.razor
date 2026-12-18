@@ -112,7 +112,7 @@
                 <CampoTexto Rotulo="Nome social" Id="pa-nome-social" @bind-Valor="f.NomeSocial" @bind-Valor:after="@(() => Corrigido("NomeSocial"))" Maximo="200" Opcional="true" Erro="@ErroDe("NomeSocial")" Dica="Como a pessoa quer ser chamada. A tela mostra este nome." />
                 </div>
                 <div class="grade grade--3">
-                    <CampoData Rotulo="Nascimento" Id="pa-nascimento" Valor="f.Nascimento" ValorChanged="@(v => { f.Nascimento = v; Corrigido("Nascimento"); })" Erro="@ErroDe("Nascimento")" Opcional="true" />
+                    <CampoData Rotulo="Nascimento" Id="pa-nascimento" AbrirAoTocar="false" Valor="f.Nascimento" ValorChanged="@(v => { f.Nascimento = v; Corrigido("Nascimento"); })" Erro="@ErroDe("Nascimento")" Opcional="true" />
                     <CampoTexto Rotulo="CPF" Id="pa-cpf" @bind-Valor="f.Cpf" @bind-Valor:after="@(() => Corrigido("Cpf"))" Numerico="true" Maximo="14" Opcional="true" Erro="@ErroDe("Cpf")" />
                     <CampoSegmentado Rotulo="Sexo" Id="pa-sexo" Opcoes="RotulosDaRecepcao.Sexos" Valor="@f.Sexo.ToString()" ValorChanged="v => f.Sexo = Enum.Parse<SexoDoPaciente>(v ?? nameof(SexoDoPaciente.NaoInformado))" />
                 </div>

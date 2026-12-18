@@ -108,4 +108,22 @@ public class CampoDataComCalendarioTests : ContextoDasTelas
         passado.ClassList.Should().NotContain("calendario__dia--riscado", "o passado não é \"sem atendimento\": só não se escolhe");
         c.FindAll("[data-legenda-do-calendario]").Should().BeEmpty();
     }
+
+    [Fact]
+    public void Nascimento_nao_abre_ao_tocar_e_a_data_digitada_fecha_o_calendario()
+    {
+        // v122 (B8, teste de uso da recepção): o calendário do nascimento abria em dezembro de 2026, cobria o "Cadastrar e usar"
+        // e o Esc fechava o pop-out inteiro, com o que já fora digitado.
+        var escolhas = new List<DateOnly?>();
+        var t = RenderComponent<CampoData>(p => p.Add(x => x.Rotulo, "Nascimento").Add(x => x.Id, "nasc").Add(x => x.AbrirAoTocar, false)
+            .Add(x => x.ValorChanged, v => escolhas.Add(v)));
+        t.Find("#nasc").Click();
+        t.FindAll("#nasc-calendario").Should().BeEmpty("tocar no campo do nascimento só põe o cursor para digitar");
+
+        t.Find("[data-acao=abrir-calendario]").Click();
+        t.FindAll("#nasc-calendario").Should().ContainSingle("o ícone continua abrindo");
+        t.Find("#nasc").Change("15/03/1990");
+        escolhas.Should().Equal(new DateOnly(1990, 3, 15));
+        t.FindAll("#nasc-calendario").Should().BeEmpty("a data certa digitada fecha o calendário");
+    }
 }

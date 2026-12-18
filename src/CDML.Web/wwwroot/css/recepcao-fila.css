@@ -141,6 +141,11 @@
 .recepcao-lista thead th.slot-recepcao { width: var(--larg-128); }
 .recepcao-lista thead th.slot-recepcao:nth-last-child(2) { width: var(--larg-160); }
 .recepcao-lista .slot-recepcao { white-space: nowrap; }
+/* v122 (B12, teste de uso a 1280): "Pago · Cartão de débito" não cabe nos 128 do lugar e passava por cima do "Chegou 14:20" ao lado.
+   O estado feito quebra dentro do próprio lugar; o botão do lugar continua numa linha. */
+@media not all and (max-width: 767px) {
+  .recepcao-lista td.slot-recepcao .feito-na-linha { align-items: flex-start; white-space: normal; overflow-wrap: break-word; }
+}
 .recepcao-lista td.col-profissional, .recepcao-lista td.col-folga { overflow-wrap: break-word; }
 /* v100 (CI da v99, 768): o WhatsApp do balcão é UM botão-ícone ao lado do nome, com um menu pequeno; nenhuma coluna nova (a do
    paciente não encolhe). O selo de enviada é o ✓ com a hora, ao lado; sem celular, o ícone apagado com a dica. */

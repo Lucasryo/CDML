@@ -5,7 +5,7 @@
    atendimento, feriado e bloqueio ficam riscados e não se escolhem nem digitando; o cheio fica marcado (só encaixe). Nula quando
    não é data: a tela diz em vez de adivinhar. O erro de leitura vence o da tela: a pessoa digitou algo (B12, v13). *@
 <Campo Rotulo="@Rotulo" Id="@Id" Dica="@Dica" Erro="@(_erroDeLeitura ?? Erro)" Opcional="@Opcional" Classe="@ClasseDoCampo" Selo="@Selo" SeloTipo="@SeloTipo">
-    <div class="campo-data" data-campo-data>
+    <div class="campo-data" data-campo-data @onkeydown:stopPropagation="_aberto">
         <input class="entrada num" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" autocomplete="off" id="@Id" value="@_texto" @ref="_entrada"
                aria-describedby="@Campo.Descricao(Id, Dica, _erroDeLeitura ?? Erro)" aria-invalid="@((_erroDeLeitura ?? Erro) is not null ? "true" : null)"
                aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")" aria-controls="@(_aberto ? $"{Id}-calendario" : null)"
@@ -44,6 +44,9 @@
     [Parameter] public DateOnly? Minimo { get; set; }
     /// <summary>Depois dele, o dia fica desabilitado (ex.: recebimento, que não aceita data futura).</summary>
     [Parameter] public DateOnly? Maximo { get; set; }
+    /// <summary>v122 (B8): false numa data longe de hoje (nascimento): tocar no campo só põe o cursor para digitar; o calendário
+    /// abre pelo ícone. Fica true onde o dia costuma ser perto (agenda, vencimento).</summary>
+    [Parameter] public bool AbrirAoTocar { get; set; } = true;
     [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Atributos { get; set; }
 
     private string _texto = string.Empty;
@@ -78,6 +81,7 @@
         }
 
         if (lida is not null) _texto = Formato.Data(lida.Value);
+        if (lida is not null) _aberto = false;   // v122 (B8): a data digitada certa fecha o calendário; ele não cobre o botão de baixo
         _ultimo = lida;
         await ValorChanged.InvokeAsync(lida);
     }
@@ -93,7 +97,9 @@
     }
 
     /// <summary>Tocar no campo abre o calendário; no celular, sai o teclado (a folha cobre a metade de baixo).</summary>
-    private async Task AbrirPeloCampoAsync()
+    private Task AbrirPeloCampoAsync() => AbrirAoTocar ? AbrirAsync() : Task.CompletedTask;
+
+    private async Task AbrirAsync()
     {
         if (_aberto || Desabilitado) return;
         _aberto = true;
@@ -105,7 +111,7 @@
     private async Task AlternarAsync()
     {
         if (_aberto) { await FecharAsync(); return; }
-        await AbrirPeloCampoAsync();
+        await AbrirAsync();
     }
 
     private async Task TeclaDoCampoAsync(KeyboardEventArgs e)
