@@ -504,7 +504,7 @@ public sealed partial class CentralDeRelatorios
         var ofTotal = oferta.Values.Sum();
         return new TabelaDoRelatorio("Próximos 7 dias",
             Colunas(("Dia", TipoDaColuna.Data), ("Agendados", TipoDaColuna.Inteiro), ("Ofertados", TipoDaColuna.Inteiro), ("Ocupação prevista", TipoDaColuna.Percentual),
-                ("A receber previsto", TipoDaColuna.Dinheiro)),
+                ("A receber previsto (com convênio)", TipoDaColuna.Dinheiro)), // v122 (R2-10): a Projeção de caixa deixa o convênio fora do saldo
             linhas, Linha("Total", agendados.Count, ofTotal, Pct(agendados.Count, ofTotal), previsao.Sum(h => h.AReceber)));
     }
 

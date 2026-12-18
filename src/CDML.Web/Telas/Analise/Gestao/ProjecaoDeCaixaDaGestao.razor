@@ -54,7 +54,8 @@
         }
         @if (p.VencidoAReceber > 0 || p.HorariosSemPreco > 0 || p.DeConvenio > 0)
         {
-            <p class="suave" data-fora-do-saldo>Fora do saldo:@if (p.VencidoAReceber > 0) {<span> @Formato.Dinheiro(p.VencidoAReceber) vencidos a receber;</span>}@if (p.DeConvenio > 0) {<span> @Formato.Dinheiro(p.DeConvenio) de convênio, que paga pela guia;</span>}@if (p.HorariosSemPreco > 0) {<span> @Formato.Quantos(p.HorariosSemPreco, "horário sem preço", "horários sem preço").</span>}</p>
+            @* v122 (R2-9): as partes vêm juntas por "; " e a frase fecha com ponto, haja uma, duas ou três. *@
+            <p class="suave" data-fora-do-saldo>Fora do saldo: @(string.Join("; ", ForaDoSaldo(p))).</p>
         }
         <div class="cartao">
             <ParteSegura Nome="O gráfico">
@@ -131,6 +132,13 @@
     private bool _folha;
 
     protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private static IEnumerable<string> ForaDoSaldo(ProjecaoDeCaixa p)
+    {
+        if (p.VencidoAReceber > 0) yield return $"{Formato.Dinheiro(p.VencidoAReceber)} vencidos a receber";
+        if (p.DeConvenio > 0) yield return $"{Formato.Dinheiro(p.DeConvenio)} de convênio, que paga pela guia";
+        if (p.HorariosSemPreco > 0) yield return Formato.Quantos(p.HorariosSemPreco, "horário sem preço", "horários sem preço");
+    }
 
     private Task TrocarAsync(string dias) { _dias = int.Parse(dias, System.Globalization.CultureInfo.InvariantCulture); return CarregarAsync(); }
 
