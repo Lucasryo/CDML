@@ -662,7 +662,8 @@
                 }
                 break;
         }
-        <SalvarComoModelo Tipo="TipoDoModelo" Texto="@(_tipo switch { "receita" => _itens, "exame" => _exame, _ => _texto })" Meu="_ligado" DaClinica="_cuidaDaClinica" OnSalvo="LerModelosAsync" />
+        <SalvarComoModelo Tipo="TipoDoModelo" Texto="@(_tipo switch { "receita" => _itens, "exame" => _exame, _ => _texto })" Meu="_ligado" DaClinica="_cuidaDaClinica" OnSalvo="LerModelosAsync"
+                          Falta="@(_tipo == "atestado" ? "Escreva uma observação para salvar como modelo." : "Escreva o texto primeiro.")" />
     };
 
     /// <summary>
