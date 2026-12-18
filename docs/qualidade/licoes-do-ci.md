@@ -824,3 +824,11 @@ O robô de 390 e 428 px caiu em `/gestao/agenda`: "passa da caixa" com texto vaz
 No celular o eixo do `GraficoDeBarras` vai a 12 px reais e o último rótulo sempre aparece, centrado na barra: o nome inteiro do
 profissional saía do cartão. Rótulo de pessoa ou de dia vai por `NumeroDaGestao.RotuloDoGrafico` (primeiro nome, sem "Dra.", sem
 "-feira"); o nome inteiro fica na lista abaixo do gráfico. "Passa da caixa" com `""` quase sempre é texto de SVG.
+
+## 123. Tela mudou de propósito: a imagem de referência muda no mesmo commit (v122)
+O CI da v122 caiu no `ImagensDasTelasTests` em oito imagens (Agenda e Recepção do dia nas três larguras, Início e Entradas e saídas
+a 390): o tipo do atendimento no bloco e na fila, e a faixa própria do botão que flutua no celular. Eram mudanças pedidas, mas a
+referência ficou velha, e a falha só apareceu no 3º push porque as anteriores cancelaram o robô antes. Quem muda uma tela da lista
+de `tests/CDML.Robos/Imagens/ci/` diz no commit que a imagem vai mudar; o Chefe, ao juntar, confere a lista contra o
+`git diff --stat` e, no primeiro CI, troca só as imagens dessas telas pelo `-atual.png` do artefato (`imagens/diferentes/ci`),
+olhando o `-diferenca.png` de cada uma. Nunca regravar todas.
