@@ -85,9 +85,7 @@ p.num { white-space: normal; }
 .larg-form > :not(.cartao__cab) { max-width: var(--larg-720); }
 
 /* ================= Entrada em cena (uma vez, curta) ================= */
-/* Rumo ao 9 (avaliação v41): a entrada em cena só desloca, nunca esconde. Com opacidade 0 no primeiro quadro e o "both",
-   o cartão ficava em branco enquanto o navegador estava ocupado (o Blazor subindo): 2 a 3 s de área vazia no Início, na
-   Recepção e nos Indicadores. O conteúdo já está pintado no primeiro quadro; o movimento só realça. */
+/* Rumo ao 9 (avaliação v41): a entrada em cena só desloca, nunca esconde. Com opacidade 0 no primeiro quadro e o "both", o cartão ficava em branco enquanto o navegador estava ocupado (o Blazor subindo): 2 a 3 s de área vazia no Início, na Recepção e nos Indicadores. O conteúdo já está pintado no primeiro quadro; o movimento só realça. */
 @keyframes entra { from { transform: translateY(var(--desloca-entrada)); } to { transform: none; } }
 @keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
 .entra { animation: entra var(--mov-entrada) var(--curva-entrada) backwards; animation-delay: calc(var(--i, 0) * var(--mov-escalonar)); }
@@ -286,12 +284,10 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
   color: var(--cor-nav-titulo); font-weight: var(--peso-forte); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: var(--esp-8);
   transition: background-color var(--mov-normal) var(--curva-padrao), color var(--mov-normal) var(--curva-padrao), border-color var(--mov-normal) var(--curva-padrao);
 }
-.segmento:hover { text-decoration: none; }
-.segmento:hover:not([aria-selected="true"]):not([aria-current="page"]) { color: var(--cor-texto); } /* v122 (R2-8): o ponteiro nunca escurece o texto da escolhida, que fica sobre a pílula grafite */
+.segmento:hover { text-decoration: none; } .segmento:hover:not([aria-selected="true"]):not([aria-current="page"]) { color: var(--cor-texto); } /* v122 (R2-8): o ponteiro nunca escurece o texto da escolhida, que fica sobre a pílula grafite */
 .segmento[aria-selected="true"], .segmento[aria-current="page"] { background: var(--cor-texto); border-color: var(--cor-texto); color: var(--cor-fundo); }
 .segmento[aria-selected="true"] .suave, .segmento[aria-current="page"] .suave { color: var(--cor-fundo); }
-/* v88: a porta juntada (PortaComVisoes) é um seletor de pílulas, acima das abas sublinhadas da própria tela (QA de Design: duas
-   fileiras de abas iguais confundiam). Rola de lado quando não cabe, sem barra. */
+/* v88: a porta juntada (PortaComVisoes) é um seletor de pílulas, acima das abas sublinhadas da própria tela (QA de Design: duas fileiras de abas iguais confundiam). Rola de lado quando não cabe, sem barra. */
 .porta-com-visoes { margin-bottom: var(--esp-16); min-width: 0; }
 .porta-com-visoes .segmentado { max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .porta-com-visoes .segmentado::-webkit-scrollbar { display: none; }
@@ -341,8 +337,7 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .indicador__valor .valor { --valor-menor: var(--texto-20); font-weight: var(--peso-numero); }
 .indicador__valor--medio { font-size: var(--texto-24); line-height: var(--linha-24); }
 .indicador__valor--medio .valor { --valor-menor: var(--texto-16); }
-.indicador__apoio { color: var(--cor-texto-suave); font: var(--tipo-meta); }
-.indicador__apoio-linha { display: block; }
+.indicador__apoio { color: var(--cor-texto-suave); font: var(--tipo-meta); } .indicador__apoio-linha { display: block; }
 .variacao { display: inline-flex; align-items: center; gap: var(--esp-4); height: var(--controle-24); padding: 0 var(--esp-4); border-radius: var(--raio-4); font-size: var(--texto-12); line-height: var(--linha-12); font-weight: var(--peso-forte); font-variant-numeric: tabular-nums; letter-spacing: 0; background: transparent; color: var(--cor-sucesso-texto); }
 .variacao .icone { width: var(--esp-16); height: var(--esp-16); }
 .variacao--ruim { color: var(--cor-erro-texto); }
@@ -494,8 +489,7 @@ h1, h2, h3, .passo-cartao__texto, .cartao__cab h2 { text-wrap: balance; }
 .legenda__bloco { width: var(--esp-8); height: var(--esp-8); border-radius: var(--traco-2); background: var(--c); }
 
 /* ================= Estados (v6: três caras, nenhuma parecida com a outra) ================= */
-/* Vazio: branco, fio de 1 px, centrado, uma saída. Falha: tinta leve de erro com fio de 1 px, alinhada à esquerda, o ícone
-   de erro discreto no título e o horário para o suporte. Carregando: o esqueleto. */
+/* Vazio: branco, fio de 1 px, centrado, uma saída. Falha: tinta leve de erro com fio de 1 px, alinhada à esquerda, o ícone de erro discreto no título e o horário para o suporte. Carregando: o esqueleto. */
 .vazio, .falha { display: flex; flex-direction: column; justify-content: center; gap: var(--esp-8); min-height: var(--alt-200); padding: var(--esp-24); border: var(--traco-1) solid var(--cor-borda); border-radius: var(--raio-16); }
 .vazio { align-items: center; text-align: center; background: var(--cor-superficie); }
 .vazio__icone { display: grid; place-items: center; color: var(--cor-acao-texto); margin-bottom: var(--esp-4); }
@@ -1404,15 +1398,7 @@ tr[data-anima-oculta] { display: none; }
 [data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento { position: relative; z-index: 1; }
 [data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-selected="true"],
 [data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-current="page"] { background: transparent; border-color: transparent; color: var(--cor-fundo); }
-/* v122 (R2-8, homologação): depois do clique, com ponteiro ou foco, a escolhida ficava grafite sem texto. O seletor fica isolado
-   (a pílula nunca pinta por cima das abas) e o texto da escolhida é claro em qualquer estado. */
-.segmentado[data-abas]:not(.segmentado--abas) { isolation: isolate; }
-.segmentado:not(.segmentado--abas) .segmento[aria-current="page"]:is(:hover, :focus, :focus-visible, :active, :visited),
-.segmentado:not(.segmentado--abas) .segmento[aria-selected="true"]:is(:hover, :focus, :focus-visible, :active) { color: var(--cor-fundo); }
-/* A cor da escolhida troca na hora: quem desliza é a pílula. Com a transição de cor parada (aba em segundo plano, máquina lenta),
-   o texto ficava grafite sobre a pílula grafite (sonda do Servidor na homologação, 18/12). */
-[data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-current="page"],
-[data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-selected="true"] { transition: none; }
+.segmentado[data-abas]:not(.segmentado--abas) { isolation: isolate; } .segmentado:not(.segmentado--abas) .segmento[aria-current="page"]:is(:hover, :focus, :focus-visible, :active, :visited), .segmentado:not(.segmentado--abas) .segmento[aria-selected="true"]:is(:hover, :focus, :focus-visible, :active) { color: var(--cor-fundo); } [data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-current="page"], [data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-selected="true"] { transition: none; } /* v122 (R2-8): a pílula nunca pinta por cima das abas; o texto da escolhida é claro em todo estado e troca de cor na hora (quem desliza é a pílula; a transição de cor parada deixava grafite sobre grafite) */
 .segmento .num { display: inline-block; }
 
 /* O4 · o "?" abre com a ponta apontando para ele */
@@ -1566,15 +1552,7 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: calc(var(
 .campo-escolha__valor > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .popout--escolha { width: max(100%, var(--larg-popout)); max-width: var(--larg-popout-max); padding: var(--esp-16); gap: var(--esp-8); }
 .popout--escolha-grade { width: max(100%, var(--larg-popout-max)); }
-/* v122 (print do dono, iPhone, 17/12): no celular a escolha é a folha de baixo, solta 8 px das duas bordas; a largura de 400 daqui
-   vinha depois da regra da folha e empurrava a folha para fora da tela (o fechar sumia). Cada opção, 48 de toque. */
-@media (max-width: 599px) {
-  .popout--escolha, .popout--escolha-grade { width: auto; max-width: none; }
-}
-/* Lição 27 do CI: o toque de 48 vale em todo aparelho de toque e até 1023 (tablet deitado), não só abaixo de 600. */
-@media (pointer: coarse), (max-width: 1023px) {
-  .campo-escolha__opcao { min-height: var(--controle-48); }
-}
+@media (max-width: 599px) { .popout--escolha, .popout--escolha-grade { width: auto; max-width: none; } } @media (pointer: coarse), (max-width: 1023px) { .campo-escolha__opcao { min-height: var(--controle-48); } } /* v122 (print do dono, iPhone): no celular a escolha é a folha de baixo (a largura de 400 a empurrava para fora); toque de 48 em todo aparelho de toque e até 1023 (lição 27) */
 .campo-escolha__busca { position: relative; display: block; }
 .campo-escolha__busca > .icone { position: absolute; left: var(--esp-16); top: 50%; transform: translateY(-50%); color: var(--cor-texto-suave); pointer-events: none; }
 .campo-escolha__busca > .entrada { padding-left: var(--esp-40); }

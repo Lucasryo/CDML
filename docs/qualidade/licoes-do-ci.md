@@ -812,3 +812,9 @@ acontecer (dois fechamentos, duas contas) e aceite cada frase legítima de recus
 `DemonstrativoDoRepasseEmPdfTests` esperava o ícone "Imprimir demonstrativo" da linha do Mês logo depois de Financeiro › Repasses,
 mas a tela abre no Dia e o ícone só existe no Mês. Robô que depende de uma visão (Dia/Mês, abas, filtros) clica nela e confere
 `aria-checked` antes de procurar o que só ela mostra; nunca conte com a visão padrão.
+
+## 121. Rode TODAS as conferências antes do push: a 1ª que falha esconde as outras (v122)
+O CI da v122 caiu em 17 s no `conferir-pastas` (um arquivo novo solto em `Aplicacao/Recepcao` e outro em `Testes/Financeiro/Banco`).
+O laço do CI para na primeira falha, e o `conferir-tamanho` (quatro arquivos grandes que cresceram) cairia logo depois. Antes do
+push: `for s in tools/conferir-*.py; do python3 $s >/dev/null || echo "FALHOU $s"; done`, sem parar na primeira. Arquivo grande que
+precisa crescer: a parte nova vai para um `partial` (`Tela.Parte.razor.cs`) ou para o CSS/JS da própria frente; nunca para a base.

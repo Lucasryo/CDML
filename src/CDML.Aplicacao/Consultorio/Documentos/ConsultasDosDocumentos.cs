@@ -40,7 +40,7 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
             var cpf = await CpfDoPacienteAsync(at.PacienteId, ct).ConfigureAwait(false);
             var prof = await Dados.PrimeiroAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == at.ProfissionalId), ct).ConfigureAwait(false);
             var autor = await AutorDoRegistroClinico.ResolverAsync(Dados, ct).ConfigureAwait(false);
-            var cabecalho = await FichaDoDocumento.CabecalhoAsync(Dados, at.PacienteId, Hoje, ct).ConfigureAwait(false);
+            var cabecalho = await FichaDoDocumento.CabecalhoAsync(Dados, at.PacienteId, at.Id, Hoje, ct).ConfigureAwait(false);
             // v119 (revisão da Qualidade): cada documento com a situação na central. O cancelado pela correção fica na lista, marcado
             // "substituído pelo nº X" e sem Corrigir; o "Corrigir" é o mesmo PodeCorrigir da Central e de Documentos emitidos.
             var origens = docs.Select(d => d.Id).ToList();
@@ -108,7 +108,7 @@ public sealed class ConsultasDosDocumentos(IDadosDoFinanceiro dados, IUsuarioAtu
             with
             {
                 NumeroNaCentral = central?.Numero, CodigoDeConferencia = central?.Codigo,
-                DadosDoPaciente = await FichaDoDocumento.CabecalhoAsync(Dados, d.PacienteId, Hoje, ct).ConfigureAwait(false),
+                DadosDoPaciente = await FichaDoDocumento.CabecalhoAsync(Dados, d.PacienteId, d.AtendimentoId, Hoje, ct).ConfigureAwait(false),
             };
     }
 

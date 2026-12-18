@@ -1053,13 +1053,7 @@
             if (_ligarColagem && _loteAberto && _ponte is not null)
             {
                 _ligarColagem = false;
-                await JS.InvokeVoidAsync("cdmlFaturamento.ligarColagem", _loteRef, _ponte);
-                // v122 (R2, pressa): o foco entra no 1º número do lote; com ele fora (no título da tela), o Esc não fechava o lote.
-                if (Lote().FirstOrDefault() is { } primeira && _camposDoLote.TryGetValue(primeira.Id, out var campo))
-                {
-                    try { await campo.FocusAsync(); }
-                    catch (JSException) { }
-                }
+                await JS.InvokeVoidAsync("cdmlFaturamento.ligarColagem", _loteRef, _ponte); await FocarPrimeiroDoLoteAsync();
             }
 
             if (_focarCampo && _baixando is not null)

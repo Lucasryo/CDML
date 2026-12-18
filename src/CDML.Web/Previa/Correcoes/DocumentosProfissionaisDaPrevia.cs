@@ -46,7 +46,8 @@ internal sealed class DocumentosProfissionaisDaPrevia(IDocumentosProfissionais r
     public Task<Resultado> MarcarComoVistosAsync(CancellationToken ct = default) => real.MarcarComoVistosAsync(ct);
     public Task<Resultado> CancelarEmitidoEmMeuNomeAsync(Guid documentoNaCentralId, string motivo, CancellationToken ct = default) =>
         real.CancelarEmitidoEmMeuNomeAsync(documentoNaCentralId, motivo, ct);
-    public Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(Guid pacienteId, CancellationToken ct = default) => real.CabecalhoAsync(pacienteId, ct);
+    public Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(Guid pacienteId, Guid? atendimentoId = null, CancellationToken ct = default) =>
+        real.CabecalhoAsync(pacienteId, atendimentoId, ct);
     public Task<TextoPreparado?> PrepararTextoAsync(Guid pacienteId, string? texto, Guid? assinanteId = null, Guid? atendimentoId = null, int? dias = null,
         string? cidAutorizado = null, IReadOnlyList<string>? exames = null, CancellationToken ct = default) =>
         real.PrepararTextoAsync(pacienteId, texto, assinanteId, atendimentoId, dias, cidAutorizado, exames, ct);
