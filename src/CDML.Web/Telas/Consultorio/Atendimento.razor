@@ -14,6 +14,7 @@
 @inject CDML.Aplicacao.Portas.IRelogio Relogio
 @inject Notificacoes Notificacoes
 @inject Dialogos Dialogos
+@inject IJSRuntime JS
 @inject NavigationManager Nav
 @inject CDML.Web.Moldura.TituloDaTela TituloDaTela
 @inject ILogger<Atendimento> Log
@@ -257,7 +258,7 @@ else
                 @if (a.PodeEditar)
                 {
                     <CDML.Web.Telas.Consultorio.Clinico.BuscaDeMedicamento Id="at-busca-med" AoEscolher="AcrescentarItem" />
-                    <Campo Rotulo="Medicamentos (um por linha)" Id="at-itens" Erro="@(_itensMudou ? null : _rReceita?.Erro("Itens"))" Opcional="@(a.Prescricoes.Count > 0)">
+                    <Campo Rotulo="Medicamentos (um por linha)" Id="at-itens" Erro="@(_itensMudou ? null : _rReceita?.Erro("Itens"))">
                         <AreaDeTexto class="entrada" id="at-itens" Valor="@_itens" ValorChanged="v => { _itens = v; _itensMudou = true; _alertas = []; }" @ref="_campoDosItens" rows="8" placeholder="Medicamento, dose, como tomar e por quantos dias" data-campo-itens />
                     </Campo>
                     <CDML.Web.Telas.Consultorio.Clinico.AvisoDeNotificacao Itens="@_itens" />
@@ -439,8 +440,12 @@ else
                 @if (_salvoEm is { } salvo) {<span class="t-12 suave" role="status" data-salvo>Salvo às @Formato.Hora(salvo)</span>}
                 @foreach (var p in Pendencias())
                 {
-                    @* O que falta conferir antes de finalizar: um clique leva à parte. *@
-                    <button type="button" class="selo selo--atencao atendimento-pe__falta" @onclick="() => TrocarAba(p.Aba)" data-falta="@p.Chave">@p.Texto</button>
+                    @* O que falta conferir antes de finalizar: um clique leva à parte. v122 (B17): na parte que já está à vista o
+                       botão não fazia nada e o leitor dizia "botão"; ali é só o selo. *@
+                    @if (p.Aba == ParteVisivel && !ForaDasPartes)
+                    {<span class="selo selo--atencao" data-falta="@p.Chave">@p.Texto</span>}
+                    else
+                    {<button type="button" class="selo selo--atencao atendimento-pe__falta" @onclick="() => TrocarAba(p.Aba)" data-falta="@p.Chave" aria-label="@($"{p.Texto}: abrir")">@p.Texto</button>}
                 }
             </div>
             <Botao Tipo="principal" Icone="check" OnClick="FinalizarAsync" RotuloAoGravar="Finalizando…" data-acao="finalizar">Finalizar atendimento</Botao>
@@ -779,6 +784,20 @@ else
         _itens = _orientacoes = null;
         _rReceita = null;
         await CarregarAsync();
+        _mostrarReceitaEmitida = true;
+    }
+
+    // v122 (B19): depois de emitir, a página pulava e o "Imprimir" ficava sob o cabeçalho fixo (o clique caía no botão de
+    // cima). A receita emitida vem à vista e o foco vai para o "Imprimir" dela.
+    private bool _mostrarReceitaEmitida;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_mostrarReceitaEmitida) return;
+        _mostrarReceitaEmitida = false;
+        try { await JS.InvokeVoidAsync("cdml.mostrarEFocar", "[data-receita] [data-prescricao] [data-acao=imprimir-receita]"); }
+        catch (JSException) { } // sem a camada de JavaScript, a receita continua na lista
+        catch (JSDisconnectedException) { }
     }
 
     private async Task SalvarModeloAsync()

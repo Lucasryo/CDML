@@ -10,7 +10,7 @@
 {
     @if (!_aberto)
     {
-        <div><Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="Abrir" Desabilitado="@string.IsNullOrWhiteSpace(Texto)" Dica="@(string.IsNullOrWhiteSpace(Texto) ? "Escreva o texto primeiro." : null)" data-acao="salvar-como-modelo">Salvar como modelo</Botao></div>
+        <div><Botao Tipo="texto" Compacto="true" Icone="mais" OnClick="Abrir" Desabilitado="@string.IsNullOrWhiteSpace(Texto)" Dica="@(string.IsNullOrWhiteSpace(Texto) ? Falta : null)" data-acao="salvar-como-modelo">Salvar como modelo</Botao></div>
     }
     else
     {
@@ -34,6 +34,9 @@
 
     /// <summary>O texto da tela: o do documento, os medicamentos da receita ou o exame do pedido.</summary>
     [Parameter] public string? Texto { get; set; }
+
+    /// <summary>A frase do botão desligado: o que escrever para poder salvar (v122, B20: no atestado o modelo é a observação).</summary>
+    [Parameter] public string Falta { get; set; } = "Escreva o texto primeiro.";
 
     /// <summary>O usuário é de um profissional: guarda nos modelos dele.</summary>
     [Parameter] public bool Meu { get; set; }

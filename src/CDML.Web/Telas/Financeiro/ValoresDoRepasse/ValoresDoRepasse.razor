@@ -63,8 +63,10 @@
                     <Ferramentas><div class="barra-ferramentas"><div class="filtros">
                         <Busca Rotulo="Buscar: consulta, ultrassom, sessão…" Id="vr-busca" Valor="@_busca" ValorChanged="Buscar" Larga="true" />
                         @if (t.Pode)
-                        {<CampoData Rotulo="Vale desde" Id="vr-vale-desde" Valor="ValeDesde(t)" ValorChanged="v => _desde = v" Maximo="t.Hoje"
-                                   Dica="O valor que você mudar vale desde este dia. Dias já fechados não mudam." Erro="@_erroDaData" data-vale-desde />}
+                        {
+                        <CampoData Rotulo="Vale desde" Id="vr-vale-desde" Valor="ValeDesde(t)" ValorChanged="v => _desde = v" Maximo="t.Hoje"
+                                   Dica="O valor que você mudar vale desde este dia. Dias já fechados não mudam." Erro="@_erroDaData" data-vale-desde />
+                        }
                     </div>@if (!t.Pode)
                     {@* v122 (A10): o "Mudar" desligado sem porquê era beco sem saída; a tela diz quem muda. *@
                      <p class="t-suave t-14" data-so-o-gestor-muda>Só quem configura os repasses (o gestor) muda estes valores. Aqui você consulta.</p>}</div></Ferramentas>

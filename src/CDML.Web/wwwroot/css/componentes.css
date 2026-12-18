@@ -1559,6 +1559,9 @@ body:has(.sobreposto:not([data-fantasma])) .pilha-de-avisos { z-index: calc(var(
    vinha depois da regra da folha e empurrava a folha para fora da tela (o fechar sumia). Cada opção, 48 de toque. */
 @media (max-width: 599px) {
   .popout--escolha, .popout--escolha-grade { width: auto; max-width: none; }
+}
+/* Lição 27 do CI: o toque de 48 vale em todo aparelho de toque e até 1023 (tablet deitado), não só abaixo de 600. */
+@media (pointer: coarse), (max-width: 1023px) {
   .campo-escolha__opcao { min-height: var(--controle-48); }
 }
 .campo-escolha__busca { position: relative; display: block; }
