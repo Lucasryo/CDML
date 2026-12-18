@@ -108,7 +108,7 @@ public class IndicadoresTelaTests : ContextoDasTelas
         t.Find("[data-numero=glosa]").TextContent.Should().Contain($"{Formato.Dinheiro(120.75m)} de {Formato.Dinheiro(350.20m)}");
         t.Find("[data-glosa-anterior]").TextContent.Should().Be("era 54,4% em outubro");
         t.FindAll("[data-numero=particular]").Should().BeEmpty("v115: não existe particular em atraso (o paciente paga no ato)");
-        Abas(t).Take(3).Should().Equal("Atendimentos", "Convênios2", "Receitaemeta");
+        Abas(t).Take(3).Should().Equal("Atendimentos", "Convênios4", "Receitaemeta");   // v122 (A29): conta os convênios atendidos ou respondidos no período
         Esperar(t, () => t.FindAll("[data-atendimentos-do-particular]").Count == 1);   // o particular primeiro
         AbaConvenios(t);
 
@@ -144,7 +144,7 @@ public class IndicadoresTelaTests : ContextoDasTelas
         Services.AddScoped<IUsuarioAtual, SoVeOFaturamento>();
         var t = Abrir();
         t.FindAll("[data-numero]").Select(n => n.GetAttribute("data-numero")).Should().Equal("prazo", "glosa");
-        Abas(t).Should().Equal("Convênios2");
+        Abas(t).Should().Equal("Convênios4");
         t.FindAll("[data-prazo-do-convenio]").Should().HaveCount(2);
     }
 
