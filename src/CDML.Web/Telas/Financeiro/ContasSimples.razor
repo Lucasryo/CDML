@@ -110,7 +110,7 @@
                         @if (c.PagaEm is null && PodeBaixar)
                         {
                             <Botao Tipo="secundario" Compacto="true" Icone="check" OnClick="() => AbrirBaixa(c)"
-                                   Dica="@ComoSai(c)" RotuloAcessivel="@($"{(Pagar ? "Pagar" : "Receber")} {Formato.Dinheiro(c.Saldo)} de {c.Quem}{(ComoSai(c) is { } como ? $", {como}" : null)}")"
+                                   Dica="@ComoSai(c)" RotuloAcessivel="@($"{(Pagar ? "Pagar" : "Receber")} {Formato.Dinheiro(c.Saldo)} {(Pagar ? "para" : "de")} {c.Quem}{(ComoSai(c) is { } como ? $", {como}" : null)}")"
                                    data-acao="pagar-na-linha">@(Pagar ? "Pagar" : "Receber")</Botao>
                         }
                         else if (c.PodeDesfazer && c.MovimentoId is not null)

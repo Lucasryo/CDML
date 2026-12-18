@@ -12,7 +12,7 @@
 <div class="campo-data recepcao-dia" data-calendario-do-dia>
     <h2 class="pagina__nav-dia" data-dia="@Dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)">
         <button type="button" class="recepcao-dia__botao" @ref="_botao" aria-haspopup="dialog" aria-expanded="@(_aberto ? "true" : "false")"
-                aria-controls="@(_aberto ? IdDoCalendario : null)" aria-label="@($"{RotuloAcessivel}. Escolher outro dia no calendário")"
+                aria-controls="@(_aberto ? IdDoCalendario : null)" aria-label="@($"{RotuloAcessivel.TrimEnd('.')}. Escolher outro dia no calendário")"
                 @onclick="AlternarAsync" data-acao="escolher-dia"><span>@Rotulo</span><Icone Nome="abre" /></button>
     </h2>
     @if (_aberto)

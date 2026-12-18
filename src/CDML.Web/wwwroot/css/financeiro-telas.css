@@ -24,6 +24,11 @@
   /* v113: o aviso ("Pagamento desfeito") nascia POR CIMA da ação do polegar e, com o dedo ou o ponteiro nele, não saía:
      a pilha de avisos sobe para cima da ação, como já sobe no botão flutuante do cabeçalho (celular.css). */
   body:has(.acao-do-polegar) .pilha-de-avisos { bottom: calc(var(--controle-48) + var(--esp-32) + var(--altura-barra-de-baixo, var(--seguro-base))); }
+  /* v122 (A37): a ação cobria pela metade o valor do "Recebido hoje" ao rolar. Ganha a faixa própria, como o botão flutuante do
+     cabeçalho (celular.css): o conteúdo termina no fio, nada fica meio coberto. */
+  .app__conteudo:has(.acao-do-polegar)::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-menu) - 1);
+    pointer-events: none; height: calc(var(--controle-48) + var(--esp-32) + var(--altura-barra-de-baixo, var(--seguro-base)));
+    background: var(--cor-fundo); border-top: var(--traco-1) solid var(--cor-borda); }
 }
 
 /* ── Contas a pagar e a receber: o cartão da conta no celular ──────────────────────────────────────────────────────────────

@@ -12,14 +12,14 @@
 @if (_avisar && !_aberto && _itens.Count > 0)
 {
     <Aviso Compacto="true" data-o-que-ha-de-novo="@_versao">
-        <ChildContent><strong>Novo na @_versao:</strong> @Formato.Quantos(_itens.Count, "novidade", "novidades") para você.</ChildContent>
+        <ChildContent><strong>O que há de novo:</strong> @Formato.Quantos(_itens.Count, "novidade", "novidades") para você.</ChildContent>
         <Acao>
             <Botao Tipo="texto" Compacto="true" OnClick="AbrirAsync" data-acao="ver-novidades">Ver</Botao>
             <Botao Tipo="texto" Compacto="true" OnClick="MarcarAsync" data-acao="entendi-novidades">Entendi</Botao>
         </Acao>
     </Aviso>
 }
-<Flutuante Aberto="_aberto" OnFechar="Fechar" Id="o-que-ha-de-novo" Tipo="modal" Titulo="O que há de novo" Subtitulo="@($"Versão {_versao}")" Atributos="AtributosDaLista">
+<Flutuante Aberto="_aberto" OnFechar="Fechar" Id="o-que-ha-de-novo" Tipo="modal" Titulo="O que há de novo" Subtitulo="@($"Chegou na {_versao}")" Atributos="AtributosDaLista">
     @if (_itens.Count == 0)
     {
         <EstadoVazio Titulo="Nada novo para a sua área" Texto="Quando uma versão trouxer algo para as telas que você usa, aparece aqui." />

@@ -65,7 +65,7 @@
                 </Detalhe>
             </Indicador>
             <Indicador Rotulo="@($"Saldo no extrato{(p.DataDoSaldo is { } ds ? $" em {Formato.DataCurta(ds)}" : "")}")" Indice="1" Apoio="como o banco informou"><Valor Quantia="p.SaldoNoExtrato" /></Indicador>
-            <Indicador Rotulo="Saldo pelo sistema" Indice="2" Apoio="pelos lançamentos"><Valor Quantia="p.SaldoPeloSistema" /></Indicador>
+            <Indicador Rotulo="Saldo pelo sistema" Indice="2" Apoio="lançamentos só desta conta"><Valor Quantia="p.SaldoPeloSistema" /></Indicador>
             <Indicador Rotulo="Diferença a explicar" Indice="3" Chave="diferenca" RotuloDoDetalhe="De onde vem a diferença" Lado="baixo-esq" Aberto="@(_aberto == "diferenca")" AoAlternar="@(() => Alternar("diferenca"))" Apoio="some quando tudo tiver par">
                 <ChildContent><span class="@(p.Diferenca != 0 ? "indicador--vencido" : null)" data-indicador="diferenca"><Valor Quantia="p.Diferenca" /></span></ChildContent>
                 <Detalhe>

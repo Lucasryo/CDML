@@ -92,7 +92,15 @@
                             <span class="linha g-4 sem-quebra" data-selos-faltam="@string.Join("|", selos.Select(x => x.Rotulo))">
                                 @if (PodeConfigurar && p.ProfissionalId is { } id)
                                 {
-                                    <button type="button" class="selo selo--atencao selo--sem-ponto selo--botao" data-selo-falta="@primeiro.Rotulo" @onclick="() => Editar(id, primeiro.Passo)">@primeiro.Rotulo<span class="so-leitor">: abrir @p.Nome</span></button>
+                                    @* v122 (A34): o cadastro de quem não é Master não tem a parte de acesso; o selo diz quem cria em vez de abrir à toa. *@
+                                    @if (primeiro.Passo == PassoDoProfissional.Acesso && !Master)
+                                    {
+                                        <Selo Texto="@primeiro.Rotulo" Tipo="atencao" title="Quem cria o acesso é o Master." data-selo-falta="@primeiro.Rotulo" data-acesso-do-master /><span class="so-leitor">: quem cria o acesso é o Master</span>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="selo selo--atencao selo--sem-ponto selo--botao" data-selo-falta="@primeiro.Rotulo" @onclick="() => Editar(id, primeiro.Passo)">@primeiro.Rotulo<span class="so-leitor">: abrir @p.Nome</span></button>
+                                    }
                                     @if (resto.Count > 0)
                                     {
                                         <button type="button" class="selo selo--contorno selo--sem-ponto selo--botao" title="@string.Join(", ", resto)" data-selo-mais @onclick="() => Editar(id, selos[1].Passo)">+@resto.Count<span class="so-leitor"> também falta: @string.Join(", ", resto)</span></button>

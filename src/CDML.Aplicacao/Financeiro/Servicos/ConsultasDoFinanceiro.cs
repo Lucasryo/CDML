@@ -295,7 +295,7 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
             .GroupBy(_ => 1).Select(g => new { Qtd = g.Count(), Max = g.Max(l => l.Data) }), ct).ConfigureAwait(false);
         if (semPar is not null)
         {
-            lista.Add(new Pendencia(TiposDePendencia.Conciliar, "Extrato", $"{Plural.Contagem(semPar.Qtd, "linha", "linhas")} do extrato sem lançamento correspondente.", null, semPar.Max, "Conciliar", null,
+            lista.Add(new Pendencia(TiposDePendencia.Conciliar, "Extrato", $"{Plural.Contagem(semPar.Qtd, "linha", "linhas")} do extrato sem lançamento correspondente.", null, semPar.Max, "Conferir o extrato", null,
                 semPar.Qtd, Plural.Palavra(semPar.Qtd, "Linha do extrato sem par", "Linhas do extrato sem par"), $"{Plural.Palavra(semPar.Qtd, "De", "A mais recente de")} {semPar.Max:dd/MM}"));
         }
 

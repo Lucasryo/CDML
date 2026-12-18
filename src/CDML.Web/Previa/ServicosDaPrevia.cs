@@ -109,7 +109,7 @@ public sealed class PainelDaPrevia(BancoDaPrevia b, MetasDaPrevia? metas = null)
                 pend.Add(new("erro", "Vencidas", $"{contasVencidas.Count} contas a pagar", contasVencidas.Sum(c => c.Valor), "Pagar", Enderecos.Pagar(SituacaoDaConta.Vencida),
                     contasVencidas.Count, contasVencidas.Count == 1 ? "Conta a pagar vencida" : "Contas a pagar vencidas", $"{(contasVencidas.Count == 1 ? "Venceu em" : "A mais antiga venceu em")} {contasVencidas.Min(c => c.Vencimento):dd/MM}"));
             if (semPar > 0)
-                pend.Add(new("info", "Extrato", $"{semPar} linhas do extrato sem lançamento correspondente", null, "Conciliar", "conciliacao",
+                pend.Add(new("info", "Extrato", $"{semPar} linhas do extrato sem lançamento correspondente", null, "Conferir o extrato", "conciliacao",
                     semPar, semPar == 1 ? "Linha do extrato sem par" : "Linhas do extrato sem par", $"Extrato conferido até {b.Hoje.AddDays(-2):dd/MM}"));
             var aprovar = b.Contas.Count(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao);
             if (aprovar > 0) pend.Add(new("atencao", "Aprovação", $"{aprovar} conta aguardando aprovação", b.Contas.Where(c => c.Situacao == SituacaoDaConta.AguardandoAprovacao).Sum(c => c.Valor), "Aprovar", Enderecos.Pagar(SituacaoDaConta.AguardandoAprovacao),

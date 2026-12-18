@@ -155,7 +155,7 @@ public class RdoNoBancoTests
         var seg = Tabela(rdo, "Segmentação");
         var qtd = seg.Colunas.Select((c, n) => (c, n)).First(x => x.c.Rotulo == "Dia (qtd)").n;
         decimal Qtd(IReadOnlyList<object?> l) => l[qtd] switch { CelulaTipada c => Convert.ToDecimal(c.Valor ?? 0, System.Globalization.CultureInfo.InvariantCulture), null => 0m, var v => Convert.ToDecimal(v, System.Globalization.CultureInfo.InvariantCulture) };
-        var retorno = Qtd(seg.Linhas.Single(l => Equals(l[0], "Retorno")));
+        var retorno = Qtd(seg.Linhas.Single(l => Equals(l[0], "Paciente que já veio")));
         var primeira = Qtd(seg.Linhas.Single(l => Equals(l[0], "Primeira vez")));
         (retorno, primeira).Should().Be((0m, 3m));
         (retorno + primeira).Should().Be(Qtd(seg.Total!), "Retorno + Primeira vez = Total realizado");

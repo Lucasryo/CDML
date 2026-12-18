@@ -63,7 +63,7 @@ public static class TiposDePendencia
 
 /// <summary>O próximo passo do painel: frase, botão e a chave que a tela usa para montar o destino.</summary>
 /// <param name="Tipo">Uma das chaves de <see cref="TiposDePendencia"/>.</param>
-/// <param name="RotuloDoBotao">Texto do botão ("Pagar", "Conciliar", "Cadastrar contas").</param>
+/// <param name="RotuloDoBotao">Texto do botão ("Pagar", "Conferir o extrato", "Cadastrar contas").</param>
 /// <param name="ReferenciaId">Registro a abrir, quando houver (sessão de caixa, por exemplo).</param>
 public sealed record PassoSeguinte(string Tipo, string Frase, string RotuloDoBotao, Guid? ReferenciaId = null);
 

@@ -108,4 +108,22 @@ public class ValoresDoRepasseTelaTests : ContextoDasTelas
             && t.FindAll("[data-valores-do-repasse][data-lido=sim]").Count == 1);
         t.Find("#vr-profissional").TextContent.Should().Contain(nome);
     }
+
+    private sealed class SoLeitura(CDML.Web.Contratos.ITabelaDoRepasseNaTela dentro) : CDML.Web.Contratos.ITabelaDoRepasseNaTela
+    {
+        public async Task<CDML.Aplicacao.Financeiro.TabelaDoRepasse> LerAsync(Guid? profissionalId, CancellationToken ct = default) =>
+            await dentro.LerAsync(profissionalId, ct) with { Pode = false };
+        public Task<CDML.Web.Contratos.ResultadoDaAcao> DefinirAsync(CDML.Aplicacao.Financeiro.PedidoDeValorDoRepasse pedido, CancellationToken ct = default) =>
+            dentro.DefinirAsync(pedido, ct);
+    }
+
+    [Fact]
+    public void Quem_nao_configura_repasses_le_por_que_nao_muda()
+    {
+        // v122 (A10 do teste de Gestão e Financeiro): o perfil Financeiro via todo "Mudar" desligado sem porquê.
+        Services.AddSingleton<CDML.Web.Contratos.ITabelaDoRepasseNaTela>(sp => new SoLeitura(ActivatorUtilities.CreateInstance<CDML.Web.Previa.TabelaDoRepasseDaPrevia>(sp)));
+        var t = Abrir();
+        t.Find("[data-so-o-gestor-muda]").TextContent.Should().Contain("gestor");
+        t.FindAll("[data-vale-de-hoje]").Should().BeEmpty("quem não muda não precisa saber de quando vale a mudança");
+    }
 }

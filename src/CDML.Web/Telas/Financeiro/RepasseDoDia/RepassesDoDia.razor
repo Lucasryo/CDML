@@ -42,7 +42,10 @@
             {
                 @* Dia sem valor: o motivo primeiro; a lista de profissionais zerados só a pedido. *@
                 <EstadoVazio Titulo="@($"Nada a fechar em {Formato.Data(Dia)}")" Texto="@PorQueNoDia(r.Profissionais)" data-dia-sem-valor>
-                    <Acoes><Botao OnClick="() => _verSemValor = !_verSemValor" data-acao="ver-sem-valor">@(_verSemValor ? "Esconder os profissionais" : "Ver os profissionais")</Botao></Acoes>
+                    @* v122 (A9): falta de regra é o motivo mais comum; a saída fica no próprio vazio, sem abrir a lista. *@
+                    <Acoes>@if (r.Profissionais.Where(p => p.MotivoPrincipal == MotivoDoParticularDeFora.SemRegra).ToList() is { Count: > 0 } semRegra)
+                        {<Botao Tipo="principal" Href="@(semRegra.Count == 1 ? $"repasses/valores?profissional={semRegra[0].ProfissionalId}" : "repasses/valores")" data-acao="definir-valores-do-dia">@(semRegra.Count == 1 ? $"Definir os valores de {semRegra[0].Nome}" : "Definir os valores")</Botao>}
+                        <Botao OnClick="() => _verSemValor = !_verSemValor" data-acao="ver-sem-valor">@(_verSemValor ? "Esconder os profissionais" : "Ver os profissionais")</Botao></Acoes>
                 </EstadoVazio>
                 if (!_verSemValor) break;
             }
