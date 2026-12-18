@@ -742,9 +742,10 @@
 
     private void TrocarPagamento(string? valor) => _pagamento = valor ?? "pago";
 
-    /// <summary>
+    /// <summary>v122 (B6): há tipos para escolher e nenhum foi escolhido; o valor fica escondido até lá.</summary>
     private bool FaltaOTipo => _tipos.Count > 0 && _tipoId is null;
 
+    /// <summary>
     /// O pagamento no resumo, sem palpite (QA de Design, 26/11): "—" até o passo 3; "A pagar agora" até receber de fato; "Pago" depois;
     /// o pacote que cobre, quando a cobrança diz; no convênio, "Convênio".
     /// </summary>
