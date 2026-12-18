@@ -288,7 +288,7 @@ public sealed partial class ServicoDosDocumentos(IDadosDoFinanceiro dados, IUsua
         var (paciente, idade) = await PacienteAsync(d.PacienteId, ct).ConfigureAwait(false);
         var cpf = await ConsultasDosDocumentos.CpfAsync(Dados, d.PacienteId, ct).ConfigureAwait(false);
         return ConsultasDosDocumentos.NaTela(d, paciente, idade, cpf, prof, config)
-            with { DadosDoPaciente = await FichaDoDocumento.CabecalhoAsync(Dados, d.PacienteId, Hoje, ct).ConfigureAwait(false) };
+            with { DadosDoPaciente = await FichaDoDocumento.CabecalhoAsync(Dados, d.PacienteId, d.AtendimentoId, Hoje, ct).ConfigureAwait(false) };
     }
 }
 

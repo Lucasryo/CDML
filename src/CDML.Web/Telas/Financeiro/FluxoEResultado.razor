@@ -38,10 +38,10 @@
         default:
             var f = _fluxo.Dado!;
             <FaixaDeIndicadores Rotulo="Números do fluxo de caixa">
-                <Indicador Rotulo="@($"Saldo em {Formato.DataCurta(new DateOnly(f.Ano, f.Mes, 1))}")" Indice="0" Apoio="início do mês"><Valor Quantia="f.SaldoNoInicio" /></Indicador>
+                <Indicador Rotulo="@($"Saldo em {Formato.DataCurta(new DateOnly(f.Ano, f.Mes, 1))}")" Indice="0" Apoio="início do mês, todas as contas"><Valor Quantia="f.SaldoNoInicio" /></Indicador>
                 <Indicador Rotulo="Entrou" Indice="1" Apoio="@($"de {Formato.Dinheiro(f.EntradasPrevistas)} previstos")"><Valor Quantia="f.EntradasRealizadas" Contar="true" /></Indicador>
                 <Indicador Rotulo="Saiu" Indice="2" Apoio="@($"de {Formato.Dinheiro(f.SaidasPrevistas)} previstos")"><Valor Quantia="f.SaidasRealizadas" Contar="true" /></Indicador>
-                <Indicador Rotulo="Saldo previsto no fim do mês" Indice="3" Apoio="@($"hoje: {Formato.Dinheiro(f.SaldoHoje)}")"><Valor Quantia="f.SaldoPrevistoNoFim" /></Indicador>
+                <Indicador Rotulo="Saldo previsto no fim do mês" Indice="3" Apoio="@($"hoje: {Formato.Dinheiro(f.SaldoHoje)}, todas as contas")"><Valor Quantia="f.SaldoPrevistoNoFim" /></Indicador>
             </FaixaDeIndicadores>
             @* v117 (Chefe, teste de leigo L1): os lançamentos de cada dia moram no balcão (Recepção › Entradas e saídas), sem rota
                duplicada no menu; quem é do financeiro chega a eles daqui. *@

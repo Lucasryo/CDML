@@ -57,7 +57,7 @@ public class OQueHaDeNovoTelaTests : ContextoDasTelas
         ONavegadorResponde();
         var t = Tela();
         Esperar(t, () => t.FindAll(Aviso).Count == 1);
-        t.Find(Aviso).TextContent.Should().Contain($"Novo na {NovidadesDaVersao.VersaoAtual()}").And.Contain("para você").And.NotContain("{");
+        t.Find(Aviso).TextContent.Should().Contain("O que há de novo:").And.NotContain("Novo na v").And.Contain("para você").And.NotContain("{");
         t.FindAll(Lista).Should().BeEmpty("o pop-out só abre quando a pessoa pede");
         (await JaViuAsync()).Should().BeFalse("só ver o aviso não marca");
 

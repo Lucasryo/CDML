@@ -764,13 +764,18 @@
             <Gatilho>
                 <Dica Texto="@resumo" Classe="bloco__dica">
                     <span class="bloco__linha"><span class="bloco__hora num">@RotulosDaRecepcao.Hora(a.Inicio)</span><span class="bloco__nome">@a.Paciente</span><MarcaDoWhatsApp Estado="selo" Ponto="true" AindaAgendado="agendado" /></span>
-                    @* Dono, 20/11: pago ou a receber, à vista no bloco, sem abrir. No bloco de 30 min o selo ocupa a linha de apoio (a
-                       situação e o tipo seguem no pop-out e na dica); de 45 min para cima, os dois. *@
-                    @* Dono, 21/11: o pedido aberto do paciente (WhatsApp) é mais urgente que o pagamento: no bloco de 30 min ele fica com a linha. *@
-                    @{ var pgb = minutos >= 30 && (pedido is null || minutos >= 45) ? RotulosDaRecepcao.Pagamento(a) : null; }
-                    @if (minutos >= 30 && (pgb is null || minutos >= 45))
+                    @* v122 (dono, 17/12): o atendimento gravado ("USG Transvaginal") logo abaixo do paciente, com reticências; o nome inteiro
+                       fica na dica e no pop-out. De 30 min (45 lado a lado) para cima; o rótulo é o mesmo da Recepção do dia. *@
+                    @if (minutos >= (b.Raias > 1 ? 45 : 30))
                     {
-                        <span class="bloco__apoio">@if (marca is { } mt) {<span class="bloco__marca bloco__marca--@(string.IsNullOrEmpty(mt.Tom) ? "neutra" : mt.Tom)" data-marca-no-apoio>@mt.Texto · </span>}@RotulosDaRecepcao.De(a.Situacao) · @b.Tipo@(a.Encaixe ? " · encaixe" : string.Empty)@(b.Sessao is { } s ? $" · {s}" : string.Empty)</span>
+                        <span class="bloco__atendimento" data-atendimento-no-bloco>@RotulosDaRecepcao.Atendimento(a)</span>
+                    }
+                    @* Dono, 20/11: pago ou a receber, à vista no bloco. Com o atendimento na segunda linha (v122), o selo entra a partir de 45 min;
+                       dono, 21/11: o pedido aberto (WhatsApp) é mais urgente que o pagamento e fica com a linha até 60 min. *@
+                    @{ var pgb = minutos >= 45 && (pedido is null || minutos >= 60) ? RotulosDaRecepcao.Pagamento(a) : null; }
+                    @if (minutos >= 45 && (pgb is null || minutos >= 60))
+                    {
+                        <span class="bloco__apoio">@if (marca is { } mt) {<span class="bloco__marca bloco__marca--@(string.IsNullOrEmpty(mt.Tom) ? "neutra" : mt.Tom)" data-marca-no-apoio>@mt.Texto · </span>}@RotulosDaRecepcao.De(a.Situacao)@(a.Encaixe ? " · encaixe" : string.Empty)@(b.Sessao is { } s ? $" · {s}" : string.Empty)</span>
                     }
                     @if (pgb is { } pg) {<span class="bloco__pagamento" data-pagamento="@pg.Texto"><Selo Texto="@pg.Texto" Tipo="@pg.Tom" /></span>}
                 </Dica>
@@ -790,7 +795,7 @@
                 @if (RotulosDaRecepcao.Pagamento(a) is { } pgp) {<span data-pagamento="@pgp.Texto"><Selo Texto="@pgp.Texto" Tipo="@pgp.Tom" /></span>}
                 @if (a.Encaixe) {<Selo Texto="Encaixe" Tipo="contorno" />}
                 @if (b.Sessao is { } sessao) {<Selo Texto="@sessao" Tipo="contorno" />}
-                <span class="t-12 suave">@b.Tipo · @VaiPorNaTela.Nome(a)</span>
+                <span class="t-12 suave" data-tipo-do-atendimento>@RotulosDaRecepcao.TipoComAtendimento(a) · @VaiPorNaTela.Nome(a)</span>
             </span>
             <dl class="dados dados--compactos">
                 <dt>Telefone</dt><dd class="num">@(a.Telefone ?? "Não cadastrado")</dd>

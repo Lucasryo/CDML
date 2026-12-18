@@ -96,9 +96,9 @@ public interface IDocumentosProfissionais
     /// </summary>
     /// <summary>
     /// O cabeçalho do paciente para qualquer folha (laudo, atestado, receita, pedido): os dados de cadastro, não clínicos. Para quem
-    /// emite, lê o prontuário ou atende no balcão; vazio para os outros.
+    /// emite, lê o prontuário ou atende no balcão; vazio para os outros. Com o atendimento, o convênio é o do horário (v122, B18).
     /// </summary>
-    Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(Guid pacienteId, CancellationToken ct = default);
+    Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(Guid pacienteId, Guid? atendimentoId = null, CancellationToken ct = default);
 
     Task<TextoPreparado?> PrepararTextoAsync(Guid pacienteId, string? texto, Guid? assinanteId = null, Guid? atendimentoId = null, int? dias = null,
         string? cidAutorizado = null, IReadOnlyList<string>? exames = null, CancellationToken ct = default);
@@ -111,8 +111,13 @@ public static class FichaDoDocumento
     /// O cabeçalho do paciente em toda folha (dono, 27/11/2026): nome, idade, CPF, nascimento, sexo, endereço, convênio e carteirinha,
     /// na ordem da folha. O que a ficha não tem vem com Falta = true (a tela avisa fora da folha). Vazio se o paciente não existe.
     /// </summary>
-    public static async Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(IDadosDoFinanceiro dados, Guid pacienteId, DateOnly hoje, CancellationToken ct) =>
-        (await LerAsync(dados, pacienteId, null, hoje, ct).ConfigureAwait(false))?.Campos
+    public static Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(IDadosDoFinanceiro dados, Guid pacienteId, DateOnly hoje, CancellationToken ct) =>
+        CabecalhoAsync(dados, pacienteId, null, hoje, ct);
+
+    /// <summary>O cabeçalho da folha de um atendimento: o convênio é o do horário, e o particular diz "Particular" (v122, B18).</summary>
+    public static async Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(IDadosDoFinanceiro dados, Guid pacienteId, Guid? atendimentoId, DateOnly hoje,
+        CancellationToken ct) =>
+        (await LerAsync(dados, pacienteId, atendimentoId, hoje, ct).ConfigureAwait(false))?.Campos
             .Where(c => c.Marcador != MarcadoresDoDocumento.DataDoAtendimento).ToList() ?? [];
 
     public static async Task<FichaNoDocumento?> LerAsync(IDadosDoFinanceiro dados, Guid pacienteId, Guid? atendimentoId, DateOnly hoje, CancellationToken ct)
@@ -135,12 +140,16 @@ public static class FichaDoDocumento
             orderby k.CriadaEm descending
             select new { op.Nome, k.Numero }, ct).ConfigureAwait(false);
         DateOnly? dataDoAtendimento = null;
+        var atendidoParticular = false;
         if (atendimentoId is { } atId)
         {
-            dataDoAtendimento = await dados.PrimeiroAsync(
+            var ag = await dados.PrimeiroAsync(
                 from at in dados.Ler<AtendimentoClinico>().Where(x => x.Id == atId && x.PacienteId == pacienteId)
-                join ag in dados.Ler<Agendamento>() on at.AgendamentoId equals ag.Id
-                select (DateOnly?)ag.Data, ct).ConfigureAwait(false);
+                join a in dados.Ler<Agendamento>() on at.AgendamentoId equals a.Id
+                select new { a.Data, a.ConvenioId }, ct).ConfigureAwait(false);
+            dataDoAtendimento = ag?.Data;
+            // v122 (B18): a folha de um atendimento particular diz "Particular", mesmo que o paciente tenha carteirinha.
+            atendidoParticular = ag is { ConvenioId: null };
         }
 
         var ficha = $"/pacientes/{pacienteId}";
@@ -154,7 +163,7 @@ public static class FichaDoDocumento
 
         var sexo = f?.Sexo switch { SexoDoPaciente.Feminino => "Feminino", SexoDoPaciente.Masculino => "Masculino", _ => null };
         var nascimento = f?.DataDeNascimento;
-        var convenio = carteirinha is null ? "Particular" : $"{carteirinha.Nome} · carteirinha {carteirinha.Numero}";
+        var convenio = carteirinha is null || atendidoParticular ? "Particular" : $"{carteirinha.Nome} · carteirinha {carteirinha.Numero}";
         CampoDaFicha Campo(string marcador, string rotulo, string? valor, bool daFicha = true) =>
             new(marcador, rotulo, valor, daFicha && string.IsNullOrWhiteSpace(valor), daFicha ? ficha : null);
         return new FichaNoDocumento(pacienteId, nome,
@@ -337,10 +346,10 @@ public sealed class DocumentosProfissionais(IDadosDoFinanceiro dados, IUsuarioAt
             await Dados.SalvarAsync(ct).ConfigureAwait(false);
         }, ct);
 
-    public async Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(Guid pacienteId, CancellationToken ct = default) =>
+    public async Task<IReadOnlyList<CampoDaFicha>> CabecalhoAsync(Guid pacienteId, Guid? atendimentoId = null, CancellationToken ct = default) =>
         Usuario.Pode(PermissoesDoConsultorio.Atender) || Usuario.Pode(PermissoesDoConsultorio.VerProntuario)
             || Usuario.Pode(PermissoesDoConsultorio.VerEImprimirEvolucoes) || Usuario.Pode(Recepcao.PermissoesDaRecepcao.Ver)
-            ? await FichaDoDocumento.CabecalhoAsync(Dados, pacienteId, Hoje, ct).ConfigureAwait(false)
+            ? await FichaDoDocumento.CabecalhoAsync(Dados, pacienteId, atendimentoId, Hoje, ct).ConfigureAwait(false)
             : [];
 
     public async Task<TextoPreparado?> PrepararTextoAsync(Guid pacienteId, string? texto, Guid? assinanteId = null, Guid? atendimentoId = null, int? dias = null,

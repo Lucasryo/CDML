@@ -35,7 +35,7 @@ public sealed partial class ServicoDeRepasses
         ExecutarAsync(PermissoesDoFinanceiro.ConfigurarRepasses, async () =>
         {
             ArgumentNullException.ThrowIfNull(pedido);
-            var hoje = Hoje;
+            var hoje = MontagemDaTabelaDoRepasse.ValeDesde(pedido.ValeDesde, Hoje);
             var profissional = await ObterAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => p.Id == pedido.ProfissionalId), "Escolha o profissional.", "profissional", ct)
                 .ConfigureAwait(false);
             var coluna = (await ColunasDaTabelaAsync(ct).ConfigureAwait(false)).FirstOrDefault(c => c.ConvenioId == pedido.ConvenioId)
@@ -43,8 +43,7 @@ public sealed partial class ServicoDeRepasses
             MontagemDaTabelaDoRepasse.TipoNaTabela? tipo = null;
             if (pedido.Linha != LinhaDoRepasse.Geral)
             {
-                tipo = (pedido.Linha.StartsWith("tipo:", StringComparison.Ordinal) && Guid.TryParse(pedido.Linha.AsSpan(5), out var tipoId)
-                        ? (await TiposDaTabelaAsync(ct).ConfigureAwait(false)).FirstOrDefault(t => t.Id == tipoId) : null)
+                tipo = (await TiposDaTabelaAsync(ct).ConfigureAwait(false)).FirstOrDefault(t => t.Chave == pedido.Linha)
                     ?? throw new NaoEncontradoException("Este atendimento não se muda aqui: recarregue a tabela.", "linha");
             }
 
@@ -80,7 +79,8 @@ public sealed partial class ServicoDeRepasses
             .. convenios.OrderBy(c => c.Nome, StringComparer.Create(PtBr, ignoreCase: true)).Select(c => new ColunaDoRepasse(c.Id, c.Nome, c.EhOperadoraAns))];
     }
 
-    private Task<List<MontagemDaTabelaDoRepasse.TipoNaTabela>> TiposDaTabelaAsync(CancellationToken ct) =>
-        Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Ativo && t.Local == LocalDoAtendimento.NaClinica)
-            .Select(t => new MontagemDaTabelaDoRepasse.TipoNaTabela(t.Id, t.Nome, t.Natureza, t.CodigoDoProcedimento)), ct);
+    /// <summary>Os tipos ativos da clínica e as naturezas que o cadastro não tem com o mesmo nome (v122, A12: a lista de Equipe › Nova regra).</summary>
+    private async Task<IReadOnlyList<MontagemDaTabelaDoRepasse.TipoNaTabela>> TiposDaTabelaAsync(CancellationToken ct) =>
+        MontagemDaTabelaDoRepasse.ComAsNaturezas(await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => t.Ativo && t.Local == LocalDoAtendimento.NaClinica)
+            .Select(t => new MontagemDaTabelaDoRepasse.TipoNaTabela(t.Id, t.Nome, t.Natureza, t.CodigoDoProcedimento)), ct).ConfigureAwait(false));
 }

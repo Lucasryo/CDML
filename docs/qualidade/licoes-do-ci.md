@@ -812,3 +812,50 @@ acontecer (dois fechamentos, duas contas) e aceite cada frase legítima de recus
 `DemonstrativoDoRepasseEmPdfTests` esperava o ícone "Imprimir demonstrativo" da linha do Mês logo depois de Financeiro › Repasses,
 mas a tela abre no Dia e o ícone só existe no Mês. Robô que depende de uma visão (Dia/Mês, abas, filtros) clica nela e confere
 `aria-checked` antes de procurar o que só ela mostra; nunca conte com a visão padrão.
+
+## 121. Rode TODAS as conferências antes do push: a 1ª que falha esconde as outras (v122)
+O CI da v122 caiu em 17 s no `conferir-pastas` (um arquivo novo solto em `Aplicacao/Recepcao` e outro em `Testes/Financeiro/Banco`).
+O laço do CI para na primeira falha, e o `conferir-tamanho` (quatro arquivos grandes que cresceram) cairia logo depois. Antes do
+push: `for s in tools/conferir-*.py; do python3 $s >/dev/null || echo "FALHOU $s"; done`, sem parar na primeira. Arquivo grande que
+precisa crescer: a parte nova vai para um `partial` (`Tela.Parte.razor.cs`) ou para o CSS/JS da própria frente; nunca para a base.
+
+## 122. Rótulo de gráfico com nome de pessoa: curto, ou passa da borda no celular (v122)
+O robô de 390 e 428 px caiu em `/gestao/agenda`: "passa da caixa" com texto vazio (é o `<text>` do SVG, que não tem `innerText`).
+No celular o eixo do `GraficoDeBarras` vai a 12 px reais e o último rótulo sempre aparece, centrado na barra: o nome inteiro do
+profissional saía do cartão. Rótulo de pessoa ou de dia vai por `NumeroDaGestao.RotuloDoGrafico` (primeiro nome, sem "Dra.", sem
+"-feira"); o nome inteiro fica na lista abaixo do gráfico. "Passa da caixa" com `""` quase sempre é texto de SVG.
+
+## 123. Tela mudou de propósito: a imagem de referência muda no mesmo commit (v122)
+O CI da v122 caiu no `ImagensDasTelasTests` em oito imagens (Agenda e Recepção do dia nas três larguras, Início e Entradas e saídas
+a 390): o tipo do atendimento no bloco e na fila, e a faixa própria do botão que flutua no celular. Eram mudanças pedidas, mas a
+referência ficou velha, e a falha só apareceu no 3º push porque as anteriores cancelaram o robô antes. Quem muda uma tela da lista
+de `tests/CDML.Robos/Imagens/ci/` diz no commit que a imagem vai mudar; o Chefe, ao juntar, confere a lista contra o
+`git diff --stat` e, no primeiro CI, troca só as imagens dessas telas pelo `-atual.png` do artefato (`imagens/diferentes/ci`),
+olhando o `-diferenca.png` de cada uma. Nunca regravar todas.
+
+## 124. Clicar no menu não é chegar: espere o endereço do item (v122)
+O CI da v122 caiu no `ValoresDoRepasseTests`: vinda de `/repasses/valores`, o robô clicava Financeiro › Repasses, a navegação para
+`/repasses` chegava depois, a aba da porta da tela velha já estava marcada (`aria-current`) e o robô seguia; no fim a tabela não estava
+lá (contagem 0 em `/repasses`). A tela estava certa; a corrida era do robô, e apareceu com a largura nova (768) no laço. Agora
+`Menu.ClicarAsync` espera o endereço chegar ao `href` do item (espera curta, sem falhar, para o item que redireciona), e o robô que
+troca de visão confere o endereço da visão antes de medir. Laço que volta ao mesmo menu sempre confere onde chegou.
+
+## 125. Clicar na aba da porta não é ficar nela: confira que o endereço PERMANECE (v122)
+Depois da lição 124, o `ValoresDoRepasseTests` caiu de novo na primeira largura: `/receber` → `/repasses` → `/repasses/valores` →
+`/repasses` em 650 ms. A navegação do item do menu terminou DEPOIS do clique na aba e devolveu o robô à porta; chegar ao endereço
+da aba não bastava. `Ajuda.PelaPortaAsync` agora clica na aba, espera o endereço dela ficar 800 ms seguidos (contagem que recomeça
+se voltar, sem espera fixa) e clica de novo até 3 vezes. Navegação de duas etapas (menu e aba) confere que a última ficou.
+
+## 126. Porta de duas etapas: espere o endereço PARAR antes da aba, e mais tempo depois (v122)
+Depois da lição 125, o `ValoresDoRepasseTests` caiu pela terceira vez: `/receber` → `/repasses` (130 ms depois) → `/repasses/valores`
+→ `/repasses` 1,2 s depois da aba. O robô clicava no setor e no item quase juntos, o servidor ainda respondia ao item quando a aba
+foi clicada, e os 800 ms de "ficou" passaram antes da volta. `Ajuda.PelaPortaAsync` agora espera o endereço ficar parado 1,5 s antes
+de clicar na aba (como a pessoa, que olha a tela) e confere a aba por 2 s seguidos. Tempo de "ficou" menor que a volta mais lenta vista
+no CI não prova nada: meça a volta no relatório ("Últimas navegações") e use folga de pelo menos 1,5×.
+
+## 127. Texto "único" com 4 dígitos sorteados não é único: robôs que dividem o dia colidem (v122)
+O `DesfazerDevolucaoTests.No_celular` viu 2 linhas de estorno com o mesmo motivo. A captura mostrou 3 pares devolução/desfeita (1366,
+1024 e 390, no mesmo dia do banco), cada um desfeito uma vez só; os motivos da volta tinham o mesmo sufixo de `Ajuda.Sufixo()` (4
+dígitos). Não era lançamento em dobro: `DevolucoesNoBalcao.ChaveDeIdempotencia` tem índice único. Quando o filtro do robô procura uma
+linha pelo texto e a tela junta execuções de outras larguras, o sufixo tem de ser de verdade único (Guid, 8 letras). Antes de achar
+"lançamento em dobro", olhe a captura: hora, número e quem lançou de cada linha.

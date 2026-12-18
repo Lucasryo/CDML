@@ -153,7 +153,7 @@ else
             _cabecalho = null;
             if (_a is not null && Doc != "declaracao")
             {
-                try { _cabecalho = await Profissionais.CabecalhoAsync(_a.PacienteId); }
+                try { _cabecalho = await Profissionais.CabecalhoAsync(_a.PacienteId, atendimentoId: SemAtendimento ? null : _a.Id); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Impressão: cabeçalho do paciente não lido"); }
             }
             if (_a is not null && Doc == "declaracao" && !SemAtendimento)

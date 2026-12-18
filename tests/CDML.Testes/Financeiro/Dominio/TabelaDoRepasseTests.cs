@@ -92,6 +92,29 @@ public class TabelaDoRepasseTests
     }
 
     [Fact]
+    public void Vale_desde_um_dia_passado_fecha_a_de_antes_na_vespera_dele_e_o_futuro_e_recusado()
+    {
+        var dia1 = new DateOnly(2026, 11, 1);
+        M.ValeDesde(null, Hoje).Should().Be(Hoje, "vazio vale de hoje");
+        M.ValeDesde(dia1, Hoje).Should().Be(dia1);
+        var futuro = () => M.ValeDesde(Hoje.AddDays(1), Hoje);
+        futuro.Should().Throw<RegraVioladaException>().Where(e => e.Campo == "valeDesde" && e.Message.Contains("12/11/2026", StringComparison.Ordinal));
+
+        var geral = Geral(40m);
+        var mudanca = M.Mudar([geral], Profissional, null, Particular, "50%", M.ValeDesde(dia1, Hoje), Renata, Agora);
+
+        geral.VigenteAte.Should().Be(new DateOnly(2026, 10, 31));
+        mudanca.Nova!.VigenteDe.Should().Be(dia1);
+
+        // Prova negativa: um valor próprio que começou depois do "Vale desde" não é atropelado; a frase diz o dia dele.
+        var doDia5 = RegraDeRepasse.Criar(new DadosDaRegraDeRepasse(Profissional, null, null, null, TipoDeRepasse.Percentual, 45m, BaseDoRepasse.Recebido,
+            new DateOnly(2026, 11, 5), OrigemDaRegra.Particular, null, CalculoDoParticular.Liquido, null), Renata, Agora);
+        var antes = () => M.Mudar([doDia5], Profissional, null, Particular, "50%", dia1, Renata, Agora);
+        antes.Should().Throw<RegraVioladaException>().WithMessage("*05/11/2026*Vale desde*");
+        M.Mudar([doDia5], Profissional, null, Particular, "50%", Hoje, Renata, Agora).Nova!.VigenteDe.Should().Be(Hoje);
+    }
+
+    [Fact]
     public void O_mesmo_valor_nao_muda_nada_e_o_tipo_sem_regra_propria_ganha_a_dele()
     {
         var geral = Geral(40m);

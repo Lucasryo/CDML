@@ -204,7 +204,8 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             {
                 await p.GotoAsync(atendimento);
                 await s.EsperarAsync();
-                await p.Locator(acao == "imprimir-receita" ? "#aba-receita" : "#aba-atestado").ClickAsync(); // v116: a parte do documento
+                // v116: a parte do documento; só com a aba escolhida se procura o botão.
+                await EscolherAbaAsync(p, acao == "imprimir-receita" ? "#aba-receita" : "#aba-atestado");
                 var botao = p.Locator($"[data-acao={acao}]").First;
                 if (await botao.CountAsync() == 0) { _falhas.Add($"{nome}: o botão [data-acao={acao}] não apareceu no atendimento"); continue; }
                 await AbrirAsync(s, botao, nome);
@@ -215,7 +216,7 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
             s.Passo("atestado com nome e convênio longos");
             await p.GotoAsync(atendimento);
             await s.EsperarAsync();
-            await p.Locator("#aba-atestado").ClickAsync();
+            await EscolherAbaAsync(p, "#aba-atestado");
             var atestado = p.Locator("[data-acao=imprimir-atestado]").First;
             if (await atestado.CountAsync() > 0)
             {
@@ -224,9 +225,11 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
                 try { await p.WaitForURLAsync(u => u != antes, new() { Timeout = 15_000, WaitUntil = WaitUntilState.Commit }); }
                 catch (TimeoutException) { }
                 await s.EsperarAsync();
+                // v122: a folha ainda não estava na página e a troca não acontecia (o PDF saía igual ao do atestado comum).
+                await Expect(p.Locator(".documento-clinico > [data-cabecalho-do-paciente]").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 await p.EvaluateAsync("""
                     () => {
-                      const dl = document.querySelector('.documento-clinico > .dados');
+                      const dl = document.querySelector('.documento-clinico > [data-cabecalho-do-paciente]');
                       if (!dl) return;
                       const nome = dl.querySelector('[data-paciente]'); if (nome) nome.textContent = 'Maria Aparecida dos Santos Albuquerque Figueiredo de Vasconcellos';
                       let conv = [...dl.querySelectorAll('dt')].find(d => d.textContent.trim() === 'Convênio');
@@ -576,4 +579,16 @@ public sealed partial class DocumentosA4EmPdfTests(AmbienteDosRobos ambiente) : 
 
     [GeneratedRegex(@"/Type\s*/Page[^s]")]
     private static partial Regex Pagina();
+
+    // v122: o 1º clique logo depois do GotoAsync se perde antes do circuito ligar (lição do véu): repete até a aba ficar escolhida.
+    private static async Task EscolherAbaAsync(IPage p, string seletor)
+    {
+        var aba = p.Locator(seletor);
+        for (var tentativa = 0; tentativa < 4 && await aba.GetAttributeAsync("aria-selected") != "true"; tentativa++)
+        {
+            await aba.ClickAsync();
+            try { await Expect(aba).ToHaveAttributeAsync("aria-selected", "true", new() { Timeout = 3_000 }); }
+            catch (PlaywrightException) { }
+        }
+    }
 }

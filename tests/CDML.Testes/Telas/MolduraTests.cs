@@ -10,7 +10,7 @@ namespace CDML.Testes.Telas;
 
 public class MolduraTests : ContextoDasTelas
 {
-    private static readonly string[] ItensDaGestao = ["indicadores", "gestao/auditoria"];
+    private static readonly string[] ItensDaGestao = ["indicadores", "gestao/resultado", "gestao/producao", "gestao/auditoria"];
 
     private static readonly string[] OrdemDosModulos = ["Início", "Recepção", "Consultório", "Financeiro", "Convênios", "Gestão", "Configuração", "Treinamento"];
 
@@ -28,7 +28,7 @@ public class MolduraTests : ContextoDasTelas
         m.Find(".trilho__pe [data-setor]").GetAttribute("data-setor").Should().Be(MenuDoSistema.Ajuda, "o Treinamento mora no pé do trilho");
         m.Find(".trilho__pe [data-setor] .setor__nome").TextContent.Should().Be("Ajuda");
         MenuDoSistema.Grupos.Single(g => g.Titulo == "Gestão").Should().Match<GrupoDoMenu>(g => g.Icone == "escudo" && g.Subtitulo == "Números e controle" && g.Itens.Select(i => i.Href).SequenceEqual(ItensDaGestao));
-        MenuDoSistema.Todos.Count().Should().Be(31, "v88: o menu caiu de 55 para 29 itens, juntando telas (dono, 28/11/2026); v93: + A clínica; v102: + Consultório › Pacientes (só para quem não vê a Recepção)");
+        MenuDoSistema.Todos.Count().Should().Be(33, "v88: o menu caiu de 55 para 29 itens, juntando telas (dono, 28/11/2026); v93: + A clínica; v102: + Consultório › Pacientes (só para quem não vê a Recepção); v122: + Resultado e projeção e Produção e agenda");
         m.FindAll(".trilho [aria-current=page]").Select(a => a.GetAttribute("data-setor")).Should().Equal("Financeiro");
 
         m.Find("[data-setor-atual]").TextContent.Should().Be("Financeiro");

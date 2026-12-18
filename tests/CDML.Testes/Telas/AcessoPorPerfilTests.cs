@@ -57,8 +57,9 @@ public class AcessoPorPerfilTests : ContextoDasTelas
     /// <summary>A recepção confere o papel que chega (atestado, receita) pelo código, sem ver o prontuário: a porta Documentos leva ao Conferir.</summary>
     private const string ConferirNaRecepcao = " | Consultório: Documentos, Exames de imagem";   // v100: a recepção anexa os exames (e importa o DICOM que o paciente traz)
 
-    /// <summary>A gestão lê quem abriu o prontuário (LGPD), sem ler o prontuário; os números e relatórios moram aqui desde a v88.</summary>
-    private const string Gestao = " | Gestão: Números e relatórios, Auditoria";
+    /// <summary>A gestão lê quem abriu o prontuário (LGPD), sem ler o prontuário; os números e relatórios moram aqui desde a v88;
+    /// Resultado e projeção e Produção e agenda (v122) são só do Master e do Gerente.</summary>
+    private const string Gestao = " | Gestão: Números e relatórios, Resultado e projeção, Produção e agenda, Auditoria";
 
     /// <summary>Quem RECEBE recado (profissional, faturamento, financeiro, gerência) tem a porta "Recados" no Início; a recepção, não (ela tem Recados e pendências).</summary>
     private const string InicioComRecados = "Início: Início, Recados";

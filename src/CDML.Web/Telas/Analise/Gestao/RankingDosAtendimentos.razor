@@ -1,0 +1,127 @@
+@page "/gestao/ranking"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(G.VerProducao + "&" + Fin.Ver)]
+@using CDML.Aplicacao.Analise.Gestao
+@using CDML.Aplicacao.Analise.Relatorios
+@using G = CDML.Aplicacao.Gestao.PermissoesDaGestao
+@using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject IProducaoEAgenda Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<RankingDosAtendimentos> Log
+@inject PrazoDasLeiturasDeApoio Prazo
+@* Gestão › Produção e agenda › Ranking dos atendimentos (v122): os exames e as consultas mais feitos no período, por tipo de
+   atendimento, com a quantidade, o valor e o ticket médio (a regra do RDO: sessão de pacote fica fora do ticket). O gráfico
+   compara o valor dos que mais renderam; a lista é paginada, e a linha abre em pop-out grande. *@
+
+<PageTitle>Ranking dos atendimentos · CDML</PageTitle>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Ranking dos atendimentos</h1>
+        <AjudaDaTela Tela="Ranking dos atendimentos" Serve="Mostra os exames e as consultas mais feitos, com a quantidade, o valor e o ticket médio." Termos="Termos" />
+    </div>
+    <Botao Icone="arquivo" OnClick="() => _folha = true" Desabilitado="@(_leitura.Dado is null)" data-acao="imprimir-ranking">Imprimir</Botao>
+</header>
+<PortaComVisoes Grupo="PortasDaAnaliseEGestao.ProducaoEAgenda" Ativa="ranking" />
+<FiltroDaGestaoNaTela Id="ranking" Hoje="Relogio.Hoje" Profissionais="_profissionais" FiltroChanged="TrocarAsync" />
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando o ranking…</p>
+        <FaixaDeIndicadores Colunas="3" Rotulo="Números do ranking">@foreach (var r in new[] { "Realizados", "Valor", "Tipos de atendimento" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="grafico" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar o ranking" OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    case EstadoDaLeitura.Vazio:
+        <EstadoVazio Titulo="Nenhum atendimento realizado" Texto="@($"Em {RotuloDoPeriodo} não há consulta, exame nem procedimento realizado.")" Icone="painel" data-gestao-vazio />
+        break;
+    default:
+        var d = _leitura.Dado!;
+        var top = d.Itens.OrderByDescending(i => i.Valor).ThenBy(i => i.Atendimento, StringComparer.Ordinal).Take(8).ToList();
+        <FaixaDeIndicadores Colunas="3" Rotulo="Números do ranking">
+            <Indicador Rotulo="Realizados" Indice="0" Apoio="consultas, exames e procedimentos" data-numero="realizados"><span class="num">@d.Quantidade</span></Indicador>
+            <Indicador Rotulo="Valor" Indice="1" Apoio="@(d.Itens.FirstOrDefault() is { } primeiro ? $"o mais feito: {primeiro.Atendimento}" : null)" data-numero="valor"><Valor Quantia="d.Valor" Contar="true" /></Indicador>
+            <Indicador Rotulo="Tipos de atendimento" Indice="2" Apoio="com pelo menos um realizado" data-numero="tipos"><span class="num">@d.Itens.Count</span></Indicador>
+        </FaixaDeIndicadores>
+        @if (top.Count > 1)
+        {
+            <div class="cartao">
+                <ParteSegura Nome="O gráfico">
+                    <GraficoDeBarras Grupos="top.Select(i => (IReadOnlyList<decimal?>)[i.Valor]).ToList()" Classes="ClassesDasBarras" Series="SeriesDasBarras" Dinheiro="true"
+                                     Rotulos="top.Select(i => i.Atendimento).ToList()" Descricao="O valor dos 8 atendimentos que mais renderam; os números estão na lista abaixo." />
+                </ParteSegura>
+                <div class="legenda"><span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-1)"></span>Valor no período, os 8 que mais renderam</span></div>
+            </div>
+        }
+        <TabelaExtrato TItem="ItemDoRanking" Itens="d.Itens" Chave="i => i.Atendimento" Legenda="@($"Atendimentos mais feitos, {RotuloDoPeriodo}")" PaginaNoEndereco="false"
+                       DetalheGrande="true" RotuloDoDetalhe="O atendimento" TituloDoDetalhe="@(i => i.Atendimento)" AtributosDaLinha="@(i => new Dictionary<string, object> { ["data-atendimento"] = i.Atendimento })">
+            <Cabecalho><th scope="col" class="num col-media">#</th><th scope="col">Atendimento</th><th scope="col" class="num">Quantidade</th><th scope="col" class="num">Valor</th><th scope="col" class="num">Ticket médio</th></Cabecalho>
+            <Linha Context="i">
+                <td class="num col-media" data-rotulo="#">@(Posicao(d, i))º</td>
+                <td data-rotulo="Atendimento">@i.Atendimento</td>
+                <td class="num" data-rotulo="Quantidade">@i.Quantidade</td>
+                <td class="num" data-rotulo="Valor"><Valor Quantia="i.Valor" /></td>
+                <td class="num" data-rotulo="Ticket médio">@if (i.Ticket is { } tk) {<Valor Quantia="tk" />} else {<span class="suave">–</span>}</td>
+            </Linha>
+            <Total><td class="num col-media"></td><td>Total</td><td class="num">@d.Quantidade</td><td class="num"><Valor Quantia="d.Valor" Tamanho="medio" /></td><td class="num"></td></Total>
+            <Detalhe Context="i">
+                <div class="detalhe-grande__colunas" data-detalhe-atendimento="@i.Atendimento">
+                    <section class="detalhe-grande__bloco pilha g-8">
+                        <h3 class="detalhe-grande__titulo">No período</h3>
+                        <dl class="dados"><dt>Posição</dt><dd class="num">@(Posicao(d, i))º de @d.Itens.Count</dd><dt>Realizados</dt><dd class="num">@i.Quantidade</dd>@if (i.SemValor > 0) {<dt>Sem preço</dt><dd class="num">@i.SemValor</dd>}</dl>
+                    </section>
+                    <section class="detalhe-grande__bloco pilha g-8">
+                        <h3 class="detalhe-grande__titulo">Dinheiro</h3>
+                        <dl class="dados"><dt>Valor</dt><dd class="num">@Formato.Dinheiro(i.Valor)</dd><dt>Ticket médio</dt><dd class="num">@(i.Ticket is { } tk ? Formato.Dinheiro(tk) : "–")</dd><dt>Do total</dt><dd class="num">@NumeroDaGestao.Percentual(RegrasDaGestao.Percentual(i.Valor, d.Valor))</dd></dl>
+                    </section>
+                </div>
+            </Detalhe>
+        </TabelaExtrato>
+        <FolhaDaGestao Id="ranking" Aberto="_folha" OnFechar="() => _folha = false" Titulo="Ranking dos atendimentos" Periodo="@RotuloDoPeriodo" Agora="Relogio.Agora">
+            <table class="demonstrativo__tabela" data-folha-ranking>
+                <thead><tr><th scope="col" class="num">#</th><th scope="col">Atendimento</th><th scope="col" class="num">Quantidade</th><th scope="col" class="num">Valor</th><th scope="col" class="num">Ticket médio</th></tr></thead>
+                <tbody>@foreach (var i in d.Itens) {<tr><td class="num">@(Posicao(d, i))º</td><td>@i.Atendimento</td><td class="num">@i.Quantidade</td><td class="num">@Formato.Dinheiro(i.Valor)</td><td class="num">@(i.Ticket is { } tk ? Formato.Dinheiro(tk) : "–")</td></tr>}</tbody>
+                <tfoot><tr><td></td><td>Total</td><td class="num">@d.Quantidade</td><td class="num">@Formato.Dinheiro(d.Valor)</td><td></td></tr></tfoot>
+            </table>
+        </FolhaDaGestao>
+        break;
+}
+
+@code {
+    private static readonly IReadOnlyList<string> ClassesDasBarras = ["grafico__barra"];
+    private static readonly IReadOnlyList<string> SeriesDasBarras = ["Valor"];
+
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Quantidade", "quantas vezes o atendimento foi realizado no período (na ordem do ranking)."),
+        new("Valor", "a soma do preço do que foi realizado."),
+        new("Ticket médio", "o valor dividido pelos realizados com preço; sessão de pacote fica fora."),
+    ];
+
+    private readonly Leitura<RankingDaGestao> _leitura = new();
+    private IReadOnlyList<OpcaoDoRelatorio> _profissionais = [];
+    private FiltroDaGestao _filtro = null!;
+    private bool _folha;
+
+    private string RotuloDoPeriodo => PeriodoDaGestao.Rotulo(_filtro.Inicio, _filtro.Fim, Relogio.Hoje);
+
+    private static int Posicao(RankingDaGestao d, ItemDoRanking i)
+    {
+        for (var k = 0; k < d.Itens.Count; k++) if (ReferenceEquals(d.Itens[k], i)) return k + 1;
+        return 0;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _filtro = FiltroDaGestaoNaTela.Inicial(Relogio.Hoje);
+        _profissionais = await LeituraDeApoio.ComPrazoAsync(ct => Servico.ProfissionaisAsync(ct), (IReadOnlyList<OpcaoDoRelatorio>)[], Prazo.Valor,
+            ex => Log.LogWarning(ex, "Gestão, ranking: profissionais do filtro não lidos"));
+        await CarregarAsync();
+    }
+
+    private Task TrocarAsync(FiltroDaGestao filtro) { _filtro = filtro; return CarregarAsync(); }
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.RankingAsync(_filtro, ct), d => d.Itens.Count == 0, () => Relogio.Agora,
+        ex => Log.LogError(ex, "Gestão, ranking dos atendimentos: leitura falhou"));
+}

@@ -21,7 +21,7 @@
     else if (_r is { Ok: false, Erros.Count: 0 } recusa) {<Aviso Tipo="erro" data-recusa>@recusa.Mensagem</Aviso>}
     <CampoTexto Rotulo="Nome completo" Id="pr-nome" @bind-Valor="_nome" Maximo="200" Erro="@_r?.Erro("Nome")" Exemplo="Como no documento" data-foco />
     <div class="grade grade--2">
-        <CampoData Rotulo="Nascimento" Id="pr-nascimento" Valor="_nascimento" ValorChanged="v => _nascimento = v" Erro="@_r?.Erro("Nascimento")" />
+        <CampoData Rotulo="Nascimento" Id="pr-nascimento" AbrirAoTocar="false" Valor="_nascimento" ValorChanged="v => _nascimento = v" Erro="@_r?.Erro("Nascimento")" />
         <CampoTexto Rotulo="Celular" Id="pr-telefone" @bind-Valor="_telefone" Tipo="tel" Maximo="30" Erro="@_r?.Erro("Telefone")" Exemplo="(00) 90000-0000" />
     </div>
     <CampoTexto Rotulo="CPF" Id="pr-cpf" @bind-Valor="_cpf" Maximo="14" Erro="@_r?.Erro("Cpf")" Opcional="true" Exemplo="000.000.000-00" />

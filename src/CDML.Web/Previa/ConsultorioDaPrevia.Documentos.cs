@@ -304,7 +304,7 @@ public sealed partial class ConsultorioDaPrevia
                     // v107: quem assina, para a assinatura digitalizada; fora da lista de assinantes do paciente, pelo nome do cadastro.
                     ProfissionalId = quem?.ProfissionalId ?? recepcao.ProfissionalPeloNome(sp, r.Profissional),
                     // Como o núcleo (dono, 27/11/2026): o cabeçalho do paciente vai com o documento; a folha emitida bate com a prévia.
-                    DadosDoPaciente = await profissionais.CabecalhoAsync(r.PacienteId, ct),
+                    DadosDoPaciente = await profissionais.CabecalhoAsync(r.PacienteId, ct: ct),
                     Medidas = documento.Tipo == TipoDeDocumentoClinico.Laudo ? MedidasGuardadas.DoJson(MedidasGuardadas.ParaJson(MedidasGuardadas.QueEstaoNoTexto(documento.Medidas, t))) : null, // v111, como o motor
                 };
                 banco.Documentos[id] = new DocumentoGuardado(d, r.PacienteId);

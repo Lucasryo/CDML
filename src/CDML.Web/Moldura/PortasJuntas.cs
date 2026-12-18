@@ -44,5 +44,19 @@ public static class PortasDaAnaliseEGestao
         new("integracoes", "Integrações", "configuracao/integracoes"),
     ]);
 
-    public static IReadOnlyList<GrupoDeVisoes> Todos { get; } = [NumerosERelatorios, Auditoria, DadosEIntegracoes];
+    // v122 (Chefe, 17/12/2026): as duas portas novas da Gestão, só para quem tem Gestão › ver o resultado / a produção.
+    public static readonly GrupoDeVisoes ResultadoEProjecao = new("resultado", "Resultado e projeção",
+    [
+        new("resultado", "Resultado do mês", CDML.Dominio.Recursos.RecursosDaGestaoV122.RotaDoResultado),
+        new("projecao", "Projeção de caixa", CDML.Dominio.Recursos.RecursosDaGestaoV122.RotaDaProjecao),
+    ]);
+
+    public static readonly GrupoDeVisoes ProducaoEAgenda = new("producao", "Produção e agenda",
+    [
+        new("producao", "Produção", CDML.Dominio.Recursos.RecursosDaGestaoV122.RotaDaProducao),
+        new("agenda", "Ocupação e faltas", CDML.Dominio.Recursos.RecursosDaGestaoV122.RotaDaAgenda),
+        new("ranking", "Ranking dos atendimentos", CDML.Dominio.Recursos.RecursosDaGestaoV122.RotaDoRanking),
+    ]);
+
+    public static IReadOnlyList<GrupoDeVisoes> Todos { get; } = [NumerosERelatorios, ResultadoEProjecao, ProducaoEAgenda, Auditoria, DadosEIntegracoes];
 }

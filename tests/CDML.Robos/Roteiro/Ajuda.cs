@@ -142,12 +142,47 @@ internal static partial class Ajuda
             }
         }
 
+        // CI v122 (lição 126): o clique do setor (/receber) e o do item (/repasses) saem 130 ms um do outro e a porta ainda volta 1,2 s
+        // depois da aba. Antes da aba, o endereço fica parado 1,5 s (a pessoa olha a tela antes de escolher a aba).
+        await EnderecoParadoAsync(pagina, 1_500);
         var link = pagina.Locator($"[data-porta={porta}] a", new() { HasText = aba });
-        await link.First.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 15_000 });
-        if (await link.First.GetAttributeAsync("aria-current") != "page")
+        // CI v122 (lição 125): a navegação do menu pode terminar DEPOIS do clique na aba e devolver à porta; confere que a aba ficou e clica de novo.
+        for (var tentativa = 0; tentativa < 3; tentativa++)
         {
+            await link.First.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+            if (await link.First.GetAttributeAsync("aria-current") == "page") return;
+            var destino = await link.First.EvaluateAsync<string>("a => new URL(a.href, location.href).pathname.replace(/\\/$/, '')");
+            await pagina.EvaluateAsync("() => { window.__cdmlAba = null; }");
             await link.First.ClickAsync();
             await pagina.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            try
+            {
+                // o endereço da aba por 2 s seguidos (sem espera fixa: a contagem recomeça se a porta voltar)
+                await pagina.WaitForFunctionAsync(
+                    "d => { if (location.pathname.replace(/\\/$/, '') !== d) { window.__cdmlAba = null; return false; } window.__cdmlAba ??= performance.now(); return performance.now() - window.__cdmlAba > 2000; }",
+                    destino, new() { Timeout = 10_000, PollingInterval = 100 });
+                return;
+            }
+            catch (TimeoutException)
+            {
+                // voltou à porta: clica de novo
+            }
+        }
+    }
+
+    /// <summary>Espera o endereço ficar o mesmo por <paramref name="ms"/> seguidos (até 10 s; sem falhar: quem chama confere onde está).</summary>
+    private static async Task EnderecoParadoAsync(IPage pagina, int ms)
+    {
+        await pagina.EvaluateAsync("() => { window.__cdmlParado = null; }");
+        try
+        {
+            await pagina.WaitForFunctionAsync(
+                "ms => { const u = location.pathname + location.search; const p = window.__cdmlParado; if (!p || p.u !== u) { window.__cdmlParado = { u, t: performance.now() }; return false; } return performance.now() - p.t > ms; }",
+                ms, new() { Timeout = 10_000, PollingInterval = 100 });
+        }
+        catch (TimeoutException)
+        {
+            // o endereço não parou em 10 s: a aba confere de novo
         }
     }
 

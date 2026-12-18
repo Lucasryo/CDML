@@ -317,9 +317,12 @@
         el.scrollIntoView({ block: 'center' });
       }
     },
-    /* v114: o botão travado leva ao que falta. Rola até o elemento (para o meio da tela), põe o foco nele (ou no primeiro
-       controle de dentro) e o destaca por um instante (data-falta-aqui; o desenho é do CSS). Quem pediu menos movimento não
-       vê a rolagem suave. */
+    mostrarEFocar: function (seletor) { /* v122 (B19): o último que casa (a receita recém-emitida) vem ao meio da tela e recebe o foco */
+      var todos = seletor ? document.querySelectorAll(seletor) : [], el = todos.length ? todos[todos.length - 1] : null; if (!el) return;
+      var calmo = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: calmo ? 'auto' : 'smooth' }); if (el.focus) el.focus({ preventScroll: true });
+    },
+    /* v114: o botão travado leva ao que falta. Rola até o elemento (para o meio da tela), põe o foco nele (ou no primeiro controle de dentro) e o destaca por um instante (data-falta-aqui; o desenho é do CSS). Quem pediu menos movimento não vê a rolagem suave. */
     levarAte: function (seletor) {
       var el = seletor && document.querySelector(seletor);
       if (!el) return;

@@ -13,7 +13,15 @@ public sealed partial class ServicoDeRepasses
     /// <summary>Quantos fechamentos anteriores entram na média do profissional.</summary>
     private const int FechamentosDaMedia = 6;
 
-    public async Task<ConferenciaDoRepasse?> ConferirFechamentoAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default)
+    public Task<ConferenciaDoRepasse?> ConferirFechamentoAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) =>
+        ConferirFechamentoAsync(profissionalId, ano, mes, null, ct);
+
+    public Task<ConferenciaDoRepasse?> ConferirFechamentoDoDiaAsync(Guid profissionalId, DateOnly dia, CancellationToken ct = default) =>
+        ConferirFechamentoDoDiaAsync(profissionalId, dia, null, ct);
+
+    /// <param name="alcances">No lote: os alcances de todas as regras, lidos uma vez antes do laço (nulo: lê os do profissional).</param>
+    private async Task<ConferenciaDoRepasse?> ConferirFechamentoAsync(Guid profissionalId, int ano, int mes, IReadOnlyDictionary<Guid, string>? alcances,
+        CancellationToken ct)
     {
         var previa = await CalcularPreviaAsync(profissionalId, ano, mes, ct).ConfigureAwait(false);
         if (previa is null)
@@ -32,12 +40,14 @@ public sealed partial class ServicoDeRepasses
             FechamentosNaMedia = quantos,
             JaEmOutroFechamento = previa.Fechamento is null ? await JaEmOutroFechamentoAsync(previa.Producao, previa.Guias, ct).ConfigureAwait(false) : 0,
             ContaEntraEm = await ContaEntraEmAsync(ano, mes, ct).ConfigureAwait(false),
-            Alcances = await AlcancesAsync(profissionalId, ct).ConfigureAwait(false),
+            Alcances = alcances ?? await AlcancesAsync(profissionalId, ct).ConfigureAwait(false),
         };
         return Conferencia(previa.ProfissionalId, previa.Nome, GuardiaoDoPeriodo.NomeDoMes(ano, mes).ToLower(PtBr), previa.RegraEmFrase, entrada, null);
     }
 
-    public async Task<ConferenciaDoRepasse?> ConferirFechamentoDoDiaAsync(Guid profissionalId, DateOnly dia, CancellationToken ct = default)
+    /// <param name="alcances">No lote: os alcances de todas as regras, lidos uma vez antes do laço (nulo: lê os do profissional).</param>
+    private async Task<ConferenciaDoRepasse?> ConferirFechamentoDoDiaAsync(Guid profissionalId, DateOnly dia, IReadOnlyDictionary<Guid, string>? alcances,
+        CancellationToken ct)
     {
         var previa = await CalcularPreviaDoDiaAsync(profissionalId, dia, ct).ConfigureAwait(false);
         if (previa is null)
@@ -55,7 +65,7 @@ public sealed partial class ServicoDeRepasses
             FechamentosNaMedia = quantos,
             JaEmOutroFechamento = await JaEmOutroFechamentoAsync(previa.AFechar, [], ct).ConfigureAwait(false),
             ContaEntraEm = await ContaEntraEmAsync(dia.Year, dia.Month, ct).ConfigureAwait(false),
-            Alcances = await AlcancesAsync(profissionalId, ct).ConfigureAwait(false),
+            Alcances = alcances ?? await AlcancesAsync(profissionalId, ct).ConfigureAwait(false),
         };
         return Conferencia(previa.ProfissionalId, previa.Nome, $"{dia:dd/MM/yyyy}", previa.RegraEmFrase, entrada, dia);
     }
@@ -67,11 +77,14 @@ public sealed partial class ServicoDeRepasses
             RegrasUsadas = RegrasDaConferencia.RegrasUsadas(entrada),
         };
 
-    /// <summary>A quem vale cada regra do profissional ("Todo o particular", "Particular · Retorno"), para a lista das regras usadas.</summary>
-    private async Task<IReadOnlyDictionary<Guid, string>> AlcancesAsync(Guid profissionalId, CancellationToken ct)
+    /// <summary>
+    /// A quem vale cada regra do profissional ("Todo o particular", "Particular · Retorno"), para a lista das regras usadas. Nulo:
+    /// as regras de todos, para o lote ler uma vez antes do laço (a chave é a regra, então serve a qualquer profissional).
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, string>> AlcancesAsync(Guid? profissionalId, CancellationToken ct)
     {
         var convenios = await NomesDosConveniosAsync(ct).ConfigureAwait(false);
-        var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => r.ProfissionalId == profissionalId), ct).ConfigureAwait(false);
+        var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>().Where(r => profissionalId == null || r.ProfissionalId == profissionalId), ct).ConfigureAwait(false);
         return regras.ToDictionary(r => r.Id, r => Alcance(r, convenios));
     }
 

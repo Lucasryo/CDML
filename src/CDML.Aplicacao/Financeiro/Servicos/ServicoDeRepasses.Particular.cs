@@ -173,6 +173,13 @@ public sealed partial class ServicoDeRepasses
             ? []
             : (await Dados.ListarAsync(Dados.Ler<Contraparte>().Where(c => pacientes.Contains(c.Id)).Select(c => new { c.Id, c.Nome }), ct).ConfigureAwait(false)).ToDictionary(c => c.Id, c => c.Nome);
         string Paciente(Guid id) => nomes.GetValueOrDefault(id, "Paciente");
+        // v122: a linha da consulta leva o nome do tipo de atendimento gravado ("USG Gestação inicial"), o mesmo da Recepção do dia;
+        // sem tipo, a natureza ("Exame"). Só o texto: a regra e a chave da linha não mudam.
+        var comTipo = recebimentos.Where(r => r.TipoDeAtendimentoId is not null).Select(r => r.TipoDeAtendimentoId!.Value).Distinct().ToList();
+        var nomesDosTipos = comTipo.Count == 0
+            ? []
+            : (await Dados.ListarAsync(Dados.Ler<TipoDeAtendimentoDaAgenda>().Where(t => comTipo.Contains(t.Id)).Select(t => new { t.Id, t.Nome }), ct).ConfigureAwait(false))
+                .ToDictionary(t => t.Id, t => t.Nome);
 
         // v120: o médico corrigido depois do fechamento. O que está no repasse de outro fica de fora (e conta como já repassado do
         // recibo, para nunca passar do dinheiro dele).
@@ -236,7 +243,8 @@ public sealed partial class ServicoDeRepasses
             var consulta = Math.Max(0m, (r.ValorDaTabela ?? r.Valor) - somaDosProcedimentos);
             if (!r.DoExtra && (consulta > 0 || procs.Count is 0))
             {
-                itens.Add(new ItemDaProducaoParticular("consulta", r.Tipo, r.CodigoDoProcedimento, NomeDoTipo(r.Tipo), 1, consulta, r.TipoDeAtendimentoId));
+                itens.Add(new ItemDaProducaoParticular("consulta", r.Tipo, r.CodigoDoProcedimento, r.TipoDeAtendimentoId is { } tipo && nomesDosTipos.TryGetValue(tipo, out var nomeDoTipo) ? nomeDoTipo : NomeDoTipo(r.Tipo), 1, consulta,
+                    r.TipoDeAtendimentoId));
             }
 
             itens.AddRange(procs.Select(p => new ItemDaProducaoParticular(p.Id.ToString("N"), null, p.Codigo, p.Descricao, p.Quantidade, p.Valor)));

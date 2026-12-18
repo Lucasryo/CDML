@@ -38,6 +38,8 @@ public sealed partial class ServicoDeRepasses
         var ids = resumo.Profissionais.Select(p => p.ProfissionalId).ToList();
         var desativados = await ComCadastroDesativadoAsync(ids, ct).ConfigureAwait(false);
         var temCategoria = await CategoriaDeRepassesAsync(ct).ConfigureAwait(false) is not null;
+        // As regras de todos, uma leitura antes do laço: a conferência de cada um não lê de novo (revisão da v122).
+        var alcances = await AlcancesAsync(null, ct).ConfigureAwait(false);
         var fechados = (await Dados.ListarAsync(Dados.Ler<FechamentoDeRepasse>().Where(f => f.Ano == ano && f.Mes == mes && f.Dia == null && f.EstornadoEm == null)
             .Select(f => new { f.ProfissionalId, f.FechadoPorNome, f.FechadoEm }), ct).ConfigureAwait(false)).ToDictionary(f => f.ProfissionalId);
 
@@ -78,7 +80,7 @@ public sealed partial class ServicoDeRepasses
                     else
                     {
                         // Issue #10: a mesma conferência do individual. O bloqueio tira do lote, com a frase; o aviso vai junto da linha.
-                        var conferencia = await ConferirFechamentoAsync(p.ProfissionalId, ano, mes, ct).ConfigureAwait(false);
+                        var conferencia = await ConferirFechamentoAsync(p.ProfissionalId, ano, mes, alcances, ct).ConfigureAwait(false);
                         if (conferencia is { PodeFechar: false })
                         {
                             deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.Valor, MotivoDeFicarForaDoLote.Conferencia, conferencia.Bloqueios.First().Frase));

@@ -34,7 +34,9 @@ public class FrasesDaHistoriaTests
         ("agenda.cancelado", "Horário de 12/11/2026 às 14:00 cancelado", "Cancelado", false),
         ("agenda.cancelado", "Horário de 12/11/2026 às 14:00 cancelado a pedido do paciente pelo WhatsApp", "Cancelado a pedido do paciente pelo WhatsApp", false),
         ("agenda.contato", "Contato (Telefone): Não atendeu", "Contato (Telefone): Não atendeu", false),
-        ("agenda.atendimento-trocado", "Atendimento de 12/11/2026 às 14:00 trocado de Consulta para Retorno; valor de R$ 280,00 para R$ 0,00", "Tipo de atendimento trocado de Consulta para Retorno", false),
+        ("agenda.atendimento-trocado", "Atendimento de 12/11/2026 às 14:00 trocado de Consulta para Retorno; valor de R$ 280,00 para R$ 0,00", "Atendimento trocado: Consulta → Retorno", false),
+        ("agenda.atendimento-trocado", "Atendimento de 10/12/2026 às 09:00 trocado de TN Translucência nucal para USG Gestação inicial; valor de R$ 140,00 para R$ 60,00", "Atendimento trocado: TN Translucência nucal → USG Gestação inicial", false),
+        ("agenda.atendimento-trocado", "Atendimento de 10/12/2026 às 09:00 trocado de Consulta para USG Mama (bilateral) (convênio: sem conta no balcão)", "Atendimento trocado: Consulta → USG Mama (bilateral)", false),
         ("recepcao.chegada", "Chegada de Lívia Exemplo Prado às 13:52", "Chegou", false),
         ("recepcao.chegada", "Chegada de Lívia Exemplo Prado às 13:52 (convênio trocado, carteirinha nova)", "Chegou (convênio trocado, carteirinha nova)", false),
         ("recepcao.chegada", "Chegada registrada pelo profissional às 14:02", "Chegada registrada pelo profissional", false),
@@ -53,6 +55,8 @@ public class FrasesDaHistoriaTests
         ("titulo.lancado", "Conta a receber prevista lançada ao marcar: Consulta com Dra. Ana Exemplo, R$ 280,00", "Conta a receber lançada: R$ 280,00", true),
         ("titulo.cancelado", "Conta a receber do atendimento cancelada com o horário: Consulta", "Conta a receber cancelada", true),
         ("titulo.valor", "Conta a receber do atendimento: de R$ 280,00 para R$ 200,00", "Valor da conta: de R$ 280,00 para R$ 200,00", true),
+        ("titulo.valor", "Conta a receber do atendimento: de R$ 140,00 para R$ 60,00 (Troca de atendimento: de TN Translucência nucal para USG Gestação inicial)",
+            "Valor da conta: de R$ 140,00 para R$ 60,00 na troca: TN Translucência nucal → USG Gestação inicial", true),
     ];
 
     [Theory]
@@ -81,6 +85,25 @@ public class FrasesDaHistoriaTests
             var frase = FrasesDaHistoria.Traduzir(acao, resumo, comValores: false);
             if (frase.Dinheiro || acao is "recepcao.procedimento") frase.Texto.Should().NotContain("R$", $"{acao} sem o financeiro não diz valor");
         }
+    }
+
+    [Theory]
+    [InlineData("TN Translucência nucal", "USG Gestação inicial", "TN Translucência nucal → USG Gestação inicial")]
+    [InlineData(" USG Transvaginal ", "USG Mama (bilateral)", "USG Transvaginal → USG Mama (bilateral)")]
+    [InlineData(null, "USG Gestação inicial", null)]
+    [InlineData("Consulta", "", null)]
+    public void A_frase_da_troca_diz_de_qual_para_qual_atendimento(string? de, string? para, string? frase) =>
+        FrasesDaHistoria.DeParaDoAtendimento(de, para).Should().Be(frase);
+
+    [Fact]
+    public void Sem_o_financeiro_a_troca_ainda_diz_de_qual_para_qual_atendimento_sem_valor()
+    {
+        var frase = FrasesDaHistoria.Traduzir("titulo.valor",
+            "Conta a receber do atendimento: de R$ 140,00 para R$ 60,00 (Troca de atendimento: de TN Translucência nucal para USG Gestação inicial)", comValores: false);
+        frase.Should().Be(new FraseDaHistoria("Valor da conta alterado na troca: TN Translucência nucal → USG Gestação inicial", true));
+        FrasesDaHistoria.Traduzir("titulo.acao-nova", "Troca de atendimento: de Consulta para Retorno").Texto
+            .Should().Be($"{FrasesDaHistoria.GenericaDeDinheiro} na troca: Consulta → Retorno");
+        FrasesDaHistoria.Traduzir("agenda.atendimento-trocado", "texto antigo").Texto.Should().Be("Atendimento trocado");
     }
 
     [Fact]

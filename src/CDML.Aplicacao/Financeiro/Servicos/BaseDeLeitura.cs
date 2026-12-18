@@ -147,6 +147,12 @@ internal static class BaseDeLeitura
     public static IQueryable<Movimento> EntrouNoPeriodo(IQueryable<Movimento> q, DateOnly inicio, DateOnly fim) =>
         Entradas(SemTransferencias(q.Where(m => m.Data >= inicio && m.Data <= fim)));
 
+    /// <summary>
+    /// v122 (R2-1, R2-7): o que já aconteceu. Lançamento com data à frente (estorno ou conta lançada para amanhã) não entra no saldo
+    /// nem no "Entrou" de hoje: a mesma regra do "Saldo hoje" da Projeção de caixa (<c>SaldoAteAsync(null, hoje)</c>).
+    /// </summary>
+    public static IQueryable<Movimento> AteHoje(IQueryable<Movimento> q, DateOnly hoje) => q.Where(m => m.Data <= hoje);
+
     /// <summary>Movimentos que mudam o dinheiro da clínica (transferência só muda de lugar).</summary>
     public static IQueryable<Movimento> SemTransferencias(IQueryable<Movimento> q) => q.Where(m => m.TransferenciaId == null);
 

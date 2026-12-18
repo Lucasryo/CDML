@@ -47,8 +47,9 @@
             <LinhaDoResumo Rotulo="Paciente" Selo="@(_novo ? "cadastro novo" : null)" TipoDoSelo="sucesso">@(_paciente ?? "—")</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Quando">@(_horario is { } h ? RegrasDoFluxoDeAgendar.Quando(h.Data, h.Inicio, Relogio.Hoje) : "—")</LinhaDoResumo>
             <LinhaDoResumo Rotulo="Com">@(_horario is { } hp ? $"{hp.Profissional}{(TipoEscolhido is { } t ? $" · {t.Nome}" : Natureza == TipoDeAgendamento.Retorno ? " · retorno" : null)}" : "—")</LinhaDoResumo>
-            @if (Particular && ValorExibido is { } valor && _cobranca?.Pacote is null) {<LinhaDoResumo Rotulo="@(ConvenioEscolhido is { EhOperadoraAns: false } semAns ? $"Valor ({semAns.Nome})" : "Valor")" data-valor-do-fluxo>@Formato.Dinheiro(valor)</LinhaDoResumo>}
-            else if (!Particular && _preco is { } doConvenio) {<LinhaDoResumo Rotulo="Valor do convênio" data-valor-do-convenio>@Formato.Dinheiro(doConvenio)</LinhaDoResumo>}
+            @* v122 (B6): o valor só aparece com o tipo escolhido; antes, a tela mostraria o preço de um tipo que a pessoa ainda não escolheu. *@
+            @if (!FaltaOTipo && Particular && ValorExibido is { } valor && _cobranca?.Pacote is null) {<LinhaDoResumo Rotulo="@(ConvenioEscolhido is { EhOperadoraAns: false } semAns ? $"Valor ({semAns.Nome})" : "Valor")" data-valor-do-fluxo>@Formato.Dinheiro(valor)</LinhaDoResumo>}
+            else if (!FaltaOTipo && !Particular && _preco is { } doConvenio) {<LinhaDoResumo Rotulo="Valor do convênio" data-valor-do-convenio>@Formato.Dinheiro(doConvenio)</LinhaDoResumo>}
             <LinhaDoResumo Rotulo="Pagamento" Forte="true">@Pagamento()</LinhaDoResumo>
         </ResumoDaAcao>
         @if (!_umaColuna && !_concluido && _passo == 2) {<CampoVaiPor Id="fa-convenio" Convenios="_convenios" Valor="@_convenio" ValorChanged="TrocarConvenioAsync" PacienteId="_pacienteId" Sugerir="true" />}
@@ -740,6 +741,9 @@
     private static readonly IReadOnlyList<Opcao> FormasDePagar = [new("pago", "Pago agora"), new("areceber", "A receber no dia")];
 
     private void TrocarPagamento(string? valor) => _pagamento = valor ?? "pago";
+
+    /// <summary>v122 (B6): há tipos para escolher e nenhum foi escolhido; o valor fica escondido até lá.</summary>
+    private bool FaltaOTipo => _tipos.Count > 0 && _tipoId is null;
 
     /// <summary>
     /// O pagamento no resumo, sem palpite (QA de Design, 26/11): "—" até o passo 3; "A pagar agora" até receber de fato; "Pago" depois;

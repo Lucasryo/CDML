@@ -31,7 +31,7 @@ public static partial class FrasesDaHistoria
             "agenda.remarcado" => Simples(DeParaDoRemarcar().Match(r) is { Success: true } m ? $"Remarcado de {m.Groups[1].Value} para {m.Groups[2].Value}" : "Remarcado"),
             "agenda.cancelado" => Simples(Tem(r, "WhatsApp") ? "Cancelado a pedido do paciente pelo WhatsApp" : Tem(r, "imprevisto") ? "Cancelado por imprevisto do profissional" : "Cancelado"),
             "agenda.contato" => Simples(r.StartsWith("Contato", StringComparison.Ordinal) ? r : "Contato com o paciente registrado"),
-            "agenda.atendimento-trocado" => Simples(DeParaDaTroca().Match(r) is { Success: true } m ? $"Tipo de atendimento trocado de {m.Groups[1].Value} para {m.Groups[2].Value}" : "Tipo de atendimento trocado"),
+            "agenda.atendimento-trocado" => Simples(DaTroca(r) is { } troca ? $"Atendimento trocado: {troca}" : "Atendimento trocado"),
             "agenda.sem-pacote" => Simples("Ficou sem pacote: passa a ser cobrado à parte"),
             "recepcao.chegada" => Simples(Chegada(r)),
             "recepcao.chegada-desfeita" => Simples("Chegada desfeita"),
@@ -69,9 +69,9 @@ public static partial class FrasesDaHistoria
             "balcao.devolvido-parte" => DeDinheiro("Parte do valor devolvida ao paciente"),
             "titulo.lancado" => DeDinheiro(comValores && Valores().Matches(r) is { Count: > 0 } v ? $"Conta a receber lançada: {v[^1].Value}" : "Conta a receber lançada"),
             "titulo.cancelado" => DeDinheiro("Conta a receber cancelada"),
-            "titulo.valor" or "titulo.valor-ajustado" => DeDinheiro(comValores && DeParaDoValor().Match(r) is { Success: true } m
-                ? $"Valor da conta: de {m.Groups[1].Value} para {m.Groups[2].Value}" : "Valor da conta alterado"),
-            _ => EhDeDinheiro(acao) ? DeDinheiro(GenericaDeDinheiro) : Simples(Generica),
+            "titulo.valor" or "titulo.valor-ajustado" => DeDinheiro((comValores && DeParaDoValor().Match(r) is { Success: true } m
+                ? $"Valor da conta: de {m.Groups[1].Value} para {m.Groups[2].Value}" : "Valor da conta alterado") + NaTroca(r)),
+            _ => EhDeDinheiro(acao) ? DeDinheiro(GenericaDeDinheiro + NaTroca(r)) : Simples(Generica),
         };
     }
 
@@ -103,6 +103,20 @@ public static partial class FrasesDaHistoria
     public static bool MostraOMotivo(string acao) => acao is "agenda.cancelado" or "recepcao.guia-pendente" or "recepcao.falta-desfeita" or "recepcao.chegada-desfeita"
         or "balcao.estornado" or "titulo.cancelado" or "autorizacao.negada";
 
+    /// <summary>
+    /// v122: de qual para qual atendimento, como a história mostra ("TN Translucência nucal → USG Gestação inicial"). Os nomes vêm
+    /// do cadastro dos tipos de atendimento; sem os dois, nulo.
+    /// </summary>
+    public static string? DeParaDoAtendimento(string? de, string? para) =>
+        de is { Length: > 0 } && para is { Length: > 0 } ? $"{de.Trim()} → {para.Trim()}" : null;
+
+    /// <summary>O "de → para" que a trilha da troca guarda ("trocado de X para Y; valor…", ou "Troca de atendimento: de X para Y").</summary>
+    public static string? DaTroca(string? resumo) =>
+        resumo is { Length: > 0 } && DeParaDaTroca().Match(resumo) is { Success: true } m ? DeParaDoAtendimento(m.Groups[1].Value, m.Groups[2].Value) : null;
+
+    /// <summary>A frase da conta que mudou por uma troca de atendimento ganha o "de → para" (o nome do tipo não é dinheiro).</summary>
+    private static string NaTroca(string resumo) => DaTroca(resumo) is { } troca ? $" na troca: {troca}" : string.Empty;
+
     private static FraseDaHistoria Simples(string texto) => new(texto, false);
 
     private static FraseDaHistoria DeDinheiro(string texto) => new(texto, true);
@@ -124,7 +138,7 @@ public static partial class FrasesDaHistoria
     [GeneratedRegex(@"Remarcado de (\d{2}/\d{2}/\d{4} às \d{2}:\d{2}) para (\d{2}/\d{2}/\d{4} às \d{2}:\d{2})")]
     private static partial Regex DeParaDoRemarcar();
 
-    [GeneratedRegex(@"trocado de (.+?) para (.+?)(?:;| \(|$)")]
+    [GeneratedRegex(@"(?:trocado|Troca de atendimento:) de (.+?) para (.+?)(?:; | \(convênio|\)$|$)")]
     private static partial Regex DeParaDaTroca();
 
     [GeneratedRegex(@"atrasar (\d+) min")]

@@ -1,0 +1,146 @@
+@page "/gestao/producao"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(G.VerProducao + "&" + Fin.Ver)]
+@using CDML.Aplicacao.Analise.Gestao
+@using CDML.Aplicacao.Analise.Relatorios
+@using G = CDML.Aplicacao.Gestao.PermissoesDaGestao
+@using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject IProducaoEAgenda Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<ProducaoPorProfissional> Log
+@inject PrazoDasLeiturasDeApoio Prazo
+@* Gestão › Produção e agenda › Produção (v122): por profissional, no período, os atendimentos, o faturado e o recebido (a conta do
+   relatório de Produção, com teste de banco que compara), o repasse (o do dia ou do mês, pelo motor do repasse; "Este mês" é a competência, em
+   prévia) e o que fica na clínica. Num intervalo que não é dia nem mês o repasse fica sem número, e a tela diz por quê. A linha abre em pop-out grande. *@
+
+<PageTitle>Produção por profissional · CDML</PageTitle>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Produção por profissional</h1>
+        <AjudaDaTela Tela="Produção por profissional" Serve="Mostra quanto cada profissional atendeu, faturou e recebeu, o repasse e o que fica na clínica." Termos="Termos" />
+    </div>
+    <Botao Icone="arquivo" OnClick="() => _folha = true" Desabilitado="@(_leitura.Dado is null)" data-acao="imprimir-producao">Imprimir</Botao>
+</header>
+<PortaComVisoes Grupo="PortasDaAnaliseEGestao.ProducaoEAgenda" Ativa="producao" />
+<FiltroDaGestaoNaTela Id="producao" Hoje="Relogio.Hoje" Profissionais="_profissionais" FiltroChanged="TrocarAsync" />
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando a produção…</p>
+        <FaixaDeIndicadores Rotulo="Números da produção">@foreach (var r in new[] { "Atendimentos", "Faturado", "Recebido", "Fica na clínica" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="grafico" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar a produção" OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    case EstadoDaLeitura.Vazio:
+        <EstadoVazio Titulo="Nenhum atendimento" Texto="@($"Em {RotuloDoPeriodo} não há atendimento realizado{(_filtro.ProfissionalId is null ? "" : " deste profissional")}.")" Icone="painel" data-gestao-vazio />
+        break;
+    default:
+        var d = _leitura.Dado!;
+        <FaixaDeIndicadores Rotulo="Números da produção">
+            <Indicador Rotulo="Atendimentos" Indice="0" Apoio="@Formato.Quantos(d.Profissionais.Count, "profissional", "profissionais")" data-numero="atendimentos"><span class="num">@d.Atendimentos</span></Indicador>
+            <Indicador Rotulo="Faturado" Indice="1" Apoio="o preço do que foi feito" data-numero="faturado"><Valor Quantia="d.Faturado" Contar="true" /></Indicador>
+            <Indicador Rotulo="Recebido" Indice="2" Apoio="o que já entrou" data-numero="recebido"><Valor Quantia="d.Recebido" Contar="true" /></Indicador>
+            <Indicador Rotulo="Fica na clínica" Indice="3" Apoio="@(d.Repasse is { } rp ? $"repasse: {Formato.Dinheiro(rp)}{(d.ApoioDoRepasse is { } ap ? $", {ap}" : "")}" : "sem o repasse do período")" data-numero="fica">
+                @if (d.FicaNaClinica is { } f) {<Valor Quantia="f" ComSinal="true" />} else {<span class="suave">–</span>}
+            </Indicador>
+        </FaixaDeIndicadores>
+        @if (d.SemRepasse is { } motivo)
+        {
+            <Aviso Tipo="info" data-sem-repasse>@motivo</Aviso>
+        }
+        @if (d.Profissionais.Count > 1)
+        {
+            var top = d.Profissionais.OrderByDescending(p => p.Faturado).Take(8).ToList();
+            <div class="cartao">
+                <ParteSegura Nome="O gráfico">
+                    <GraficoDeBarras Grupos="top.Select(p => (IReadOnlyList<decimal?>)[p.Recebido, p.Repasse]).ToList()" Classes="ClassesDasBarras" Series="SeriesDasBarras" Dinheiro="true"
+                                     Rotulos="top.Select(p => NumeroDaGestao.RotuloDoGrafico(p.Nome)).ToList()" Descricao="O recebido e o repasse de cada profissional; os números estão na lista abaixo." />
+                </ParteSegura>
+                <div class="legenda">
+                    <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-1)"></span>Recebido</span>
+                    <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-6)"></span>Repasse</span>
+                    @if (d.Profissionais.Count > top.Count) {<span class="legenda__item">os 8 que mais faturaram</span>}
+                </div>
+            </div>
+        }
+        <TabelaExtrato TItem="ProducaoDoProfissional" Itens="d.Profissionais" Chave="p => p.ProfissionalId" Legenda="@($"Produção por profissional, {RotuloDoPeriodo}")" PaginaNoEndereco="false"
+                       DetalheGrande="true" RotuloDoDetalhe="Produção do profissional" TituloDoDetalhe="@(p => p.Nome)" AtributosDaLinha="@(p => new Dictionary<string, object> { ["data-profissional"] = p.ProfissionalId })">
+            <Cabecalho><th scope="col">Profissional</th><th scope="col" class="num">Atendimentos</th><th scope="col" class="num col-media">Faturado</th><th scope="col" class="num">Recebido</th><th scope="col" class="num col-media">Repasse</th><th scope="col" class="num">Fica na clínica</th></Cabecalho>
+            <Linha Context="p">
+                <td data-rotulo="Profissional">@p.Nome</td>
+                <td class="num" data-rotulo="Atendimentos"><Celula Sub="@($"{p.Consultas} cons. · {p.Exames} exames")">@p.Atendimentos</Celula></td>
+                <td class="num col-media" data-rotulo="Faturado"><Valor Quantia="p.Faturado" /></td>
+                <td class="num" data-rotulo="Recebido"><Valor Quantia="p.Recebido" /></td>
+                <td class="num col-media" data-rotulo="Repasse">@if (p.Repasse is { } r) {<Valor Quantia="-r" />} else {<span class="suave">–</span>}</td>
+                <td class="num" data-rotulo="Fica na clínica">@if (p.FicaNaClinica is { } f) {<Valor Quantia="f" ComSinal="true" />} else {<span class="suave">–</span>}</td>
+            </Linha>
+            <Total><td data-rotulo="Profissional">Total</td><td class="num" data-rotulo="Atendimentos">@d.Atendimentos</td><td class="num col-media" data-rotulo="Faturado"><Valor Quantia="d.Faturado" /></td><td class="num" data-rotulo="Recebido"><Valor Quantia="d.Recebido" /></td>
+                <td class="num col-media" data-rotulo="Repasse">@if (d.Repasse is { } tr) {<Valor Quantia="-tr" />}</td><td class="num" data-rotulo="Fica na clínica">@if (d.FicaNaClinica is { } tf) {<Valor Quantia="tf" ComSinal="true" Tamanho="medio" />}</td></Total>
+            <Detalhe Context="p">
+                <div class="detalhe-grande__colunas" data-detalhe-profissional="@p.ProfissionalId">
+                    <section class="detalhe-grande__bloco pilha g-8">
+                        <h3 class="detalhe-grande__titulo">Atendimentos</h3>
+                        <dl class="dados">
+                            <dt>Consultas</dt><dd class="num">@p.Consultas</dd>
+                            <dt>Exames e procedimentos</dt><dd class="num">@p.Exames</dd>
+                            @if (p.SemValor > 0) {<dt>Sem preço</dt><dd class="num">@p.SemValor</dd>}
+                        </dl>
+                    </section>
+                    <section class="detalhe-grande__bloco pilha g-8">
+                        <h3 class="detalhe-grande__titulo">Dinheiro</h3>
+                        <dl class="dados">
+                            <dt>Faturado</dt><dd class="num">@Formato.Dinheiro(p.Faturado)</dd>
+                            <dt>Recebido</dt><dd class="num">@Formato.Dinheiro(p.Recebido)</dd>
+                            <dt>Repasse</dt><dd class="num">@(p.Repasse is { } r ? Formato.Dinheiro(r) : "sem número no período")</dd>
+                            <dt>Fica na clínica</dt><dd class="num">@(p.FicaNaClinica is { } f ? Formato.Dinheiro(f) : "–")</dd>
+                        </dl>
+                    </section>
+                </div>
+            </Detalhe>
+            <RodapeDoDetalhe Context="p"><Botao Href="repasses" Compacto="true">Repasses</Botao></RodapeDoDetalhe>
+        </TabelaExtrato>
+        <FolhaDaGestao Id="producao" Aberto="_folha" OnFechar="() => _folha = false" Titulo="Produção por profissional" Periodo="@RotuloDoPeriodo" Agora="Relogio.Agora" Apoio="@d.SemRepasse">
+            <table class="demonstrativo__tabela" data-folha-producao>
+                <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Atendimentos</th><th scope="col" class="num">Faturado</th><th scope="col" class="num">Recebido</th><th scope="col" class="num">Repasse</th><th scope="col" class="num">Fica na clínica</th></tr></thead>
+                <tbody>@foreach (var p in d.Profissionais) {<tr><td>@p.Nome</td><td class="num">@p.Atendimentos</td><td class="num">@Formato.Dinheiro(p.Faturado)</td><td class="num">@Formato.Dinheiro(p.Recebido)</td><td class="num">@(p.Repasse is { } r ? Formato.Dinheiro(r) : "–")</td><td class="num">@(p.FicaNaClinica is { } f ? Formato.Dinheiro(f) : "–")</td></tr>}</tbody>
+                <tfoot><tr><td>Total</td><td class="num">@d.Atendimentos</td><td class="num">@Formato.Dinheiro(d.Faturado)</td><td class="num">@Formato.Dinheiro(d.Recebido)</td><td class="num">@(d.Repasse is { } r2 ? Formato.Dinheiro(r2) : "–")</td><td class="num">@(d.FicaNaClinica is { } f2 ? Formato.Dinheiro(f2) : "–")</td></tr></tfoot>
+            </table>
+        </FolhaDaGestao>
+        break;
+}
+
+@code {
+    private static readonly IReadOnlyList<string> ClassesDasBarras = ["grafico__barra", "grafico__barra--saida"];
+    private static readonly IReadOnlyList<string> SeriesDasBarras = ["Recebido", "Repasse"];
+
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Atendimentos", "consultas, exames, procedimentos e sessões realizados no período (o mesmo número do relatório de Produção)."),
+        new("Faturado", "o preço do que foi feito, pago ou não."),
+        new("Recebido", "o que desses atendimentos já entrou."),
+        new("Repasse", "o que o profissional recebe pelo dia ou pelo mês; em \"Este mês\", o mesmo número de Repasses › Mês, prévia até o fechamento; num intervalo escolhido, fica sem número."),
+        new("Fica na clínica", "o recebido menos o repasse."),
+    ];
+
+    private readonly Leitura<ProducaoDaGestao> _leitura = new();
+    private IReadOnlyList<OpcaoDoRelatorio> _profissionais = [];
+    private FiltroDaGestao _filtro = null!;
+    private bool _folha;
+
+    private string RotuloDoPeriodo => PeriodoDaGestao.Rotulo(_filtro.Inicio, _filtro.Fim, Relogio.Hoje);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _filtro = FiltroDaGestaoNaTela.Inicial(Relogio.Hoje);
+        _profissionais = await LeituraDeApoio.ComPrazoAsync(ct => Servico.ProfissionaisAsync(ct), (IReadOnlyList<OpcaoDoRelatorio>)[], Prazo.Valor,
+            ex => Log.LogWarning(ex, "Gestão, produção: profissionais do filtro não lidos"));
+        await CarregarAsync();
+    }
+
+    private Task TrocarAsync(FiltroDaGestao filtro) { _filtro = filtro; return CarregarAsync(); }
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.ProducaoAsync(_filtro, ct), d => d.Profissionais.Count == 0, () => Relogio.Agora,
+        ex => Log.LogError(ex, "Gestão, produção por profissional: leitura falhou"));
+}

@@ -11,11 +11,12 @@
 @inject ILogger<ValoresDoRepasse> Log
 @* v121 (dono, 17/12/2026): os valores do repasse numa tela só, no molde de Serviços e preços. Cada linha é um tipo de atendimento;
    cada coluna, o particular ou um convênio. A célula leva R$ por atendimento ou %; em branco, mostra em cinza o que vale ali (a regra
-   que o fechamento usaria). Mudar vale de hoje: a regra de antes fecha ontem, com a trilha. A montagem e a gravação são do serviço
+   que o fechamento usaria). Mudar vale desde o dia do campo "Vale desde" (v122, A22: já vem no 1º dia do mês aberto, a mesma regra
+   da regra do profissional em Equipe): a regra de antes fecha na véspera, com a trilha. A montagem e a gravação são do serviço
    de repasses (MontagemDaTabelaDoRepasse); a tela só desenha. Ler pede Financeiro.Ver; mudar, Configurar repasses. *@
 
 <PageTitle>Valores do repasse · CDML</PageTitle>
-<CabecalhoDaPagina Titulo="Valores do repasse" Serve="Quanto cada profissional recebe por atendimento: R$ fixo ou %, no particular e em cada convênio. Mudar vale a partir de hoje; o que já foi fechado não muda." />
+<CabecalhoDaPagina Titulo="Valores do repasse" Serve="Quanto cada profissional recebe por atendimento: R$ fixo ou %, no particular e em cada convênio. O valor novo vale desde a data escolhida; o que já foi fechado não muda." />
 <PortaComVisoes Grupo="PortasDoFinanceiro.Repasses" Ativa="valores" />
 
 <div class="valores-do-repasse" data-valores-do-repasse data-lido="@(_tabela.Estado == EstadoDaLeitura.Pronto ? "sim" : null)">
@@ -38,6 +39,12 @@
             break;
         }
         <div class="valores-do-repasse__grade">
+            @* v122 (dono, 17/12, iPhone: "está tudo empilhado"): abaixo de 1024 o profissional é o campo de escolha com busca, com o
+               escolhido à vista; a lista ao lado fica só da tela larga. Os dois levam ao mesmo EscolherAsync. *@
+            <div class="valores-do-repasse__escolha" data-escolha-do-profissional>
+                <CampoEscolha Rotulo="Profissional" Id="vr-profissional" Opcoes="OpcoesDe(t)" Valor="@t.ProfissionalId?.ToString()" ValorChanged="EscolherPeloCampoAsync"
+                              Busca="true" Procurar="Nome do profissional" />
+            </div>
             <nav class="valores-do-repasse__pessoas" aria-label="Profissionais">
                 <ul role="list">
                     @foreach (var p in t.Profissionais)
@@ -55,7 +62,14 @@
                                AtributosDaLinha="AtributosDa">
                     <Ferramentas><div class="barra-ferramentas"><div class="filtros">
                         <Busca Rotulo="Buscar: consulta, ultrassom, sessão…" Id="vr-busca" Valor="@_busca" ValorChanged="Buscar" Larga="true" />
-                    </div><p class="t-suave t-14" data-vale-de-hoje>Vale a partir de hoje, @Formato.Data(t.Hoje). Dias já fechados não mudam.</p></div></Ferramentas>
+                        @if (t.Pode)
+                        {
+                        <CampoData Rotulo="Vale desde" Id="vr-vale-desde" Valor="ValeDesde(t)" ValorChanged="v => _desde = v" Maximo="t.Hoje"
+                                   Dica="O valor que você mudar vale desde este dia. Dias já fechados não mudam." Erro="@_erroDaData" data-vale-desde />
+                        }
+                    </div>@if (!t.Pode)
+                    {@* v122 (A10): o "Mudar" desligado sem porquê era beco sem saída; a tela diz quem muda. *@
+                     <p class="t-suave t-14" data-so-o-gestor-muda>Só quem configura os repasses (o gestor) muda estes valores. Aqui você consulta.</p>}</div></Ferramentas>
                     <Cabecalho>
                         <th scope="col" class="col-folga">Atendimento</th>
                         @foreach (var col in t.Colunas)
@@ -124,6 +138,11 @@
     private string _busca = string.Empty;
     private (string Linha, Guid? Coluna)? _aberta;
     private string? _erro;
+    private string? _erroDaData;
+    private DateOnly? _desde;
+
+    // O campo já vem no 1º dia do mês aberto; apagado, vale de hoje (o serviço decide e recusa data futura).
+    private DateOnly? ValeDesde(TabelaDoRepasse t) => _desde ?? t.ValeDesdeSugerido;
 
     protected override Task OnInitializedAsync() => CarregarAsync();
 
@@ -137,6 +156,10 @@
         Nav.NavigateTo(EnderecoDe(id), replace: true);
         await _tabela.CarregarAsync(ct => Servico.LerAsync(id, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Valores do repasse: tabela não lida"));
     }
+
+    private static IReadOnlyList<OpcaoDeEscolha> OpcoesDe(TabelaDoRepasse t) => t.Profissionais.Select(p => new OpcaoDeEscolha(p.Id.ToString(), p.Rotulo, p.Detalhe)).ToList();
+
+    private Task EscolherPeloCampoAsync(string? valor) => Guid.TryParse(valor, out var id) ? EscolherAsync(id) : Task.CompletedTask;
 
     private static IReadOnlyDictionary<string, object> AtributosDa(LinhaDoRepasse l) => new Dictionary<string, object> { ["data-linha"] = l.Chave };
 
@@ -187,7 +210,7 @@
     }
 
     private static string RotuloDaCelula(LinhaDoRepasse l, ColunaDoRepasse col, CelulaDoRepasse c) =>
-        $"{l.Nome} no {col.Nome}: {(c.Valor is null ? "sem valor" : $"{c.Valor} {c.Apoio}".Trim())}{(c.Propria ? string.Empty : " (vem de outra regra)")}. Mudar";
+        $"{l.Nome} no {col.Nome}: {c.EmFrase()}. Mudar";
 
     private bool EmEdicao(LinhaDoRepasse l, ColunaDoRepasse col) => _aberta is { } a && a.Linha == l.Chave && a.Coluna == col.ConvenioId;
 
@@ -206,12 +229,14 @@
     private async Task SalvarAsync(string? texto)
     {
         if (_aberta is not { } a || _tabela.Dado?.ProfissionalId is not { } profissional) return;
-        var r = await Servico.DefinirAsync(new PedidoDeValorDoRepasse(profissional, a.Linha, a.Coluna, texto));
+        var r = await Servico.DefinirAsync(new PedidoDeValorDoRepasse(profissional, a.Linha, a.Coluna, texto, ValeDesde(_tabela.Dado)));
         // A resposta vale para a célula que gravou: se a pessoa já abriu outra enquanto esta gravava, a outra fica como está.
         var aindaEEsta = _aberta is { } agora && agora == a;
+        _erroDaData = null;
         if (!r.Ok)
         {
-            if (aindaEEsta) _erro = r.FraseSemCampo;
+            if (r.Erro("ValeDesde") is { } daData) _erroDaData = daData;
+            else if (aindaEEsta) _erro = r.FraseSemCampo;
             return;
         }
 

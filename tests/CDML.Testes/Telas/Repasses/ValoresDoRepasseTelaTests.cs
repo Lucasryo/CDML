@@ -40,7 +40,7 @@ public class ValoresDoRepasseTelaTests : ContextoDasTelas
         var retorno = Celula(t, "Retorno", "particular");
         retorno.GetAttribute("data-propria").Should().BeNull();
         Texto(retorno).Should().Contain("50%").And.Contain("regra geral");
-        t.Find("[data-vale-de-hoje]").TextContent.Should().Contain("12/11/2026");
+        t.Find("#vr-vale-desde").GetAttribute("value").Should().Be("01/11/2026", "o \"Vale desde\" já vem no 1º dia do mês aberto");
         t.Markup.Should().NotContain("@if").And.NotContain("{{");
     }
 
@@ -53,8 +53,11 @@ public class ValoresDoRepasseTelaTests : ContextoDasTelas
         pacote.QuerySelector("[data-herdado]")!.GetAttribute("title").Should().Contain("Sessão de psicoterapia");
 
         NaFila(t, () => t.FindAll("[role=tab]").Single(a => a.TextContent.Contains("Exames", StringComparison.Ordinal)).Click());
-        Esperar(t, () => t.FindAll("tr[data-linha]").All(l => l.GetAttribute("data-linha") == "geral" || l.TextContent.Contains("Ultrassom", StringComparison.Ordinal)));
-        t.FindAll("tr[data-linha]").Should().HaveCount(2, "a regra geral fica em toda aba, junto do exame");
+        Esperar(t, () => t.FindAll("tr[data-linha]").All(l => l.GetAttribute("data-linha") == "geral" || l.TextContent.Contains("Ultrassom", StringComparison.Ordinal)
+            || l.GetAttribute("data-linha") == "natureza:Exame"));
+        // v122 (A12): a natureza Exame tem linha própria, como em Equipe › Nova regra.
+        t.FindAll("[data-atendimento]").Select(a => a.GetAttribute("data-atendimento")).Should().Equal(["Todos os atendimentos", "Exame", "Ultrassom Exemplo"],
+            "a regra geral fica em toda aba, junto dos exames");
     }
 
     [Fact]
@@ -78,6 +81,28 @@ public class ValoresDoRepasseTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void Vale_desde_futuro_volta_junto_da_data_e_a_celula_nao_muda()
+    {
+        var t = Abrir();
+        NaFila(t, () => t.Find("#vr-vale-desde").Change("20/11/2026"));
+        NaFila(t, () => Celula(t, "Retorno", "particular").QuerySelector("[data-acao=editar-repasse]")!.Click());
+        Esperar(t, () => t.FindAll("#vr-celula").Count == 1);
+        NaFila(t, () => t.Find("#vr-celula").Change("70"));
+        NaFila(t, () => t.Find("[data-acao=salvar-repasse]").Click());
+
+        Esperar(t, () => t.Find("#vr-vale-desde").GetAttribute("aria-invalid") == "true");
+        t.Markup.Should().Contain("Configuração › Equipe");
+        t.FindAll("[data-erro-da-celula]").Should().BeEmpty("o erro é da data, não do valor");
+        Celula(t, "Retorno", "particular").GetAttribute("data-propria").Should().BeNull();
+
+        // Prova negativa: com a data de hoje, o mesmo valor grava.
+        NaFila(t, () => t.Find("#vr-vale-desde").Change("12/11/2026"));
+        NaFila(t, () => t.Find("[data-acao=salvar-repasse]").Click());
+        Esperar(t, () => Celula(t, "Retorno", "particular").GetAttribute("data-propria") == "sim");
+        t.Find("#vr-vale-desde").GetAttribute("aria-invalid").Should().BeNull();
+    }
+
+    [Fact]
     public void Trocar_de_profissional_le_a_tabela_dele()
     {
         var t = Abrir();
@@ -90,5 +115,40 @@ public class ValoresDoRepasseTelaTests : ContextoDasTelas
             && t.FindAll("[data-valores-do-repasse][data-lido=sim]").Count == 1);
         Celula(t, "Consulta clínica", "particular").GetAttribute("data-propria").Should().BeNull("só o primeiro tem valor próprio na consulta");
         Texto(Celula(t, "Consulta clínica", "particular")).Should().Contain("50%");
+    }
+
+    [Fact]
+    public void No_celular_o_campo_de_escolha_mostra_o_escolhido_e_troca_de_profissional()
+    {
+        // v122 (dono, 17/12, iPhone): abaixo de 1024 a lista ao lado some (CSS) e o campo de escolha com busca leva ao mesmo lugar.
+        var t = Abrir();
+        var ativa = t.Find(".pessoa-do-repasse[aria-current=true]").GetAttribute("data-profissional");
+        t.Find("#vr-profissional").TextContent.Should().Contain(ativa);
+        var nome = t.FindAll(".pessoa-do-repasse:not([aria-current])")[0].GetAttribute("data-profissional")!;
+
+        NaFila(t, () => t.Find("#vr-profissional").Click());
+        Esperar(t, () => t.FindAll("[data-escolha-busca]").Count == 1);
+        NaFila(t, () => t.FindAll("[data-escolha-popout=vr-profissional] [role=option]").Single(o => o.TextContent.Contains(nome, StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll($".pessoa-do-repasse[aria-current=true][data-profissional='{nome}']").Count == 1
+            && t.FindAll("[data-valores-do-repasse][data-lido=sim]").Count == 1);
+        t.Find("#vr-profissional").TextContent.Should().Contain(nome);
+    }
+
+    private sealed class SoLeitura(CDML.Web.Contratos.ITabelaDoRepasseNaTela dentro) : CDML.Web.Contratos.ITabelaDoRepasseNaTela
+    {
+        public async Task<CDML.Aplicacao.Financeiro.TabelaDoRepasse> LerAsync(Guid? profissionalId, CancellationToken ct = default) =>
+            await dentro.LerAsync(profissionalId, ct) with { Pode = false };
+        public Task<CDML.Web.Contratos.ResultadoDaAcao> DefinirAsync(CDML.Aplicacao.Financeiro.PedidoDeValorDoRepasse pedido, CancellationToken ct = default) =>
+            dentro.DefinirAsync(pedido, ct);
+    }
+
+    [Fact]
+    public void Quem_nao_configura_repasses_le_por_que_nao_muda()
+    {
+        // v122 (A10 do teste de Gestão e Financeiro): o perfil Financeiro via todo "Mudar" desligado sem porquê.
+        Services.AddSingleton<CDML.Web.Contratos.ITabelaDoRepasseNaTela>(sp => new SoLeitura(ActivatorUtilities.CreateInstance<CDML.Web.Previa.TabelaDoRepasseDaPrevia>(sp)));
+        var t = Abrir();
+        t.Find("[data-so-o-gestor-muda]").TextContent.Should().Contain("gestor");
+        t.FindAll("[data-vale-de-hoje]").Should().BeEmpty("quem não muda não precisa saber de quando vale a mudança");
     }
 }

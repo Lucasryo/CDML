@@ -1053,7 +1053,7 @@
             if (_ligarColagem && _loteAberto && _ponte is not null)
             {
                 _ligarColagem = false;
-                await JS.InvokeVoidAsync("cdmlFaturamento.ligarColagem", _loteRef, _ponte);
+                await JS.InvokeVoidAsync("cdmlFaturamento.ligarColagem", _loteRef, _ponte); await FocarPrimeiroDoLoteAsync();
             }
 
             if (_focarCampo && _baixando is not null)

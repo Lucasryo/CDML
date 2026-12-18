@@ -112,7 +112,8 @@ public class RdoPorProfissionalNoBancoTests
         (await a.Servico<IMetasDaClinica>().PainelAsync(um)).Ritmo.Should().Be("No ritmo atual, a receita fecha o mês em R$ 950,00.");
     }
 
-    private static async Task<(AmbienteComBanco A, Guid Um, Guid Dois, Guid Tres)> CenarioAsync()
+    /// <summary>v122: a Gestão (Produção e agenda) compara com o RDO sobre este mesmo cenário.</summary>
+    internal static async Task<(AmbienteComBanco A, Guid Um, Guid Dois, Guid Tres)> CenarioAsync()
     {
         var a = await AmbienteComBanco.CriarAsync(Hoje);
         await a.PlanoInicialAsync();

@@ -138,17 +138,16 @@ public sealed class LeiturasDoParticular(IDadosDoFinanceiro dados, IUsuarioAtual
         var agendamentos = await Dados.ListarAsync(CDML.Aplicacao.Analise.RegraDosAtendimentos.Resolvidos(CDML.Aplicacao.Analise.RegraDosAtendimentos.SoParticular(
                 CDML.Aplicacao.Analise.RegraDosAtendimentos.NoPeriodo(Dados.Ler<Agendamento>(), inicio, fim)))
             .Select(a => new { a.Id, a.Data, a.ProfissionalId, a.Situacao }), ct).ConfigureAwait(false);
-        var profissionalDe = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.Data >= inicio && a.Data <= fim).Select(a => new { a.Id, a.ProfissionalId }), ct).ConfigureAwait(false);
-        var profissionalPorAgendamento = profissionalDe.ToDictionary(a => a.Id, a => a.ProfissionalId);
-        var ids = agendamentos.Select(a => a.ProfissionalId).Concat(profissionalDe.Select(a => a.ProfissionalId)).Distinct().ToList();
+        // v122 (R2-1): o recebido de cada profissional é o do RDO (EntradasDoAtendimento): o balcão e a conta do atendimento baixada
+        // pelo Financeiro, pelo atendimento de qualquer data, até hoje (o que tem data à frente ainda não entrou).
+        var recebidoPorProfissional = await RecebidoPorProfissionalAsync(Dados, inicio, fim < Hoje ? fim : Hoje, null, ct).ConfigureAwait(false);
+        var ids = agendamentos.Select(a => a.ProfissionalId).Concat(recebidoPorProfissional.Keys).Distinct().ToList();
         var nomes = (await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>().Where(p => ids.Contains(p.Id)).Select(p => new { p.Id, p.Nome }), ct).ConfigureAwait(false))
             .ToDictionary(p => p.Id, p => p.Nome);
 
         var totalRecebido = recebimentos.Sum(r => r.Valor - r.Desconto);
         var atendidos = agendamentos.Count(a => a.Situacao == SituacaoDoAgendamento.Atendido);
         var faltas = agendamentos.Count(a => a.Situacao == SituacaoDoAgendamento.Faltou);
-        var recebidoPorProfissional = recebimentos.Where(r => profissionalPorAgendamento.ContainsKey(r.AgendamentoId))
-            .GroupBy(r => profissionalPorAgendamento[r.AgendamentoId]).ToDictionary(g => g.Key, g => g.Sum(r => r.Valor - r.Desconto));
         var porProfissional = agendamentos.Select(a => a.ProfissionalId).Concat(recebidoPorProfissional.Keys).Distinct()
             .Select(id => new ProfissionalNoPeriodo(id, nomes.GetValueOrDefault(id, "Profissional"),
                 agendamentos.Count(a => a.ProfissionalId == id && a.Situacao == SituacaoDoAgendamento.Atendido),
@@ -172,6 +171,24 @@ public sealed class LeiturasDoParticular(IDadosDoFinanceiro dados, IUsuarioAtual
     {
         ExigirVer();
         return fim < inicio ? RecebidoNoPeriodoAsync(fim, inicio, ct) : RecebidoNoPeriodoAsync(inicio, fim, ct);
+    }
+
+    /// <summary>
+    /// v122 (R2-1): o recebido por profissional, a conta da tabela "Produção por profissional" do RDO: as entradas do balcão e de
+    /// fora do balcão ligadas a um atendimento, com o estorno abatendo, pelo profissional do atendimento. O que não tem atendimento
+    /// (venda de pacote, outra receita) não é de ninguém. Os Indicadores e a Produção da Gestão leem daqui.
+    /// </summary>
+    public static async Task<Dictionary<Guid, decimal>> RecebidoPorProfissionalAsync(IDadosDoFinanceiro dados, DateOnly de, DateOnly ate, Guid? profissionalId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dados);
+        if (ate < de) return [];
+        var entradas = await CDML.Aplicacao.Recepcao.EntradasDoAtendimento.DoPeriodoAsync(dados, de, ate, ct).ConfigureAwait(false);
+        var ligados = entradas.Where(l => l.AgendamentoId is not null).Select(l => l.AgendamentoId!.Value).Distinct().ToList();
+        if (ligados.Count == 0) return [];
+        var deQuem = (await dados.ListarAsync(dados.Ler<Agendamento>().Where(a => ligados.Contains(a.Id)).Select(a => new { a.Id, a.ProfissionalId }), ct).ConfigureAwait(false))
+            .ToDictionary(a => a.Id, a => a.ProfissionalId);
+        return entradas.Where(l => l.AgendamentoId is { } a && deQuem.ContainsKey(a) && (profissionalId is null || deQuem[a] == profissionalId))
+            .GroupBy(l => deQuem[l.AgendamentoId!.Value]).ToDictionary(g => g.Key, g => g.Sum(CDML.Aplicacao.Recepcao.EntradasDoAtendimento.Sinal));
     }
 
     // ───────────── Peças ─────────────

@@ -277,8 +277,23 @@ public sealed class ConsultasDoFaturamento(IDadosDoFinanceiro dados, IUsuarioAtu
             join p in Dados.Ler<Contraparte>() on c.ContraparteId equals p.Id
             where g.Situacao != SituacaoDaGuia.Cancelada && g.RetornoEm != null && g.RetornoEm >= de && g.RetornoEm <= ate && g.BaixadaEm != null && g.ValorBaixado != null
             select new { g.ConvenioId, p.Nome, c.PrazoDePagamentoEmDias, g.BaixadaEm, g.RetornoEm, g.ValorBaixado, g.ValorGlosado }, ct).ConfigureAwait(false);
+        var atendidos = await Dados.ListarAsync(
+            CDML.Aplicacao.Analise.RegraDosAtendimentos.SoConvenio(CDML.Aplicacao.Analise.RegraDosAtendimentos.NoPeriodo(Dados.Ler<CDML.Dominio.Recepcao.Agendamento>(), de, ate))
+                .Where(a => a.Situacao == CDML.Dominio.Recepcao.SituacaoDoAgendamento.Atendido)
+                .GroupBy(a => a.ConvenioId!.Value)
+                .Select(g => new { ConvenioId = g.Key, Atendimentos = g.Count(), ComGuia = g.Count(a => a.GuiaId != null) }), ct).ConfigureAwait(false);
+        var ids = atendidos.Select(a => a.ConvenioId).ToList();
+        var nomes = ids.Count == 0 ? [] : (await Dados.ListarAsync(
+            from c in Dados.Ler<ConvenioDeFaturamento>().Where(c => ids.Contains(c.Id))
+            join p in Dados.Ler<Contraparte>() on c.ContraparteId equals p.Id
+            select new { c.Id, p.Nome }, ct).ConfigureAwait(false)).ToDictionary(x => x.Id, x => x.Nome);
         return IndicadoresDeConvenios.Montar(
-            retornos.Select(r => new RetornoDeGuia(r.ConvenioId, r.Nome, r.PrazoDePagamentoEmDias, r.BaixadaEm!.Value, r.RetornoEm!.Value, r.ValorBaixado!.Value, r.ValorGlosado ?? 0m)), de, ate);
+            retornos.Select(r => new RetornoDeGuia(r.ConvenioId, r.Nome, r.PrazoDePagamentoEmDias, r.BaixadaEm!.Value, r.RetornoEm!.Value, r.ValorBaixado!.Value, r.ValorGlosado ?? 0m)), de, ate)
+            with
+            {
+                Atendidos = atendidos.Select(a => new AtendidosDoConvenio(a.ConvenioId, nomes.GetValueOrDefault(a.ConvenioId, "Convênio sem cadastro"), a.Atendimentos, a.ComGuia))
+                    .OrderByDescending(a => a.Atendimentos).ThenBy(a => a.Nome, StringComparer.Ordinal).ToList(),
+            };
     }
 
     /// <summary>O verbo da trilha quando a glosa é dada como perda (o mesmo que o ServicoDeGuias grava).</summary>

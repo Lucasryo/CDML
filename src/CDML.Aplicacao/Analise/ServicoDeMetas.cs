@@ -110,7 +110,8 @@ public sealed class ServicoDeMetas(IDadosDoFinanceiro dados, IUsuarioAtual usuar
     {
         ExigirVer();
         var meta = await MetaDoPeriodoAsync(tipo, Hoje, ct).ConfigureAwait(false);
-        var realizado = (await leituras.SerieAsync(meta.Inicio, meta.Fim, ct).ConfigureAwait(false)).TotalRecebido;
+        // v122 (R2-1): até hoje, como o RDO e as Metas; o que tem data à frente ainda não entrou.
+        var realizado = (await leituras.SerieAsync(meta.Inicio, meta.Fim, ct).ConfigureAwait(false)).RecebidoAteHoje;
         var progresso = meta.Valor is { } valor ? CalculoDaMeta.Calcular(valor, realizado, meta.Inicio, meta.Fim, Hoje, calendario) : null;
         return new ReceitaSobreAMeta(meta, realizado, progresso);
     }
@@ -125,7 +126,7 @@ public sealed class ServicoDeMetas(IDadosDoFinanceiro dados, IUsuarioAtual usuar
         var tipo = pedacos[0].Tipo;
         var metas = (await Dados.ListarAsync(Dados.Ler<MetaDeReceita>().Where(m => m.Tipo == tipo && m.Inicio >= de && m.Inicio <= ate).Select(m => new { m.Tipo, m.Inicio, m.Valor }), ct).ConfigureAwait(false))
             .ToDictionary(m => (m.Tipo, m.Inicio), m => m.Valor);
-        return FatiasDaMeta.Montar(periodo, Hoje, serie.Dias.ToDictionary(d => d.Dia, d => d.Recebido), metas, calendario);
+        return FatiasDaMeta.Montar(periodo, Hoje, serie.Dias.ToDictionary(d => d.Dia, d => d.Dia <= Hoje ? d.Recebido : 0m), metas, calendario);
     }
 
     public async Task<IReadOnlyList<MetaQueFalta>> MetasQueFaltamAsync(CancellationToken ct = default)

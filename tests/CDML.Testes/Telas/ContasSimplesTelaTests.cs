@@ -53,6 +53,19 @@ public class ContasSimplesTelaTests : ContextoDasTelas
         Abrir<ContasAPagar>("pagar").Find("#aba-AVencer").TextContent.Should().Contain("A vencer");
     }
 
+    /// <summary>v122 (A7): em Receber a aba Vencidas diz que é só convênio e empresa e onde fica a conta do paciente; em Pagar, não.</summary>
+    [Fact]
+    public void Vencidas_de_Receber_diz_onde_fica_a_conta_do_paciente()
+    {
+        var receber = Abrir<ContasAReceber>("receber?aba=Vencidas");
+        receber.Find("[data-regra-das-vencidas], [data-contas-vazia]").TextContent.Should().Contain("Em aberto").And.Contain("paciente");
+
+        // Prova negativa: em Pagar não há paciente, a frase não aparece.
+        var pagar = Abrir<ContasAPagar>("pagar?aba=Vencidas");
+        pagar.FindAll("[data-regra-das-vencidas]").Should().BeEmpty();
+        pagar.Markup.Should().NotContain(ContasSimples.RegraDasVencidas);
+    }
+
     /// <summary>v117: com devolução no dia, o "Entrou" diz que já está sem o devolvido (por isso pode até ficar negativo).</summary>
     [Fact]
     public void Com_devolucao_no_dia_o_Entrou_diz_que_ja_esta_sem_o_devolvido()

@@ -21,4 +21,21 @@ public static class PermissoesDaGestao
     [Permissao("Gestão", "ver a situação do sistema",
         Descricao = "Ver como o sistema está agora (quem está usando, quanto demora, fila do banco) e a caixa de erros, e marcar um erro como resolvido. Não mostra dado de paciente.")]
     public const string VerSituacao = "Gestao.VerSituacao";
+
+    /// <summary>
+    /// v122: a porta "Resultado e projeção" (o resultado do mês ao lado do anterior e a projeção de caixa de 30, 60 e 90 dias). Só
+    /// leitura; as leituras de origem pedem também Financeiro.Ver (a permissão nova nunca abre dinheiro a quem não o vê). Nasce no
+    /// Gerente (o Master tem todas).
+    /// </summary>
+    [Permissao("Gestão", "ver o resultado e a projeção", PerfisDePartida = PerfilDePartida.Gerente,
+        Descricao = "Ver o resultado do mês (recebido, repasses, contas pagas e o que sobrou) ao lado do mês anterior e a projeção de caixa dos próximos 30, 60 e 90 dias. Só leitura.")]
+    public const string VerResultado = "Gestao.VerResultado";
+
+    /// <summary>
+    /// v122: a porta "Produção e agenda" (produção por profissional, ocupação, faltas e cancelamentos, e o ranking dos
+    /// atendimentos). Só leitura; pede também Financeiro.Ver, como acima. Nasce no Gerente.
+    /// </summary>
+    [Permissao("Gestão", "ver a produção e a agenda", PerfisDePartida = PerfilDePartida.Gerente,
+        Descricao = "Ver a produção de cada profissional (atendimentos, faturado, recebido, repasse e o que fica na clínica), a ocupação da agenda, as faltas e os cancelamentos e o ranking dos atendimentos. Só leitura.")]
+    public const string VerProducao = "Gestao.VerProducao";
 }

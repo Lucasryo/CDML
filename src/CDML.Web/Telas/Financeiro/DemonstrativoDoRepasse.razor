@@ -48,6 +48,15 @@ else
         {
             var linhas = d.Producao.Concat(d.FechadosNoDia.SelectMany(f => f.Producao)).ToList();
             var ajustes = linhas.Where(l => l.Origem is not (OrigemDaProducao.Particular or OrigemDaProducao.SessaoDePacote)).Sum(l => l.Valor);
+            @* v122 (A14): só na tela (a impressão leva a folha e nada mais): o mês em que nada entra avisa antes de imprimir em R$ 0,00. *@
+            @if (Zerado(d))
+            {
+                var semRegra = d.DeFora.Any(f => f.Motivo == MotivoDeFicarDeFora.SemRegra && !f.DoParticular) || d.ParticularDeFora.Any(f => f.MotivoDoParticular == MotivoDoParticularDeFora.SemRegra);
+                <Aviso Tipo="atencao" data-dem-zerado>
+                    <ChildContent><strong>Nenhum atendimento entra neste demonstrativo: ele sai em R$ 0,00.</strong> @(semRegra ? "Os atendimentos do mês são de antes da regra ou não têm regra: veja em \"Ficou de fora\"." : "Veja em \"Ficou de fora\" o que falta.")</ChildContent>
+                    <Acao>@if (semRegra) {<Botao Tipo="texto" Compacto="true" Href="@($"repasses/valores?profissional={d.ProfissionalId}")" data-acao="dem-vale-desde">Mudar o "Vale desde"</Botao>}</Acao>
+                </Aviso>
+            }
             <article class="declaracao demonstrativo" aria-labelledby="dem-titulo" data-demonstrativo data-dem-de="@(DoDia ? "dia" : "mes")">
                 <TimbreDaFolha />
                 <header class="declaracao__cab">
@@ -169,12 +178,27 @@ else
         if (d.Fechamento is { } f)
             return $"Fechado em {Formato.DataHora(f.FechadoEm)} por {f.FechadoPor}" + (f.Vencimento is { } v ? $" · pagamento previsto para {Formato.Data(v)}" : string.Empty);
         var aberto = d.Total != 0 || d.Producao.Count + d.Guias.Count + d.Origens.Count > 0;
+        // v122 (A26): na folha do mês, dia fechado não é mês fechado: o mês segue em aberto, com os dias que já foram fechados.
+        if (!aberto && !DoDia && d.FechadosNoDia.Count > 0)
+            return MesComDiasFechados(d.FechadosNoDia);
         if (!aberto && d.FechadosNoDia is [var so])
             return $"Fechado em {Formato.DataHora(so.FechadoEm)} por {so.FechadoPor}" + (so.Vencimento is { } v ? $" · pagamento previsto para {Formato.Data(v)}" : string.Empty);
         if (!aberto && d.FechadosNoDia.Count > 1)
             return $"Fechado em {d.FechadosNoDia.Count} vezes: quem fechou e quando estão no fim da folha.";
         return $"Prévia: os valores podem mudar até o fechamento do {(DoDia ? "dia" : "mês")}."
             + (d.FechadosNoDia.Count > 0 ? $" {Formato.Dinheiro(d.TotalFechadoNoDia)} já {(DoDia ? "fechado neste dia" : "fechado por dia")}." : string.Empty);
+    }
+
+    /// <summary>A folha do mês ainda aberta em que nada entra: nem atendimento, nem guia, nem dia fechado, nem ajuste.</summary>
+    private bool Zerado(PreviaDoRepasse d) => !DoDia && d.Fechamento is null && d.Total == 0 && d.FechadosNoDia.Count == 0
+        && d.Producao.Count + d.Guias.Count + d.Origens.Count == 0;
+
+    /// <summary>"Mês em aberto · 1 dia fechado (17/12)" ou "Mês em aberto · 3 dias fechados (11/12, 12/12 e 17/12)".</summary>
+    internal static string MesComDiasFechados(IReadOnlyList<FechamentoDoDia> dias)
+    {
+        var datas = dias.Select(f => f.Dia).Distinct().Order().Select(x => x.ToString("dd/MM", Formato.PtBr)).ToList();
+        var lista = datas.Count == 1 ? datas[0] : $"{string.Join(", ", datas[..^1])} e {datas[^1]}";
+        return $"Mês em aberto · {Formato.Quantos(datas.Count, "dia fechado", "dias fechados")} ({lista}). O mês ainda não foi fechado.";
     }
 
     private async Task ImprimirAsync()

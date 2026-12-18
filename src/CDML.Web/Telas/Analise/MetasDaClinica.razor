@@ -8,7 +8,7 @@
 @inject CDML.Aplicacao.Portas.IUsuarioAtual Usuario
 @inject ILogger<MetasDaClinica> Log
 @* v111, Gestão › Números e relatórios › Metas: as metas do mês (ocupação, faltas, ticket médio e receita), da clínica ou de um
-   profissional, ao lado do que já aconteceu, do mesmo período do mês passado e da média dos 3 meses, com o ritmo e UMA
+   profissional, ao lado do que já aconteceu, do mês passado inteiro e da média dos 3 meses inteiros, com o ritmo e UMA
    recomendação por regra (frase e ação). A tela só desenha: todo número é do RDO (IMetasDaClinica lê a Central de relatórios)
    e sai com o mesmo formato dele (FormatoDoRelatorio). Quem define é a gerência (Analise.DefinirMeta), no pop-out. Uma leitura
    do serviço ao abrir e uma a cada troca de alvo. *@
@@ -51,7 +51,7 @@
             </Aviso>
             <div class="tabela-caixa"><div class="tabela-rolagem">
                 <table class="tabela" data-tabela-rotulada>
-                    <caption class="so-leitor">Metas de @p.Alvo: cada indicador agora, a meta, o mesmo período do mês passado e a média dos 3 meses</caption>
+                    <caption class="so-leitor">Metas de @p.Alvo: cada indicador agora, a meta, o mês passado inteiro e a média dos 3 meses anteriores</caption>
                     <thead><tr><th scope="col" class="col-folga">Indicador</th><th scope="col" class="num">Agora</th><th scope="col" class="num">Meta</th><th scope="col" class="num">Mês passado</th><th scope="col" class="num">Média de 3 meses</th><th scope="col">Como está</th></tr></thead>
                     <tbody>
                         @foreach (var l in p.Linhas)

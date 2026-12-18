@@ -57,7 +57,7 @@ public sealed record NumerosDoRdo(decimal? Ocupacao, decimal? Faltas, decimal? T
     private static decimal? Decimal(object? valor) => valor is null ? null : Convert.ToDecimal(valor, CultureInfo.InvariantCulture);
 }
 
-/// <summary>Uma linha da visão: o indicador hoje × a meta × o mesmo período do mês passado × a média dos 3 meses.</summary>
+/// <summary>Uma linha da visão: o indicador hoje × a meta × o mês passado inteiro × a média dos 3 meses inteiros.</summary>
 /// <param name="Atingido">O quanto da meta já foi alcançado, em % inteiro para baixo (a regra de <see cref="CalculoDaMeta.Percentual"/>);
 /// nas faltas, não se aplica (é teto, não alvo).</param>
 public sealed record LinhaDaMeta(IndicadorDaMeta Indicador, string Rotulo, TipoDaColuna Tipo, decimal? Atual, decimal? Meta, decimal? MesPassado, decimal? MediaDosTresMeses,
