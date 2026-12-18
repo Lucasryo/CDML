@@ -134,14 +134,12 @@ public class RegrasDasMetasDaClinicaTests
     }
 
     [Theory]
-    [InlineData(2026, 12, 4, 1, 2026, 11, 1, 2026, 11, 4)]
-    [InlineData(2026, 12, 31, 1, 2026, 11, 1, 2026, 11, 30)]   // novembro tem 30 dias
-    [InlineData(2026, 3, 30, 1, 2026, 2, 1, 2026, 2, 28)]
-    [InlineData(2026, 1, 15, 3, 2025, 10, 1, 2025, 10, 15)]
-    public void O_mesmo_periodo_do_mes_anterior_vai_ate_o_mesmo_dia(int a, int m, int d, int antes, int ai, int mi, int di, int af, int mf, int df)
+    [InlineData(2026, 12, 1, 2026, 11, 1, 2026, 11, 30)]   // R2-5: o mês passado inteiro, também no dia 4 ou 18
+    [InlineData(2026, 3, 1, 2026, 2, 1, 2026, 2, 28)]
+    [InlineData(2026, 1, 3, 2025, 10, 1, 2025, 10, 31)]
+    public void O_mes_anterior_e_o_mes_inteiro(int a, int m, int antes, int ai, int mi, int di, int af, int mf, int df)
     {
-        var hoje = new DateOnly(a, m, d);
-        ServicoDasMetasDaClinica.MesmoPeriodo(new DateOnly(a, m, 1), hoje, antes).Should().Be((new DateOnly(ai, mi, di), new DateOnly(af, mf, df)));
+        ServicoDasMetasDaClinica.MesInteiroAntes(new DateOnly(a, m, 1), antes).Should().Be((new DateOnly(ai, mi, di), new DateOnly(af, mf, df)));
     }
 
     /// <summary>O espaço do "R$" muda com a máquina (NBSP): o teste compara com espaço comum.</summary>

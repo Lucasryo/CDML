@@ -221,6 +221,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
     {
         ExigirVer();
         var fim = FechamentoDeRepasse.FimDaCompetencia(ano, mes);
+        var inicio = new DateOnly(ano, mes, 1);
         var profissionais = await Dados.ListarAsync(Dados.Ler<ProfissionalDaClinica>(), ct).ConfigureAwait(false);
         var regras = await Dados.ListarAsync(Dados.Ler<RegraDeRepasse>(), ct).ConfigureAwait(false);
         var guias = await GuiasPendentesAsync(fim, null, ct).ConfigureAwait(false);
@@ -246,12 +247,15 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
 
             // O que os fechamentos do dia levaram já está nas chaves fechadas: o cálculo do mês traz só o que falta.
             var (calculo, _) = await CalcularTudoAsync(p, ano, mes, regras.Where(r => r.ProfissionalId == p.Id).ToList(), porRegistro[Registro(p)], ct).ConfigureAwait(false);
-            if (calculo.Linhas.Count == 0 && calculo.DeFora.Count == 0 && calculo.Producao.Count == 0 && calculo.ParticularDeFora.Count == 0 && fechadoNoDia == 0)
+            // R2-3: o particular de fora de outro mês não põe o profissional na lista do mês (a linha ficaria sem frase).
+            var doParticular = calculo.ParticularDeFora.Where(x => x.Data >= inicio && x.Data <= fim).ToList();
+            if (calculo.Linhas.Count == 0 && calculo.DeFora.Count == 0 && calculo.Producao.Count == 0 && doParticular.Count == 0 && fechadoNoDia == 0)
             {
                 continue;
             }
 
-            var semRegra = calculo.DeFora.Count(g => g.Motivo == MotivoDeFicarDeFora.SemRegra);
+            var semRegraDoConvenio = calculo.DeFora.Where(g => g.Motivo == MotivoDeFicarDeFora.SemRegra).ToList();
+            var semRegra = semRegraDoConvenio.Count;
             var esperam = calculo.DeFora.Where(g => g.Motivo != MotivoDeFicarDeFora.SemRegra).ToList();
             guiasSemRegra += semRegra;
             guiasQueFicam += esperam.Count;
@@ -264,9 +268,13 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
 
             // Quem já tem regra do particular que só começa depois: o que veio antes dela não pede regra nova, só é dito.
             // v122 (A13): um atendimento pago em dois recibos dava duas entradas; conta-se o atendimento, como no RDO e em "Com repasse".
-            var semRegraDoParticular = calculo.ParticularDeFora.Where(x => x.Motivo == MotivoDoParticularDeFora.SemRegra).DistinctBy(x => x.AgendamentoId).ToList();
+            // v122 (R2-3): as frases da linha contam só os atendimentos do mês escolhido. O de mês anterior, sem regra na data dele,
+            // não entra nunca neste mês e aparecia todo mês ("9 de antes de 01/12" em dezembro, que nenhum atendimento de dezembro é).
+            var semRegraDoParticular = DoMes(doParticular, MotivoDoParticularDeFora.SemRegra);
+            var semPagamento = DoMes(doParticular, MotivoDoParticularDeFora.AguardandoPagamento);
             var comecaEm = regras.Where(r => r.ProfissionalId == p.Id && r.Origem != OrigemDaRegra.Convenio).Select(r => (DateOnly?)r.VigenteDe).Min();
-            var antes = comecaEm is { } desde ? semRegraDoParticular.Count(x => x.Data < desde) : 0;
+            var antesDaRegra = comecaEm is { } desde ? semRegraDoParticular.Where(x => x.Data < desde).ToList() : [];
+            var antes = antesDaRegra.Count;
             var particularSemRegra = semRegraDoParticular.Count - antes;
             guiasSemRegra += particularSemRegra;
             var situacao = calculo.Total > 0 ? SituacaoDoRepasse.AFechar : fechadoNoDia > 0 ? SituacaoDoRepasse.FechadoNoDia : SituacaoDoRepasse.SemValor;
@@ -276,6 +284,9 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
                 SemRegraDoConvenio = semRegra,
                 AntesDaRegra = antes,
                 RegraDesde = antes > 0 ? comecaEm : null,
+                ValorSemRegra = semRegraDoConvenio.Sum(g => g.ValorDaGuia) + semRegraDoParticular.Where(x => !antesDaRegra.Contains(x)).Sum(x => x.Valor),
+                ValorAntesDaRegra = antesDaRegra.Sum(x => x.Valor),
+                SemPagamento = semPagamento.Count,
                 CadastroDesativado = calculo.Total > 0 && desativados.ContainsKey(p.Id),
                 DoParticular = calculo.TotalDoParticular,
                 DoConvenio = calculo.TotalDoConvenio,
@@ -740,6 +751,13 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             new ForaDoRepasse(MotivoDeFicarDeFora.SemRegra, 1, g.Valor,
                 $"{g.Paciente} · {g.Data:dd/MM/yyyy}. Este atendimento está no repasse de {g.OutroProfissional} fechado em {g.OutroFechadoEm:dd/MM/yyyy}. Reabra aquele fechamento para ele passar para {nome}.")
             { DoParticular = true, MotivoDoParticular = g.Motivo })).ToList();
+
+    /// <summary>
+    /// v122 (R2-3): um por atendimento e motivo, com o valor dele somado (pago em dois recibos são duas entradas do mesmo
+    /// atendimento): a linha do mês diz quantos e quanto.
+    /// </summary>
+    private static List<ParticularForaDoRepasse> DoMes(IEnumerable<ParticularForaDoRepasse> deFora, MotivoDoParticularDeFora motivo) =>
+        deFora.Where(x => x.Motivo == motivo).GroupBy(x => x.AgendamentoId).Select(g => g.First() with { Valor = g.Sum(x => x.Valor) }).ToList();
 
     /// <summary>v122 (A13): quantos atendimentos (agendamentos distintos) há num grupo do que ficou de fora.</summary>
     internal static int Atendimentos(IEnumerable<ParticularForaDoRepasse> deFora) => deFora.Select(x => x.AgendamentoId).Distinct().Count();

@@ -19,11 +19,17 @@ public class RegrasDaGestaoTests
     }
 
     [Fact]
-    public void O_repasse_tem_numero_so_no_dia_ou_no_mes_inteiro()
+    public void O_repasse_tem_numero_no_dia_no_mes_inteiro_e_no_mes_de_hoje_ate_hoje()
     {
-        RegrasDaGestao.Repasse(new(2026, 11, 12), new(2026, 11, 12)).Should().Be(RepasseDoPeriodo.Dia);
-        RegrasDaGestao.Repasse(new(2026, 11, 1), new(2026, 11, 30)).Should().Be(RepasseDoPeriodo.Mes);
-        RegrasDaGestao.Repasse(new(2026, 11, 1), new(2026, 11, 15)).Should().Be(RepasseDoPeriodo.SemNumero);
+        var hoje = new DateOnly(2026, 11, 12);
+        RegrasDaGestao.Repasse(new(2026, 11, 12), new(2026, 11, 12), hoje).Should().Be(RepasseDoPeriodo.Dia);
+        RegrasDaGestao.Repasse(new(2026, 11, 1), new(2026, 11, 30), hoje).Should().Be(RepasseDoPeriodo.Mes);
+        RegrasDaGestao.Repasse(new(2026, 11, 1), hoje, hoje).Should().Be(RepasseDoPeriodo.Mes, "\"Este mês\" é a competência, a de Repasses › Mês");
+        RegrasDaGestao.Repasse(new(2026, 11, 1), new(2026, 11, 10), hoje).Should().Be(RepasseDoPeriodo.SemNumero, "um pedaço do mês que já passou não é a competência");
+        RegrasDaGestao.Repasse(new(2026, 10, 1), new(2026, 10, 15), hoje).Should().Be(RepasseDoPeriodo.SemNumero);
+        RegrasDaGestao.FraseSemRepasse.Should().NotContain("escolha", "a frase não manda a pessoa trocar o filtro");
+        RegrasDaGestao.RepasseEmPrevia(new(2026, 11, 1), hoje).Should().BeTrue("novembro ainda não acabou");
+        RegrasDaGestao.RepasseEmPrevia(new(2026, 10, 1), hoje).Should().BeFalse();
         RegrasDaGestao.FicaNaClinica(1000m, 400m).Should().Be(600m);
         RegrasDaGestao.FicaNaClinica(1000m, null).Should().BeNull("sem repasse, não se inventa o que fica");
     }

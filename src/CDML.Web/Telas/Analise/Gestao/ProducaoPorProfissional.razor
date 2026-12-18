@@ -9,8 +9,8 @@
 @inject ILogger<ProducaoPorProfissional> Log
 @inject PrazoDasLeiturasDeApoio Prazo
 @* Gestão › Produção e agenda › Produção (v122): por profissional, no período, os atendimentos, o faturado e o recebido (a conta do
-   relatório de Produção, com teste de banco que compara), o repasse (o do dia ou do mês, pelo motor do repasse) e o que fica na
-   clínica. Num intervalo que não é dia nem mês o repasse fica sem número, e a tela diz por quê. A linha abre em pop-out grande. *@
+   relatório de Produção, com teste de banco que compara), o repasse (o do dia ou do mês, pelo motor do repasse; "Este mês" é a competência, em
+   prévia) e o que fica na clínica. Num intervalo que não é dia nem mês o repasse fica sem número, e a tela diz por quê. A linha abre em pop-out grande. *@
 
 <PageTitle>Produção por profissional · CDML</PageTitle>
 <header class="painel-cab">
@@ -42,7 +42,7 @@
             <Indicador Rotulo="Atendimentos" Indice="0" Apoio="@Formato.Quantos(d.Profissionais.Count, "profissional", "profissionais")" data-numero="atendimentos"><span class="num">@d.Atendimentos</span></Indicador>
             <Indicador Rotulo="Faturado" Indice="1" Apoio="o preço do que foi feito" data-numero="faturado"><Valor Quantia="d.Faturado" Contar="true" /></Indicador>
             <Indicador Rotulo="Recebido" Indice="2" Apoio="o que já entrou" data-numero="recebido"><Valor Quantia="d.Recebido" Contar="true" /></Indicador>
-            <Indicador Rotulo="Fica na clínica" Indice="3" Apoio="@(d.Repasse is { } rp ? $"repasse: {Formato.Dinheiro(rp)}" : "sem o repasse do período")" data-numero="fica">
+            <Indicador Rotulo="Fica na clínica" Indice="3" Apoio="@(d.Repasse is { } rp ? $"repasse: {Formato.Dinheiro(rp)}{(d.ApoioDoRepasse is { } ap ? $", {ap}" : "")}" : "sem o repasse do período")" data-numero="fica">
                 @if (d.FicaNaClinica is { } f) {<Valor Quantia="f" ComSinal="true" />} else {<span class="suave">–</span>}
             </Indicador>
         </FaixaDeIndicadores>
@@ -120,7 +120,7 @@
         new("Atendimentos", "consultas, exames, procedimentos e sessões realizados no período (o mesmo número do relatório de Produção)."),
         new("Faturado", "o preço do que foi feito, pago ou não."),
         new("Recebido", "o que desses atendimentos já entrou."),
-        new("Repasse", "o que o profissional recebe pelo dia ou pelo mês; num intervalo escolhido, fica sem número."),
+        new("Repasse", "o que o profissional recebe pelo dia ou pelo mês; em \"Este mês\", o mesmo número de Repasses › Mês, prévia até o fechamento; num intervalo escolhido, fica sem número."),
         new("Fica na clínica", "o recebido menos o repasse."),
     ];
 

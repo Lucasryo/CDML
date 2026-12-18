@@ -499,11 +499,10 @@ public sealed partial class CentralDeRelatorios(
             return ind.PorProfissional.Where(x => p.ProfissionalId is null || x.ProfissionalId == p.ProfissionalId).ToDictionary(x => x.ProfissionalId, x => x.Recebido);
         }
 
-        var prof = p.ProfissionalId;
-        var lista = await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.Data >= p.Inicio && r.Data <= p.Fim && r.EstornadoEm == null)
-            .Join(Dados.Ler<Agendamento>(), r => r.AgendamentoId, a => a.Id, (r, a) => new { a.ProfissionalId, Valor = r.Valor - r.Desconto - (Dados.Ler<DevolucaoNoBalcao>().Where(d => d.RecebimentoId == r.Id).Sum(d => (decimal?)d.Valor) ?? 0m) })
-            .Where(x => x.ProfissionalId == prof), ct).ConfigureAwait(false);
-        return lista.GroupBy(x => x.ProfissionalId).ToDictionary(g => g.Key, g => g.Sum(x => x.Valor));
+        // v122 (R2-1): a mesma conta dos Indicadores (o RDO por profissional), só a do próprio profissional.
+        var hoje = Hoje;
+        return await CDML.Aplicacao.Financeiro.Particular.LeiturasDoParticular.RecebidoPorProfissionalAsync(Dados, p.Inicio, p.Fim < hoje ? p.Fim : hoje,
+            p.ProfissionalId ?? Guid.Empty, ct).ConfigureAwait(false);
     }
 
     private async Task<Guid?> MeuProfissionalAsync(CancellationToken ct) =>

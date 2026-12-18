@@ -210,7 +210,7 @@
     }
 
     private static string RotuloDaCelula(LinhaDoRepasse l, ColunaDoRepasse col, CelulaDoRepasse c) =>
-        $"{l.Nome} no {col.Nome}: {(c.Valor is null ? "sem valor" : $"{c.Valor} {c.Apoio}".Trim())}{(c.Propria ? string.Empty : " (vem de outra regra)")}. Mudar";
+        $"{l.Nome} no {col.Nome}: {c.EmFrase()}. Mudar";
 
     private bool EmEdicao(LinhaDoRepasse l, ColunaDoRepasse col) => _aberta is { } a && a.Linha == l.Chave && a.Coluna == col.ConvenioId;
 

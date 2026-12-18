@@ -39,7 +39,7 @@ public interface IMetasDaClinica
 
 /// <summary>
 /// v111, "Metas da clínica". Todo número vem do RDO (<see cref="ICentralDeRelatorios"/>, o mesmo pedido que a tela Relatórios faz):
-/// o mês até hoje, o mesmo período dos três meses anteriores e a oferta do mês inteiro (para o ritmo). Aqui só se guarda a meta e
+/// o mês até hoje, os três meses anteriores inteiros e a oferta do mês inteiro (para o ritmo). Aqui só se guarda a meta e
 /// se compara (<see cref="RegrasDasMetasDaClinica"/>). São 5 RDOs por abertura, em sequência; o profissional só é lido quando
 /// alguém o escolhe.
 /// </summary>
@@ -73,7 +73,8 @@ public sealed class ServicoDasMetasDaClinica(IDadosDoFinanceiro dados, IUsuarioA
         var valores = meta?.Valores ?? new ValoresDaMeta(null, null, null, null);
         var comReceita = daClinica ? valores with { Receita = receitaDaClinica } : valores;
 
-        // O RDO, em sequência: o mês até hoje, o último dia do mês (o acumulado dele traz a oferta do mês inteiro) e os três meses antes.
+        // O RDO, em sequência: o mês até hoje, o último dia do mês (o acumulado dele traz a oferta do mês inteiro) e os três meses
+        // antes, inteiros (R2-5: "Mês passado" é o mês que o Resultado mostra, não só os dias até hoje).
         var atual = NumerosDoRdo.Do(await RdoAsync(mes, hoje, profissionalId, ct).ConfigureAwait(false), daClinica);
         var fim = mes.AddMonths(1).AddDays(-1);
         var ofertadosDoMes = hoje == fim
@@ -83,7 +84,7 @@ public sealed class ServicoDasMetasDaClinica(IDadosDoFinanceiro dados, IUsuarioA
         var antes = new List<NumerosDoRdo>();
         for (var k = 1; k <= 3; k++)
         {
-            var (de, ate) = MesmoPeriodo(mes, hoje, k);
+            var (de, ate) = MesInteiroAntes(mes, k);
             antes.Add(NumerosDoRdo.Do(await RdoAsync(de, ate, profissionalId, ct).ConfigureAwait(false), daClinica));
         }
 
@@ -142,12 +143,14 @@ public sealed class ServicoDasMetasDaClinica(IDadosDoFinanceiro dados, IUsuarioA
         }, ct).ConfigureAwait(false);
     }
 
-    /// <summary>O mesmo período de <paramref name="mesesAntes"/> meses atrás: do dia 1º ao mesmo dia (ou ao último, no mês mais curto).</summary>
-    public static (DateOnly De, DateOnly Ate) MesmoPeriodo(DateOnly mes, DateOnly hoje, int mesesAntes)
+    /// <summary>
+    /// O mês inteiro de <paramref name="mesesAntes"/> meses atrás, do dia 1º ao último (R2-5): o mesmo mês que o Resultado e o RDO do
+    /// mês mostram. Antes era só até o mesmo dia de hoje, e o mês passado com movimento no fim aparecia zerado.
+    /// </summary>
+    public static (DateOnly De, DateOnly Ate) MesInteiroAntes(DateOnly mes, int mesesAntes)
     {
         var de = mes.AddMonths(-mesesAntes);
-        var ate = new DateOnly(de.Year, de.Month, Math.Min(hoje.Day, DateTime.DaysInMonth(de.Year, de.Month)));
-        return (de, ate);
+        return (de, new DateOnly(de.Year, de.Month, DateTime.DaysInMonth(de.Year, de.Month)));
     }
 
     public static string Resumo(ValoresDaMeta v)

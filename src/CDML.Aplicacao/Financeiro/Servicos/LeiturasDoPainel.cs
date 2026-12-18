@@ -91,13 +91,14 @@ public sealed class LeiturasDoPainel(IDadosDoFinanceiro dados, IUsuarioAtual usu
     public async Task<SaldosPorConta> SaldosPorContaAsync(CancellationToken ct = default)
     {
         ExigirVer();
+        var hoje = Hoje;
         var lista = await Dados.ListarAsync(
             Dados.Ler<ContaFinanceira>().Where(c => c.Ativa).OrderBy(c => c.Tipo).ThenBy(c => c.Nome).Select(c => new
             {
                 c.Id,
                 c.Nome,
                 c.Tipo,
-                Saldo = c.SaldoInicial + (Dados.Ler<Movimento>().Where(m => m.ContaFinanceiraId == c.Id).Sum(m => (decimal?)m.Valor) ?? 0m),
+                Saldo = c.SaldoInicial + (BaseDeLeitura.AteHoje(Dados.Ler<Movimento>(), hoje).Where(m => m.ContaFinanceiraId == c.Id).Sum(m => (decimal?)m.Valor) ?? 0m),
                 PrimeiraSemPar = Dados.Ler<LinhaDoExtrato>().Where(l => l.ContaFinanceiraId == c.Id && l.Situacao == SituacaoDaLinhaDoExtrato.SemPar).Min(l => (DateOnly?)l.Data),
                 UltimaLinha = Dados.Ler<LinhaDoExtrato>().Where(l => l.ContaFinanceiraId == c.Id).Max(l => (DateOnly?)l.Data),
                 UltimoExtrato = Dados.Ler<ExtratoImportado>().Where(e => e.ContaFinanceiraId == c.Id).Max(e => e.Fim),

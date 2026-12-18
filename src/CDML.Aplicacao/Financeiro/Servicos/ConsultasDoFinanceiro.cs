@@ -23,6 +23,8 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         }
 
         var receberVencido = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Receber && p.TipoDeContraparte != TipoDeContraparte.Paciente && p.Vencimento < hoje)).ConfigureAwait(false);
+        // v122 (R2-6): o paciente paga no ato e não tem "vencido"; o que ele deixou em aberto há mais de 1 dia vem numa linha à parte.
+        var pacientesEmAberto = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Receber && p.TipoDeContraparte == TipoDeContraparte.Paciente && p.Vencimento < hoje.AddDays(-1))).ConfigureAwait(false);
         var receberHoje = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Receber && p.Vencimento == hoje)).ConfigureAwait(false);
         var pagarHoje = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Pagar && p.Vencimento == hoje)).ConfigureAwait(false);
         var pagarVencido = await TotalAsync(abertas.Where(p => p.Natureza == NaturezaDoTitulo.Pagar && p.Vencimento < hoje)).ConfigureAwait(false);
@@ -33,8 +35,9 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         var inicioDoMes = new DateOnly(hoje.Year, hoje.Month, 1);
         var fimDoMes = inicioDoMes.AddMonths(1).AddDays(-1);
         var doMes = BaseDeLeitura.SemTransferencias(Dados.Ler<Movimento>().Where(m => m.Data >= inicioDoMes && m.Data <= fimDoMes));
-        var entradas = await Dados.SomarAsync(BaseDeLeitura.EntrouNoPeriodo(Dados.Ler<Movimento>(), inicioDoMes, fimDoMes).Select(m => m.Valor), ct).ConfigureAwait(false);
-        var saidas = -await Dados.SomarAsync(BaseDeLeitura.Saidas(doMes).Select(m => m.Valor), ct).ConfigureAwait(false);
+        // v122 (R2-1): o que entrou e saiu no mês para em hoje, como o RDO, as Metas e o Resultado; lançamento com data à frente ainda não aconteceu.
+        var entradas = await Dados.SomarAsync(BaseDeLeitura.EntrouNoPeriodo(Dados.Ler<Movimento>(), inicioDoMes, hoje).Select(m => m.Valor), ct).ConfigureAwait(false);
+        var saidas = -await Dados.SomarAsync(BaseDeLeitura.Saidas(doMes.Where(m => m.Data <= hoje)).Select(m => m.Valor), ct).ConfigureAwait(false);
         var previstoReceber = BaseDeLeitura.Parcelas(Dados).Where(p => !p.Cancelado && p.Natureza == NaturezaDoTitulo.Receber && p.Vencimento >= inicioDoMes && p.Vencimento <= fimDoMes);
         var previstoNoMes = await Dados.SomarAsync(previstoReceber.Select(p => p.Valor), ct).ConfigureAwait(false);
         var realizadoPorDia = (await Dados.ListarAsync(BaseDeLeitura.Entradas(doMes).GroupBy(m => m.Data).Select(g => new { Dia = g.Key, Valor = g.Sum(m => m.Valor) }), ct).ConfigureAwait(false))
@@ -68,7 +71,7 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
         }
 
         return new PainelFinanceiro(hoje, receberVencido, receberHoje, pagarHoje, pagarVencido, contas.Sum(c => c.Saldo), contas, conferidoAte,
-            entradas, saidas, entradas - saidas, previstoNoMes, diaADia, topConvenios, pendencias, passo?.Frase, passo);
+            entradas, saidas, entradas - saidas, previstoNoMes, diaADia, topConvenios, pendencias, passo?.Frase, passo, pacientesEmAberto);
     }
 
     public async Task<ListaDeTitulos> ListarTitulosAsync(FiltroDeTitulos filtro, CancellationToken ct = default)
@@ -255,13 +258,14 @@ public sealed class ConsultasDoFinanceiro(IDadosDoFinanceiro dados, IUsuarioAtua
 
     private async Task<List<SaldoDeConta>> SaldosAsync(CancellationToken ct)
     {
+        var hoje = Hoje;
         var lista = await Dados.ListarAsync(
             Dados.Ler<ContaFinanceira>().Where(c => c.Ativa).OrderBy(c => c.Tipo).ThenBy(c => c.Nome).Select(c => new
             {
                 c.Id,
                 c.Nome,
                 c.Tipo,
-                Saldo = c.SaldoInicial + (Dados.Ler<Movimento>().Where(m => m.ContaFinanceiraId == c.Id).Sum(m => (decimal?)m.Valor) ?? 0m),
+                Saldo = c.SaldoInicial + (BaseDeLeitura.AteHoje(Dados.Ler<Movimento>(), hoje).Where(m => m.ContaFinanceiraId == c.Id).Sum(m => (decimal?)m.Valor) ?? 0m),
                 PrimeiraSemPar = Dados.Ler<LinhaDoExtrato>().Where(l => l.ContaFinanceiraId == c.Id && l.Situacao == SituacaoDaLinhaDoExtrato.SemPar).Min(l => (DateOnly?)l.Data),
                 UltimaLinha = Dados.Ler<LinhaDoExtrato>().Where(l => l.ContaFinanceiraId == c.Id).Max(l => (DateOnly?)l.Data),
             }), ct).ConfigureAwait(false);

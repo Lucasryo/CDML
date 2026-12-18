@@ -26,13 +26,13 @@ public sealed class TabelaDoRepasseDaPrevia : ITabelaDoRepasseNaTela
     private static readonly List<ColunaDoRepasse> Colunas =
         [new(null, "Particular", false), new(Assistencia, "Assistência Exemplo", false), new(ConvenioA, "Convênio Fictício A", true)];
 
-    private static readonly List<M.TipoNaTabela> Tipos =
+    private static readonly IReadOnlyList<M.TipoNaTabela> Tipos = M.ComAsNaturezas(
     [
         new(Guid.Parse("00000000-0000-0000-0000-0000000000c1"), "Consulta clínica", TipoDeAgendamento.Consulta, "10101012"),
         new(Guid.Parse("00000000-0000-0000-0000-0000000000c2"), "Retorno", TipoDeAgendamento.Retorno, null),
         new(Guid.Parse("00000000-0000-0000-0000-0000000000b1"), "Ultrassom Exemplo", TipoDeAgendamento.Exame, "40901114"),
         new(Guid.Parse("00000000-0000-0000-0000-0000000000c3"), "Sessão de psicoterapia", TipoDeAgendamento.Sessao, "50000470"),
-    ];
+    ]);
 
     private static readonly List<M.PacoteNaTabela> Pacotes =
         [new(Guid.Parse("00000000-0000-0000-0000-0000000000d1"), "Pacote de 10 sessões", TipoDeAgendamento.Sessao, "50000470", Guid.Parse("00000000-0000-0000-0000-0000000000c3"))];
@@ -80,7 +80,7 @@ public sealed class TabelaDoRepasseDaPrevia : ITabelaDoRepasseNaTela
         lock (_trava)
         {
             var coluna = Colunas.FirstOrDefault(c => c.ConvenioId == pedido.ConvenioId);
-            var tipo = pedido.Linha == LinhaDoRepasse.Geral ? null : Tipos.FirstOrDefault(t => pedido.Linha == $"tipo:{t.Id:N}");
+            var tipo = pedido.Linha == LinhaDoRepasse.Geral ? null : Tipos.FirstOrDefault(t => pedido.Linha == t.Chave);
             if (coluna is null || (tipo is null && pedido.Linha != LinhaDoRepasse.Geral)) return ResultadoDaAcao.Recusado("Este valor não se muda aqui: recarregue a tabela.");
             try
             {

@@ -33,7 +33,14 @@ public sealed record LinhaDoRepasse(string Chave, string Nome, GrupoDeServicos G
 /// </summary>
 /// <param name="ParaEditar">O valor que o campo abre ("40%", "150,00"); nulo sem regra própria.</param>
 /// <param name="PorQueNao">Quando não se edita aqui, a frase do porquê (vai no nome da célula para o leitor de tela).</param>
-public sealed record CelulaDoRepasse(Guid? ConvenioId, string? Valor, string? Apoio, bool Propria, string? ParaEditar, bool Editavel, string? PorQueNao = null);
+public sealed record CelulaDoRepasse(Guid? ConvenioId, string? Valor, string? Apoio, bool Propria, string? ParaEditar, bool Editavel, string? PorQueNao = null)
+{
+    /// <summary>
+    /// O que a célula diz ao leitor de tela. v122 (A11): sem valor nenhum não "vem de outra regra": fica fora do repasse.
+    /// </summary>
+    public string EmFrase() => Valor is null ? "sem regra: fica fora do repasse"
+        : $"{Valor} {Apoio}".Trim() + (Propria ? string.Empty : " (vem de outra regra)");
+}
 
 /// <summary>
 /// Mudar uma célula. Texto: "150" (R$) ou "40%"; vazio tira o valor próprio e a célula volta à regra de cima. ValeDesde (v122, A22):

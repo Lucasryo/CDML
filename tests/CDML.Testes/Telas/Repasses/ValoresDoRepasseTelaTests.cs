@@ -53,8 +53,11 @@ public class ValoresDoRepasseTelaTests : ContextoDasTelas
         pacote.QuerySelector("[data-herdado]")!.GetAttribute("title").Should().Contain("Sessão de psicoterapia");
 
         NaFila(t, () => t.FindAll("[role=tab]").Single(a => a.TextContent.Contains("Exames", StringComparison.Ordinal)).Click());
-        Esperar(t, () => t.FindAll("tr[data-linha]").All(l => l.GetAttribute("data-linha") == "geral" || l.TextContent.Contains("Ultrassom", StringComparison.Ordinal)));
-        t.FindAll("tr[data-linha]").Should().HaveCount(2, "a regra geral fica em toda aba, junto do exame");
+        Esperar(t, () => t.FindAll("tr[data-linha]").All(l => l.GetAttribute("data-linha") == "geral" || l.TextContent.Contains("Ultrassom", StringComparison.Ordinal)
+            || l.GetAttribute("data-linha") == "natureza:Exame"));
+        // v122 (A12): a natureza Exame tem linha própria, como em Equipe › Nova regra.
+        t.FindAll("[data-atendimento]").Select(a => a.GetAttribute("data-atendimento")).Should().Equal(["Todos os atendimentos", "Exame", "Ultrassom Exemplo"],
+            "a regra geral fica em toda aba, junto dos exames");
     }
 
     [Fact]

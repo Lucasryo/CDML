@@ -54,7 +54,7 @@ public sealed class IndicadoresSobreOMotor(ILeiturasDoPainel leituras, IConsulta
         {
             var agora = await leituras.SerieAsync(i.Inicio, i.Fim, ct);
             var antes = await leituras.SerieAsync(i.AnteriorInicio, i.AnteriorAteOMesmoPonto, ct);
-            entradas = new EntradasDoPeriodo(agora.TotalRecebido, antes.TotalRecebido);
+            entradas = new EntradasDoPeriodo(agora.RecebidoAteHoje, antes.TotalRecebido);   // v122 (R2-1): o período corrente para em hoje
             veOParticular = true;   // v115: sem atraso de paciente (o paciente paga no ato); quem vê o financeiro vê a aba Atendimentos
         }
 

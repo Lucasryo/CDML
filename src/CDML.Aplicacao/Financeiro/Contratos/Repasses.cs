@@ -145,6 +145,15 @@ public sealed record ProfissionalNoRepasse(Guid ProfissionalId, string Nome, str
     /// <summary>O primeiro dia em que a regra do particular dele vale, quando há atendimento de antes dela.</summary>
     public DateOnly? RegraDesde { get; init; }
 
+    /// <summary>v122 (R2-3): o valor do que fica fora por falta de regra (guias e particular do mês), dito na linha.</summary>
+    public decimal ValorSemRegra { get; init; }
+
+    /// <summary>v122 (R2-3): o valor recebido dos atendimentos do mês de antes de a regra começar.</summary>
+    public decimal ValorAntesDaRegra { get; init; }
+
+    /// <summary>v122 (R2-3): atendidos no mês sem pagamento no balcão (entram no mês em que o paciente pagar; sem valor: não entrou).</summary>
+    public int SemPagamento { get; init; }
+
     /// <summary>Há valor a fechar, mas o cadastro para pagamento foi desativado: é o que ainda trava, dito na linha.</summary>
     public bool CadastroDesativado { get; init; }
 

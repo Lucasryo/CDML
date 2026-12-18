@@ -71,8 +71,11 @@ public sealed record ProducaoDoProfissional(Guid ProfissionalId, string Nome, in
     public decimal? FicaNaClinica => RegrasDaGestao.FicaNaClinica(Recebido, Repasse);
 }
 
-/// <summary>A produção por profissional. <paramref name="SemRepasse"/> diz por que o repasse não tem número, quando não tem.</summary>
-public sealed record ProducaoDaGestao(DateOnly Inicio, DateOnly Fim, IReadOnlyList<ProducaoDoProfissional> Profissionais, string? SemRepasse)
+/// <summary>
+/// A produção por profissional. <paramref name="SemRepasse"/> diz por que o repasse não tem número, quando não tem;
+/// <paramref name="ApoioDoRepasse"/> diz quando o número é prévia (o mês ainda não fechou).
+/// </summary>
+public sealed record ProducaoDaGestao(DateOnly Inicio, DateOnly Fim, IReadOnlyList<ProducaoDoProfissional> Profissionais, string? SemRepasse, string? ApoioDoRepasse = null)
 {
     public decimal Faturado => Profissionais.Sum(p => p.Faturado);
     public decimal Recebido => Profissionais.Sum(p => p.Recebido);

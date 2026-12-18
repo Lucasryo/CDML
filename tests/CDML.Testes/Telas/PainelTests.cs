@@ -69,7 +69,7 @@ public class PainelTests : ContextoDasTelas
         tela.FindAll("[data-particular] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("A receber hoje", "Saiu hoje");
         tela.FindAll(".indicador--abre .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Vencido a receber", "Entrou em novembro", "Saldo em contas", "A pagar hoje");
         tela.FindAll(".indicador .quadrado-icone, .indicador [class*=estado-v5__icone]").Should().BeEmpty("a v6 tirou a pastilha de ícone do indicador");
-        tela.Find("[data-indicador-abre=vencido] .indicador__apoio").TextContent.Should().MatchRegex("^\\d+ títulos?, o mais antigo há \\d+ dias$");
+        tela.Find("[data-indicador-abre=vencido] [data-vencido-apoio]").TextContent.Should().MatchRegex("^de convênio e empresa, \\d+ títulos?, o mais antigo há \\d+ dias$", "a frase da aba Vencidas (R2-6)");
         tela.Find("[data-indicador-abre=entrou] .indicador__apoio").TextContent.Should().StartWith("de R$").And.EndWith("previstos no período");
         tela.Find("[data-indicador-abre=saldo] .indicador__apoio").TextContent.Should().MatchRegex("^\\d+ contas?, conferido até \\d\\d/\\d\\d$");
 
@@ -523,6 +523,23 @@ public class PainelTests : ContextoDasTelas
         tela.FindAll("[data-notou]").Should().BeEmpty("sem dado suficiente não há frase: nunca um palpite");
         tela.Find("[data-fila-vazia]").TextContent.Should().Be("Nada pede ação hoje.");
         tela.FindAll("[data-fila-linha]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Vencido_a_receber_diz_que_e_de_convenio_e_empresa_e_traz_numa_linha_o_que_pacientes_devem_ha_mais_de_um_dia()
+    {
+        Services.AddSingleton<IPainelFinanceiro>(new PainelFixo(Calmo with { Indicadores = new(500m, 1, null, 0, 0, 0, null, 0, 0, 1_047.80m, 2) }));
+        var tela = RenderComponent<Painel>();
+        Esperar(tela, () => tela.FindAll("[data-pacientes-em-aberto]").Count == 1);
+
+        tela.Find("[data-vencido-apoio]").TextContent.Should().Be("de convênio e empresa, 1 título");
+        tela.Find("[data-pacientes-em-aberto]").TextContent.Should().Be("Pacientes devem R$\u00a01.047,80 há mais de 1 dia");
+
+        using var ctx = new ContextoDasTelas();
+        ctx.Services.AddSingleton<IPainelFinanceiro>(new PainelFixo(Calmo with { Indicadores = new(500m, 1, null, 0, 0, 0, null, 0, 0) }));
+        var sem = ctx.RenderComponent<Painel>();
+        Esperar(sem, () => sem.FindAll("[data-vencido-apoio]").Count == 1);
+        sem.FindAll("[data-pacientes-em-aberto]").Should().BeEmpty("sem paciente em aberto, a linha não aparece (prova negativa)");
     }
 
     private sealed class PainelVivoQueFalha : IPainelVivo

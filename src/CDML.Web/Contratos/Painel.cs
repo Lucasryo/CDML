@@ -17,7 +17,8 @@ public sealed record IndicadoresDoPainel(
     decimal AReceberVencido, int TitulosVencidos, DateOnly? VencidoMaisAntigo,
     decimal APagarHoje, int ContasHoje,
     decimal SaldoNasContas, DateOnly? ExtratoConferidoAte,
-    decimal AReceberHoje, int TitulosHoje);
+    decimal AReceberHoje, int TitulosHoje,
+    decimal PacientesEmAberto = 0m, int ContasDePacientes = 0);
 
 /// <summary>Tudo o que o painel desenha, lido de uma vez. Sem movimento nenhum = <see cref="SemMovimento"/>.</summary>
 public sealed record PainelDoFinanceiro(

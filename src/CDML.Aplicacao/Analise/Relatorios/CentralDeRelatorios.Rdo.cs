@@ -162,10 +162,12 @@ public sealed partial class CentralDeRelatorios
         }).ToList();
 
         // v122 (A3/A30): o "Entrou" de cada dia pela regra única, para o Recebido sem filtro bater com os Indicadores e a Gestão.
-        var entrouPorDia = (await Dados.ListarAsync(BaseDeLeitura.EntrouNoPeriodo(Dados.Ler<Movimento>(), carga.Inicio, carga.Fim)
+        // v122 (R2-1): o dinheiro para em hoje, como no Início e nas Metas; o lançamento com data à frente ainda não aconteceu.
+        var dinheiroAte = carga.Fim < Hoje ? carga.Fim : Hoje;
+        var entrouPorDia = (await Dados.ListarAsync(BaseDeLeitura.EntrouNoPeriodo(Dados.Ler<Movimento>(), carga.Inicio, dinheiroAte)
             .GroupBy(m => m.Data).Select(g => new { Data = g.Key, Valor = g.Sum(m => m.Valor) }), ct).ConfigureAwait(false)).ToDictionary(x => x.Data, x => x.Valor);
-        var linhas = await LeituraDasEntradasESaidas.DoPeriodoAsync(Dados, carga.Inicio, carga.Fim, ct).ConfigureAwait(false);
-        linhas.AddRange(await EntradasForaDoBalcaoAsync(carga.Inicio, carga.Fim, ct).ConfigureAwait(false));
+        var linhas = dinheiroAte < carga.Inicio ? [] : await LeituraDasEntradasESaidas.DoPeriodoAsync(Dados, carga.Inicio, dinheiroAte, ct).ConfigureAwait(false);
+        linhas.AddRange(await EntradasForaDoBalcaoAsync(carga.Inicio, dinheiroAte, ct).ConfigureAwait(false));
         // O desconto de 100% não deixa linha de entrada: o atendimento dele também entra na leitura.
         var descontos = (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().Where(r => r.Data >= desde && r.Data <= dia && r.EstornadoEm == null && r.Desconto > 0)
             .Select(r => new { r.Data, r.Desconto, r.AgendamentoId }), ct).ConfigureAwait(false)).ToList();
@@ -521,58 +523,8 @@ public sealed partial class CentralDeRelatorios
             .Where(l => l.Lancamento.Tipo is TipoDoLancamentoDoDia.Entrada or TipoDoLancamentoDoDia.Estorno).Sum(Sinal);
     }
 
-    /// <summary>
-    /// As entradas que não passaram pelo balcão (Chefe, 26/11/2026: o Recebido do RDO é TODA entrada): a regra única do "Entrou"
-    /// (<see cref="BaseDeLeitura.EntrouNoPeriodo"/>) menos o que já é do balcão (as partes dos recebimentos e a venda de pacote, e os
-    /// estornos deles). O atendimento vem da conta do atendimento (chave "atendimento:"), quando houver.
-    /// </summary>
-    private async Task<List<EntradaOuSaida>> EntradasForaDoBalcaoAsync(DateOnly de, DateOnly ate, CancellationToken ct)
-    {
-        var candidatos = await Dados.ListarAsync(BaseDeLeitura.EntrouNoPeriodo(Dados.Ler<Movimento>(), de, ate)
-            .Select(m => new { m.Id, m.Data, m.Valor, m.Tipo, m.EstornoDeId, m.FormaDePagamentoId, m.TituloId, m.RegistradoEm, m.RegistradoPorNome, m.Descricao, m.Observacao, m.MotivoDoEstorno }),
-            ct).ConfigureAwait(false);
-        if (candidatos.Count == 0) return [];
-        var referidos = candidatos.Select(m => m.Id).Concat(candidatos.Where(m => m.EstornoDeId != null).Select(m => m.EstornoDeId!.Value)).Distinct().ToList();
-        var doBalcao = (await Dados.ListarAsync(Dados.Ler<RecebimentoNoBalcao>().SelectMany(r => r.Partes).Where(x => referidos.Contains(x.MovimentoId)).Select(x => x.MovimentoId), ct)
-            .ConfigureAwait(false)).ToHashSet();
-        doBalcao.UnionWith(await Dados.ListarAsync(Dados.Ler<Movimento>().Where(m => referidos.Contains(m.Id)
-                && (m.Observacao == LeituraDasEntradasESaidas.ObservacaoDaVendaDePacote || (m.Observacao != null && m.Observacao.StartsWith(Movimento.PrefixoDoAjusteDeForma))))
-            .Select(m => m.Id), ct).ConfigureAwait(false));
-        // v106: a devolução de parte do comprovante é do balcão (a leitura das entradas e saídas já a abate, na forma em que saiu).
-        doBalcao.UnionWith(await Dados.ListarAsync(Dados.Ler<DevolucaoNoBalcao>().Where(d => referidos.Contains(d.MovimentoId)).Select(d => d.MovimentoId), ct).ConfigureAwait(false));
-        var fora = candidatos.Where(m => !doBalcao.Contains(m.Id) && !(m.EstornoDeId is { } o && doBalcao.Contains(o))).ToList();
-        if (fora.Count == 0) return [];
-
-        var formas = (await Dados.ListarAsync(Dados.Ler<CDML.Dominio.Cadastros.FormaDePagamento>().Select(f => new { f.Id, f.Tipo }), ct).ConfigureAwait(false)).ToDictionary(f => f.Id, f => f.Tipo);
-        var titulos = fora.Where(m => m.TituloId != null).Select(m => m.TituloId!.Value).Distinct().ToList();
-        var chaves = (await Dados.ListarAsync(Dados.Ler<Titulo>().Where(t => titulos.Contains(t.Id) && t.ChaveDeOrigem != null).Select(t => new { t.Id, t.ChaveDeOrigem }), ct)
-            .ConfigureAwait(false)).ToDictionary(t => t.Id, t => t.ChaveDeOrigem!);
-        const string Prefixo = "atendimento:";
-        Guid? AtendimentoDo(Guid? tituloId)
-        {
-            if (tituloId is not { } t || !chaves.TryGetValue(t, out var chave) || !chave.StartsWith(Prefixo, StringComparison.Ordinal)) return null;
-            // A conta do extra ("atendimento:{id}:extra") também é do atendimento (v106: antes caía em "sem atendimento").
-            var id = chave[Prefixo.Length..].Split(':')[0];
-            return Guid.TryParseExact(id, "N", out var atendimento) ? atendimento : null;
-        }
-
-        return fora.Select(m =>
-        {
-            var tipo = m.FormaDePagamentoId is { } f && formas.TryGetValue(f, out var t) ? t : (CDML.Dominio.Cadastros.TipoDeFormaDePagamento?)null;
-            FormaNoBalcao? forma = tipo switch
-            {
-                CDML.Dominio.Cadastros.TipoDeFormaDePagamento.Dinheiro => FormaNoBalcao.Dinheiro,
-                CDML.Dominio.Cadastros.TipoDeFormaDePagamento.Pix => FormaNoBalcao.Pix,
-                CDML.Dominio.Cadastros.TipoDeFormaDePagamento.CartaoDeDebito => FormaNoBalcao.CartaoDeDebito,
-                CDML.Dominio.Cadastros.TipoDeFormaDePagamento.CartaoDeCredito => FormaNoBalcao.CartaoDeCredito,
-                _ => null,
-            };
-            var estorno = m.Valor < 0;
-            var lancamento = new LancamentoDoDia(m.Id, estorno ? TipoDoLancamentoDoDia.Estorno : TipoDoLancamentoDoDia.Entrada, m.RegistradoEm, m.Descricao, null,
-                forma ?? FormaNoBalcao.Pix, Math.Abs(m.Valor), m.RegistradoPorNome, SituacaoDoLancamento.Valido, null, null, null, estorno ? m.MotivoDoEstorno : null);
-            return new EntradaOuSaida(m.Data, lancamento, AtendimentoDo(m.TituloId), null, ForaDoBalcao: true, OutraForma: forma is null);
-        }).ToList();
-    }
+    /// <summary>As entradas que não passaram pelo balcão: a leitura mora em <see cref="EntradasDoAtendimento.ForaDoBalcaoAsync"/> (v122, R2-1).</summary>
+    private Task<List<EntradaOuSaida>> EntradasForaDoBalcaoAsync(DateOnly de, DateOnly ate, CancellationToken ct) => EntradasDoAtendimento.ForaDoBalcaoAsync(Dados, de, ate, ct);
 
     private async Task<Dictionary<Guid, string>> NomesDosPacientesAsync(IEnumerable<Guid> ids, CancellationToken ct)
     {
