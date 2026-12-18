@@ -106,7 +106,8 @@ public sealed class RepassesDaPrevia : IRepasses
             var abertos = linhas.Where(l => l.Situacao == SituacaoDoRepasse.AFechar).ToList();
             var fechados = _pessoas.Where(p => _fechados.ContainsKey(p.Id)).ToList();
             var fora = _pessoas.Where(p => !_fechados.ContainsKey(p.Id)).SelectMany(p => p.DeFora).ToList();
-            return new ResumoDosRepasses(ano, mes, linhas.Sum(l => l.Valor), abertos.Sum(l => l.Valor), abertos.Count, fechados.Sum(p => p.Total),
+            // v122 (A25): como no serviço, o total do mês leva o que já foi fechado por dia.
+            return new ResumoDosRepasses(ano, mes, linhas.Sum(l => l.Valor + l.FechadoNoDia), abertos.Sum(l => l.Valor), abertos.Count, fechados.Sum(p => p.Total),
                 fechados.Count == 0 ? null : fechados.Min(p => _fechados[p.Id].Vencimento), fora.Sum(f => f.Valor), fora.Sum(f => f.Guias), 0, 0, linhas)
                 { FechadoPorDia = linhas.Sum(l => l.FechadoNoDia) };
         }
@@ -125,7 +126,7 @@ public sealed class RepassesDaPrevia : IRepasses
                 Atendimentos = x.Abertos.Count,
             }).ToList();
         var total = linhas.Sum(l => l.Valor);
-        return new ResumoDosRepasses(ano, mes, total, total, linhas.Count(l => l.Valor > 0), 0, null, 0, 0, 0, 0, linhas) { FechadoPorDia = linhas.Sum(l => l.FechadoNoDia) };
+        return new ResumoDosRepasses(ano, mes, total + linhas.Sum(l => l.FechadoNoDia), total, linhas.Count(l => l.Valor > 0), 0, null, 0, 0, 0, 0, linhas) { FechadoPorDia = linhas.Sum(l => l.FechadoNoDia) };
     }
 
     public async Task<PreviaDoRepasse?> DetalharAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default)
