@@ -232,10 +232,10 @@ public sealed partial class ServicoDeRepasses
 
         var motivos = calculo.ParticularDeFora.GroupBy(x => x.Motivo).OrderBy(g => g.Key).Select(g => g.Key switch
         {
-            MotivoDoParticularDeFora.SemRegra => $"{g.Count()} sem regra de repasse",
-            MotivoDoParticularDeFora.AguardandoPagamento => $"{g.Count()} sem pagamento no balcão",
-            MotivoDoParticularDeFora.AguardandoAtendimento => $"{g.Count()} {Plural.Palavra(g.Count(), "pago", "pagos")} sem atendimento",
-            _ => $"{g.Count()} no repasse de outro profissional",
+            MotivoDoParticularDeFora.SemRegra => $"{Atendimentos(g)} sem regra de repasse",
+            MotivoDoParticularDeFora.AguardandoPagamento => $"{Atendimentos(g)} sem pagamento no balcão",
+            MotivoDoParticularDeFora.AguardandoAtendimento => $"{Atendimentos(g)} {Plural.Palavra(Atendimentos(g), "pago", "pagos")} sem atendimento",
+            _ => $"{Atendimentos(g)} no repasse de outro profissional",
         }).ToList();
         return motivos.Count == 0 ? "o repasse calculado é zero" : string.Join(" · ", motivos);
     }
