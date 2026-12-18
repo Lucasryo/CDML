@@ -1408,6 +1408,10 @@ tr[data-anima-oculta] { display: none; }
 .segmentado[data-abas]:not(.segmentado--abas) { isolation: isolate; }
 .segmentado:not(.segmentado--abas) .segmento[aria-current="page"]:is(:hover, :focus, :focus-visible, :active, :visited),
 .segmentado:not(.segmentado--abas) .segmento[aria-selected="true"]:is(:hover, :focus, :focus-visible, :active) { color: var(--cor-fundo); }
+/* A cor da escolhida troca na hora: quem desliza é a pílula. Com a transição de cor parada (aba em segundo plano, máquina lenta),
+   o texto ficava grafite sobre a pílula grafite (sonda do Servidor na homologação, 18/12). */
+[data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-current="page"],
+[data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-selected="true"] { transition: none; }
 .segmento .num { display: inline-block; }
 
 /* O4 · o "?" abre com a ponta apontando para ele */
