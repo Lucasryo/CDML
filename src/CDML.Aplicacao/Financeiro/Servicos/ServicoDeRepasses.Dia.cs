@@ -41,7 +41,9 @@ public sealed partial class ServicoDeRepasses
             var semValor = calculo.Total <= 0 && fechado == 0;
             linhas.Add(new ProfissionalNoDia(p.Id, p.Nome, null, calculo.Total, fechado, Atendimentos(calculo.Producao), quantos)
             {
-                Motivo = calculo.Total > 0 ? desativados.ContainsKey(p.Id) ? "cadastro para pagamento desativado" : null : semValor ? PorQueSemValor(calculo) : null,
+                // v122 (R2-4): "Fechado" e "A fechar" também dizem o atendido do dia que ficou de fora (sem pagamento, sem regra).
+                Motivo = calculo.Total > 0 && desativados.ContainsKey(p.Id) ? "cadastro para pagamento desativado"
+                    : semValor ? PorQueSemValor(calculo) : calculo.ParticularDeFora.Count > 0 ? PorQueFicaFora(calculo) : null,
                 MotivoPrincipal = semValor && calculo.ParticularDeFora.Count > 0 ? calculo.ParticularDeFora.Min(x => x.Motivo) : null,
             });
         }
@@ -230,15 +232,19 @@ public sealed partial class ServicoDeRepasses
             return "estorno maior que o recebido";
         }
 
-        var motivos = calculo.ParticularDeFora.GroupBy(x => x.Motivo).OrderBy(g => g.Key).Select(g => g.Key switch
+        var motivos = PorQueFicaFora(calculo);
+        return motivos.Length == 0 ? "o repasse calculado é zero" : motivos;
+    }
+
+    /// <summary>O que ficou de fora do dia, por motivo, curto: "1 sem regra de repasse · 1 sem pagamento no balcão".</summary>
+    private static string PorQueFicaFora(CalculoDeRepasse calculo) =>
+        string.Join(" · ", calculo.ParticularDeFora.GroupBy(x => x.Motivo).OrderBy(g => g.Key).Select(g => g.Key switch
         {
             MotivoDoParticularDeFora.SemRegra => $"{Atendimentos(g)} sem regra de repasse",
             MotivoDoParticularDeFora.AguardandoPagamento => $"{Atendimentos(g)} sem pagamento no balcão",
             MotivoDoParticularDeFora.AguardandoAtendimento => $"{Atendimentos(g)} {Plural.Palavra(Atendimentos(g), "pago", "pagos")} sem atendimento",
             _ => $"{Atendimentos(g)} no repasse de outro profissional",
-        }).ToList();
-        return motivos.Count == 0 ? "o repasse calculado é zero" : string.Join(" · ", motivos);
-    }
+        }));
 
     /// <summary>Atendimentos (particular, um por atendimento) e sessões que entram: a mesma contagem da lista do mês.</summary>
     private static int Atendimentos(IReadOnlyList<LinhaDaProducao> producao) =>

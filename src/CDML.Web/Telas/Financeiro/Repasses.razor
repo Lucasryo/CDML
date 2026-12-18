@@ -116,7 +116,7 @@ else
                                 <td class="num" data-rotulo="Convênio"><Valor Quantia="p.DoConvenio" /></td>
                                 <td class="num forte" data-rotulo="Repasse" data-repasse-total><Valor Quantia="TotalDaLinha(p)" /></td>
                                 @(porDia ? FechadoPorDia(p.FechadoNoDia) : null)
-                                <td><Selo Texto="@RotuloDoMes(p.Situacao, p.FechadoNoDia)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.GuiasSemRegra > 0) {<div class="t-12 suave repasses__motivo" data-sem-regra>@SemRegraNaLinha(p) · <a href="@AbaDeValores(p.ProfissionalId)" @onclick:stopPropagation="true" data-acao="regra-na-linha" aria-label="@($"Definir os valores de {p.Nome}")">Definir valores</a></div>}@if (p.AntesDaRegra > 0 && p.RegraDesde is { } desde) {<div class="t-12 suave repasses__motivo" data-antes-da-regra><span data-antes-da-regra-frase>@AntesDaRegraNaLinha(p.AntesDaRegra, desde)</span> · <a href="@AbaDeValores(p.ProfissionalId)" @onclick:stopPropagation="true" data-acao="vale-desde-na-linha" aria-label="@($"Mudar desde quando vale o repasse de {p.Nome}")">Mudar o "Vale desde"</a></div>}@if (p.CadastroDesativado) {<div class="t-12 suave repasses__motivo" data-cadastro-desativado>Cadastro para pagamento desativado</div>}</td>
+                                <td><Selo Texto="@RotuloDoMes(p.Situacao, p.FechadoNoDia)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.GuiasSemRegra > 0) {<div class="t-12 suave repasses__motivo" data-sem-regra>@SemRegraNaLinha(p) · <a href="@AbaDeValores(p.ProfissionalId)" @onclick:stopPropagation="true" data-acao="regra-na-linha" aria-label="@($"Definir os valores de {p.Nome}")">Definir valores</a></div>}@if (p.AntesDaRegra > 0 && p.RegraDesde is { } desde) {<div class="t-12 suave repasses__motivo" data-antes-da-regra><span data-antes-da-regra-frase>@AntesDaRegraNaLinha(p.AntesDaRegra, p.ValorAntesDaRegra, desde)</span> · <a href="@AbaDeValores(p.ProfissionalId)" @onclick:stopPropagation="true" data-acao="vale-desde-na-linha" aria-label="@($"Mudar desde quando vale o repasse de {p.Nome}")">Mudar o "Vale desde"</a></div>}@if (p.SemPagamento > 0) {<div class="t-12 suave repasses__motivo" data-sem-pagamento>@SemPagamentoNaLinha(p.SemPagamento)</div>}@if (p.CadastroDesativado) {<div class="t-12 suave repasses__motivo" data-cadastro-desativado>Cadastro para pagamento desativado</div>}</td>
                                 <td class="num" @onclick:stopPropagation="true"><DemonstrativoNaLinha ProfissionalId="p.ProfissionalId" Nome="@p.Nome" Ano="r.Ano" Mes="r.Mes" Competencia="@_periodo.Rotulo" /></td>
                             </tr>
                         }
@@ -596,14 +596,22 @@ else
     private static string OndeFaltaRegra(int convenio, int total) =>
         convenio == total ? "de convênio" : convenio == 0 ? "do particular" : $"{convenio} de convênio e {total - convenio} do particular";
 
-    private static string SemRegraNaLinha(ProfissionalNoRepasse p) => $"{(p.SemRegraDoConvenio > 0 && p.SemRegraDoConvenio < p.GuiasSemRegra ? string.Empty : $"{p.GuiasSemRegra} ")}{OndeFaltaRegra(p.SemRegraDoConvenio, p.GuiasSemRegra)} sem regra";
+    /// <summary>v122 (R2-3): só o mês escolhido, com o valor que fica fora ("2 do particular sem regra, R$ 300,00").</summary>
+    private static string SemRegraNaLinha(ProfissionalNoRepasse p) =>
+        $"{(p.SemRegraDoConvenio > 0 && p.SemRegraDoConvenio < p.GuiasSemRegra ? string.Empty : $"{p.GuiasSemRegra} ")}{OndeFaltaRegra(p.SemRegraDoConvenio, p.GuiasSemRegra)} sem regra"
+        + (p.ValorSemRegra > 0 ? $", {Formato.Dinheiro(p.ValorSemRegra)}" : null);
 
     /// <summary>
-    /// v122 (A35): o atendimento de antes do 1º dia da regra fica fora do repasse; a frase diz quantos, desde quando a regra vale e
-    /// leva a Valores do repasse, onde o "Vale desde" muda.
+    /// v122 (A35, R2-3): o atendimento do mês de antes do 1º dia da regra fica fora do repasse; a frase diz quantos, quanto, desde
+    /// quando a regra vale e leva a Valores do repasse, onde o "Vale desde" muda.
     /// </summary>
-    private static string AntesDaRegraNaLinha(int quantos, DateOnly desde) =>
-        $"{quantos} {(quantos == 1 ? "atendimento fica" : "atendimentos ficam")} fora: {(quantos == 1 ? "é" : "são")} de antes de {Formato.Data(desde)}, quando a regra começa a valer";
+    private static string AntesDaRegraNaLinha(int quantos, decimal valor, DateOnly desde) =>
+        $"{quantos} {(quantos == 1 ? "atendimento fica" : "atendimentos ficam")} fora{(valor > 0 ? $" ({Formato.Dinheiro(valor)})" : null)}: " +
+        $"{(quantos == 1 ? "é" : "são")} de antes de {Formato.Data(desde)}, quando a regra começa a valer";
+
+    /// <summary>v122 (R2-3): o atendido do mês que ainda não pagou fica fora sem valor: o dinheiro não entrou.</summary>
+    private static string SemPagamentoNaLinha(int quantos) =>
+        $"{quantos} {(quantos == 1 ? "atendido" : "atendidos")} sem pagamento: {(quantos == 1 ? "entra" : "entram")} no mês em que o paciente pagar";
 
     /// <summary>As iniciais para o círculo da lista, sem o título ("Dra. Helena Prado" → "HP").</summary>
     private static string Iniciais(string nome) => CDML.Web.Design.TitulosDoPopout.Iniciais(nome); // uma regra só (teste de uso 01/12)

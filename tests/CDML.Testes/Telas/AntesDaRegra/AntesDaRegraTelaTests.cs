@@ -39,6 +39,11 @@ public class AntesDaRegraTelaTests : ContextoDasTelas
         var semRegra = t.Find("[data-linha-profissional='Dr. Exemplo Sem']");
         semRegra.QuerySelector("[data-sem-regra]")!.TextContent.Should().Contain("Definir valores");
         semRegra.QuerySelector("[data-antes-da-regra]").Should().BeNull();
+
+        // v122 (R2-3): o que fica fora diz o valor e o motivo; o atendido sem pagamento tem frase própria (antes não aparecia).
+        semRegra.QuerySelector("[data-sem-regra]")!.TextContent.Should().StartWith("2 do particular sem regra, ").And.Contain("700,00");
+        semRegra.QuerySelector("[data-sem-pagamento]")!.TextContent.Should().Be("1 atendido sem pagamento: entra no mês em que o paciente pagar");
+        comRegra.QuerySelector("[data-sem-pagamento]").Should().BeNull("ela não tem atendido sem pagamento no mês");
     }
 
     [Fact]
@@ -80,7 +85,7 @@ public class AntesDaRegraTelaTests : ContextoDasTelas
             new ResumoDosRepasses(ano, mes, 90m, 90m, 1, 0, null, 0, 0, 2, 1,
             [
                 new ProfissionalNoRepasse(Com, "Dra. Exemplo Antes", null, 90m, SituacaoDoRepasse.AFechar, 0) { AntesDaRegra = 21, RegraDesde = new DateOnly(2026, 12, 7) },
-                new ProfissionalNoRepasse(Sem, "Dr. Exemplo Sem", null, 0m, SituacaoDoRepasse.AFechar, 2),
+                new ProfissionalNoRepasse(Sem, "Dr. Exemplo Sem", null, 0m, SituacaoDoRepasse.AFechar, 2) { ValorSemRegra = 700m, SemPagamento = 1 },
             ]));
 
         public Task<ResultadoDaAcao> IncluirAjusteAsync(NovoAjusteDeRepasse ajuste, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
