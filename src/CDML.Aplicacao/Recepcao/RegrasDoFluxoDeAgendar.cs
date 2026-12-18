@@ -46,6 +46,8 @@ public static class RegrasDoFluxoDeAgendar
     /// <summary>
     /// A confirmação do horário pelo modelo aprovado do WhatsApp (ModelosDoWhatsApp.Confirmacao), já preenchida: o primeiro nome, a
     /// clínica, o profissional, a data e a hora. O fluxo mostra o texto; quem envia é o WhatsApp da clínica, quando ligado.
+    /// v122 (B7, teste de uso): a recepção copia e cola no WhatsApp comum, que não tem botão; aqui o paciente responde a mensagem.
+    /// O texto com botão fica só no modelo da API oficial.
     /// </summary>
     public static string MensagemDeConfirmacao(string paciente, string? clinica, string profissional, DateOnly data, TimeOnly hora)
     {
@@ -56,6 +58,7 @@ public static class RegrasDoFluxoDeAgendar
             .Replace("{{clinica}}", string.IsNullOrWhiteSpace(clinica) ? "clínica" : clinica, StringComparison.Ordinal)
             .Replace("{{profissional}}", profissional, StringComparison.Ordinal)
             .Replace("{{data}}", data.ToString("dd/MM/yyyy", PtBr), StringComparison.Ordinal)
-            .Replace("{{hora}}", hora.ToString("HH:mm", PtBr), StringComparison.Ordinal);
+            .Replace("{{hora}}", hora.ToString("HH:mm", PtBr), StringComparison.Ordinal)
+            .Replace("toque no botão e a recepção", "responda esta mensagem e a recepção", StringComparison.Ordinal);
     }
 }
