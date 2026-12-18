@@ -90,10 +90,10 @@ public class ResumoDoDiaTelaTests : ContextoDasTelas
         Esperar(t, () => t.FindAll("[data-resumo-profissional]").Count == 2);
 
         t.FindAll("[data-resumo-profissionais] th").Select(th => th.TextContent).Should().Equal(
-            ["Profissional", "Hoje", "Comparec. 30 dias", "Receita do mês", "Faltas no mês"], "cada coluna diz o próprio período");
+            ["Profissional", "Hoje", "Comparec. 30 dias", "Faturado no mês", "Faltas no mês"], "cada coluna diz o próprio período");
         t.Find("[data-resumo-profissionais]").TextContent.Should().NotContain("mês até hoje", "o período genérico mentia para Hoje e para os 30 dias");
         t.FindAll("[data-resumo-profissional] td[data-rotulo]").Select(td => td.GetAttribute("data-rotulo")).Distinct().Should().Equal(
-            ["Profissional", "Hoje", "Comparec. 30 dias", "Receita do mês", "Faltas no mês"], "o cartão do celular usa o mesmo rótulo do cabeçalho");
+            ["Profissional", "Hoje", "Comparec. 30 dias", "Faturado no mês", "Faltas no mês"], "o cartão do celular usa o mesmo rótulo do cabeçalho");
         t.Find("[data-resumo-profissionais]").GetAttribute("data-tabela-rotulada").Should().Be("2", "no celular, duas colunas: o rótulo cabe inteiro");
 
         var hoje = t.FindAll("[data-resumo-hoje]");

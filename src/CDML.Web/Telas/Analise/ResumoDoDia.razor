@@ -69,7 +69,7 @@
                     <div class="tabela-caixa"><div class="tabela-rolagem">
                         <table class="tabela tabela--compacta" data-tabela-rotulada>
                             <caption class="so-leitor">Por profissional: atendidos hoje de marcados hoje, comparecimento dos últimos 30 dias, receita e custo das faltas do mês, do dia 1º até hoje</caption>
-                            <thead><tr><th scope="col" class="col-folga">Profissional</th><th scope="col" class="num">Hoje</th><th scope="col" class="num">Comparec. 30 dias</th><th scope="col" class="num">Receita do mês</th><th scope="col" class="num">Faltas no mês</th></tr></thead>
+                            <thead><tr><th scope="col" class="col-folga">Profissional</th><th scope="col" class="num">Hoje</th><th scope="col" class="num">Comparec. 30 dias</th><th scope="col" class="num">Faturado no mês</th><th scope="col" class="num">Faltas no mês</th></tr></thead>
                             <tbody>
                                 @foreach (var p in r.Profissionais)
                                 {
@@ -77,7 +77,7 @@
                                         <td class="col-folga col-folga--quebra" data-rotulo="Profissional"><span class="celula"><span class="forte">@p.Nome</span></span></td>
                                         <td class="num" data-rotulo="Hoje" data-resumo-hoje>@if (p.MarcadasHoje == 0) {<span class="suave" title="Sem horário hoje">—<span class="so-leitor"> sem horário hoje</span></span>} else {@AtendidosDeMarcados(p)}</td>
                                         <td class="num" data-rotulo="Comparec. 30 dias">@(p.Ultimos30Dias.Percentual is { } pp ? RegrasDoRadar.Pct(pp) : "—")</td>
-                                        <td class="num" data-rotulo="Receita do mês">@Formato.Dinheiro(p.ReceitaDoMes)</td>
+                                        <td class="num" data-rotulo="Faturado no mês">@Formato.Dinheiro(p.ReceitaDoMes)</td>
                                         <td class="num" data-rotulo="Faltas no mês"><span class="celula celula--num"><span>@Formato.Dinheiro(p.FaltasDoMes.Valor)</span>@if (p.FaltasDoMes.Faltas > 0) {<span class="t-12 suave">@Formato.Quantos(p.FaltasDoMes.Faltas, "falta", "faltas")</span>}</span></td>
                                     </tr>
                                 }
