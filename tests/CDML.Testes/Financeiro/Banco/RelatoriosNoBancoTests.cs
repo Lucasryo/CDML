@@ -178,11 +178,11 @@ public class RelatoriosNoBancoTests
         L(dia, "Segmentação", "Particular").Should().Equal("Particular", 2, 700m, 2, 700m);
         // Cada realizado é Primeira vez OU Retorno (Chefe, 26/11): a paciente nova veio às 9h (primeira vez) e às 15h (retorno).
         L(dia, "Segmentação", "Primeira vez").Should().Equal("Primeira vez", 1, 350m, 1, 350m);
-        L(dia, "Segmentação", "Retorno").Should().Equal("Retorno", 1, 350m, 1, 350m);
+        L(dia, "Segmentação", "Paciente que já veio").Should().Equal("Paciente que já veio", 1, 350m, 1, 350m);
         foreach (var coluna in new[] { 1, 2, 3, 4 })
         {
             var total = Convert.ToDecimal(T(dia, "Segmentação").Total![coluna], System.Globalization.CultureInfo.InvariantCulture);
-            (Convert.ToDecimal(L(dia, "Segmentação", "Retorno")[coluna], System.Globalization.CultureInfo.InvariantCulture)
+            (Convert.ToDecimal(L(dia, "Segmentação", "Paciente que já veio")[coluna], System.Globalization.CultureInfo.InvariantCulture)
                 + Convert.ToDecimal(L(dia, "Segmentação", "Primeira vez")[coluna], System.Globalization.CultureInfo.InvariantCulture))
                 .Should().Be(total, "Retorno + Primeira vez = Total realizado, no Dia e no Acumulado");
         }

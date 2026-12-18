@@ -146,7 +146,7 @@ public sealed partial class CentralDeRelatorios
             .Select(x => x.AgendamentoId!.Value), ct).ConfigureAwait(false)).ToHashSet();
         var pacientes = agenda.Where(a => RegraDosAtendimentos.Atendido(a.Situacao)).Select(a => a.PacienteId).Distinct().ToList();
         // Primeira vez (Chefe, 26/11/2026): o PRIMEIRO atendimento realizado do paciente (o mais cedo; um só por paciente). Todo outro
-        // realizado é Retorno: Retorno + Primeira vez = Total realizado.
+        // realizado é "Paciente que já veio" (v122, A32: "Retorno" já é o tipo de atendimento): os dois somam o Total realizado.
         var primeiroAtendimento = (await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.Situacao == SituacaoDoAgendamento.Atendido && pacientes.Contains(a.PacienteId))
                 .Select(a => new { a.Id, a.PacienteId, a.Data, a.Inicio }), ct).ConfigureAwait(false))
             .GroupBy(a => a.PacienteId).ToDictionary(g => g.Key, g => g.OrderBy(a => a.Data).ThenBy(a => a.Inicio).ThenBy(a => a.Id).First().Id);
@@ -304,7 +304,7 @@ public sealed partial class CentralDeRelatorios
         segmentos.AddRange(acc.Realizados.Where(h => h.A.ConvenioId is not null).Select(h => h.Segmento).Distinct().Except(segmentos).OrderBy(n => n, StringComparer.Create(PtBr, true)));
         segmentos.Add("Pacote");
         var segmentacao = segmentos.Select(s => QtdValor(s, c => c.Realizados.Where(h => h.Segmento == s).ToList(), h => h.Faturado)).ToList();
-        segmentacao.Add(QtdValor("Retorno", c => c.Realizados.Where(h => !h.PrimeiraVez).ToList(), h => h.Faturado));
+        segmentacao.Add(QtdValor("Paciente que já veio", c => c.Realizados.Where(h => !h.PrimeiraVez).ToList(), h => h.Faturado));
         segmentacao.Add(QtdValor("Primeira vez", c => c.Realizados.Where(h => h.PrimeiraVez).ToList(), h => h.Faturado));
         tabelas.Add(new TabelaDoRelatorio("Segmentação", [new ColunaDoRelatorio("Segmento"), .. colunasQtdValor], segmentacao,
             QtdValor("Total realizado", c => c.Realizados, h => h.Faturado)));
@@ -415,7 +415,7 @@ public sealed partial class CentralDeRelatorios
         {
             umDia ? $"Dia: {dia:dd/MM/yyyy}. Acumulado: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}." : $"Mês: {desde:dd/MM/yyyy} a {dia:dd/MM/yyyy}.",
             "Ticket médio: faturado ÷ atendimentos realizados com valor maior que zero; sessão de pacote e convênio sem valor ficam fora.",
-            "Segmentação: Primeira vez é o primeiro atendimento realizado do paciente; todo outro é Retorno (Retorno + Primeira vez = Total realizado). Particular, assistências (que são particulares), convênios e Pacote também somam o Total realizado.",
+            "Segmentação: Primeira vez é o primeiro atendimento realizado do paciente; todo outro é Paciente que já veio (os dois somam o Total realizado). Particular, assistências (que são particulares), convênios e Pacote também somam o Total realizado.",
             "Faturado (produzido): o valor dos atendimentos realizados. No particular, a conta do atendimento (tabela ou ajuste); sessão de pacote, o preço do pacote ÷ sessões, quando a sessão foi usada; no convênio, o valor da guia ou, sem guia, o preço do convênio.",
             p.ProfissionalId is null
                 ? "Ocupação: horários ocupados (agendados) ÷ horários ofertados na grade (sem bloqueio nem feriado). O encaixe conta como ocupado e não aumenta a oferta; pode passar de 100%. A falta ocupa; o cancelado libera."

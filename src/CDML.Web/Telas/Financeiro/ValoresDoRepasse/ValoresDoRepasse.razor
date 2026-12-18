@@ -39,6 +39,12 @@
             break;
         }
         <div class="valores-do-repasse__grade">
+            @* v122 (dono, 17/12, iPhone: "está tudo empilhado"): abaixo de 1024 o profissional é o campo de escolha com busca, com o
+               escolhido à vista; a lista ao lado fica só da tela larga. Os dois levam ao mesmo EscolherAsync. *@
+            <div class="valores-do-repasse__escolha" data-escolha-do-profissional>
+                <CampoEscolha Rotulo="Profissional" Id="vr-profissional" Opcoes="OpcoesDe(t)" Valor="@t.ProfissionalId?.ToString()" ValorChanged="EscolherPeloCampoAsync"
+                              Busca="true" Procurar="Nome do profissional" />
+            </div>
             <nav class="valores-do-repasse__pessoas" aria-label="Profissionais">
                 <ul role="list">
                     @foreach (var p in t.Profissionais)
@@ -56,9 +62,12 @@
                                AtributosDaLinha="AtributosDa">
                     <Ferramentas><div class="barra-ferramentas"><div class="filtros">
                         <Busca Rotulo="Buscar: consulta, ultrassom, sessão…" Id="vr-busca" Valor="@_busca" ValorChanged="Buscar" Larga="true" />
-                        <CampoData Rotulo="Vale desde" Id="vr-vale-desde" Valor="ValeDesde(t)" ValorChanged="v => _desde = v" Maximo="t.Hoje"
-                                   Dica="O valor que você mudar vale desde este dia. Dias já fechados não mudam." Erro="@_erroDaData" data-vale-desde />
-                    </div></div></Ferramentas>
+                        @if (t.Pode)
+                        {<CampoData Rotulo="Vale desde" Id="vr-vale-desde" Valor="ValeDesde(t)" ValorChanged="v => _desde = v" Maximo="t.Hoje"
+                                   Dica="O valor que você mudar vale desde este dia. Dias já fechados não mudam." Erro="@_erroDaData" data-vale-desde />}
+                    </div>@if (!t.Pode)
+                    {@* v122 (A10): o "Mudar" desligado sem porquê era beco sem saída; a tela diz quem muda. *@
+                     <p class="t-suave t-14" data-so-o-gestor-muda>Só quem configura os repasses (o gestor) muda estes valores. Aqui você consulta.</p>}</div></Ferramentas>
                     <Cabecalho>
                         <th scope="col" class="col-folga">Atendimento</th>
                         @foreach (var col in t.Colunas)
@@ -145,6 +154,10 @@
         Nav.NavigateTo(EnderecoDe(id), replace: true);
         await _tabela.CarregarAsync(ct => Servico.LerAsync(id, ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Valores do repasse: tabela não lida"));
     }
+
+    private static IReadOnlyList<OpcaoDeEscolha> OpcoesDe(TabelaDoRepasse t) => t.Profissionais.Select(p => new OpcaoDeEscolha(p.Id.ToString(), p.Rotulo, p.Detalhe)).ToList();
+
+    private Task EscolherPeloCampoAsync(string? valor) => Guid.TryParse(valor, out var id) ? EscolherAsync(id) : Task.CompletedTask;
 
     private static IReadOnlyDictionary<string, object> AtributosDa(LinhaDoRepasse l) => new Dictionary<string, object> { ["data-linha"] = l.Chave };
 

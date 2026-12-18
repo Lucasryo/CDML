@@ -67,7 +67,7 @@ public class PainelTests : ContextoDasTelas
         tela.Find("[data-por-convenio] [data-porta-convenios]").GetAttribute("href").Should().Be("faturamento");
 
         tela.FindAll("[data-particular] .indicador__rotulo").Select(r => r.TextContent).Should().Equal("A receber hoje", "Saiu hoje");
-        tela.FindAll(".indicador--abre .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Vencido", "Entrou em novembro", "Saldo em contas", "A pagar hoje");
+        tela.FindAll(".indicador--abre .indicador__rotulo").Select(r => r.TextContent).Should().Equal("Vencido a receber", "Entrou em novembro", "Saldo em contas", "A pagar hoje");
         tela.FindAll(".indicador .quadrado-icone, .indicador [class*=estado-v5__icone]").Should().BeEmpty("a v6 tirou a pastilha de ícone do indicador");
         tela.Find("[data-indicador-abre=vencido] .indicador__apoio").TextContent.Should().MatchRegex("^\\d+ títulos?, o mais antigo há \\d+ dias$");
         tela.Find("[data-indicador-abre=entrou] .indicador__apoio").TextContent.Should().StartWith("de R$").And.EndWith("previstos no período");
@@ -151,7 +151,7 @@ public class PainelTests : ContextoDasTelas
 
         var pop = tela.Find("[data-popout-ajuda]");
         pop.TextContent.Should().Contain("Mostra o dinheiro de hoje no balcão");
-        tela.FindAll(".ajuda-tela__termos dt").Select(d => d.TextContent).Should().Equal("Previsto", "Vencido", "Guias", "Combinado", "O sistema notou");
+        tela.FindAll(".ajuda-tela__termos dt").Select(d => d.TextContent).Should().Equal("Previsto", "Vencido a receber", "Guias", "Combinado", "O sistema notou");
         pop.TextContent.Should().Contain("regra fixa", "a tela diz que a frase é regra, não sugere outra coisa");
     }
 
@@ -261,7 +261,7 @@ public class PainelTests : ContextoDasTelas
         gatilhos.Should().OnlyContain(g => g.TagName == "BUTTON" && g.GetAttribute("aria-expanded") == "false" && g.GetAttribute("aria-haspopup") == "dialog");
         gatilhos[0].TextContent.Should().StartWith("Vencido", "o botão diz o que é: rótulo, valor e apoio estão dentro dele");
 
-        foreach (var (chave, rotulo) in new[] { ("vencido", "Títulos vencidos"), ("entrou", "Recebido e previsto do período"), ("saldo", "Saldo por conta"), ("pagar", "Contas que vencem hoje") })
+        foreach (var (chave, rotulo) in new[] { ("vencido", "A receber vencido"), ("entrou", "Recebido e previsto do período"), ("saldo", "Saldo por conta"), ("pagar", "Contas que vencem hoje") })
         {
             Abrir(tela, chave);
             Popouts(tela).Should().ContainSingle("um pop-out aberto por vez").Which.GetAttribute("aria-label").Should().Be(rotulo);

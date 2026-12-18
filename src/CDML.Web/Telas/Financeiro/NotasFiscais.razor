@@ -31,7 +31,9 @@
 @if (_config is { Configurada: false })
 {
     <Aviso Tipo="atencao" data-sem-configuracao><ChildContent><strong>A NFS-e ainda não foi configurada.</strong> Informe o item da lista de serviços, a alíquota do ISS e a descrição.</ChildContent>
-        <Acao>@if (Usuario.Pode(P.Configurar)) {<Botao Tipo="texto" Compacto="true" OnClick="AbrirConfiguracaoAsync">Configurar</Botao>}</Acao></Aviso>
+        <Acao>@if (Usuario.Pode(P.Configurar)) {<Botao Tipo="texto" Compacto="true" OnClick="AbrirConfiguracaoAsync" data-acao="configurar-nfse-do-aviso">Configurar a NFS-e</Botao>}</Acao></Aviso>
+    @* v122 (A19): sem o Configurar, o aviso era beco sem saída; diz quem resolve. *@
+    @if (!Usuario.Pode(P.Configurar)) {<p class="t-suave t-14" data-nfse-do-gestor>Quem configura a NFS-e é o gestor da clínica. Depois disso, as notas do mês se preparam aqui.</p>}
 }
 
 @switch (_notas.Estado)
@@ -164,6 +166,9 @@
     {
         var r = await Servico.PrepararAsync(_periodo.Inicio, _periodo.Fim);
         if (r.Sucesso) Notificacoes.Sucesso(r.Valor == 0 ? "Nenhum pagamento novo: as notas do mês já estão na lista." : $"{Formato.Quantos(r.Valor, "nota pronta", "notas prontas")} para emitir.");
+        // v122 (A19): "Configure a NFS-e antes" leva à configuração (quem pode) ou diz quem configura; nunca só a frase.
+        else if (r.Campo == "configuracao" && Usuario.Pode(P.Configurar)) { await AbrirConfiguracaoAsync(); return; }
+        else if (r.Campo == "configuracao") Notificacoes.Erro("A NFS-e ainda não foi configurada. Peça ao gestor da clínica para configurar e depois prepare as notas.");
         else Notificacoes.Erro(r.Mensagem ?? "Nada foi preparado.");
         await CarregarAsync();
     }

@@ -125,13 +125,17 @@
 /* Número é dado: na coluna, o valor próprio (editável) e o herdado alinham os dois à direita. */
 [data-valores-do-repasse] .tabela td.col-preco .preco-celula--texto { align-items: flex-end; text-align: right; }
 
+.valores-do-repasse__escolha { display: none; }
+
+/* v122 (dono, 17/12, iPhone): abaixo de 1024 a lista de profissionais vira o campo de escolha com busca, em cima da tabela; nada de
+   pílula empilhada. */
 @media (max-width: 1023px) {
-  .valores-do-repasse__grade { grid-template-columns: minmax(0, 1fr); }
-  .valores-do-repasse__pessoas ul { flex-direction: row; flex-wrap: wrap; }
-  .pessoa-do-repasse { border-radius: var(--raio-pilula); border: var(--traco-1) solid var(--cor-fio); }
+  .valores-do-repasse__grade { grid-template-columns: minmax(0, 1fr); gap: var(--esp-16); }
+  .valores-do-repasse__pessoas { display: none; }
+  .valores-do-repasse__escolha { display: block; max-width: var(--larg-400); }
 }
 
-@media (pointer: coarse), (max-width: 1023px) {
+@media (pointer: coarse) {
   .pessoa-do-repasse { min-height: var(--controle-48); }
 }
 

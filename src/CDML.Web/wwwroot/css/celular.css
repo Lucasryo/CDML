@@ -298,6 +298,20 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   /* A folha (pop-out no celular) e a gaveta cobrem a barra: z acima (z-veu, z-comando). */
 }
 
+/* ── Celular: as novidades da tela (v122, A37 do teste de Gestão e Financeiro) ──────────────────────────────────────────────
+   No computador o grupo não existe (display: contents). No celular, as duas novidades empilhadas tomavam 40% da primeira tela:
+   aparece uma por vez (a seguinte entra depois do "Entendi") e as ações ficam numa linha só, embaixo do texto, com 48 de toque. */
+.avisos-da-pagina { display: contents; }
+@media (max-width: 767px) {
+  .avisos-da-pagina > .aviso ~ .aviso { display: none; }
+  /* v122 (A40): conta sem banco (o caixa) não deixa célula vazia solta no cartão da linha. */
+  .tabela td.col-larga:empty { display: none; }
+  .avisos-da-pagina > .aviso--compacto { flex-wrap: wrap; padding: var(--esp-8) var(--esp-8) var(--esp-4) var(--esp-16); }
+  .avisos-da-pagina > .aviso--compacto .aviso__texto { flex: 1 1 0; }
+  .avisos-da-pagina > .aviso--compacto .aviso__acoes { flex: 1 1 100%; flex-wrap: nowrap; justify-content: flex-end; gap: var(--esp-4); }
+  .avisos-da-pagina > .aviso--compacto .aviso__acoes .botao { min-height: var(--controle-48); }
+}
+
 /* ── Celular: a ação principal da tela fica ao alcance do polegar (responsivo.md, "Cabeçalho da página") ──────────────────
    Abaixo de 768, o botão cheio do cabeçalho (Agendar, Novo paciente, Nova guia, Lançar conta) sai do alto da tela e flutua
    embaixo, à direita, logo acima da barra do aplicativo, com a sombra de ação (ele flutua). As outras ações ficam no
@@ -311,6 +325,18 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   body:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar, :disabled, [data-leva-a])) .pilha-de-avisos { bottom: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32)); }
   /* Só a principal no cabeçalho: o espaço que ela deixa não fica vazio. */
   .pagina__cab [data-acoes-da-pagina]:not(:has(> :not(.botao--principal))) { display: contents; }
+}
+
+/* v122 (A37 do teste de Gestão e Financeiro): o botão que flutua cobria o valor do cartão e a busca no meio da primeira tela.
+   Ele ganha uma faixa própria, na cor da tela e com fio em cima, como a barra do aplicativo: o conteúdo termina na faixa, nada
+   fica meio coberto. Quando o estado vazio já traz a mesma ação cheia, a do cabeçalho não flutua (duas iguais, uma por cima da
+   outra). */
+@media (max-width: 767px) {
+  .app__conteudo:has(.pagina__cab [data-acoes-da-pagina] > .botao--principal:not(.acao-do-polegar, :disabled, [data-leva-a])):not(:has(main .vazio .botao--principal))::after {
+    content: ""; position: fixed; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-menu) - 1); pointer-events: none;
+    height: calc(var(--alt-barra-app) + var(--seguro-base) + var(--controle-48) + var(--esp-32));
+    background: var(--cor-fundo); border-top: var(--traco-1) solid var(--cor-borda); }
+  .app__conteudo:has(main .vazio .botao--principal) .pagina__cab [data-acoes-da-pagina] > .botao--principal { position: static; box-shadow: none; }
 }
 
 /* ── Celular: componentes de linha com colunas fixas (robô de 390, 19/11/2026) ───────────────────────────────────────────
@@ -557,6 +583,19 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   [data-recursos] .tabela-caixa .tabela tr > td:nth-child(3)::before { content: "Exceções: "; }
   [data-recursos] .tabela-caixa .tabela tr > td:nth-child(3) { order: 1; }
   [data-recursos] .tabela-caixa .tabela tr > td:nth-child(4) { order: 2; }
+}
+
+/* v122 (CLAUDE.md, regra 10): a 1024, o rodapé do pop-out do horário na Recepção do dia (o que tem "Abrir a ficha") ocupava
+   quatro linhas. Entre 768 e 1279, as ações de texto raras (trocar, corrigir, acrescentar, declaração) vão para o mesmo
+   "Mais ações" do celular; a principal, as de contorno e "Abrir a ficha" ficam à vista. Aberto, as raras entram em lista acima. */
+@media (max-width: 1279px) and (not (max-width: 767px)) {
+  .modal--detalhe .flutua__pe:has(> [data-acao=ficha]):has(> :is(.botao--texto:not([data-acao=ficha]), :has(> .botao--texto:not([data-acao=ficha]))) ~ :is(.botao--texto:not([data-acao=ficha]), :has(> .botao--texto:not([data-acao=ficha])))) > .pe-mais__botao {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--esp-8); flex: 0 0 auto; margin-right: auto;
+    min-height: var(--controle-40); padding: 0 var(--esp-16); border: var(--traco-1) solid var(--cor-borda-controle); border-radius: var(--raio-pilula);
+    background: var(--cor-superficie); color: var(--cor-texto); cursor: pointer; }
+  .modal--detalhe .flutua__pe:has(> [data-acao=ficha]) > .pe-mais__botao[aria-expanded="true"] { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); color: var(--cor-acao-texto); }
+  .modal--detalhe .flutua__pe:has(> [data-acao=ficha]):has(> :is(.botao--texto:not([data-acao=ficha]), :has(> .botao--texto:not([data-acao=ficha]))) ~ :is(.botao--texto:not([data-acao=ficha]), :has(> .botao--texto:not([data-acao=ficha])))):has(> .pe-mais__botao[aria-expanded="false"]) > :is(:is(.botao--texto:not([data-acao=ficha]), :has(> .botao--texto:not([data-acao=ficha]))), :is(.botao--texto:not([data-acao=ficha]), :has(> .botao--texto:not([data-acao=ficha]))) + .botao__motivo) { display: none; }
+  .modal--detalhe .flutua__pe:has(> [data-acao=ficha]):has(> .pe-mais__botao[aria-expanded="true"]) > :is(.botao--texto:not([data-acao=ficha]), :has(> .botao--texto:not([data-acao=ficha]))) { flex: 1 1 100%; order: -1; justify-content: flex-start; }
 }
 
 /* Lição 27 (v89): o toque de 48 do celular vale também no tablet e em toda tela de toque (o robô da Qualidade mede em 768).

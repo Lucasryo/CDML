@@ -82,8 +82,11 @@
             </div>
         </header>
         <main class="pagina" id="conteudo">
-            <CDML.Web.Moldura.NovidadeNaTela />
-            <CDML.Web.Moldura.OQueHaDeNovo @ref="_novo" Grupos="_grupos" Desligados="_desligados" Itens="_novidades" />
+            @* v122 (A37): as duas novidades num grupo; no celular aparece uma por vez, numa faixa baixa (celular.css). *@
+            <div class="avisos-da-pagina" data-avisos-da-pagina>
+                <CDML.Web.Moldura.NovidadeNaTela />
+                <CDML.Web.Moldura.OQueHaDeNovo @ref="_novo" Grupos="_grupos" Desligados="_desligados" Itens="_novidades" />
+            </div>
             @if (RotaDesligada) {<RecursoDesligado />} else {<ParteSegura Nome="Esta tela" Chave="@Nav.Uri"><CascadingValue Name="RecursosDesligados" Value="_desligados">@Body</CascadingValue></ParteSegura>}
         </main>
     </div>
@@ -157,7 +160,7 @@
         var atual = g == _grupo;
         var soma = MenuDoSistema.Pendencias(g, _contagens);
         var nome = g.Titulo == MenuDoSistema.Ajuda ? "Ajuda" : g.Titulo;
-        <a class="setor" href="@MenuDoSistema.Entrada(g).Href" aria-current="@(atual ? "page" : null)" data-setor="@g.Titulo" title="@(g.Titulo == MenuDoSistema.Ajuda ? "Ajuda e treinamento" : null)">
+        <a class="setor" href="@MenuDoSistema.Entrada(g).Href" aria-current="@(atual ? "page" : null)" data-setor="@g.Titulo" aria-label="@(soma > 0 ? $"{nome}, {soma} pedem ação" : null)" title="@(g.Titulo == MenuDoSistema.Ajuda ? "Ajuda e treinamento" : null)">
             <span class="setor__icone"><Icone Nome="@g.Icone" Classe="icone--24" Cheio="@atual" />
                 @if (soma > 0) {<span class="setor__num" data-pendentes="@g.Titulo"><span aria-hidden="true">@Numero(soma)</span><span class="so-leitor">, @soma pedem ação</span></span>}
             </span>

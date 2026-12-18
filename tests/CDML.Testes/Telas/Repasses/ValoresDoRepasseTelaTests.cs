@@ -113,4 +113,39 @@ public class ValoresDoRepasseTelaTests : ContextoDasTelas
         Celula(t, "Consulta clínica", "particular").GetAttribute("data-propria").Should().BeNull("só o primeiro tem valor próprio na consulta");
         Texto(Celula(t, "Consulta clínica", "particular")).Should().Contain("50%");
     }
+
+    [Fact]
+    public void No_celular_o_campo_de_escolha_mostra_o_escolhido_e_troca_de_profissional()
+    {
+        // v122 (dono, 17/12, iPhone): abaixo de 1024 a lista ao lado some (CSS) e o campo de escolha com busca leva ao mesmo lugar.
+        var t = Abrir();
+        var ativa = t.Find(".pessoa-do-repasse[aria-current=true]").GetAttribute("data-profissional");
+        t.Find("#vr-profissional").TextContent.Should().Contain(ativa);
+        var nome = t.FindAll(".pessoa-do-repasse:not([aria-current])")[0].GetAttribute("data-profissional")!;
+
+        NaFila(t, () => t.Find("#vr-profissional").Click());
+        Esperar(t, () => t.FindAll("[data-escolha-busca]").Count == 1);
+        NaFila(t, () => t.FindAll("[data-escolha-popout=vr-profissional] [role=option]").Single(o => o.TextContent.Contains(nome, StringComparison.Ordinal)).Click());
+        Esperar(t, () => t.FindAll($".pessoa-do-repasse[aria-current=true][data-profissional='{nome}']").Count == 1
+            && t.FindAll("[data-valores-do-repasse][data-lido=sim]").Count == 1);
+        t.Find("#vr-profissional").TextContent.Should().Contain(nome);
+    }
+
+    private sealed class SoLeitura(CDML.Web.Contratos.ITabelaDoRepasseNaTela dentro) : CDML.Web.Contratos.ITabelaDoRepasseNaTela
+    {
+        public async Task<CDML.Aplicacao.Financeiro.TabelaDoRepasse> LerAsync(Guid? profissionalId, CancellationToken ct = default) =>
+            await dentro.LerAsync(profissionalId, ct) with { Pode = false };
+        public Task<CDML.Web.Contratos.ResultadoDaAcao> DefinirAsync(CDML.Aplicacao.Financeiro.PedidoDeValorDoRepasse pedido, CancellationToken ct = default) =>
+            dentro.DefinirAsync(pedido, ct);
+    }
+
+    [Fact]
+    public void Quem_nao_configura_repasses_le_por_que_nao_muda()
+    {
+        // v122 (A10 do teste de Gestão e Financeiro): o perfil Financeiro via todo "Mudar" desligado sem porquê.
+        Services.AddSingleton<CDML.Web.Contratos.ITabelaDoRepasseNaTela>(sp => new SoLeitura(ActivatorUtilities.CreateInstance<CDML.Web.Previa.TabelaDoRepasseDaPrevia>(sp)));
+        var t = Abrir();
+        t.Find("[data-so-o-gestor-muda]").TextContent.Should().Contain("gestor");
+        t.FindAll("[data-vale-de-hoje]").Should().BeEmpty("quem não muda não precisa saber de quando vale a mudança");
+    }
 }
