@@ -263,7 +263,8 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             }
 
             // Quem já tem regra do particular que só começa depois: o que veio antes dela não pede regra nova, só é dito.
-            var semRegraDoParticular = calculo.ParticularDeFora.Where(x => x.Motivo == MotivoDoParticularDeFora.SemRegra).ToList();
+            // v122 (A13): um atendimento pago em dois recibos dava duas entradas; conta-se o atendimento, como no RDO e em "Com repasse".
+            var semRegraDoParticular = calculo.ParticularDeFora.Where(x => x.Motivo == MotivoDoParticularDeFora.SemRegra).DistinctBy(x => x.AgendamentoId).ToList();
             var comecaEm = regras.Where(r => r.ProfissionalId == p.Id && r.Origem != OrigemDaRegra.Convenio).Select(r => (DateOnly?)r.VigenteDe).Min();
             var antes = comecaEm is { } desde ? semRegraDoParticular.Count(x => x.Data < desde) : 0;
             var particularSemRegra = semRegraDoParticular.Count - antes;
@@ -717,7 +718,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
     private static List<ForaDoRepasse> ParticularDeFora(IReadOnlyList<ParticularForaDoRepasse> deFora, string periodo, string nome) =>
         deFora.Where(g => g.Motivo != MotivoDoParticularDeFora.EmRepasseDeOutro).GroupBy(g => g.Motivo).OrderBy(g => g.Key).Select(g =>
         {
-            var n = g.Count();
+            var n = Atendimentos(g);
             var valor = g.Sum(x => x.Valor);
             var atendimentos = Plural.Contagem(n, "atendimento particular", "atendimentos particulares");
             var frase = g.Key switch
@@ -727,7 +728,8 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
                 MotivoDoParticularDeFora.SemRegra =>
                     $"{atendimentos} ({Moeda(valor)}) sem regra do particular na data do atendimento ({Periodo(g.Select(x => x.Data))}) para " +
                     $"{string.Join(", ", g.Select(x => x.ItemSemRegra).Where(p => p is not null).Distinct().Take(3))}. " +
-                    $"Para {Plural.Palavra(n, "ele entrar", "eles entrarem")}, a regra precisa valer desde {g.Min(x => x.Data):dd/MM/yyyy}.",
+                    $"Para {Plural.Palavra(n, "ele entrar", "eles entrarem")}, a regra precisa valer desde {g.Min(x => x.Data):dd/MM/yyyy}: " +
+                    "mude o \"Vale desde\" em Repasses › Valores do repasse.",
                 MotivoDoParticularDeFora.AguardandoPagamento =>
                     $"{atendimentos} {Plural.Palavra(n, "atendido", "atendidos")} sem pagamento no balcão. {Plural.Palavra(n, "Entra", "Entram")} no {periodo} em que o paciente pagar.",
                 _ => $"{Moeda(valor)} em {atendimentos} {Plural.Palavra(n, "pago", "pagos")} antes, ainda sem atendimento. {Plural.Palavra(n, "Entra", "Entram")} no {periodo} do atendimento.",
@@ -738,6 +740,9 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             new ForaDoRepasse(MotivoDeFicarDeFora.SemRegra, 1, g.Valor,
                 $"{g.Paciente} · {g.Data:dd/MM/yyyy}. Este atendimento está no repasse de {g.OutroProfissional} fechado em {g.OutroFechadoEm:dd/MM/yyyy}. Reabra aquele fechamento para ele passar para {nome}.")
             { DoParticular = true, MotivoDoParticular = g.Motivo })).ToList();
+
+    /// <summary>v122 (A13): quantos atendimentos (agendamentos distintos) há num grupo do que ficou de fora.</summary>
+    internal static int Atendimentos(IEnumerable<ParticularForaDoRepasse> deFora) => deFora.Select(x => x.AgendamentoId).Distinct().Count();
 
     /// <summary>"12/11/2026" ou "de 03/11 a 28/11/2026": os dias dos atendimentos de um grupo.</summary>
     private static string Periodo(IEnumerable<DateOnly> dias)

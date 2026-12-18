@@ -115,4 +115,24 @@ public class DemonstrativoDoDiaTelaTests : ContextoDasTelas
             + lido.FechadosNoDia.Sum(f => f.Producao.Count), "o aberto e o fechado por dia, cada linha uma vez");
         Texto(folha.QuerySelector("[data-dem-total]")!).Should().Be(Formato.Dinheiro(lido.Total + lido.TotalFechadoNoDia).Replace('\u00a0', ' '));
     }
+
+    [Fact]
+    public async Task Mes_soma_o_fechado_por_dia_no_repasse_total_da_linha_e_do_pe()
+    {
+        // v122 (A25): "Repasse total" R$ 0,00 ao lado de "Fechado por dia" R$ 348,00 parecia que o mês não pagava nada.
+        Services.GetRequiredService<NavigationManager>().NavigateTo("repasses?visao=mes");
+        var t = RenderComponent<Tela>();
+        Esperar(t, () => t.FindAll("[data-profissional]").Count > 0);
+        t.Find("#repasses-mes").Change("2026-11");
+        Esperar(t, () => t.FindAll("[data-fechado-por-dia-no-mes]").Count == 1);
+
+        var resumo = await Services.GetRequiredService<IRepasses>().ResumirAsync(2026, 11);
+        var rafael = resumo.Profissionais.Single(p => p.Nome == "Dr. Rafael Moura");
+        rafael.FechadoNoDia.Should().BePositive();
+        static string SemEspaco(string x) => string.Concat(x.Where(c => !char.IsWhiteSpace(c)));
+        SemEspaco(t.Find("[data-linha-profissional='Dr. Rafael Moura'] [data-repasse-total]").TextContent).Should()
+            .Be(SemEspaco(Formato.Dinheiro(rafael.Valor + rafael.FechadoNoDia)), "o que falta mais o que já foi fechado por dia")
+            .And.NotBe(SemEspaco(Formato.Dinheiro(rafael.Valor)));
+        Texto(t.Find("[data-total-do-mes]")).Should().Be(Formato.Dinheiro(resumo.Total).Replace('\u00a0', ' '), "o pé bate com o número \"Repasse de\" do topo");
+    }
 }
