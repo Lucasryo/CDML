@@ -99,12 +99,13 @@
 :is(.declaracao, .recibo-ir) .dados > .dados__par > dd { min-width: 0; overflow-wrap: break-word; }
 /* v122 (B18, teste de uso do consultório): na linha corrida cada linha começava num recuo diferente e os dados pareciam tortos.
    O cabeçalho do paciente vira uma grade de 3 colunas iguais: cada par começa na sua coluna; o nome e o endereço ocupam a linha
-   inteira e o convênio com a carteirinha, duas colunas. O par continua sem partir por dentro. */
-:is(.declaracao, .recibo-ir).documento-clinico > [data-cabecalho-do-paciente] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+   inteira, e o convênio com a carteirinha também. O par continua sem partir por dentro. R2 (v122): a 3ª coluna toma a largura do
+   par (a data de nascimento, que não quebra, saía cortada em "02/07/19"). */
+:is(.declaracao, .recibo-ir).documento-clinico > [data-cabecalho-do-paciente] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) max-content;
   gap: 0 var(--esp-24); align-items: baseline; }
 :is(.declaracao, .recibo-ir).documento-clinico > [data-cabecalho-do-paciente] > .dados__par { margin-right: 0; }
 :is(.declaracao, .recibo-ir).documento-clinico > [data-cabecalho-do-paciente] > .dados__par:has(> [data-paciente], > [data-dado="endereço"]) { grid-column: 1 / -1; }
-:is(.declaracao, .recibo-ir).documento-clinico > [data-cabecalho-do-paciente] > .dados__par:has(> [data-dado="convênio"]) { grid-column: span 2; }
+:is(.declaracao, .recibo-ir).documento-clinico > [data-cabecalho-do-paciente] > .dados__par:has(> [data-dado="convênio"]) { grid-column: 1 / -1; }
 /* A ficha cadastral impressa (issue #10, 17/12/2026): um dado por linha, o rótulo numa coluna fixa e um fio entre as linhas,
    como a ficha de papel que a clínica do exame copia; o "—" fica na coluna do valor. */
 .declaracao.ficha-impressa .ficha-impressa__dados { display: block; padding: 0; border-top: var(--traco-1) solid var(--cor-borda); }
