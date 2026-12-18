@@ -1,0 +1,44 @@
+@inject IJSRuntime JS
+@inject Notificacoes Notificacoes
+@* A folha A4 das telas da gestão (v122), no molde do demonstrativo do repasse: a folha de documento do sistema (.declaracao,
+   impressao-a4.css) com o timbre da clínica, o título, o período e a hora em que foi emitida; o corpo é a tabela que a tela
+   mostra, passada pela própria tela (o mesmo dado, nenhuma conta a mais). "Imprimir ou salvar em PDF" abre a impressão. *@
+<Flutuante Aberto="Aberto" OnFechar="OnFechar" Id="@($"folha-{Id}")" Tipo="modal modal--acao modal--detalhe modal--documento" Titulo="@Titulo" Subtitulo="@Periodo">
+    <Miniatura><Icone Nome="arquivo" /></Miniatura>
+    <ChildContent>
+        <article class="declaracao demonstrativo" aria-labelledby="@($"folha-{Id}-titulo")" data-folha-da-gestao="@Id">
+            <TimbreDaFolha />
+            <header class="declaracao__cab">
+                <div class="pilha g-4">
+                    <h2 id="@($"folha-{Id}-titulo")" class="demonstrativo__titulo">@Titulo</h2>
+                    <p class="t-14">@Periodo</p>
+                    @if (Apoio is not null) {<p class="t-12 suave">@Apoio</p>}
+                </div>
+                <span class="t-12 suave num" data-folha-emitida>@Formato.DataHora(Agora)</span>
+            </header>
+            @ChildContent
+        </article>
+    </ChildContent>
+    <Rodape>
+        <Botao OnClick="OnFechar">Voltar</Botao>
+        <Botao Tipo="principal" Icone="arquivo" OnClick="ImprimirAsync" data-acao="imprimir-folha">Imprimir ou salvar em PDF</Botao>
+    </Rodape>
+</Flutuante>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter] public bool Aberto { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+    [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
+    [Parameter] public string? Periodo { get; set; }
+    [Parameter] public string? Apoio { get; set; }
+    [Parameter] public DateTimeOffset Agora { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private async Task ImprimirAsync()
+    {
+        try { await JS.InvokeVoidAsync("cdml.folha.imprimir"); }
+        catch (JSException) { Notificacoes.Erro("A impressão não abriu. Use Ctrl P."); }
+        catch (InvalidOperationException) { }
+    }
+}

@@ -1,0 +1,139 @@
+@page "/gestao/projecao"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(G.VerResultado + "&" + Fin.Ver)]
+@using CDML.Aplicacao.Analise.Gestao
+@using G = CDML.Aplicacao.Gestao.PermissoesDaGestao
+@using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject IResultadoEProjecao Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<ProjecaoDeCaixaDaGestao> Log
+@* Gestão › Resultado e projeção › Projeção de caixa (v122): de hoje a 30, 60 ou 90 dias, dia a dia, o saldo que o caixa terá se
+   o particular marcado vier e as contas forem pagas e recebidas no vencimento. Só lê o que existe: os horários marcados (pela
+   previsão de "O mês que vem aí"), as contas a receber e a pagar em aberto. Nada se lança. O convênio fica à parte (paga pela
+   guia, depois). O gráfico compara entradas e saídas por semana; a lista é dia a dia, e o dia abre em pop-out grande. *@
+
+<PageTitle>Projeção de caixa · CDML</PageTitle>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Projeção de caixa</h1>
+        <AjudaDaTela Tela="Projeção de caixa" Serve="Mostra, dia a dia, quanto deve entrar e sair e o saldo que o caixa terá nos próximos dias." Termos="Termos" />
+    </div>
+    <Botao Icone="arquivo" OnClick="() => _folha = true" Desabilitado="@(_leitura.Dado is null)" data-acao="imprimir-projecao">Imprimir</Botao>
+</header>
+<PortaComVisoes Grupo="PortasDaAnaliseEGestao.ResultadoEProjecao" Ativa="projecao" />
+<div class="gestao-filtro">
+    <EscolhaDaGestao Rotulo="Próximos" Id="projecao-dias" Opcoes="Horizontes" Valor="@_dias.ToString()" ValorChanged="TrocarAsync" />
+</div>
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando a projeção…</p>
+        <FaixaDeIndicadores Rotulo="Números da projeção">@foreach (var r in new[] { "Saldo hoje", "Deve entrar", "Deve sair", "Saldo no fim" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="grafico" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar a projeção de caixa" OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    case EstadoDaLeitura.Vazio:
+        <EstadoVazio Titulo="Nada previsto" Texto="@($"Nos próximos {_dias} dias não há horário marcado com preço nem conta em aberto.")" Icone="calendario" data-gestao-vazio />
+        break;
+    default:
+        var p = _leitura.Dado!;
+        var semanas = RegrasDaGestao.Semanas(p.PorDia);
+        <FaixaDeIndicadores Rotulo="Números da projeção">
+            <Indicador Rotulo="Saldo hoje" Indice="0" Apoio="nas contas, agora" data-numero="saldo-hoje"><Valor Quantia="p.SaldoHoje" ComSinal="true" /></Indicador>
+            <Indicador Rotulo="Deve entrar" Indice="1" Apoio="@($"{Formato.Dinheiro(p.DosHorarios)} dos horários marcados")" data-numero="entradas"><Valor Quantia="p.DosHorarios + p.ContasAReceber" Contar="true" /></Indicador>
+            <Indicador Rotulo="Deve sair" Indice="2" Apoio="contas a pagar em aberto" data-numero="saidas"><Valor Quantia="p.ContasAPagar" Contar="true" /></Indicador>
+            <Indicador Rotulo="@($"Saldo em {_dias} dias")" Indice="3" Apoio="@(p.MenorSaldo is { } m ? $"menor: {Formato.Dinheiro(m.Saldo)} em {Formato.DataCurta(m.Dia)}" : null)" data-numero="saldo-fim">
+                <Valor Quantia="p.SaldoNoFim" ComSinal="true" />
+            </Indicador>
+        </FaixaDeIndicadores>
+        @if (p.MenorSaldo is { Saldo: < 0 } negativo)
+        {
+            <Aviso Tipo="atencao" data-saldo-negativo>O saldo fica negativo em @Formato.Data(negativo.Dia) (@Formato.Dinheiro(negativo.Saldo)). Veja as contas a pagar desse dia.</Aviso>
+        }
+        @if (p.VencidoAReceber > 0 || p.HorariosSemPreco > 0 || p.DeConvenio > 0)
+        {
+            <p class="suave" data-fora-do-saldo>Fora do saldo:@if (p.VencidoAReceber > 0) {<span> @Formato.Dinheiro(p.VencidoAReceber) vencidos a receber;</span>}@if (p.DeConvenio > 0) {<span> @Formato.Dinheiro(p.DeConvenio) de convênio, que paga pela guia;</span>}@if (p.HorariosSemPreco > 0) {<span> @Formato.Quantos(p.HorariosSemPreco, "horário sem preço", "horários sem preço").</span>}</p>
+        }
+        <div class="cartao">
+            <ParteSegura Nome="O gráfico">
+                <GraficoDeBarras Grupos="semanas.Select(s => (IReadOnlyList<decimal?>)[s.Entradas, s.Saidas]).ToList()" Classes="ClassesDasBarras" Series="SeriesDasBarras" Dinheiro="true"
+                                 Rotulos="semanas.Select(s => Formato.DataCurta(s.Inicio)).ToList()" Descricao="O que deve entrar e sair a cada 7 dias; os números estão na lista abaixo." />
+            </ParteSegura>
+            <div class="legenda">
+                <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-1)"></span>Deve entrar</span>
+                <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-6)"></span>Deve sair</span>
+                <span class="legenda__item">a cada 7 dias, a partir de hoje</span>
+            </div>
+        </div>
+        <TabelaExtrato TItem="DiaDaProjecao" Itens="p.PorDia" Chave="d => d.Dia" Legenda="@($"Projeção de caixa dos próximos {_dias} dias")" TamanhoDaPagina="31" PaginaNoEndereco="false"
+                       DetalheGrande="true" RotuloDoDetalhe="O dia" TituloDoDetalhe="@(d => Formato.DiaPorExtenso(d.Dia).TrimEnd('.'))" AtributosDaLinha="@(d => new Dictionary<string, object> { ["data-dia"] = d.Dia.ToString("yyyy-MM-dd") })">
+            <Cabecalho><th scope="col">Dia</th><th scope="col" class="num col-media">Horários</th><th scope="col" class="num">Deve entrar</th><th scope="col" class="num">Deve sair</th><th scope="col" class="num">Saldo</th></Cabecalho>
+            <Linha Context="d">
+                <td data-rotulo="Dia"><Celula Sub="@Formato.DataRelativa(d.Dia, p.Hoje)">@Formato.Data(d.Dia)</Celula></td>
+                <td class="num col-media" data-rotulo="Horários">@d.Horarios</td>
+                <td class="num" data-rotulo="Deve entrar"><Valor Quantia="d.Entradas" /></td>
+                <td class="num" data-rotulo="Deve sair"><Valor Quantia="-d.ContasAPagar" /></td>
+                <td class="num" data-rotulo="Saldo"><Valor Quantia="d.Saldo" ComSinal="true" /></td>
+            </Linha>
+            <Total><td data-rotulo="Dia">@_dias dias</td><td class="num col-media" data-rotulo="Horários">@p.PorDia.Sum(d => d.Horarios)</td><td class="num" data-rotulo="Deve entrar"><Valor Quantia="p.DosHorarios + p.ContasAReceber" /></td>
+                <td class="num" data-rotulo="Deve sair"><Valor Quantia="-p.ContasAPagar" /></td><td class="num" data-rotulo="Saldo"><Valor Quantia="p.SaldoNoFim" ComSinal="true" Tamanho="medio" /></td></Total>
+            <Detalhe Context="d">
+                <div class="detalhe-grande__colunas" data-detalhe-dia="@d.Dia.ToString("yyyy-MM-dd")">
+                    <section class="detalhe-grande__bloco pilha g-8">
+                        <h3 class="detalhe-grande__titulo">Deve entrar</h3>
+                        <dl class="dados">
+                            <dt>Horários marcados</dt><dd class="num">@Formato.Quantos(d.Horarios, "horário", "horários") · @Formato.Dinheiro(d.DosHorarios)</dd>
+                            <dt>Contas a receber</dt><dd class="num">@Formato.Dinheiro(d.ContasAReceber)</dd>
+                            @if (d.DeConvenio > 0) {<dt>De convênio (fora do saldo)</dt><dd class="num">@Formato.Dinheiro(d.DeConvenio)</dd>}
+                        </dl>
+                    </section>
+                    <section class="detalhe-grande__bloco pilha g-8">
+                        <h3 class="detalhe-grande__titulo">Deve sair e saldo</h3>
+                        <dl class="dados">
+                            <dt>Contas a pagar</dt><dd class="num">@Formato.Dinheiro(d.ContasAPagar)</dd>
+                            <dt>Saldo no fim do dia</dt><dd class="num">@Formato.Dinheiro(d.Saldo)</dd>
+                        </dl>
+                    </section>
+                </div>
+            </Detalhe>
+            <RodapeDoDetalhe Context="d">
+                <Botao Href="pagar" Compacto="true">Contas a pagar</Botao>
+                <Botao Href="recepcao/agenda" Compacto="true">Agenda</Botao>
+            </RodapeDoDetalhe>
+        </TabelaExtrato>
+        <FolhaDaGestao Id="projecao" Aberto="_folha" OnFechar="() => _folha = false" Titulo="Projeção de caixa" Agora="Relogio.Agora"
+                       Periodo="@($"{Formato.Data(p.Hoje)} a {Formato.Data(p.Hoje.AddDays(_dias))}")" Apoio="@($"Saldo hoje {Formato.Dinheiro(p.SaldoHoje)}. Convênio e vencidos ficam fora do saldo.")">
+            <table class="demonstrativo__tabela" data-folha-projecao>
+                <thead><tr><th scope="col">Dia</th><th scope="col" class="num">Horários</th><th scope="col" class="num">Deve entrar</th><th scope="col" class="num">Deve sair</th><th scope="col" class="num">Saldo</th></tr></thead>
+                <tbody>@foreach (var d in p.PorDia.Where(d => d.Entradas != 0 || d.ContasAPagar != 0)) {<tr><td class="num">@Formato.Data(d.Dia)</td><td class="num">@d.Horarios</td><td class="num">@Formato.Dinheiro(d.Entradas)</td><td class="num">@Formato.Dinheiro(d.ContasAPagar)</td><td class="num">@Formato.Dinheiro(d.Saldo)</td></tr>}</tbody>
+            </table>
+        </FolhaDaGestao>
+        break;
+}
+
+@code {
+    private static readonly IReadOnlyList<Opcao> Horizontes = RegrasDaGestao.Horizontes.Select(d => new Opcao(d.ToString(), $"{d} dias")).ToList();
+    private static readonly IReadOnlyList<string> ClassesDasBarras = ["grafico__barra", "grafico__barra--saida"];
+    private static readonly IReadOnlyList<string> SeriesDasBarras = ["Deve entrar", "Deve sair"];
+
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Deve entrar", "o preço do particular nos horários marcados (se todos vierem) mais as contas a receber que vencem no dia."),
+        new("Deve sair", "as contas a pagar em aberto, pelo vencimento."),
+        new("Saldo", "o saldo de hoje mais o que deve entrar menos o que deve sair, dia após dia."),
+        new("Fora do saldo", "o convênio (paga pela guia, depois) e o que já venceu e não foi recebido."),
+    ];
+
+    private readonly Leitura<ProjecaoDeCaixa> _leitura = new();
+    private int _dias = RegrasDaGestao.Horizontes[0];
+    private bool _folha;
+
+    protected override Task OnInitializedAsync() => CarregarAsync();
+
+    private Task TrocarAsync(string dias) { _dias = int.Parse(dias, System.Globalization.CultureInfo.InvariantCulture); return CarregarAsync(); }
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.ProjecaoAsync(_dias, ct), p => p.PorDia.All(d => d.Entradas == 0 && d.ContasAPagar == 0) && p.SaldoHoje == 0,
+        () => Relogio.Agora, ex => Log.LogError(ex, "Gestão, projeção de caixa: leitura falhou"));
+}

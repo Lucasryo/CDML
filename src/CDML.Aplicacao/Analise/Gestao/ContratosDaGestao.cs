@@ -36,6 +36,9 @@ public sealed record DiaDaProjecao(DateOnly Dia, int Horarios, decimal DosHorari
     public decimal Entradas => DosHorarios + ContasAReceber;
 }
 
+/// <summary>Um bloco de até 7 dias da projeção: o que entra, o que sai e o saldo no último dia.</summary>
+public sealed record SemanaDaProjecao(DateOnly Inicio, DateOnly Fim, decimal Entradas, decimal Saidas, decimal Saldo);
+
 /// <summary>A projeção de caixa dia a dia, de hoje até <paramref name="Dias"/> dias à frente.</summary>
 public sealed record ProjecaoDeCaixa(DateOnly Hoje, int Dias, decimal SaldoHoje, decimal VencidoAReceber, int HorariosSemPreco, IReadOnlyList<DiaDaProjecao> PorDia)
 {

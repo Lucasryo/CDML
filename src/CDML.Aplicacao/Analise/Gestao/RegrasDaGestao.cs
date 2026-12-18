@@ -51,14 +51,16 @@ public static class RegrasDaGestao
     public static bool MesInteiro(DateOnly inicio, DateOnly fim) =>
         inicio.Day == 1 && fim.Year == inicio.Year && fim.Month == inicio.Month && fim.Day == DateTime.DaysInMonth(fim.Year, fim.Month);
 
-    /// <summary>O período de comparação: o mês anterior, quando o pedido é um mês inteiro; senão o mesmo número de dias logo antes.</summary>
+    /// <summary>O período de comparação: o mês anterior até o mesmo dia, quando o pedido começa no dia 1º; senão o mesmo número de dias logo antes.</summary>
     public static (DateOnly Inicio, DateOnly Fim) Anterior(DateOnly inicio, DateOnly fim)
     {
         if (fim < inicio) (inicio, fim) = (fim, inicio);
-        if (MesInteiro(inicio, fim))
+        if (inicio.Day == 1 && fim > inicio && fim.Year == inicio.Year && fim.Month == inicio.Month)
         {
+            // O mês inteiro, ou o mês até hoje: o mês anterior, do dia 1º ao mesmo dia (sem passar do último).
             var mes = inicio.AddMonths(-1);
-            return (mes, new DateOnly(mes.Year, mes.Month, DateTime.DaysInMonth(mes.Year, mes.Month)));
+            var ultimo = DateTime.DaysInMonth(mes.Year, mes.Month);
+            return (mes, new DateOnly(mes.Year, mes.Month, MesInteiro(inicio, fim) ? ultimo : Math.Min(fim.Day, ultimo)));
         }
 
         var dias = fim.DayNumber - inicio.DayNumber + 1;
@@ -102,6 +104,21 @@ public static class RegrasDaGestao
 
         return lista;
     }
+
+    /// <summary>
+    /// A projeção em blocos de 7 dias a partir de hoje, para o gráfico (entradas contra saídas): o último bloco pode ser menor. O
+    /// saldo do bloco é o do último dia dele.
+    /// </summary>
+    public static IReadOnlyList<SemanaDaProjecao> Semanas(IReadOnlyList<DiaDaProjecao> dias)
+    {
+        ArgumentNullException.ThrowIfNull(dias);
+        return [.. dias.OrderBy(d => d.Dia).Select((d, i) => (d, i)).GroupBy(x => x.i / 7, x => x.d)
+            .Select(g => new SemanaDaProjecao(g.First().Dia, g.Last().Dia, g.Sum(d => d.Entradas), g.Sum(d => d.ContasAPagar), g.Last().Saldo))];
+    }
+
+    /// <summary>A variação de um número contra o anterior, em %, com uma casa; sem anterior (zero), sem número.</summary>
+    public static decimal? Variacao(decimal atual, decimal anterior) =>
+        anterior == 0 ? null : Math.Round((atual - anterior) * 100m / Math.Abs(anterior), 1, MidpointRounding.AwayFromZero);
 
     /// <summary>O ranking: mais realizados primeiro; empate pelo maior valor e depois pelo nome.</summary>
     public static IReadOnlyList<ItemDoRanking> Ordenar(IEnumerable<ItemDoRanking> itens) =>

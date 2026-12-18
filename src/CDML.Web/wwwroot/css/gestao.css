@@ -1,0 +1,23 @@
+/* CDML · Gestão › Resultado e projeção, Produção e agenda (v122). Só arranjo sobre os componentes do design system: a linha
+   de filtros (período, datas, profissional) e a escolha que é pílula na mesa e lista no celular. Só var(--…). */
+
+.gestao-filtro { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--esp-16); margin-bottom: var(--esp-24); min-width: 0; }
+.gestao-filtro > * { min-width: 0; }
+.gestao-filtro .segmentado { flex-wrap: wrap; max-width: 100%; }
+.gestao-filtro__datas { display: grid; grid-template-columns: repeat(2, minmax(var(--larg-160), 1fr)); gap: var(--esp-16); }
+.gestao-filtro__profissional { min-width: var(--larg-240); }
+
+/* A mesma escolha em duas caras: pílulas da tablet para cima, lista no celular (pílula empilhada não se usa no celular). */
+.gestao-escolha__selecao { display: none; }
+
+@media (max-width: 767px) {
+  .gestao-escolha__pilulas { display: none; }
+  .gestao-escolha__selecao { display: flex; }
+  .gestao-filtro { flex-direction: column; align-items: stretch; }
+  .gestao-filtro__datas { grid-template-columns: 1fr; }
+  .gestao-filtro__profissional { min-width: 0; }
+}
+
+@media print {
+  .gestao-filtro { display: none; }
+}

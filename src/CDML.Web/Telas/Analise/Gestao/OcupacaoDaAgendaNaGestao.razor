@@ -1,0 +1,136 @@
+@page "/gestao/agenda"
+@attribute [CDML.Web.Entrada.Sessao.ExigePermissao(G.VerProducao + "&" + Fin.Ver)]
+@using CDML.Aplicacao.Analise.Gestao
+@using CDML.Aplicacao.Analise.Relatorios
+@using G = CDML.Aplicacao.Gestao.PermissoesDaGestao
+@using Fin = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
+@inject IProducaoEAgenda Servico
+@inject CDML.Aplicacao.Portas.IRelogio Relogio
+@inject ILogger<OcupacaoDaAgendaNaGestao> Log
+@inject PrazoDasLeiturasDeApoio Prazo
+@* Gestão › Produção e agenda › Ocupação e faltas (v122): a ocupação da agenda, as faltas e os cancelamentos, por profissional ou
+   por dia da semana, pelas definições do RDO (a mesma leitura da grade e da agenda; um teste de banco compara com o RDO).
+   O gráfico compara a ocupação entre as linhas; a linha abre em pop-out grande com os números inteiros. *@
+
+<PageTitle>Ocupação e faltas · CDML</PageTitle>
+<header class="painel-cab">
+    <div class="linha g-8">
+        <h1>Ocupação e faltas</h1>
+        <AjudaDaTela Tela="Ocupação e faltas" Serve="Mostra quanto da agenda foi ocupado e quantos pacientes faltaram ou cancelaram, por profissional e por dia da semana." Termos="Termos" />
+    </div>
+    <Botao Icone="arquivo" OnClick="() => _folha = true" Desabilitado="@(_leitura.Dado is null)" data-acao="imprimir-agenda">Imprimir</Botao>
+</header>
+<PortaComVisoes Grupo="PortasDaAnaliseEGestao.ProducaoEAgenda" Ativa="agenda" />
+<FiltroDaGestaoNaTela Id="agenda" Hoje="Relogio.Hoje" Profissionais="_profissionais" FiltroChanged="TrocarAsync" />
+
+@switch (_leitura.Estado)
+{
+    case EstadoDaLeitura.Carregando when _leitura.Dado is null:
+        <p class="so-leitor" role="status">Carregando a agenda…</p>
+        <FaixaDeIndicadores Rotulo="Números da agenda">@foreach (var r in new[] { "Ocupação", "Agendados", "Faltas", "Cancelamentos" }) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
+        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="grafico" /></div>
+        break;
+    case EstadoDaLeitura.Falha:
+        <FalhaAoCarregar Titulo="Falha ao carregar a ocupação da agenda" OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
+        break;
+    case EstadoDaLeitura.Vazio:
+        <EstadoVazio Titulo="Agenda sem horários" Texto="@($"Em {RotuloDoPeriodo} não há horário oferecido nem marcado.")" Icone="calendario" data-gestao-vazio />
+        break;
+    default:
+        var d = _leitura.Dado!;
+        var t = d.Total;
+        var linhas = _recorte == "semana" ? d.PorDiaDaSemana : d.PorProfissional;
+        <FaixaDeIndicadores Rotulo="Números da agenda">
+            <Indicador Rotulo="Ocupação" Indice="0" Apoio="@($"{t.Agendados} de {t.Ofertados} horários")" data-numero="ocupacao"><span class="num">@NumeroDaGestao.Percentual(t.Ocupacao)</span></Indicador>
+            <Indicador Rotulo="Atendidos" Indice="1" Apoio="@Formato.Quantos(t.Agendados, "agendado", "agendados")" data-numero="atendidos"><span class="num">@t.Atendidos</span></Indicador>
+            <Indicador Rotulo="Faltas" Indice="2" Apoio="@Formato.Quantos(t.Faltas, "falta", "faltas")" data-numero="faltas"><span class="num">@NumeroDaGestao.Percentual(t.TaxaDeFaltas)</span></Indicador>
+            <Indicador Rotulo="Cancelamentos" Indice="3" Apoio="@Formato.Quantos(t.Cancelados, "cancelado", "cancelados")" data-numero="cancelamentos"><span class="num">@NumeroDaGestao.Percentual(t.TaxaDeCancelamento)</span></Indicador>
+        </FaixaDeIndicadores>
+        <div class="gestao-filtro">
+            <EscolhaDaGestao Rotulo="Ver por" Id="agenda-recorte" Opcoes="Recortes" Valor="@_recorte" ValorChanged="v => _recorte = v" />
+        </div>
+        @if (linhas.Count > 1)
+        {
+            var graf = linhas.Take(8).ToList();
+            <div class="cartao">
+                <ParteSegura Nome="O gráfico">
+                    <GraficoDeBarras Grupos="graf.Select(l => (IReadOnlyList<decimal?>)[l.Ocupacao, l.TaxaDeFaltas]).ToList()" Classes="ClassesDasBarras" Series="SeriesDasBarras" Maximo="100"
+                                     Rotulos="graf.Select(l => l.Nome).ToList()" Descricao="A ocupação e a taxa de faltas de cada linha, em porcentagem; os números estão na lista abaixo." />
+                </ParteSegura>
+                <div class="legenda">
+                    <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-1)"></span>Ocupação %</span>
+                    <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-6)"></span>Faltas %</span>
+                </div>
+            </div>
+        }
+        <TabelaExtrato TItem="OcupacaoDaAgenda" Itens="linhas" Chave="l => l.Nome" Legenda="@($"Ocupação da agenda {(_recorte == "semana" ? "por dia da semana" : "por profissional")}, {RotuloDoPeriodo}")"
+                       PaginaNoEndereco="false" DetalheGrande="true" RotuloDoDetalhe="A agenda da linha" TituloDoDetalhe="@(l => l.Nome)" AtributosDaLinha="@(l => new Dictionary<string, object> { ["data-recorte"] = l.Nome })">
+            <Cabecalho><th scope="col">@(_recorte == "semana" ? "Dia da semana" : "Profissional")</th><th scope="col" class="num col-media">Ofertados</th><th scope="col" class="num">Ocupação</th><th scope="col" class="num">Faltas</th><th scope="col" class="num">Cancelamentos</th></Cabecalho>
+            <Linha Context="l">
+                <td data-rotulo="@(_recorte == "semana" ? "Dia" : "Profissional")">@l.Nome</td>
+                <td class="num col-media" data-rotulo="Ofertados">@l.Ofertados</td>
+                <td class="num" data-rotulo="Ocupação"><Celula Sub="@($"{l.Agendados} agendados")">@NumeroDaGestao.Percentual(l.Ocupacao)</Celula></td>
+                <td class="num" data-rotulo="Faltas"><Celula Sub="@Formato.Quantos(l.Faltas, "falta", "faltas")">@NumeroDaGestao.Percentual(l.TaxaDeFaltas)</Celula></td>
+                <td class="num" data-rotulo="Cancelamentos"><Celula Sub="@Formato.Quantos(l.Cancelados, "cancelado", "cancelados")">@NumeroDaGestao.Percentual(l.TaxaDeCancelamento)</Celula></td>
+            </Linha>
+            <Total><td>Total</td><td class="num col-media">@t.Ofertados</td><td class="num">@NumeroDaGestao.Percentual(t.Ocupacao)</td><td class="num">@NumeroDaGestao.Percentual(t.TaxaDeFaltas)</td><td class="num">@NumeroDaGestao.Percentual(t.TaxaDeCancelamento)</td></Total>
+            <Detalhe Context="l">
+                <div class="detalhe-grande__colunas" data-detalhe-recorte="@l.Nome">
+                    <section class="detalhe-grande__bloco pilha g-8">
+                        <h3 class="detalhe-grande__titulo">Horários</h3>
+                        <dl class="dados"><dt>Ofertados</dt><dd class="num">@l.Ofertados</dd><dt>Agendados</dt><dd class="num">@l.Agendados</dd><dt>Atendidos</dt><dd class="num">@l.Atendidos</dd><dt>Ocupação</dt><dd class="num">@NumeroDaGestao.Percentual(l.Ocupacao)</dd></dl>
+                    </section>
+                    <section class="detalhe-grande__bloco pilha g-8">
+                        <h3 class="detalhe-grande__titulo">Faltas e cancelamentos</h3>
+                        <dl class="dados"><dt>Faltas</dt><dd class="num">@l.Faltas · @NumeroDaGestao.Percentual(l.TaxaDeFaltas)</dd><dt>Cancelados</dt><dd class="num">@l.Cancelados · @NumeroDaGestao.Percentual(l.TaxaDeCancelamento)</dd></dl>
+                    </section>
+                </div>
+            </Detalhe>
+        </TabelaExtrato>
+        <FolhaDaGestao Id="agenda" Aberto="_folha" OnFechar="() => _folha = false" Titulo="Ocupação e faltas" Periodo="@RotuloDoPeriodo" Agora="Relogio.Agora">
+            @foreach (var (titulo, grupo) in new[] { ("Por profissional", d.PorProfissional), ("Por dia da semana", d.PorDiaDaSemana) })
+            {
+                <h3 class="demonstrativo__secao">@titulo</h3>
+                <table class="demonstrativo__tabela">
+                    <thead><tr><th scope="col">@(titulo == "Por profissional" ? "Profissional" : "Dia")</th><th scope="col" class="num">Ofertados</th><th scope="col" class="num">Agendados</th><th scope="col" class="num">Ocupação</th><th scope="col" class="num">Faltas</th><th scope="col" class="num">Cancelamentos</th></tr></thead>
+                    <tbody>@foreach (var l in grupo) {<tr><td>@l.Nome</td><td class="num">@l.Ofertados</td><td class="num">@l.Agendados</td><td class="num">@NumeroDaGestao.Percentual(l.Ocupacao)</td><td class="num">@NumeroDaGestao.Percentual(l.TaxaDeFaltas)</td><td class="num">@NumeroDaGestao.Percentual(l.TaxaDeCancelamento)</td></tr>}</tbody>
+                </table>
+            }
+        </FolhaDaGestao>
+        break;
+}
+
+@code {
+    private static readonly IReadOnlyList<Opcao> Recortes = [new("profissional", "Profissional"), new("semana", "Dia da semana")];
+    private static readonly IReadOnlyList<string> ClassesDasBarras = ["grafico__barra", "grafico__barra--saida"];
+    private static readonly IReadOnlyList<string> SeriesDasBarras = ["Ocupação %", "Faltas %"];
+
+    private static readonly IReadOnlyList<TermoDaAjuda> Termos =
+    [
+        new("Ofertados", "os horários abertos na grade dos profissionais no período."),
+        new("Ocupação", "os agendados (marcados menos cancelados) sobre os ofertados."),
+        new("Faltas", "quem tinha horário e não veio, sobre os agendados."),
+        new("Cancelamentos", "os cancelados sobre tudo o que foi marcado."),
+    ];
+
+    private readonly Leitura<OcupacaoDaGestao> _leitura = new();
+    private IReadOnlyList<OpcaoDoRelatorio> _profissionais = [];
+    private FiltroDaGestao _filtro = null!;
+    private string _recorte = "profissional";
+    private bool _folha;
+
+    private string RotuloDoPeriodo => PeriodoDaGestao.Rotulo(_filtro.Inicio, _filtro.Fim, Relogio.Hoje);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _filtro = FiltroDaGestaoNaTela.Inicial(Relogio.Hoje);
+        _profissionais = await LeituraDeApoio.ComPrazoAsync(ct => Servico.ProfissionaisAsync(ct), (IReadOnlyList<OpcaoDoRelatorio>)[], Prazo.Valor,
+            ex => Log.LogWarning(ex, "Gestão, agenda: profissionais do filtro não lidos"));
+        await CarregarAsync();
+    }
+
+    private Task TrocarAsync(FiltroDaGestao filtro) { _filtro = filtro; return CarregarAsync(); }
+
+    private Task CarregarAsync() => _leitura.CarregarAsync(ct => Servico.AgendaAsync(_filtro, ct), d => d.Total.Ofertados == 0 && d.Total.Agendados == 0 && d.Total.Cancelados == 0,
+        () => Relogio.Agora, ex => Log.LogError(ex, "Gestão, ocupação da agenda: leitura falhou"));
+}

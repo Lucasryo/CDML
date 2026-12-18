@@ -1,0 +1,22 @@
+@* Uma escolha curta das telas da gestão (período, horizonte, recorte): em pílulas na tela larga e numa seleção no celular
+   (pedido do Chefe, v122: no celular nada de pílulas empilhadas). Os dois campos são os componentes padrão; o CSS de
+   gestao.css mostra um só por largura, e o escondido sai também do leitor de tela (display: none). *@
+<div class="gestao-escolha @Classe" data-gestao-escolha="@Id">
+    <CampoSegmentado Rotulo="@Rotulo" Id="@($"{Id}-pilulas")" Opcoes="Opcoes" Valor="@Valor" ValorChanged="EscolherAsync" Classe="gestao-escolha__pilulas" />
+    <CampoEscolha Rotulo="@Rotulo" Id="@($"{Id}-selecao")" Opcoes="_comoEscolha" Valor="@Valor" ValorChanged="EscolherAsync" Busca="false" Classe="gestao-escolha__selecao" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Rotulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Id { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<Opcao> Opcoes { get; set; } = [];
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public EventCallback<string> ValorChanged { get; set; }
+    [Parameter] public string? Classe { get; set; }
+
+    private IReadOnlyList<OpcaoDeEscolha> _comoEscolha = [];
+
+    protected override void OnParametersSet() => _comoEscolha = Opcoes.Select(o => new OpcaoDeEscolha(o.Valor, o.Rotulo)).ToList();
+
+    private Task EscolherAsync(string? valor) => valor is null || valor == Valor ? Task.CompletedTask : ValorChanged.InvokeAsync(valor);
+}

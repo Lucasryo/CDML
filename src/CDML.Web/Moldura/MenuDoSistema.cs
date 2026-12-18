@@ -87,6 +87,9 @@ public static class MenuDoSistema
         new("Gestão", "escudo", "Números e controle",
         [
             Porta(PortasDaAnaliseEGestao.NumerosERelatorios, "barras"),
+            // v122: o resultado do mês e a projeção de caixa; a produção, a agenda e o ranking (só Master e Gerente).
+            Porta(PortasDaAnaliseEGestao.ResultadoEProjecao, "sobe"),
+            Porta(PortasDaAnaliseEGestao.ProducaoEAgenda, "painel"),
             Porta(PortasDaAnaliseEGestao.Auditoria, "relogio"),
         ]),
         new("Configuração", "ajustes", "Cadastros e ajustes",
@@ -171,6 +174,8 @@ public static class MenuDoSistema
         ["configuracao/recursos"] = ["recursos", "ligar tela", "desligar tela", "módulos"],
         ["faturamento"] = ["guia", "tiss", "convênio", "carteirinha", "autorização", "lote", "glosa", "recurso de glosa", "faturamento"],
         ["indicadores"] = ["meta", "ticket médio", "faltas", "relatório", "produção", "rdo", "indicadores"],
+        ["gestao/resultado"] = ["resultado", "lucro", "sobra", "projeção", "caixa futuro", "dre"],
+        ["gestao/producao"] = ["por profissional", "ocupação da agenda", "ranking", "cancelamentos", "dia da semana"],
         ["gestao/auditoria"] = ["quem fez", "quem leu o prontuário", "lgpd", "leituras"],
         ["recados"] = ["recado", "mensagem", "aviso"],
     };
