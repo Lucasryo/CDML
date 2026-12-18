@@ -57,7 +57,7 @@
             <div data-contas-vazia>
                 @if (_filtros.Vazio)
                 {
-                    <EstadoVazio Titulo="@VazioDaAba" Texto="@(_aba == AbaDasContas.AVencer ? (Pagar ? "Lance a conta ou importe a nota do fornecedor." : "Lance a conta ou importe as notas que a clínica emitiu.") : null)">
+                    <EstadoVazio Titulo="@VazioDaAba" Texto="@TextoDoVazio">
                         <Acoes>@if (_aba == AbaDasContas.AVencer && Usuario.Pode(P.Lancar)) {<Botao Tipo="principal" Icone="mais" OnClick="() => OnNovaConta.InvokeAsync()">Nova conta</Botao>}</Acoes>
                     </EstadoVazio>
                 }
@@ -67,6 +67,10 @@
                 }
             </div>
             break;
+        }
+        @if (VencidaSoDeConvenio)
+        {
+            <p class="t-suave t-14" data-regra-das-vencidas>@RegraDasVencidas</p>
         }
         <TabelaExtrato TItem="ContaNaLista" Itens="l.Linhas" Chave="c => c.ParcelaId" Legenda="@(Pagar ? "Contas a pagar" : "Contas a receber")" RotuloDoDetalhe="Detalhe da conta"
                        TituloDoDetalhe="c => c.Quem" DetalheGrande="true" Selecionado="_selecionada" SelecionadoChanged="SelecionarAsync" Resolvido="_mudou" NoLugar="NoLugar"
@@ -267,9 +271,24 @@
         }
     }
 
+    /// <summary>
+    /// v122 (A7): em Receber, "vencida" é só a conta de convênio ou de empresa (dono, v115: o paciente paga no ato). A aba diz isso, com
+    /// ou sem linhas, para quem procura ali a conta do paciente que saiu sem pagar: ela fica em Em aberto, com "em aberto desde".
+    /// </summary>
+    public const string RegraDasVencidas = "Vencida é a conta de convênio ou de empresa. O paciente paga no ato: o que ele deixou em aberto fica em Em aberto, com a data.";
+
+    private bool VencidaSoDeConvenio => !Pagar && _aba == AbaDasContas.Vencidas;
+
+    private string? TextoDoVazio => _aba switch
+    {
+        AbaDasContas.AVencer => Pagar ? "Lance a conta ou importe a nota do fornecedor." : "Lance a conta ou importe as notas que a clínica emitiu.",
+        AbaDasContas.Vencidas when !Pagar => RegraDasVencidas,
+        _ => null,
+    };
+
     private string VazioDaAba => _aba switch
     {
-        AbaDasContas.Vencidas => "Nenhuma conta vencida",
+        AbaDasContas.Vencidas => Pagar ? "Nenhuma conta vencida" : "Nenhuma conta de convênio ou empresa vencida",
         AbaDasContas.Pagas => Pagar ? "Nenhuma conta paga no período" : "Nenhuma conta recebida no período",
         _ => Pagar ? "Nenhuma conta a pagar" : "Nenhuma conta a receber",
     };
