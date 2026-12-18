@@ -35,8 +35,11 @@ public sealed partial class CentralDeRelatorios : IProducaoEAgenda
         var p = PedidoDaGestao(filtro, TipoDeRelatorio.Producao);
         var (linhas, _) = await ProducaoPorProfissionalAsync(p, veDinheiro: true, ct).ConfigureAwait(false);
 
-        // O repasse do período, pela tela de Repasses: o mês (o fechado no dia mais o que falta fechar) ou o dia.
-        var tipo = RegrasDaGestao.Repasse(p.Inicio, p.Fim);
+        // O repasse do período, pela tela de Repasses: o mês (o fechado no dia mais o que falta fechar) ou o dia. "Este mês"
+        // (do dia 1º até hoje) é a competência inteira, o mesmo número de Repasses › Mês, prévia até o fechamento.
+        var hoje = Hoje;
+        var tipo = RegrasDaGestao.Repasse(p.Inicio, p.Fim, hoje);
+        string? apoio = tipo == RepasseDoPeriodo.Mes && RegrasDaGestao.RepasseEmPrevia(p.Inicio, hoje) ? RegrasDaGestao.FrasePreviaDoRepasse : null;
         Dictionary<Guid, decimal>? repasse = null;
         string? semRepasse = tipo == RepasseDoPeriodo.SemNumero ? RegrasDaGestao.FraseSemRepasse : null;
         if (semRepasse is null && repasses is null) semRepasse = "O repasse não está disponível nesta instalação.";
@@ -61,7 +64,7 @@ public sealed partial class CentralDeRelatorios : IProducaoEAgenda
             lista.AddRange(novos.Select(id => new ProducaoDoProfissional(id, nomes.GetValueOrDefault(id, "Profissional"), 0, 0, 0, 0m, 0m, repasse[id])));
         }
 
-        return new ProducaoDaGestao(p.Inicio, p.Fim, lista, semRepasse);
+        return new ProducaoDaGestao(p.Inicio, p.Fim, lista, semRepasse, repasse is null ? null : apoio);
     }
 
     async Task<OcupacaoDaGestao> IProducaoEAgenda.AgendaAsync(FiltroDaGestao filtro, CancellationToken ct)

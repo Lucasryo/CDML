@@ -61,7 +61,13 @@ public class GestaoNoBancoTests
         hoje.Profissionais.Select(p => (p.Nome, p.Atendimentos, p.Recebido)).Should().BeEquivalentTo([("Dra. Fictícia Um", 1, 150m), ("Dr. Fictício Dois", 1, 200m)]);
         hoje.SemRepasse.Should().BeNull("o dia tem repasse");
         hoje.FicaNaClinica.Should().Be(hoje.Recebido - hoje.Repasse);
-        var quinzena = await gestao.ProducaoAsync(new FiltroDaGestao(Primeiro, new DateOnly(2026, 11, 15)));
+        var esteMes = await gestao.ProducaoAsync(new FiltroDaGestao(Primeiro, Hoje));
+        var mesInteiro = await gestao.ProducaoAsync(new FiltroDaGestao(Primeiro, Ultimo));
+        (esteMes.SemRepasse, esteMes.ApoioDoRepasse).Should().Be(((string?)null, RegrasDaGestao.FrasePreviaDoRepasse), "\"Este mês\" mostra a competência, prévia até o fechamento");
+        esteMes.Repasse.Should().Be(mesInteiro.Repasse, "o mesmo número de Repasses › Mês");
+        var resumoDoMes = await a.Servico<IServicoDeRepasses>().ResumirAsync(Primeiro.Year, Primeiro.Month);
+        esteMes.Repasse.Should().Be(resumoDoMes.Profissionais.Sum(x => x.Valor + x.FechadoNoDia));
+        var quinzena = await gestao.ProducaoAsync(new FiltroDaGestao(Primeiro, new DateOnly(2026, 11, 10)));
         (quinzena.SemRepasse, quinzena.Repasse, quinzena.FicaNaClinica).Should().Be((RegrasDaGestao.FraseSemRepasse, (decimal?)null, (decimal?)null));
 
         var mes = await gestao.RankingAsync(new FiltroDaGestao(Primeiro, Ultimo));

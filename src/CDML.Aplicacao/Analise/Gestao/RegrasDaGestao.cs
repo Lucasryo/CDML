@@ -8,7 +8,7 @@ public enum RepasseDoPeriodo
     /// <summary>Um dia: o fechado e o a fechar do dia.</summary>
     Dia = 1,
 
-    /// <summary>Um mês inteiro: a competência (o fechado no dia mais o que falta fechar no mês).</summary>
+    /// <summary>Um mês inteiro, ou o mês de hoje até hoje: a competência (o fechado no dia mais o que falta fechar no mês).</summary>
     Mes = 2,
 
     /// <summary>Outro intervalo: o repasse é por dia ou por mês, então fica sem número, com a frase.</summary>
@@ -26,7 +26,10 @@ public static class RegrasDaGestao
     /// <summary>Os horizontes da projeção de caixa.</summary>
     public static readonly IReadOnlyList<int> Horizontes = [30, 60, 90];
 
-    public const string FraseSemRepasse = "O repasse fecha por dia ou por mês: escolha Hoje, um mês ou um dia para ver o repasse e o que fica na clínica.";
+    public const string FraseSemRepasse = "O repasse fecha por dia ou por mês inteiro: neste intervalo ele fica sem número.";
+
+    /// <summary>O apoio do repasse do mês que ainda não acabou: é o mesmo número de Repasses › Mês, que muda até o fechamento.</summary>
+    public const string FrasePreviaDoRepasse = "prévia até o fechamento";
 
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -67,8 +70,18 @@ public static class RegrasDaGestao
         return (inicio.AddDays(-dias), inicio.AddDays(-1));
     }
 
-    public static RepasseDoPeriodo Repasse(DateOnly inicio, DateOnly fim) =>
-        inicio == fim ? RepasseDoPeriodo.Dia : MesInteiro(inicio, fim) ? RepasseDoPeriodo.Mes : RepasseDoPeriodo.SemNumero;
+    /// <summary>
+    /// Como o repasse entra no período (R2-2): um dia; o mês inteiro ou o mês de hoje do dia 1º até hoje (ou depois), que é a
+    /// competência de Repasses › Mês (o que ainda não aconteceu não tem repasse); outro intervalo fica sem número.
+    /// </summary>
+    public static RepasseDoPeriodo Repasse(DateOnly inicio, DateOnly fim, DateOnly hoje) =>
+        inicio == fim ? RepasseDoPeriodo.Dia
+        : MesInteiro(inicio, fim) || (inicio.Day == 1 && fim.Year == inicio.Year && fim.Month == inicio.Month && fim >= hoje) ? RepasseDoPeriodo.Mes
+        : RepasseDoPeriodo.SemNumero;
+
+    /// <summary>O repasse do mês é prévia enquanto o mês não acabou (o último dia dele é hoje ou depois).</summary>
+    public static bool RepasseEmPrevia(DateOnly inicio, DateOnly hoje) =>
+        new DateOnly(inicio.Year, inicio.Month, DateTime.DaysInMonth(inicio.Year, inicio.Month)) >= hoje;
 
     /// <summary>Recusa período invertido ou maior que <see cref="MaximoDeDias"/>.</summary>
     public static void ConferirPeriodo(DateOnly inicio, DateOnly fim)
