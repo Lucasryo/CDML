@@ -135,12 +135,16 @@ public static class FichaDoDocumento
             orderby k.CriadaEm descending
             select new { op.Nome, k.Numero }, ct).ConfigureAwait(false);
         DateOnly? dataDoAtendimento = null;
+        var atendidoParticular = false;
         if (atendimentoId is { } atId)
         {
-            dataDoAtendimento = await dados.PrimeiroAsync(
+            var ag = await dados.PrimeiroAsync(
                 from at in dados.Ler<AtendimentoClinico>().Where(x => x.Id == atId && x.PacienteId == pacienteId)
-                join ag in dados.Ler<Agendamento>() on at.AgendamentoId equals ag.Id
-                select (DateOnly?)ag.Data, ct).ConfigureAwait(false);
+                join a in dados.Ler<Agendamento>() on at.AgendamentoId equals a.Id
+                select new { a.Data, a.ConvenioId }, ct).ConfigureAwait(false);
+            dataDoAtendimento = ag?.Data;
+            // v122 (B18): a folha de um atendimento particular diz "Particular", mesmo que o paciente tenha carteirinha.
+            atendidoParticular = ag is { ConvenioId: null };
         }
 
         var ficha = $"/pacientes/{pacienteId}";
@@ -154,7 +158,7 @@ public static class FichaDoDocumento
 
         var sexo = f?.Sexo switch { SexoDoPaciente.Feminino => "Feminino", SexoDoPaciente.Masculino => "Masculino", _ => null };
         var nascimento = f?.DataDeNascimento;
-        var convenio = carteirinha is null ? "Particular" : $"{carteirinha.Nome} · carteirinha {carteirinha.Numero}";
+        var convenio = carteirinha is null || atendidoParticular ? "Particular" : $"{carteirinha.Nome} · carteirinha {carteirinha.Numero}";
         CampoDaFicha Campo(string marcador, string rotulo, string? valor, bool daFicha = true) =>
             new(marcador, rotulo, valor, daFicha && string.IsNullOrWhiteSpace(valor), daFicha ? ficha : null);
         return new FichaNoDocumento(pacienteId, nome,
