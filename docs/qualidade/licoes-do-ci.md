@@ -832,3 +832,10 @@ referência ficou velha, e a falha só apareceu no 3º push porque as anteriores
 de `tests/CDML.Robos/Imagens/ci/` diz no commit que a imagem vai mudar; o Chefe, ao juntar, confere a lista contra o
 `git diff --stat` e, no primeiro CI, troca só as imagens dessas telas pelo `-atual.png` do artefato (`imagens/diferentes/ci`),
 olhando o `-diferenca.png` de cada uma. Nunca regravar todas.
+
+## 124. Clicar no menu não é chegar: espere o endereço do item (v122)
+O CI da v122 caiu no `ValoresDoRepasseTests`: vinda de `/repasses/valores`, o robô clicava Financeiro › Repasses, a navegação para
+`/repasses` chegava depois, a aba da porta da tela velha já estava marcada (`aria-current`) e o robô seguia; no fim a tabela não estava
+lá (contagem 0 em `/repasses`). A tela estava certa; a corrida era do robô, e apareceu com a largura nova (768) no laço. Agora
+`Menu.ClicarAsync` espera o endereço chegar ao `href` do item (espera curta, sem falhar, para o item que redireciona), e o robô que
+troca de visão confere o endereço da visão antes de medir. Laço que volta ao mesmo menu sempre confere onde chegou.

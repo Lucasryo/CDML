@@ -27,6 +27,8 @@ public sealed class ValoresDoRepasseTests(AmbienteDosRobos ambiente) : RoboBase(
                 s.Passo($"{largura}: Financeiro > Repasses > Valores do repasse");
                 await p.SetViewportSizeAsync(largura, altura);
                 await Ajuda.PelaPortaAsync(p, "Financeiro", ["Repasses"], "repasses", "Valores do repasse");
+                // CI v122 (lição 124): a tela é a da visão, não a de antes do clique no menu.
+                await p.WaitForFunctionAsync("() => location.pathname.replace(/\\/$/, '') === '/repasses/valores'", null, new() { Timeout = 15_000 });
                 await Expect(p.Locator("[data-valores-do-repasse][data-lido=sim]")).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 await Expect(p.Locator("main h1").First).ToContainTextAsync("Valores do repasse");
                 await s.EsperarAsync();

@@ -164,8 +164,25 @@ public static class Menu
             "s => (document.querySelector('[data-setor-atual]')?.textContent || '').trim() === s", setor, new() { Timeout = 30_000 });
     }
 
-    private static async Task EscolherFuncaoAsync(IPage pagina, string setor, string funcao) =>
-        await (await FuncaoAsync(pagina, setor, funcao)).ClickAsync();
+    /// <summary>
+    /// Clica a função e espera o endereço chegar ao do link (CI v122, lição 124): vinda de uma visão da mesma porta (/repasses/valores),
+    /// a navegação para /repasses chegava depois e o robô seguia na tela velha. Espera curta e sem falhar: o item que redireciona segue.
+    /// </summary>
+    private static async Task EscolherFuncaoAsync(IPage pagina, string setor, string funcao)
+    {
+        var item = await FuncaoAsync(pagina, setor, funcao);
+        var destino = await item.EvaluateAsync<string?>("a => a.href ? new URL(a.href, location.href).pathname.replace(/\\/$/, '') : null");
+        await item.ClickAsync();
+        if (string.IsNullOrEmpty(destino)) return;
+        try
+        {
+            await pagina.WaitForFunctionAsync("d => location.pathname.replace(/\\/$/, '') === d", destino, new() { Timeout = 5_000 });
+        }
+        catch (TimeoutException)
+        {
+            // o item leva a outro endereço (redireciona): a tela de chegada decide
+        }
+    }
 
     /// <summary>
     /// A função do setor à vista, sem clicar (a captura do treinamento destaca antes de agir): leva ao setor, se preciso, e abre
