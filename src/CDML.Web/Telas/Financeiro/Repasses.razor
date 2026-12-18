@@ -28,7 +28,7 @@
         }
         else if (_loteLigado)
         {
-            <Botao Tipo="principal" Icone="check" OnClick="AbrirLote" Desabilitado="@(!PodeFechar)" Dica="@(PodeFechar ? null : "Só a gestora fecha o repasse")" data-acao="abrir-lote">Fechar o mês em lote</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="AbrirLote" Desabilitado="@(!PodeFechar || MesAindaAberto is not null)" Dica="@(PodeFechar ? MesAindaAberto : "Só a gestora fecha o repasse")" data-acao="abrir-lote">Fechar o mês em lote</Botao>
         }
     </Acoes>
 </CabecalhoDaPagina>
@@ -374,6 +374,9 @@ else
     [SupplyParameterFromQuery(Name = "aba")] public string? AbaNaUrl { get; set; }
 
     private bool PodeFechar => Usuario.Pode(P.FecharRepasses);
+
+    /// <summary>v122 (A38): o mês que não terminou não fecha em lote; o botão fica desligado com a frase à vista, antes do clique.</summary>
+    private string? MesAindaAberto => CDML.Dominio.Financeiro.FechamentoDeRepasse.ImpedimentoDeData(_periodo.Inicio.Year, _periodo.Inicio.Month, Relogio.Hoje);
     private static readonly IReadOnlyList<Opcao> Visoes = [new("dia", "Dia"), new("mes", "Mês")];
     private string _visao = "dia";
     private DateOnly _dia;

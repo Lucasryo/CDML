@@ -157,8 +157,9 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
         t.Find("#repasses-mes").Change("2026-11");
         // O mês de hoje, na prévia, só tem o que já foi fechado por dia (item 18 de financeiro-repasses.md).
         Esperar(t, () => t.FindAll("[data-fechado-por-dia-no-mes]").Count == 1);
-        AbrirLote(t);
-        Texto(t.Find("[data-lote-impedido]")).Should().Be("Novembro de 2026 ainda não terminou: o repasse fecha a partir de 01/12/2026.");
+        // v122 (A38): o mês que não terminou nem abre o lote: o botão fica desligado, com a frase à vista antes do clique.
+        t.Find("[data-acao=abrir-lote]").Travado().Should().BeTrue();
+        Texto(t.Find("[data-motivo-do-botao]")).Should().Be("Novembro de 2026 ainda não terminou: o repasse fecha a partir de 01/12/2026.");
         t.FindAll("[data-acao=confirmar-lote], [data-lote-vazio]").Should().BeEmpty("a tela não oferece o que o serviço recusaria");
     }
 
@@ -192,6 +193,23 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
         var abrir = t.Find("[data-acao=abrir-lote]");
         abrir.Travado().Should().BeTrue("quem só vê não fecha: o botão diz isso no estado");
         abrir.GetAttribute("title").Should().Be("Só a gestora fecha o repasse");
+    }
+
+    /// <summary>v122 (A38): no mês que não terminou o botão nasce desligado, com a frase à vista antes do clique.</summary>
+    [Fact]
+    public void No_mes_que_nao_terminou_o_lote_fica_desligado_com_a_frase_a_vista()
+    {
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("repasses?visao=mes&mes=2026-11");
+        var t = RenderComponent<Tela>();
+        Esperar(t, () => t.FindAll("[data-estado=carregando]").Count == 0 && t.FindAll("[data-acao=abrir-lote]").Count == 1);
+
+        var abrir = t.Find("[data-acao=abrir-lote]");
+        abrir.Travado().Should().BeTrue();
+        Texto(t.Find("[data-motivo-do-botao]")).Should().Be("Novembro de 2026 ainda não terminou: o repasse fecha a partir de 01/12/2026.");
+        // Prova negativa: no mês já terminado (outubro, o que a tela abre) o botão segue ligado e sem frase.
+        var t2 = Abrir();
+        t2.Find("[data-acao=abrir-lote]").Travado().Should().BeFalse();
+        t2.FindAll("[data-motivo-do-botao]").Should().BeEmpty();
     }
 
     private sealed class SoVe : IUsuarioAtual

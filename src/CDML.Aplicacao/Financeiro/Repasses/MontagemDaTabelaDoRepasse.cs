@@ -15,14 +15,49 @@ public static class MontagemDaTabelaDoRepasse
 {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
-    /// <summary>Um tipo de atendimento do cadastro, com o código que o atendimento leva para a guia.</summary>
-    public sealed record TipoNaTabela(Guid Id, string Nome, TipoDeAgendamento Natureza, string? Codigo);
+    /// <summary>
+    /// Um tipo de atendimento do cadastro, com o código que o atendimento leva para a guia. Sem <paramref name="Id"/>: a natureza
+    /// (Consulta, Retorno, Exame, Sessão) que o cadastro não tem com esse nome, a mesma linha que Equipe › Nova regra oferece (v122, A12).
+    /// </summary>
+    public sealed record TipoNaTabela(Guid? Id, string Nome, TipoDeAgendamento Natureza, string? Codigo)
+    {
+        /// <summary>A natureza da regra: só na linha da natureza (a do cadastro vai pelo tipo).</summary>
+        public TipoDeAgendamento? SoANatureza => Id is null ? Natureza : null;
+
+        /// <summary>"tipo:{id}" ou "natureza:Consulta": o que o pedido de mudança leva de volta.</summary>
+        public string Chave => Id is { } id ? EscolhaDoProcedimento.DoTipo(id) : EscolhaDoProcedimento.DaNatureza(Natureza);
+    }
+
+    /// <summary>O nome da natureza, o mesmo de Equipe › Nova regra.</summary>
+    public static string NomeDaNatureza(TipoDeAgendamento natureza) => natureza switch
+    {
+        TipoDeAgendamento.Retorno => "Retorno",
+        TipoDeAgendamento.Exame => "Exame",
+        TipoDeAgendamento.Sessao => "Sessão",
+        _ => "Consulta",
+    };
+
+    /// <summary>
+    /// v122 (A12): as linhas da tabela são as de Equipe › Nova regra: os tipos do cadastro e as naturezas que o cadastro não tem com o
+    /// mesmo nome. Sem isso a "Consulta" (a regra por natureza) não tinha linha, e Repasses avisava "Consulta sem regra".
+    /// </summary>
+    public static IReadOnlyList<TipoNaTabela> ComAsNaturezas(IEnumerable<TipoNaTabela> doCadastro)
+    {
+        ArgumentNullException.ThrowIfNull(doCadastro);
+        var porNome = StringComparer.Create(PtBr, ignoreCase: true);
+        var tipos = doCadastro.ToList();
+        var nomes = tipos.Select(t => t.Nome.Trim()).ToHashSet(porNome);
+        return [.. tipos, .. Enum.GetValues<TipoDeAgendamento>().Where(n => !nomes.Contains(NomeDaNatureza(n))).Select(n => new TipoNaTabela(null, NomeDaNatureza(n), n, null))];
+    }
 
     /// <summary>Um pacote do catálogo: a sessão segue a regra do tipo de atendimento dela.</summary>
     public sealed record PacoteNaTabela(Guid Id, string Nome, TipoDeAgendamento Natureza, string? Codigo, Guid? TipoDeAtendimentoId);
 
-    /// <summary>A quem a regra da célula vale: o convênio, o código TUSS (guia), a origem e o tipo de atendimento (balcão).</summary>
-    public sealed record AlcanceDaCelula(Guid? ConvenioId, string? Codigo, OrigemDaRegra Origem, Guid? TipoDeAtendimentoId);
+    /// <summary>A quem a regra da célula vale: o convênio, o código TUSS (guia), a origem, o tipo de atendimento (balcão) ou a natureza.</summary>
+    public sealed record AlcanceDaCelula(Guid? ConvenioId, string? Codigo, OrigemDaRegra Origem, Guid? TipoDeAtendimentoId, TipoDeAgendamento? Natureza = null);
+
+    /// <summary>A linha da natureza não tem código TUSS: na guia, o valor vai pelo código do atendimento do cadastro.</summary>
+    private const string NaturezaSemGuia = "Na guia vale o código TUSS do atendimento: dê o valor do convênio na linha do atendimento do cadastro.";
 
     public static IReadOnlyList<LinhaDoRepasse> Montar(Guid profissionalId, IReadOnlyCollection<RegraDeRepasse> regras, IReadOnlyList<ColunaDoRepasse> colunas,
         IReadOnlyList<TipoNaTabela> tipos, IReadOnlyList<PacoteNaTabela> pacotes, DateOnly hoje)
@@ -37,7 +72,7 @@ public static class MontagemDaTabelaDoRepasse
             new(LinhaDoRepasse.Geral, "Todos os atendimentos", GrupoDeServicos.Todos, colunas.Select(c => Celula(profissionalId, regras, null, c, hoje)).ToList()),
         };
         linhas.AddRange(tipos.OrderBy(t => Grupo(t.Natureza)).ThenBy(t => t.Nome, porNome)
-            .Select(t => new LinhaDoRepasse($"tipo:{t.Id:N}", t.Nome, Grupo(t.Natureza), colunas.Select(c => Celula(profissionalId, regras, t, c, hoje)).ToList())));
+            .Select(t => new LinhaDoRepasse(t.Chave, t.Nome, Grupo(t.Natureza), colunas.Select(c => Celula(profissionalId, regras, t, c, hoje)).ToList())));
         linhas.AddRange(pacotes.OrderBy(p => p.Nome, porNome)
             .Select(p => new LinhaDoRepasse($"pacote:{p.Id:N}", p.Nome, GrupoDeServicos.Pacotes, colunas.Select(c => DoPacote(profissionalId, regras, p, tipos, c, hoje)).ToList())));
         return linhas;
@@ -54,15 +89,15 @@ public static class MontagemDaTabelaDoRepasse
     public static AlcanceDaCelula Alcance(TipoNaTabela? tipo, ColunaDoRepasse coluna)
     {
         ArgumentNullException.ThrowIfNull(coluna);
-        if (coluna.ConvenioId is null) return new(null, null, OrigemDaRegra.Particular, tipo?.Id);
-        if (!coluna.PorGuia) return new(coluna.ConvenioId, null, OrigemDaRegra.Convenio, tipo?.Id);
+        if (coluna.ConvenioId is null) return new(null, null, OrigemDaRegra.Particular, tipo?.Id, tipo?.SoANatureza);
+        if (!coluna.PorGuia) return new(coluna.ConvenioId, null, OrigemDaRegra.Convenio, tipo?.Id, tipo?.SoANatureza);
         var codigo = tipo is null ? null : Procedimento.LimparCodigo(tipo.Codigo);
         return new(coluna.ConvenioId, string.IsNullOrEmpty(codigo) ? null : codigo, OrigemDaRegra.Convenio, null);
     }
 
     /// <summary>A regra só desta célula, vigente hoje (nula: a célula segue a regra de cima).</summary>
     public static RegraDeRepasse? Propria(IEnumerable<RegraDeRepasse> regras, Guid profissionalId, AlcanceDaCelula a, DateOnly hoje) =>
-        regras.Where(r => r.VigenteEm(hoje) && r.TemOMesmoAlcance(profissionalId, a.ConvenioId, a.Codigo, a.Origem, null, a.TipoDeAtendimentoId))
+        regras.Where(r => r.VigenteEm(hoje) && r.TemOMesmoAlcance(profissionalId, a.ConvenioId, a.Codigo, a.Origem, a.Natureza, a.TipoDeAtendimentoId))
             .OrderByDescending(r => r.VigenteDe).ThenByDescending(r => r.CriadaEm).FirstOrDefault();
 
     /// <summary>A regra que o motor usaria hoje para um atendimento desta célula.</summary>
@@ -129,13 +164,14 @@ public static class MontagemDaTabelaDoRepasse
         ArgumentNullException.ThrowIfNull(regras);
         ArgumentNullException.ThrowIfNull(coluna);
         var alcance = Alcance(tipo, coluna);
+        if (tipo is { Id: null } && coluna.PorGuia) throw new RegraVioladaException(NaturezaSemGuia, "valor");
         if (tipo is not null && coluna.PorGuia && alcance.Codigo is null)
         {
             throw new RegraVioladaException("Este atendimento não tem código TUSS no cadastro: ponha o código em Serviços e preços para dar o valor no convênio.", "valor");
         }
 
         var lido = LerValor(texto, coluna.ConvenioId is null);
-        var mesmoAlcance = regras.Where(r => r.TemOMesmoAlcance(profissionalId, alcance.ConvenioId, alcance.Codigo, alcance.Origem, null, alcance.TipoDeAtendimentoId)
+        var mesmoAlcance = regras.Where(r => r.TemOMesmoAlcance(profissionalId, alcance.ConvenioId, alcance.Codigo, alcance.Origem, alcance.Natureza, alcance.TipoDeAtendimentoId)
             && r.ValeApartirDe(hoje)).ToList();
         if (mesmoAlcance.FirstOrDefault(r => r.VigenteDe > hoje) is { } futura)
         {
@@ -150,7 +186,7 @@ public static class MontagemDaTabelaDoRepasse
         atual?.Encerrar(hoje.AddDays(-1), autor, agora);
         var nova = lido is { } valor
             ? RegraDeRepasse.Criar(new DadosDaRegraDeRepasse(profissionalId, alcance.ConvenioId, alcance.Codigo, tipo?.Nome, valor.Tipo, valor.Valor,
-                coluna.PorGuia ? antes?.Base ?? BaseDoRepasse.Recebido : BaseDoRepasse.Recebido, hoje, alcance.Origem, null,
+                coluna.PorGuia ? antes?.Base ?? BaseDoRepasse.Recebido : BaseDoRepasse.Recebido, hoje, alcance.Origem, alcance.Natureza,
                 antes?.CalculoDoParticular ?? CalculoDoParticular.Liquido, alcance.TipoDeAtendimentoId), autor, agora)
             : null;
         return new(atual, nova);
@@ -159,6 +195,7 @@ public static class MontagemDaTabelaDoRepasse
     private static CelulaDoRepasse Celula(Guid profissionalId, IReadOnlyCollection<RegraDeRepasse> regras, TipoNaTabela? tipo, ColunaDoRepasse coluna, DateOnly hoje)
     {
         var alcance = Alcance(tipo, coluna);
+        if (tipo is { Id: null } && coluna.PorGuia) return Cinza(coluna, QueVale(regras, profissionalId, tipo.Natureza, null, null, coluna, hoje), NaturezaSemGuia);
         if (tipo is not null && coluna.PorGuia && alcance.Codigo is null)
         {
             return Cinza(coluna, QueVale(regras, profissionalId, tipo.Natureza, null, tipo.Id, coluna, hoje),
@@ -177,7 +214,7 @@ public static class MontagemDaTabelaDoRepasse
         ColunaDoRepasse coluna, DateOnly hoje)
     {
         if (coluna.ConvenioId is not null) return new(coluna.ConvenioId, null, null, false, null, false, "O pacote é só do particular.");
-        var sessao = tipos.FirstOrDefault(t => t.Id == p.TipoDeAtendimentoId)?.Nome;
+        var sessao = tipos.FirstOrDefault(t => t.Id is not null && t.Id == p.TipoDeAtendimentoId)?.Nome;
         return Cinza(coluna, QueVale(regras, profissionalId, p.Natureza, p.Codigo, p.TipoDeAtendimentoId, coluna, hoje),
             sessao is null ? "A sessão do pacote segue a regra do atendimento dela." : $"A sessão do pacote segue a regra de {sessao}: mude o valor na linha dela.");
     }
