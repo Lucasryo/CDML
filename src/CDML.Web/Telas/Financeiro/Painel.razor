@@ -26,7 +26,6 @@
         <p><Selo Tipo="contorno" Texto="@DataDeHoje" data-data-de-hoje /></p>
     </div>
     <div class="linha g-8">
-        <Abas Itens="AbasDoPeriodo" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="Período do painel" Seletor="true" />
         <div class="ancora acao-do-polegar">
             <Botao Tipo="principal" Icone="receber" OnClick="AbrirRegistrarAsync" data-acao="registrar-topo">Registrar recebimento</Botao>
             @if (_aberto == "registrar" && _emAberto is not null)
@@ -79,6 +78,11 @@
             <div class="inicio__pilha">
                 @* ---------- Faixa de indicadores (fio fino, sem ícone) ---------- *@
                 @* Configuração › Recursos: "Saldo em contas" desligado tira o card do saldo; os três que ficam vão numa linha (sem buraco). *@
+                @* v123 (R3-1): o período fica junto do número que ele muda ("Entrou em …"), não no cabeçalho, onde parecia mudar o
+                   "Recebido hoje" do balcão, que é sempre do dia. *@
+                <div class="inicio__periodo" data-periodo-do-painel>
+                    <Abas Itens="AbasDoPeriodo" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="Período do que entrou" Seletor="true" />
+                </div>
                 <FaixaDeIndicadores Colunas="@(_saldoEmContas ? 2 : 3)" Rotulo="Números de hoje">
                     <Indicador Rotulo="Vencido a receber" Indice="1" Chave="vencido" RotuloDoDetalhe="A receber vencido" Aberto="@(_aberto == "vencido")" AoAlternar='() => AlternarTitulosAsync("vencido", SituacaoDoTitulo.Vencido)'
                                >
@@ -90,7 +94,16 @@
                                 <span class="indicador__apoio-linha" data-pacientes-em-aberto>@($"Pacientes devem {Formato.Dinheiro(i.PacientesEmAberto)} há mais de 1 dia")</span>
                             }
                         </ApoioRico>
-                        <Detalhe>@TitulosNoPopout("A receber vencido", i.AReceberVencido, Enderecos.Receber(SituacaoDoTitulo.Vencido), true, "vencido", "vencidos")</Detalhe>
+                        <Detalhe>
+                            @TitulosNoPopout("A receber vencido", i.AReceberVencido, Enderecos.Receber(SituacaoDoTitulo.Vencido), true, "vencido", "vencidos")
+                            @if (i.ContasDePacientes > 0)
+                            {
+                                @* v123 (R3-18): a conta do paciente não vence; "Pacientes devem" leva a Em aberto, já filtrado, nunca a Vencidas. *@
+                                <hr class="popout__fio" />
+                                <p class="popout__titulo">Pacientes devem <span class="popout__total">@Formato.Dinheiro(i.PacientesEmAberto)</span></p>
+                                <a class="popout__link" href="@Enderecos.PacientesEmAbertoHaMaisDeUmDia" data-porta-pacientes>@(i.ContasDePacientes == 1 ? "Abrir a conta em aberto há mais de 1 dia" : $"Abrir as {i.ContasDePacientes} contas em aberto há mais de 1 dia")</a>
+                            }
+                        </Detalhe>
                     </Indicador>
                     <Indicador Rotulo="@RotuloDoEntrou" Indice="2" Chave="entrou" RotuloDoDetalhe="Recebido e previsto do período" Lado="baixo-esq" Aberto="@(_aberto == "entrou")" AoAlternar='() => AlternarTitulosAsync("entrou", SituacaoDoTitulo.VenceHoje)'
                                Apoio="@ApoioDoEntrou(p)">

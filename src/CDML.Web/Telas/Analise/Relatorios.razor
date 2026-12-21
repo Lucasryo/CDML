@@ -275,6 +275,17 @@
         await _opcoes.CarregarAsync(ct => Central.OpcoesAsync(ct), null, () => Relogio.Agora, ex => Log.LogError(ex, "Relatórios: leitura das opções falhou"));
         if (_opcoes.Dado is { } o && o.Disponiveis.Count > 0)
         {
+            // v123 (R3-8): a pílula "Relatórios e RDO" (sem tipo no endereço) abre no RDO, e o RDO aberto assim começa no mês;
+            // quem não tem o RDO abre no primeiro relatório dele, com o período de sempre.
+            if (TipoNaUrl is null && o.Disponiveis.Contains(TipoDeRelatorio.Rdo))
+            {
+                _pedido = _pedido with { Tipo = TipoDeRelatorio.Rdo };
+                if (DeNaUrl is null && AteNaUrl is null)
+                {
+                    var mes = new DateOnly(Relogio.Hoje.Year, Relogio.Hoje.Month, 1);
+                    _pedido = _pedido with { Inicio = mes, Fim = mes.AddMonths(1).AddDays(-1) };
+                }
+            }
             var tipo = o.Disponiveis.Contains(_pedido.Tipo) ? _pedido.Tipo : o.Disponiveis[0];
             _pedido = _pedido with { Tipo = tipo, ProfissionalId = o.SoOProprio ?? _pedido.ProfissionalId };
             await GerarAsync();

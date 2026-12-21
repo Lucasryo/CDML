@@ -19,6 +19,10 @@ public class ContasENotasDaPreviaTests : ContextoDasTelas
         pagar.Abas.Should().OnlyContain(a => a.Quantidade >= 6, "a tela precisa de umas 6 contas em cada aba");
         (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber))).Abas.Where(a => a.Aba != AbaDasContas.Vencidas).Should().OnlyContain(a => a.Quantidade >= 6, "v115: não há conta de paciente vencida; a aba Vencidas é só de convênio");
         pagar.Linhas.Should().Contain(l => l.TemNota, "a conta da NF-e 123 tem a nota importada");
+        // v123 (R3-11): na demonstração, o mesmo total nas três abas parecia contagem errada; cada aba tem o seu.
+        pagar.Abas.Select(a => a.Soma).Should().OnlyHaveUniqueItems("A vencer, Vencidas e Pagas não somam o mesmo");
+        (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber))).Abas.Where(a => a.Quantidade > 0).Select(a => a.Soma).Should().OnlyHaveUniqueItems();
+        pagar.Linhas.Should().NotContain(l => l.Quem.Contains("Exemplo", StringComparison.Ordinal), "dado fictício sem \"Exemplo\" no nome");
 
         var linha = (await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Pagar, AbaDasContas.Vencidas))).Linhas[0];
         var pago = await contas.PagarAsync(linha.ParcelaId, Guid.NewGuid());

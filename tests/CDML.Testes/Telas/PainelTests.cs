@@ -206,6 +206,8 @@ public class PainelTests : ContextoDasTelas
         var destaque = tela.Find("[data-destaque-particular] .valor--destaque").TextContent;
 
         tela.FindAll(".segmento").Select(b => b.TextContent.Trim()).Should().Equal(["Hoje", "Novembro"], "v7: abas Hoje · Mês");
+        tela.FindAll("header.painel-cab .segmento").Should().BeEmpty("v123 (R3-1): o período não fica no cabeçalho, onde parecia mudar o Recebido hoje");
+        tela.FindAll("[data-periodo-do-painel] .segmento").Should().HaveCount(2, "o período fica junto da faixa do Entrou");
         tela.FindAll(".segmento").First(b => b.TextContent.Contains("Hoje", StringComparison.Ordinal)).Click();
         Esperar(tela, () => tela.Find("[data-indicador-abre=entrou] .indicador__rotulo").TextContent == "Entrou hoje");
         tela.Find("#particular-titulo").TextContent.Should().Be("Recebido hoje");
@@ -534,12 +536,20 @@ public class PainelTests : ContextoDasTelas
 
         tela.Find("[data-vencido-apoio]").TextContent.Should().Be("de convênio e empresa, 1 título");
         tela.Find("[data-pacientes-em-aberto]").TextContent.Should().Be("Pacientes devem R$\u00a01.047,80 há mais de 1 dia");
+        // v123 (R3-18): o pop-out leva a Em aberto já filtrado, onde estão essas contas, e não a Vencidas (0 para o paciente).
+        tela.Find("[data-indicador-abre=vencido]").Click();
+        Esperar(tela, () => tela.FindAll("[data-porta-pacientes]").Count == 1);
+        tela.Find("[data-porta-pacientes]").GetAttribute("href").Should().Be("receber?periodo=mais-de-1-dia");
+        tela.Find("[data-porta-pacientes]").TextContent.Should().Be("Abrir as 2 contas em aberto há mais de 1 dia");
 
         using var ctx = new ContextoDasTelas();
         ctx.Services.AddSingleton<IPainelFinanceiro>(new PainelFixo(Calmo with { Indicadores = new(500m, 1, null, 0, 0, 0, null, 0, 0) }));
         var sem = ctx.RenderComponent<Painel>();
         Esperar(sem, () => sem.FindAll("[data-vencido-apoio]").Count == 1);
         sem.FindAll("[data-pacientes-em-aberto]").Should().BeEmpty("sem paciente em aberto, a linha não aparece (prova negativa)");
+        sem.Find("[data-indicador-abre=vencido]").Click();
+        Esperar(sem, () => sem.FindAll("[data-porta]").Count > 0);
+        sem.FindAll("[data-porta-pacientes]").Should().BeEmpty("sem paciente em aberto, o pop-out não tem a porta deles");
     }
 
     private sealed class PainelVivoQueFalha : IPainelVivo

@@ -234,7 +234,7 @@ public class RepassesEmLoteTests
 
         a.Usuario.EntrarComoFinanceiro();
         var semPermissao = await repasses().FecharEmLoteAsync(new PedidoDeFechamentoEmLote(2026, 10, Vencimento, [c.Ana]));
-        (semPermissao.Motivo, semPermissao.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só a gestora fecha o repasse e gera a conta a pagar."));
+        (semPermissao.Motivo, semPermissao.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só o perfil Gerente fecha o repasse e gera a conta a pagar."));
         (await repasses().PreverLoteAsync(2026, 10)).Prontos.Should().HaveCount(3, "ver a prévia pede só Financeiro.Ver");
 
         (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(0);

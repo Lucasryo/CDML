@@ -82,6 +82,11 @@
                 </PopOut>
             </span>
         }
+        @if (SoNoCelular is not null)
+        {
+            @* v123 (R3-9): o que só cabe nos filtros do celular (uma visão da tela que, acima de 767, fica nas abas dela). *@
+            <span class="barra-filtros__so-celular" data-so-no-celular>@SoNoCelular</span>
+        }
         @if (Encontrados is { } encontrados)
         {
             <span class="barra-filtros__conta num" role="status" data-contagem>@Contagem(encontrados)</span>
@@ -124,6 +129,8 @@
     [Parameter] public string UnidadeNoSingular { get; set; } = "item";
     /// <summary>Escreve o filtro no endereço (com replace). Desligado só onde a tela não tem endereço próprio (um pop-out).</summary>
     [Parameter] public bool NoEndereco { get; set; } = true;
+    /// <summary>v123 (R3-9): itens que aparecem só abaixo de 768, atrás de "Filtros" (acima disso ficam onde a tela os põe).</summary>
+    [Parameter] public RenderFragment? SoNoCelular { get; set; }
 
     private bool _maisAberto;
     private ElementReference _botaoMais;

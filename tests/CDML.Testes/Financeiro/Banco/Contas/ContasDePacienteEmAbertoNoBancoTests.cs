@@ -47,4 +47,29 @@ public class ContasDePacienteEmAbertoNoBancoTests
         var busca = await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.AVencer, Busca: "paciente exemplo"));
         busca.Linhas.Should().ContainSingle("a busca também acha a conta em aberto do paciente");
     }
+    /// <summary>
+    /// v123 (R3-18): "Pacientes devem … há mais de 1 dia" do Início leva a Em aberto com o filtro até anteontem (ContasSimples,
+    /// "mais-de-1-dia"). A lista que a porta abre soma o MESMO número do Início, e a conta de ontem fica de fora nos dois.
+    /// </summary>
+    [FatoComBanco]
+    public async Task A_porta_dos_pacientes_do_Inicio_abre_em_Em_aberto_a_mesma_soma_do_numero_do_Inicio()
+    {
+        await using var a = await AmbienteComBanco.CriarAsync(Hoje);
+        a.Usuario.EntrarComoGestor();
+        await a.PlanoInicialAsync();
+        var categoria = await a.CategoriaAsync("1.01");
+        var contas = a.Servico<IServicoDasContasSimples>();
+        var paciente = (await a.Servico<IServicoDeContrapartes>().CriarAsync(new DadosDaContraparte(TipoDeContraparte.Paciente, "Paciente Fictícia Antiga", null, null, null, null, null, null, null))).Valor;
+        var deOntem = (await a.Servico<IServicoDeContrapartes>().CriarAsync(new DadosDaContraparte(TipoDeContraparte.Paciente, "Paciente Fictício de Ontem", null, null, null, null, null, null, null))).Valor;
+        (await contas.CriarAsync(new ContaNova(NaturezaDoTitulo.Receber, paciente, 120m, Hoje.AddDays(-4), categoria, 1, "Atendimento fictício"))).Sucesso.Should().BeTrue();
+        (await contas.CriarAsync(new ContaNova(NaturezaDoTitulo.Receber, deOntem, 80m, Hoje.AddDays(-1), categoria, 1, "Atendimento fictício de ontem"))).Sucesso.Should().BeTrue();
+
+        var inicio = await a.Servico<CDML.Aplicacao.Financeiro.IConsultasDoFinanceiro>().ObterPainelAsync();
+        var porta = await contas.ListarAsync(new FiltroDasContas(NaturezaDoTitulo.Receber, AbaDasContas.AVencer, Ate: Hoje.AddDays(-2)));
+
+        inicio.PacientesEmAberto!.Valor.Should().Be(120m, "a conta de ontem ainda não tem mais de 1 dia");
+        porta.Linhas.Select(l => (l.Quem, l.Saldo)).Should().Equal([("Paciente Fictícia Antiga", 120m)], "a lista da porta é a do número do Início");
+        porta.Linhas.Sum(l => l.Saldo).Should().Be(inicio.PacientesEmAberto.Valor);
+        porta.Linhas.Count.Should().Be(inicio.PacientesEmAberto.Quantidade);
+    }
 }

@@ -29,21 +29,30 @@ public class AntesDaRegraTelaTests : ContextoDasTelas
         var t = RenderComponent<Repasses>();
         Esperar(t, () => t.FindAll("[data-linha-profissional]").Count == 2);
 
+        // v123 (R3-4): na linha, só o selo e uma linha curta; nenhuma frase longa nem link espremido na Situação.
         var comRegra = t.Find("[data-linha-profissional='Dra. Exemplo Antes']");
-        comRegra.QuerySelector("[data-antes-da-regra-frase]")!.TextContent.Should()
-            .Be("21 atendimentos ficam fora: são de antes de 07/12/2026, quando a regra começa a valer");
-        comRegra.QuerySelector("[data-acao=vale-desde-na-linha]")!.GetAttribute("href").Should().Contain("profissional=", "leva aos valores dela, onde o \"Vale desde\" muda");
-        comRegra.QuerySelector("[data-acao=regra-na-linha]").Should().BeNull("a regra existe: não há o que cadastrar");
-        comRegra.QuerySelector("[data-sem-regra]").Should().BeNull();
-
+        comRegra.QuerySelector("[data-motivo-curto]")!.TextContent.Should().Be("21 fora");
         var semRegra = t.Find("[data-linha-profissional='Dr. Exemplo Sem']");
-        semRegra.QuerySelector("[data-sem-regra]")!.TextContent.Should().Contain("Definir valores");
-        semRegra.QuerySelector("[data-antes-da-regra]").Should().BeNull();
+        semRegra.QuerySelector("[data-motivo-curto]")!.TextContent.Should().Be("2 sem regra · 1 sem pagamento");
+        t.FindAll("[data-profissionais] tbody :is([data-antes-da-regra-frase], [data-sem-regra], [data-sem-pagamento], .repasses__situacao a)").Should().BeEmpty("a frase inteira e os links moram no pop-out");
 
-        // v122 (R2-3): o que fica fora diz o valor e o motivo; o atendido sem pagamento tem frase própria (antes não aparecia).
-        semRegra.QuerySelector("[data-sem-regra]")!.TextContent.Should().StartWith("2 do particular sem regra, ").And.Contain("700,00");
-        semRegra.QuerySelector("[data-sem-pagamento]")!.TextContent.Should().Be("1 atendido sem pagamento: entra no mês em que o paciente pagar");
-        comRegra.QuerySelector("[data-sem-pagamento]").Should().BeNull("ela não tem atendido sem pagamento no mês");
+        // O pop-out da profissional diz a frase inteira e leva ao "Vale desde".
+        NaFila(t, () => t.Find("[data-profissional='Dra. Exemplo Antes']").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe] [data-regra]").Count == 1);
+        t.Find("[data-detalhe] [data-antes-da-regra-frase]").TextContent.Should()
+            .Be("21 atendimentos ficam fora: são de antes de 07/12/2026, quando a regra começa a valer");
+        t.Find("[data-detalhe] [data-acao=vale-desde]").GetAttribute("href").Should().Contain("profissional=", "leva aos valores dela, onde o \"Vale desde\" muda");
+        t.FindAll("[data-detalhe] [data-sem-regra], [data-detalhe] [data-sem-pagamento], [data-acao=regra-do-profissional]").Should().BeEmpty("a regra existe e ela não tem atendido sem pagamento");
+        NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button:not([data-mais-acoes])").Click());
+        Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional]").Count == 0);
+
+        // v122 (R2-3): o que fica fora diz o valor e o motivo; o atendido sem pagamento tem frase própria.
+        NaFila(t, () => t.Find("[data-profissional='Dr. Exemplo Sem']").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe] [data-regra]").Count == 1 && t.Find("[data-flutuante=repasse-do-profissional] h2").TextContent == "Dr. Exemplo Sem");
+        t.Find("[data-detalhe] [data-sem-regra]").TextContent.Trim().Should().StartWith("2 do particular sem regra, ").And.Contain("700,00");
+        t.Find("[data-detalhe] [data-sem-pagamento]").TextContent.Trim().Should().Be("1 atendido sem pagamento: entra no mês em que o paciente pagar");
+        t.Find("[data-acao=regra-do-profissional]").GetAttribute("href").Should().Contain("profissional=");
+        t.FindAll("[data-detalhe] [data-antes-da-regra]").Should().BeEmpty();
     }
 
     [Fact]
@@ -90,7 +99,9 @@ public class AntesDaRegraTelaTests : ContextoDasTelas
 
         public Task<ResultadoDaAcao> IncluirAjusteAsync(NovoAjusteDeRepasse ajuste, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
         public Task<ResultadoDaAcao> CancelarAjusteAsync(Guid ajusteId, string? motivo, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
-        public Task<PreviaDoRepasse?> DetalharAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) => Task.FromResult<PreviaDoRepasse?>(null);
+        public Task<PreviaDoRepasse?> DetalharAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) => Task.FromResult<PreviaDoRepasse?>(
+            new PreviaDoRepasse(profissionalId, profissionalId == Com ? "Dra. Exemplo Antes" : "Dr. Exemplo Sem", null, ano, mes, SituacaoDoRepasse.AFechar,
+                "Regra do particular desde 07/12/2026: 50% do recebido.", [], [], profissionalId == Com ? 90m : 0m, null, [], null));
         public Task<ResultadoDaAcao> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
         public Task<ResultadoDaAcao> EstornarAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
         public Task<IReadOnlyList<RegraDeRepasseNaLista>> RegrasAsync(bool incluirEncerradas, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RegraDeRepasseNaLista>>([]);

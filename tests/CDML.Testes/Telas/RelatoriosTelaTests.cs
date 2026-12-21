@@ -30,10 +30,32 @@ public class RelatoriosTelaTests : ContextoDasTelas
     }
 
     [Fact]
+    public void A_pilula_Relatorios_e_RDO_abre_no_RDO_do_mes()
+    {
+        // v123 (R3-8): sem tipo no endereço (a pílula da Gestão), abre no RDO e no mês corrente, do dia 1 ao último.
+        var t = RenderComponent<Tela>();
+        Esperar(t, () => t.FindAll($"[data-relatorio={TipoDeRelatorio.Rdo}]").Count == 1 && t.FindAll("[data-estado=carregando]").Count == 0);
+        t.Find($"#aba-{TipoDeRelatorio.Rdo}").GetAttribute("aria-selected").Should().Be("true");
+        t.Find("#rel-rdo-periodo-mes").GetAttribute("aria-checked").Should().Be("true", "o RDO aberto pela Gestão começa no mês");
+        var hoje = Services.GetRequiredService<CDML.Aplicacao.Portas.IRelogio>().Hoje;
+        t.Find("#rel-rdo-mes option[selected]").GetAttribute("value").Should().Be(hoje.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture));
+
+        // Prova negativa: trocar para o RDO pelo seletor, vindo de outro relatório, continua abrindo no dia de hoje.
+        NaFila(t, () => t.Find($"#aba-{TipoDeRelatorio.Atendimentos}").Click());
+        Esperar(t, () => t.FindAll($"[data-relatorio={TipoDeRelatorio.Atendimentos}]").Count == 1 && t.FindAll("[data-estado=carregando]").Count == 0);
+        NaFila(t, () => t.Find($"#aba-{TipoDeRelatorio.Rdo}").Click());
+        Esperar(t, () => t.FindAll($"[data-relatorio={TipoDeRelatorio.Rdo}]").Count == 1 && t.FindAll("[data-estado=carregando]").Count == 0);
+        t.Find("#rel-rdo-periodo-dia").GetAttribute("aria-checked").Should().Be("true");
+    }
+
+    [Fact]
     public void Periodo_invertido_marca_o_campo_e_desabilita_as_saidas()
     {
         var t = RenderComponent<Tela>();
         Esperar(t, () => t.FindAll("[data-relatorio]").Count == 1 && t.FindAll("[data-estado=carregando]").Count == 0);
+        // O RDO do mês não tem De e Até: o período invertido se prova num relatório de intervalo.
+        NaFila(t, () => t.Find($"#aba-{TipoDeRelatorio.Atendimentos}").Click());
+        Esperar(t, () => t.FindAll($"[data-relatorio={TipoDeRelatorio.Atendimentos}]").Count == 1 && t.FindAll("[data-estado=carregando]").Count == 0);
         NaFila(t, () => t.Find("#rel-ate").Change("01/01/2026"));
         Esperar(t, () => t.FindAll("#rel-ate-erro").Count == 1);
         t.Find("#rel-ate-erro").TextContent.Should().Contain("antes da inicial");

@@ -89,7 +89,7 @@ public sealed class NotasEContasSimplesTests(AmbienteDosRobos ambiente) : RoboBa
 
         s.Passo("a mesma nota de novo, e a NF-e 123 que a prévia já tem: \"Já importada\", nada a importar");
         janela = await AbrirImportarAsync(p);
-        var (xml123, _) = NotaDeCompra("123", "Distribuidora Exemplo de Materiais Ltda", hoje.AddDays(-5), [], ChaveDaNotaDaSemente, CnpjDaNotaDaSemente);
+        var (xml123, _) = NotaDeCompra("123", "Distribuidora Fictícia de Materiais Ltda", hoje.AddDays(-5), [], ChaveDaNotaDaSemente, CnpjDaNotaDaSemente);
         await EscolherArquivosAsync(janela, [arquivos[0], new FilePayload { Name = "nfe-123.xml", MimeType = "text/xml", Buffer = xml123 }]);
         var jaImportadas = janela.Locator("[data-previa-notas] [data-nota=JaImportada]");
         await Expect(jaImportadas).ToHaveCountAsync(2, new() { Timeout = 20_000 });

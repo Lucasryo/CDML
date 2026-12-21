@@ -116,13 +116,14 @@ internal static class BalcaoDaPrevia
     }
 
     /// <summary>
-    /// Rodada v84: as contas a pagar e a receber da prévia, relativas ao dia (6 em cada aba: a vencer, vencidas e pagas) e uma nota já
+    /// Rodada v84: as contas a pagar e a receber da prévia, relativas ao dia (a vencer, vencidas e pagas) e uma nota já
     /// importada (a da chave de NotasDeExemplo: reimportar o mesmo XML mostra "Já importada"). Tudo fictício.
+    /// v123 (R3-11): cada aba com o seu valor, para a demonstração não mostrar o mesmo total nas três.
     /// </summary>
     private static void SemearContasSimples(DadosEmMemoria d, DateOnly hoje, Autor autor, Guid banco, Guid despesa, Guid receita, DateTimeOffset agora)
     {
-        string[] fornecedores = ["Distribuidora Exemplo de Materiais Ltda", "Laboratório Exemplo de Análises", "Energia Fictícia S.A.", "Limpeza Exemplo ME",
-            "Aluguel Exemplo Imóveis", "Internet Fictícia Telecom"];
+        string[] fornecedores = ["Distribuidora Fictícia de Materiais Ltda", "Laboratório Fictício de Análises", "Energia Fictícia S.A.", "Limpeza Fictícia ME",
+            "Aluguel Fictício Imóveis", "Internet Fictícia Telecom"];
         var pagadores = d.Ler<Contraparte>().Where(c => c.Tipo == TipoDeContraparte.Paciente).OrderBy(c => c.Nome).Take(6).Select(c => c.Id).ToList();
         var pix = d.Ler<FormaDePagamento>().First(f => f.Tipo == TipoDeFormaDePagamento.Pix).Id;
         var fornecedorIds = fornecedores.Select(n => d.Por(Contraparte.Criar(TipoDeContraparte.Fornecedor, n, null, agora)).Id).ToList();
@@ -135,9 +136,8 @@ internal static class BalcaoDaPrevia
                          (NaturezaDoTitulo.Receber, pagadores.Count > 0 ? pagadores[i % pagadores.Count] : fornecedorIds[i], receita, "Consulta particular"),
                      })
             {
-                var valor = 90m + (i * 47.5m);
-                // A vencer (daqui a 2 a 12 dias), vencida (2 a 12 dias atrás) e paga (vencida e paga ontem).
-                foreach (var (dias, paga) in new[] { (2 + (i * 2), false), (-(2 + (i * 2)), false), (-(3 + i), true) })
+                // A vencer (daqui a 2 a 12 dias), vencida (2 a 12 dias atrás) e paga (vencida e paga ontem), cada uma com o seu valor.
+                foreach (var (dias, paga, valor) in new[] { (2 + (i * 2), false, 90m + (i * 47.5m)), (-(2 + (i * 2)), false, 70m + (i * 32.5m)), (-(3 + i), true, 120m + (i * 55m)) })
                 {
                     var venc = hoje.AddDays(dias);
                     var t = d.Por(Titulo.Criar(natureza, quem, natureza == NaturezaDoTitulo.Pagar ? $"{nome} · fatura" : nome, (1000 + (i * 10) + dias).ToString(CultureInfo.InvariantCulture),

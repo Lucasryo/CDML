@@ -47,6 +47,9 @@ public class MetasDaClinicaTelaTests : ContextoDasTelas
 
         // Sem meta: a recomendação pede a meta, e nenhuma linha inventa situação.
         t.Find("[data-recomendacao]").GetAttribute("data-recomendacao").Should().Be("sem-meta");
+        t.FindAll("[data-recomendacao] [data-acao=recomendacao]").Should().BeEmpty("v123 (R3-6): Definir metas é o botão do cabeçalho, uma porta só");
+        t.FindAll("[data-recomendacao] [data-aviso-acoes]").Should().BeEmpty("sem ação, o aviso não leva a faixa de ações vazia (buraco embaixo da frase)");
+        t.FindAll("[data-acao=definir-metas]").Should().HaveCount(1);
         t.FindAll("tr[data-indicador] [data-meta]").Should().OnlyContain(c => c.TextContent == "Sem meta");
 
         // A visão é uma aba da porta que já existe (nada novo no menu).

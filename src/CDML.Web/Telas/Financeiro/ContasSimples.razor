@@ -22,7 +22,7 @@
 <Abas Itens="AbasNaTela" Ativa="@_aba.ToString()" AtivaChanged="TrocarAbaAsync" Rotulo="@(Pagar ? "Contas a pagar" : "Contas a receber")" />
 <BarraDeFiltros @ref="_barra" Id="cs" Rotulo="Filtros das contas" RotuloDaBusca="@(Pagar ? "Credor, descrição ou nota" : "Quem paga, descrição ou nota")" BuscaLarga="true"
                 Definicoes="Definicoes" Estado="_filtros" EstadoChanged="FiltrarAsync" NoEndereco="false"
-                Encontrados="@_leitura.Dado?.Linhas.Count" Total="@_leitura.Dado?.TotalDeLinhas" Unidade="contas" UnidadeNoSingular="conta" />
+                Encontrados="@_leitura.Dado?.Linhas.Count" Total="@_leitura.Dado?.TotalDeLinhas" Unidade="contas" UnidadeNoSingular="conta" SoNoCelular="FiltrosDoCelular" />
 
 @if (_pedirEscolha)
 {
@@ -211,6 +211,9 @@
     /// </summary>
     [Parameter] public RenderFragment? NoLugar { get; set; }
 
+    /// <summary>v123 (R3-9): o que quem hospeda põe atrás de "Filtros" no celular (Contas a receber: "Por convênio").</summary>
+    [Parameter] public RenderFragment? FiltrosDoCelular { get; set; }
+
     /// <summary>A pessoa abriu ou fechou um detalhe: quem hospeda descarta o passo que estava no lugar.</summary>
     [Parameter] public EventCallback AoAbrirOutraConta { get; set; }
 
@@ -250,8 +253,14 @@
 
     private const string Periodo = "periodo", Categoria = "categoria";
 
-    private static readonly IReadOnlyList<Opcao> Periodos =
+    private static readonly IReadOnlyList<Opcao> PeriodosDasContas =
         [new("hoje", "Vence hoje"), new("este-mes", "Este mês"), new("proximo-mes", "Próximo mês"), new("mes-passado", "Mês passado"), new("30-dias", "Próximos 30 dias")];
+
+    /// <summary>v123 (R3-18): em Receber, o filtro da porta "Pacientes devem" do Início: em Em aberto, só a conta do paciente fica com a
+    /// data de antes de ontem (as outras já estão em Vencidas), a mesma regra do número do Início.</summary>
+    public const string PacientesHaMaisDeUmDia = "mais-de-1-dia";
+
+    private IReadOnlyList<Opcao> Periodos => Pagar ? PeriodosDasContas : [.. PeriodosDasContas, new(PacientesHaMaisDeUmDia, "Em aberto há mais de 1 dia")];
 
     private IReadOnlyList<DefinicaoDeFiltro> Definicoes =>
     [
@@ -390,6 +399,7 @@
             "proximo-mes" => (mes.AddMonths(1), mes.AddMonths(2).AddDays(-1)),
             "mes-passado" => (mes.AddMonths(-1), mes.AddDays(-1)),
             "30-dias" => (hoje, hoje.AddDays(30)),
+            PacientesHaMaisDeUmDia when !Pagar => (null, hoje.AddDays(-2)),
             _ => (null, null),
         };
     }
