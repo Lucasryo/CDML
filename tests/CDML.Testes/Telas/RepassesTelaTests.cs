@@ -55,7 +55,7 @@ public class RepassesTelaTests : ContextoDasTelas
             "Repasse de outubro de 2026 R$14.746,683 profissionais",
             "A fechar R$12.056,682 profissionais",
             "Fechado, a pagar R$2.690,00vence em 20/11/2026",
-            "Fica para o próximo R$2.940,5014 guias ainda não pagas pelo convênio");
+            "Fica para o próximo R$2.940,5014 de convênio ainda não pagos");
         t.FindAll("[data-linha-profissional]").Select(Texto).Should().Equal(
             "RMDr. Rafael Moura 93 R$810,00 R$6.101,68 R$6.911,68 A fechar",
             "HPDra. Helena Prado 67 R$630,00 R$4.515,00 R$5.145,00 A fechar",
@@ -151,7 +151,7 @@ public class RepassesTelaTests : ContextoDasTelas
         t.Find("[data-pronto]").TextContent.Should().Contain("com vencimento em 25/11/2026", "o passo Pronto do fechamento guiado mostra a conta gerada");
         t.FindAll("[data-acao=fechar-repasse]").Should().BeEmpty();
         Linha(t, "Dr. Rafael Moura").Should().Contain("Fechado");
-        t.FindAll(".indicador").Select(Texto).Should().Contain(["A fechar R$5.145,001 profissional", "Fechado, a pagar R$9.601,68vence em 20/11/2026", "Fica para o próximo R$0,000 guias ainda não pagas pelo convênio"]);
+        t.FindAll(".indicador").Select(Texto).Should().Contain(["A fechar R$5.145,001 profissional", "Fechado, a pagar R$9.601,68vence em 20/11/2026", "Fica para o próximo R$0,00nada de convênio a receber"]);
         Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto == "Repasse fechado. A conta a pagar foi gerada.");
     }
 

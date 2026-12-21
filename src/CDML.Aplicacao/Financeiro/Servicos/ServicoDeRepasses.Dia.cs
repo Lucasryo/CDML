@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Financeiro.Repasses;
 using CDML.Dominio.Faturamento;
 using CDML.Dominio.Financeiro;
 using CDML.Dominio.Recepcao;
@@ -31,7 +32,9 @@ public sealed partial class ServicoDeRepasses
         var linhas = new List<ProfissionalNoDia>();
         foreach (var p in profissionais)
         {
-            var calculo = await CalcularDoDiaAsync(p.Id, dia, regras.Where(r => r.ProfissionalId == p.Id).ToList(), ct).ConfigureAwait(false);
+            var dele = regras.Where(r => r.ProfissionalId == p.Id).ToList();
+            var calculo = await CalcularDoDiaAsync(p.Id, dia, dele, ct).ConfigureAwait(false);
+            var comecaEm = FrasesDoQueFicaFora.ComecaEm(dele);
             var (fechado, quantos) = fechados.GetValueOrDefault(p.Id);
             if (calculo.Producao.Count == 0 && calculo.ParticularDeFora.Count == 0 && quantos == 0)
             {
@@ -43,7 +46,7 @@ public sealed partial class ServicoDeRepasses
             {
                 // v122 (R2-4): "Fechado" e "A fechar" também dizem o atendido do dia que ficou de fora (sem pagamento, sem regra).
                 Motivo = calculo.Total > 0 && desativados.ContainsKey(p.Id) ? "cadastro para pagamento desativado"
-                    : semValor ? PorQueSemValor(calculo) : calculo.ParticularDeFora.Count > 0 ? PorQueFicaFora(calculo) : null,
+                    : semValor ? PorQueSemValor(calculo, comecaEm) : calculo.ParticularDeFora.Count > 0 ? FrasesDoQueFicaFora.Curta(calculo.ParticularDeFora, comecaEm) : null,
                 MotivoPrincipal = semValor && calculo.ParticularDeFora.Count > 0 ? calculo.ParticularDeFora.Min(x => x.Motivo) : null,
             });
         }
@@ -72,7 +75,7 @@ public sealed partial class ServicoDeRepasses
             ?? (calculo.Total > 0 ? await CadastroDesativadoAsync(profissional, ct).ConfigureAwait(false) : calculo.Total < 0 ? FraseDiaNegativo : fechamentos.Count > 0 ? FraseTudoFechadoNoDia : FraseNadaAFecharNoDia);
         var categorias = await CategoriasParaPagarAsync(ct).ConfigureAwait(false);
         return new PreviaDoDia(profissional.Id, profissional.Nome, null, dia, RegraEmFrase(regras, convenios, dia, $"em {dia:dd/MM/yyyy}"),
-            calculo.Producao.OrderBy(l => l.Data).ThenBy(l => l.Detalhe, StringComparer.Ordinal).ToList(), calculo.Total, ParticularDeFora(calculo.ParticularDeFora, "dia", profissional.Nome),
+            calculo.Producao.OrderBy(l => l.Data).ThenBy(l => l.Detalhe, StringComparer.Ordinal).ToList(), calculo.Total, ParticularDeFora(calculo.ParticularDeFora, "dia", profissional.Nome, FrasesDoQueFicaFora.ComecaEm(regras)),
             impedimento, categorias, fechamentos, Estornados(doDia))
         {
             Correcoes = ajustes.Select(a => new CorrecaoDoDia(a.Id, a.ChaveDaLinha ?? string.Empty, a.ChaveDeOrigem, a.Valor, a.Motivo, a.CriadoPorNome, a.CriadoEm)).ToList(),
@@ -224,27 +227,20 @@ public sealed partial class ServicoDeRepasses
         return [.. doBalcao, .. semPagamento, .. sessoes.Where(s => s.PacotePago).Select(s => s.ProfissionalId)];
     }
 
-    /// <summary>Por que o dia de um profissional está sem valor, curto, para a linha da lista.</summary>
-    private static string PorQueSemValor(CalculoDeRepasse calculo)
+    /// <summary>
+    /// Por que o dia de um profissional está sem valor, curto, para a linha da lista. v123 (R3-15): o que fica fora vem de
+    /// <see cref="FrasesDoQueFicaFora"/>, a mesma frase do Mês ("antes de 17/12, quando a regra começa", não "sem regra").
+    /// </summary>
+    private static string PorQueSemValor(CalculoDeRepasse calculo, DateOnly? comecaEm)
     {
         if (calculo.Total < 0)
         {
             return "estorno maior que o recebido";
         }
 
-        var motivos = PorQueFicaFora(calculo);
+        var motivos = FrasesDoQueFicaFora.Curta(calculo.ParticularDeFora, comecaEm);
         return motivos.Length == 0 ? "o repasse calculado é zero" : motivos;
     }
-
-    /// <summary>O que ficou de fora do dia, por motivo, curto: "1 sem regra de repasse · 1 sem pagamento no balcão".</summary>
-    private static string PorQueFicaFora(CalculoDeRepasse calculo) =>
-        string.Join(" · ", calculo.ParticularDeFora.GroupBy(x => x.Motivo).OrderBy(g => g.Key).Select(g => g.Key switch
-        {
-            MotivoDoParticularDeFora.SemRegra => $"{Atendimentos(g)} sem regra de repasse",
-            MotivoDoParticularDeFora.AguardandoPagamento => $"{Atendimentos(g)} sem pagamento no balcão",
-            MotivoDoParticularDeFora.AguardandoAtendimento => $"{Atendimentos(g)} {Plural.Palavra(Atendimentos(g), "pago", "pagos")} sem atendimento",
-            _ => $"{Atendimentos(g)} no repasse de outro profissional",
-        }));
 
     /// <summary>Atendimentos (particular, um por atendimento) e sessões que entram: a mesma contagem da lista do mês.</summary>
     private static int Atendimentos(IReadOnlyList<LinhaDaProducao> producao) =>

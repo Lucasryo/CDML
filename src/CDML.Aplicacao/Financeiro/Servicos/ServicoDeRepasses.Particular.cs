@@ -1,3 +1,4 @@
+using CDML.Aplicacao.Analise.Relatorios;
 using CDML.Aplicacao.Financeiro.Repasses;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Consultorio;
@@ -144,8 +145,10 @@ public sealed partial class ServicoDeRepasses
         var atendidosSemDinheiro = await Dados.ListarAsync(
             Dados.Ler<Agendamento>().Where(a => a.ProfissionalId == profissionalId && a.ConvenioId == null && a.Data >= inicio && a.Data <= fim
                 && (a.Situacao == SituacaoDoAgendamento.Atendido || a.AtendidoEm != null)
-                && !Dados.Ler<RecebimentoNoBalcao>().Any(r => r.AgendamentoId == a.Id && r.EstornadoEm == null))
-            .Select(a => new { a.Id, a.PacienteId, a.Data }), ct).ConfigureAwait(false);
+                && !Dados.Ler<RecebimentoNoBalcao>().Any(r => r.AgendamentoId == a.Id && r.EstornadoEm == null)), ct).ConfigureAwait(false);
+        // v123 (R3-16): o que falta receber de cada um é o "A receber" do RDO (a mesma regra de preço, num lugar só).
+        var aReceber = (await PrevisaoDosHorarios.DaAgendaAsync(Dados, Hoje, atendidosSemDinheiro, ct).ConfigureAwait(false))
+            .ToDictionary(h => h.AgendamentoId, h => h.AReceber);
 
         var agendamentos = recebimentos.Select(r => r.AgendamentoId).Distinct().ToList();
         // v100: o primeiro recebimento vivo da conta do atendimento (também os já repassados e os fora da janela): os seguintes são
@@ -252,7 +255,7 @@ public sealed partial class ServicoDeRepasses
                 r.Valor, r.Desconto, itens, r.DoExtra ? repetido : primeiros.TryGetValue(r.AgendamentoId, out var primeiro) && primeiro != r.Id, r.TabelaDoConvenioId) { ItensJaRepassados = jaRepassados, DoExtra = r.DoExtra });
         }
 
-        deFora.AddRange(atendidosSemDinheiro.Select(a => new ParticularForaDoRepasse(a.Id, Paciente(a.PacienteId), a.Data, 0m, MotivoDoParticularDeFora.AguardandoPagamento, null)));
+        deFora.AddRange(atendidosSemDinheiro.Select(a => new ParticularForaDoRepasse(a.Id, Paciente(a.PacienteId), a.Data, aReceber.GetValueOrDefault(a.Id), MotivoDoParticularDeFora.AguardandoPagamento, null)));
         return (producao, deFora, deOutros);
     }
 

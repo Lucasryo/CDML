@@ -1,5 +1,6 @@
 using System.Globalization;
 using CDML.Aplicacao.Financeiro.Dados;
+using CDML.Aplicacao.Financeiro.Repasses;
 using CDML.Aplicacao.Portas;
 using CDML.Dominio.Cadastros;
 using CDML.Dominio.Faturamento;
@@ -234,14 +235,21 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
         var porRegistro = guias.ToLookup(Registro);
         var linhas = new List<ProfissionalNoRepasse>();
         decimal aFechar = 0, fica = 0;
-        int profissionaisAFechar = 0, guiasQueFicam = 0, guiasSemRegra = 0;
+        int profissionaisAFechar = 0, guiasQueFicam = 0, guiasSemRegra = 0, convenioAReceber = 0;
         var desativados = await ComCadastroDesativadoAsync(profissionais.Select(p => p.Id).ToList(), ct).ConfigureAwait(false);
+        var semGuia = await ConvenioSemGuiaFaturadaAsync(inicio, fim, ct).ConfigureAwait(false);
         foreach (var p in profissionais)
         {
             var fechadoNoDia = porDia.GetValueOrDefault(p.Id);
+            var (aCaminho, valorACaminho) = semGuia.GetValueOrDefault(p.Id);
+            convenioAReceber += aCaminho;
+            fica += valorACaminho;
             if (fechamentos.FirstOrDefault(f => f.ProfissionalId == p.Id) is { } fechado)
             {
-                linhas.Add(new ProfissionalNoRepasse(p.Id, p.Nome, null, fechado.Total, SituacaoDoRepasse.Fechado, 0) { FechadoNoDia = fechadoNoDia });
+                linhas.Add(new ProfissionalNoRepasse(p.Id, p.Nome, null, fechado.Total, SituacaoDoRepasse.Fechado, 0)
+                {
+                    FechadoNoDia = fechadoNoDia, ConvenioAReceber = aCaminho, ValorConvenioAReceber = valorACaminho,
+                });
                 continue;
             }
 
@@ -249,7 +257,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             var (calculo, _) = await CalcularTudoAsync(p, ano, mes, regras.Where(r => r.ProfissionalId == p.Id).ToList(), porRegistro[Registro(p)], ct).ConfigureAwait(false);
             // R2-3: o particular de fora de outro mês não põe o profissional na lista do mês (a linha ficaria sem frase).
             var doParticular = calculo.ParticularDeFora.Where(x => x.Data >= inicio && x.Data <= fim).ToList();
-            if (calculo.Linhas.Count == 0 && calculo.DeFora.Count == 0 && calculo.Producao.Count == 0 && doParticular.Count == 0 && fechadoNoDia == 0)
+            if (calculo.Linhas.Count == 0 && calculo.DeFora.Count == 0 && calculo.Producao.Count == 0 && doParticular.Count == 0 && fechadoNoDia == 0 && aCaminho == 0)
             {
                 continue;
             }
@@ -259,6 +267,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             var esperam = calculo.DeFora.Where(g => g.Motivo != MotivoDeFicarDeFora.SemRegra).ToList();
             guiasSemRegra += semRegra;
             guiasQueFicam += esperam.Count;
+            convenioAReceber += esperam.Count;
             fica += esperam.Sum(g => g.ValorDaGuia);
             if (calculo.Total > 0)
             {
@@ -272,8 +281,8 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             // não entra nunca neste mês e aparecia todo mês ("9 de antes de 01/12" em dezembro, que nenhum atendimento de dezembro é).
             var semRegraDoParticular = DoMes(doParticular, MotivoDoParticularDeFora.SemRegra);
             var semPagamento = DoMes(doParticular, MotivoDoParticularDeFora.AguardandoPagamento);
-            var comecaEm = regras.Where(r => r.ProfissionalId == p.Id && r.Origem != OrigemDaRegra.Convenio).Select(r => (DateOnly?)r.VigenteDe).Min();
-            var antesDaRegra = comecaEm is { } desde ? semRegraDoParticular.Where(x => x.Data < desde).ToList() : [];
+            var comecaEm = FrasesDoQueFicaFora.ComecaEm(regras.Where(r => r.ProfissionalId == p.Id));
+            var antesDaRegra = semRegraDoParticular.Where(x => FrasesDoQueFicaFora.AntesDaRegra(x, comecaEm)).ToList();
             var antes = antesDaRegra.Count;
             var particularSemRegra = semRegraDoParticular.Count - antes;
             guiasSemRegra += particularSemRegra;
@@ -287,6 +296,9 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
                 ValorSemRegra = semRegraDoConvenio.Sum(g => g.ValorDaGuia) + semRegraDoParticular.Where(x => !antesDaRegra.Contains(x)).Sum(x => x.Valor),
                 ValorAntesDaRegra = antesDaRegra.Sum(x => x.Valor),
                 SemPagamento = semPagamento.Count,
+                ValorSemPagamento = semPagamento.Sum(x => x.Valor),
+                ConvenioAReceber = esperam.Count + aCaminho,
+                ValorConvenioAReceber = esperam.Sum(g => g.ValorDaGuia) + valorACaminho,
                 CadastroDesativado = calculo.Total > 0 && desativados.ContainsKey(p.Id),
                 DoParticular = calculo.TotalDoParticular,
                 DoConvenio = calculo.TotalDoConvenio,
@@ -312,6 +324,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             linhas.OrderBy(l => l.Situacao == SituacaoDoRepasse.SemValor).ThenBy(l => l.Nome, StringComparer.Create(PtBr, ignoreCase: true)).ToList())
         {
             FechadoPorDia = fechadoPorDia,
+            ConvenioAReceber = convenioAReceber,
         };
     }
 
@@ -370,7 +383,7 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
             Producao = calculo.Producao.OrderBy(l => l.Data).ThenBy(l => l.Detalhe, StringComparer.Ordinal).ToList(),
             Guias = calculo.Linhas,
             TotalDoConvenio = calculo.TotalDoConvenio,
-            ParticularDeFora = ParticularDeFora(calculo.ParticularDeFora, "mês", profissional.Nome),
+            ParticularDeFora = ParticularDeFora(calculo.ParticularDeFora, "mês", profissional.Nome, FrasesDoQueFicaFora.ComecaEm(regras)),
             Ajustes = ajustes.Select(a => new AjusteNaTela(a.Id, a.Valor, a.Motivo, a.CriadoPorNome, a.CriadoEm)).ToList(),
             FechadosNoDia = fechadosNoDia,
             Convenios = convenios,
@@ -726,14 +739,21 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
 
     /// <param name="periodo">"mês" ou "dia": quando entra o que espera o pagamento ou o atendimento.</param>
     /// <param name="nome">O profissional do cálculo: para quem passa o que está no repasse de outro.</param>
-    private static List<ForaDoRepasse> ParticularDeFora(IReadOnlyList<ParticularForaDoRepasse> deFora, string periodo, string nome) =>
-        deFora.Where(g => g.Motivo != MotivoDoParticularDeFora.EmRepasseDeOutro).GroupBy(g => g.Motivo).OrderBy(g => g.Key).Select(g =>
+    /// <param name="comecaEm">v123 (R3-15): o 1º dia da regra do particular; o sem regra de antes dele é dito como tal, como na linha.</param>
+    private static List<ForaDoRepasse> ParticularDeFora(IReadOnlyList<ParticularForaDoRepasse> deFora, string periodo, string nome, DateOnly? comecaEm) =>
+        deFora.Where(g => g.Motivo != MotivoDoParticularDeFora.EmRepasseDeOutro).GroupBy(g => (g.Motivo, Antes: FrasesDoQueFicaFora.AntesDaRegra(g, comecaEm)))
+            .OrderBy(g => g.Key.Motivo).ThenByDescending(g => g.Key.Antes).Select(g =>
         {
             var n = Atendimentos(g);
             var valor = g.Sum(x => x.Valor);
             var atendimentos = Plural.Contagem(n, "atendimento particular", "atendimentos particulares");
-            var frase = g.Key switch
+            var frase = g.Key.Motivo switch
             {
+                // v123 (R3-15): o mesmo motivo da linha do Dia e do Mês, com a saída (mudar o "Vale desde", não cadastrar regra).
+                MotivoDoParticularDeFora.SemRegra when g.Key.Antes =>
+                    $"{atendimentos} ({Moeda(valor)}, {Periodo(g.Select(x => x.Data))}) de antes de {comecaEm!.Value:dd/MM/yyyy}, quando a regra começa. " +
+                    $"Para {Plural.Palavra(n, "ele entrar", "eles entrarem")}, a regra precisa valer desde {g.Min(x => x.Data):dd/MM/yyyy}: " +
+                    "mude o \"Vale desde\" em Repasses › Valores do repasse.",
                 // Teste de uso do Master (01/12/2026): a regra vale pela DATA DO ATENDIMENTO, e o mês também traz o particular pago e
                 // ainda não repassado de meses antes. Sem dizer isso, "20 sem regra" parecia erro com a regra de 01/12 vigente.
                 MotivoDoParticularDeFora.SemRegra =>
@@ -741,11 +761,12 @@ public sealed partial class ServicoDeRepasses(IDadosDoFinanceiro dados, IUsuario
                     $"{string.Join(", ", g.Select(x => x.ItemSemRegra).Where(p => p is not null).Distinct().Take(3))}. " +
                     $"Para {Plural.Palavra(n, "ele entrar", "eles entrarem")}, a regra precisa valer desde {g.Min(x => x.Data):dd/MM/yyyy}: " +
                     "mude o \"Vale desde\" em Repasses › Valores do repasse.",
+                // v123 (R3-16): com o que falta receber (o "A receber" do RDO): o leigo ia ao RDO perguntar quanto.
                 MotivoDoParticularDeFora.AguardandoPagamento =>
-                    $"{atendimentos} {Plural.Palavra(n, "atendido", "atendidos")} sem pagamento no balcão. {Plural.Palavra(n, "Entra", "Entram")} no {periodo} em que o paciente pagar.",
+                    $"{atendimentos} {Plural.Palavra(n, "atendido", "atendidos")} sem pagamento no balcão{(valor > 0 ? $" ({Moeda(valor)})" : null)}. {Plural.Palavra(n, "Entra", "Entram")} no {periodo} em que o paciente pagar.",
                 _ => $"{Moeda(valor)} em {atendimentos} {Plural.Palavra(n, "pago", "pagos")} antes, ainda sem atendimento. {Plural.Palavra(n, "Entra", "Entram")} no {periodo} do atendimento.",
             };
-            return new ForaDoRepasse(MotivoDeFicarDeFora.SemRegra, n, valor, frase) { DoParticular = true, MotivoDoParticular = g.Key };
+            return new ForaDoRepasse(MotivoDeFicarDeFora.SemRegra, n, valor, frase) { DoParticular = true, MotivoDoParticular = g.Key.Motivo };
         }).Concat(deFora.Where(g => g.Motivo == MotivoDoParticularDeFora.EmRepasseDeOutro).OrderBy(g => g.Data).ThenBy(g => g.Paciente, StringComparer.Ordinal).Select(g =>
             // Um aviso por atendimento: a pessoa precisa saber qual é, para saber que fechamento reabrir.
             new ForaDoRepasse(MotivoDeFicarDeFora.SemRegra, 1, g.Valor,

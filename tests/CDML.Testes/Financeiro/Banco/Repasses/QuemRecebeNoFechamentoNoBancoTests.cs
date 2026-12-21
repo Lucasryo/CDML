@@ -114,7 +114,7 @@ public class QuemRecebeNoFechamentoNoBancoTests
         doDia.Single(p => p.ProfissionalId == c.SemRegra).Should().BeEquivalentTo(
             new { Motivo = "1 sem regra de repasse", MotivoPrincipal = (MotivoDoParticularDeFora?)MotivoDoParticularDeFora.SemRegra });
         doDia.Single(p => p.ProfissionalId == c.Medica).Should().BeEquivalentTo(
-            new { Motivo = "1 sem pagamento no balcão", MotivoPrincipal = (MotivoDoParticularDeFora?)MotivoDoParticularDeFora.AguardandoPagamento });
+            new { Motivo = $"1 sem pagamento no balcão ({Dinheiro.Formatar(350m)})", MotivoPrincipal = (MotivoDoParticularDeFora?)MotivoDoParticularDeFora.AguardandoPagamento });
 
         c.A.Relogio.Hoje = new DateOnly(2026, 12, 1);
         var doMes = (await c.Repasses.ResumirAsync(2026, 11)).Profissionais.Single(p => p.ProfissionalId == c.SemRegra);

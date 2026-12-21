@@ -153,8 +153,12 @@ public class RepassesTests
             GuiasSemRegra = 1,
             GuiasSemProfissionalCadastrado = 1,
         });
+        // v123 (R3-14): o exame que espera o convênio pagar (R$ 80,00) é dito na linha, como "de convênio ainda não pago".
         resumo.Profissionais.Should().Equal(
-            new ProfissionalNoRepasse(c.Profissional, "Dra. Exemplo Repasse", null, 154m, SituacaoDoRepasse.AFechar, 0) { DoConvenio = 154m, Atendimentos = 2 },
+            new ProfissionalNoRepasse(c.Profissional, "Dra. Exemplo Repasse", null, 154m, SituacaoDoRepasse.AFechar, 0)
+            {
+                DoConvenio = 154m, Atendimentos = 2, ConvenioAReceber = 1, ValorConvenioAReceber = 80m,
+            },
             new ProfissionalNoRepasse(c.OutroProfissional, "Dr. Exemplo Sem Regra", null, 0m, SituacaoDoRepasse.SemValor, 1) { SemRegraDoConvenio = 1, ValorSemRegra = 150m });
 
         var previa = await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 10);

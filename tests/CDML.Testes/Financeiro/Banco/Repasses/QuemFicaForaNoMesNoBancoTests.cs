@@ -43,7 +43,7 @@ public class QuemFicaForaNoMesNoBancoTests
 
         var medica = (await c.Repasses.ResumirDiaAsync(Hoje)).Profissionais.Single(p => p.ProfissionalId == c.Medica);
 
-        (medica.Situacao, medica.Motivo).Should().Be((SituacaoDoRepasse.Fechado, "1 sem pagamento no balcão"));
+        (medica.Situacao, medica.Motivo).Should().Be((SituacaoDoRepasse.Fechado, $"1 sem pagamento no balcão ({Dinheiro.Formatar(350m)})"));
         medica.MotivoPrincipal.Should().BeNull("só o dia inteiro sem valor junta os profissionais por motivo");
     }
 }

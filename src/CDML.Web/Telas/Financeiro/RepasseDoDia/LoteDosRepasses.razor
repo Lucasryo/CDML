@@ -69,7 +69,7 @@
                                         @foreach (var p in l.Prontos)
                                         {
                                             <tr @key="p.ProfissionalId" data-lote-pronto="@p.Nome">
-                                                <td><span class="pessoa"><span class="iniciais" aria-hidden="true">@CDML.Web.Design.TitulosDoPopout.Iniciais(p.Nome)</span><Celula Sub="@AvisosNoLote(p)"><span class="forte" data-lote-avisos="@p.Avisos.Count">@p.Nome</span></Celula></span></td>
+                                                <td class="quebra"><span class="pessoa"><span class="iniciais" aria-hidden="true">@CDML.Web.Design.TitulosDoPopout.Iniciais(p.Nome)</span><Celula Sub="@AvisosNoLote(p)"><span class="forte" data-lote-avisos="@p.Avisos.Count">@p.Nome</span></Celula></span></td>
                                                 <td class="num" data-rotulo="Atendimentos">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
                                                 @if (MostrarConvenio) {<td class="num" data-rotulo="Particular"><Valor Quantia="p.DoParticular" /></td>}
                                                 @(MostrarConvenio ? Convenio(p.DoConvenio) : null)
@@ -224,7 +224,7 @@
         _ => "Falta a categoria",
     };
 
-    /// <summary>Os avisos da conferência (issue #10) embaixo do nome: entram no lote, mas a pessoa lê antes.</summary>
+    /// <summary>Os avisos da conferência (issue #10) embaixo do nome: entram no lote, mas a pessoa lê antes. v123 (R3-17): a célula quebra, o aviso sai inteiro.</summary>
     internal static string? AvisosNoLote(RepasseProntoNoLote p) => p.Avisos.Count == 0 ? null : "Atenção: " + string.Join(" ", p.Avisos);
 
     internal static string TipoDeFora(MotivoDeFicarForaDoLote m) => m switch

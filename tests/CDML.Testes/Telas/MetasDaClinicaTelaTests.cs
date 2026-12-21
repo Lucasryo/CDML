@@ -6,7 +6,9 @@ using CDML.Aplicacao.Portas;
 using CDML.Web.Moldura;
 using CDML.Web.Telas.Analise;
 using FluentAssertions;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CDML.Testes.Telas;
 
@@ -23,6 +25,40 @@ public class MetasDaClinicaTelaTests : ContextoDasTelas
         public Guid? Id { get; } = Guid.NewGuid();
         public string Nome => "Camila Financeiro Fictícia";
         public bool Pode(string permissao) => permissao == PermissoesDoFinanceiro.Ver;
+    }
+
+    /// <summary>As metas que ainda não chegaram: conta quantas vezes a tela pediu e só responde quando o teste mandar.</summary>
+    private sealed class MetasQueDemoram : IMetasDaClinica
+    {
+        public TaskCompletionSource<PainelDasMetas> Resposta { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Pedidos { get; private set; }
+        public Task<PainelDasMetas> PainelAsync(Guid? profissionalId = null, CancellationToken ct = default) { Pedidos++; return Resposta.Task; }
+        public Task<Resultado> DefinirAsync(MetaInformada pedido, CancellationToken ct = default) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task A_pilula_acende_no_clique_com_o_carregando_e_as_metas_sao_lidas_depois()
+    {
+        // v123, R3-5: as metas levam de 1,2 s a 1,8 s; nesse tempo a tela já está desenhada, com "Metas" acesa e o carregando.
+        var lentas = new MetasQueDemoram();
+        Services.AddScoped<IMetasDaClinica>(_ => lentas);
+
+        // Pré-renderização (o HTML que chega no clique): sem leitura nenhuma. No OnInitializedAsync, esta resposta esperava as metas.
+        await using (var html = new HtmlRenderer(Services, NullLoggerFactory.Instance))
+        {
+            var pagina = await html.Dispatcher.InvokeAsync(async () => (await html.RenderComponentAsync<MetasDaClinica>()).ToHtmlString()).WaitAsync(TimeSpan.FromSeconds(10));
+            pagina.Should().Contain("aria-current=\"page\">Metas").And.Contain("Carregando as metas");
+            lentas.Pedidos.Should().Be(0, "a pré-renderização não lê: a leitura é uma só, no circuito");
+        }
+
+        // No circuito: a primeira tela já tem a pílula acesa e o carregando; a leitura sai depois dela, uma vez.
+        var t = RenderComponent<MetasDaClinica>();
+        t.Find(".segmento[aria-current=page]").TextContent.Should().Be("Metas");
+        t.FindAll("[data-estado=carregando]").Should().HaveCount(1);
+        Esperar(t, () => lentas.Pedidos == 1);
+        lentas.Resposta.SetException(new InvalidOperationException("Leitura fictícia que falhou."));
+        Esperar(t, () => t.Markup.Contains("Falha ao carregar as metas", StringComparison.Ordinal));
+        lentas.Pedidos.Should().Be(1);
     }
 
     private IRenderedComponent<MetasDaClinica> Abrir()

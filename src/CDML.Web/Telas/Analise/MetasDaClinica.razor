@@ -62,7 +62,7 @@
                                 <td class="num forte" data-rotulo="Agora" data-agora>@FormatoDoRelatorio.Celula(l.Atual, l.Tipo)</td>
                                 <td class="num" data-rotulo="Meta" data-meta>@if (l.Meta is { } m) {@(l.Indicador == IndicadorDaMeta.Faltas ? "até " : null)@FormatoDoRelatorio.Celula(m, l.Tipo)} else {<span class="suave">Sem meta</span>}</td>
                                 <td class="num" data-rotulo="Mês passado" data-mes-passado>@FormatoDoRelatorio.Celula(l.MesPassado, l.Tipo)</td>
-                                <td class="num" data-rotulo="Média de 3 meses" data-media>@FormatoDoRelatorio.Celula(l.MediaDosTresMeses, l.Tipo)</td>
+                                <td class="num" data-rotulo="Média de 3 meses" data-media><span class="celula celula--num"><span>@FormatoDoRelatorio.Celula(l.MediaDosTresMeses, l.Tipo)</span>@if (l.ApoioDaMedia is { } quantos) {<span class="celula__sub" data-meses-na-media="@l.MesesNaMedia">@quantos</span>}</span></td>
                                 <td data-rotulo="Como está">@if (s is { } selo) {<Selo Texto="@selo.Texto" Tipo="@selo.Tom" />}</td>
                             </tr>
                         }
@@ -97,7 +97,14 @@
     private bool _form;
     private int _pedido;
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    // v123, R3-5: a tela (com a pílula "Metas" acesa e o carregando) se desenha no clique; os 5 RDOs vêm depois, uma vez só
+    // (no OnInitializedAsync a pré-renderização esperava a leitura inteira, e o circuito lia tudo de novo).
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await CarregarAsync();
+        StateHasChanged();
+    }
 
     private async Task CarregarAsync()
     {

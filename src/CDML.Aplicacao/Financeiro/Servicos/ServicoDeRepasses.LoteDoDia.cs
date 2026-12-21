@@ -40,7 +40,8 @@ public sealed partial class ServicoDeRepasses
                 case SituacaoDoRepasse.SemValor:
                     deFora.Add(new RepasseForaDoLote(p.ProfissionalId, p.Nome, p.AFechar, MotivoDeFicarForaDoLote.SemValor, p.AFechar < 0
                         ? $"O dia fica negativo ({Moeda(p.AFechar)}: estorno de recebimento maior que o atendido): não há o que pagar. Entra no fechamento do mês."
-                        : "Sem valor a fechar neste dia: confira em Repasses o que ficou de fora."));
+                        // v123 (R3-17): o motivo de cada um, a mesma frase da tabela do Dia (a pessoa já está em Repasses).
+                        : p.Motivo is { Length: > 0 } motivo ? $"Sem valor a fechar neste dia: {motivo}." : "Sem valor a fechar neste dia."));
                     break;
                 default:
                     if (desativados.TryGetValue(p.ProfissionalId, out var desativado))

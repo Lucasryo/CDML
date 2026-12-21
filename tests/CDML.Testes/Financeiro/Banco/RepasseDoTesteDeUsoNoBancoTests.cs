@@ -100,7 +100,8 @@ public class RepasseDoTesteDeUsoNoBancoTests
         previa.Producao.Where(l => l.Origem == OrigemDaProducao.Particular).Should().ContainSingle("só o de 11/11 tem regra na data");
         var semRegra = previa.ParticularDeFora.Should().ContainSingle(f => f.MotivoDoParticular == MotivoDoParticularDeFora.SemRegra).Subject;
         semRegra.Guias.Should().Be(2, "dois atendimentos sem regra na data");
-        semRegra.Frase.Should().Contain("na data do atendimento (de 03/11 a 05/11/2026)").And.Contain("a regra precisa valer desde 03/11/2026");
+        // v123 (R3-15): o pop-out diz o mesmo motivo da linha (de antes da regra), com o período e a saída.
+        semRegra.Frase.Should().Contain(", de 03/11 a 05/11/2026) de antes de 10/11/2026, quando a regra começa").And.Contain("a regra precisa valer desde 03/11/2026");
     }
 
     /// <summary>
