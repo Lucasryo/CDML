@@ -91,6 +91,23 @@ public class ConvenioACaminhoNoMesNoBancoTests
         (await semNada.Repasses.ResumirAsync(2026, 11)).Profissionais.Single(p => p.ProfissionalId == semNada.SemRegra).AntesDaRegra.Should().Be(0);
     }
 
+    [FatoComBanco]
+    public async Task Convenio_faturado_e_pago_no_mes_seguinte_nao_esta_a_caminho()
+    {
+        await using var c = await CenarioDoRepasseDoDia.CriarAsync();
+        var ag = await c.AtendidoAsync(Hoje, 10);
+        var guia = await c.GuiaDoConvenioAsync();
+        var banco = c.A.Banco();
+        var convenio = await banco.Set<Guia>().Where(g => g.Id == guia).Select(g => g.ConvenioId).SingleAsync();
+        await banco.Set<Agendamento>().Where(a => a.Id == ag).ExecuteUpdateAsync(u => u.SetProperty(a => a.ConvenioId, (Guid?)convenio)
+            .SetProperty(a => a.GuiaId, (Guid?)guia));
+        await banco.Set<Guia>().Where(g => g.Id == guia).ExecuteUpdateAsync(u => u.SetProperty(g => g.BaixadaEm, (DateOnly?)new DateOnly(2026, 12, 2))
+            .SetProperty(g => g.Situacao, SituacaoDaGuia.Paga).SetProperty(g => g.ValorPago, (decimal?)150m));
+        c.A.Relogio.Hoje = new DateOnly(2026, 12, 20);
+
+        (await c.Repasses.ResumirAsync(2026, 11)).ConvenioAReceber.Should().Be(0, "o convênio já pagou e a guia já entrou em dezembro");
+    }
+
     /// <summary>As contas da linha do Mês: o que entra, o sem regra (convênio e particular), o de antes da regra, o sem pagamento e o convênio a caminho.</summary>
     private static int NaLinha(ProfissionalNoRepasse p) => p.Atendimentos + p.GuiasSemRegra + p.AntesDaRegra + p.SemPagamento + p.ConvenioAReceber;
 

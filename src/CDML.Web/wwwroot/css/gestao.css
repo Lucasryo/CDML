@@ -19,6 +19,8 @@
   .gestao-filtro { flex-direction: column; align-items: stretch; }
   .gestao-filtro__datas { grid-template-columns: 1fr; }
   .gestao-filtro__profissional { min-width: 0; }
+  /* v123 (R3-6): a média leva o apoio ("média de 1 mês com dado"), que não cabe num terço do cartão: ela ocupa dois. */
+  .metas-da-clinica .tabela tr > td[data-media] { grid-column: span 2; }
   /* v123 (R3-7): as barras a 390 ficam finas demais para ler; os mesmos números estão nos cartões e na tabela. */
   .gestao-grafico { display: none; }
 }

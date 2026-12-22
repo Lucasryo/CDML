@@ -15,9 +15,11 @@ public sealed partial class ServicoDeRepasses
     private async Task<Dictionary<Guid, (int Quantos, decimal Valor)>> ConvenioSemGuiaFaturadaAsync(DateOnly inicio, DateOnly fim, CancellationToken ct)
     {
         // A guia faturada até o fim do mês já está nas guias do repasse (paga, esperando o convênio ou já repassada): não conta de novo.
+        // A que foi faturada depois e já teve desfecho (paga ou perda) entra ou entrou em outro mês: não há mais o que esperar dela.
         var agenda = await Dados.ListarAsync(Dados.Ler<Agendamento>().Where(a => a.ConvenioId != null && a.Data >= inicio && a.Data <= fim
             && a.Situacao == SituacaoDoAgendamento.Atendido
-            && !Dados.Ler<Guia>().Any(g => g.Id == a.GuiaId && Faturadas.Contains(g.Situacao) && g.BaixadaEm <= fim)), ct).ConfigureAwait(false);
+            && !Dados.Ler<Guia>().Any(g => g.Id == a.GuiaId && Faturadas.Contains(g.Situacao)
+                && (g.BaixadaEm <= fim || g.Situacao == SituacaoDaGuia.Paga || g.Situacao == SituacaoDaGuia.Perda))), ct).ConfigureAwait(false);
         var previsao = await PrevisaoDosHorarios.DaAgendaAsync(Dados, Hoje, agenda, ct).ConfigureAwait(false);
         return previsao.GroupBy(h => h.ProfissionalId).ToDictionary(g => g.Key, g => (g.Count(), g.Sum(h => h.AReceber)));
     }

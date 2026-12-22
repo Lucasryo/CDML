@@ -632,3 +632,9 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .paginacao .paginacao__de { display: inline-flex; align-items: center; padding: 0 var(--esp-8); white-space: nowrap; color: var(--cor-texto); }
   .tabela-rodape:has(.paginacao) { flex-wrap: wrap; gap: var(--esp-8); }
 }
+
+/* v123 (revisão): o pop-out que vira folha usa a largura da tela. A de mesa (400) vinha depois no componentes.css e cortava o
+   dinheiro à direita a 390 (Início › Vencido a receber). */
+@media (max-width: 599px) {
+  .popout:is(.popout--detalhe, .popout--ajuda, .popout--recebimento) { width: auto; }
+}
