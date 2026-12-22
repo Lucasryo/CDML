@@ -40,7 +40,7 @@ public sealed class PagamentosDoBalcaoV117Tests(AmbienteDosRobos ambiente) : Rob
             await LigarSoAsync(janela, "dinheiro", "pix", "credito");
             await PreencherAsync(janela, "#rb-dinheiro", "100,00");
             await PreencherAsync(janela, "#rb-pix", "80,00");
-            await PreencherAsync(janela, "#rb-credito", "100,00");
+            await OSistemaCompletaAsync(janela, "#rb-credito", "100,00");
             await janela.Locator("#rb-parcelas").SelectOptionAsync(new SelectOptionValue { Label = "2x" });
             await PreencherAsync(janela, "#rb-entregue", "120,00");
             await Expect(janela.Locator("p[data-falta]")).ToHaveTextAsync("As formas fecham o total.");
@@ -162,7 +162,7 @@ public sealed class PagamentosDoBalcaoV117Tests(AmbienteDosRobos ambiente) : Rob
             await janela.Locator("[data-acao=dividir]").ClickAsync();
             await LigarSoAsync(janela, "dinheiro", "credito");
             await PreencherAsync(janela, "#rb-dinheiro", "180,00");
-            await PreencherAsync(janela, "#rb-credito", "100,00");
+            await OSistemaCompletaAsync(janela, "#rb-credito", "100,00");
             await Expect(janela.Locator("p[data-falta]")).ToHaveTextAsync("As formas fecham o total.");
             var receber = janela.Locator("[data-acao=receber]");
             await Expect(receber).ToBeEnabledAsync(new() { Timeout = 15_000 });
@@ -242,6 +242,13 @@ public sealed class PagamentosDoBalcaoV117Tests(AmbienteDosRobos ambiente) : Rob
             if (quer == "true") await Expect(janela.Locator($"#rb-{chave}")).ToBeVisibleAsync();
         }
     }
+
+    /// <summary>
+    /// Com uma forma só em branco, o sistema põe nela o que falta (U4). O robô espera o valor chegar e não digita por cima: digitar
+    /// enquanto a resposta do servidor chega mistura os dois textos no campo (lição 130).
+    /// </summary>
+    private static Task OSistemaCompletaAsync(ILocator janela, string campo, string valor) =>
+        Expect(janela.Locator(campo)).ToHaveValueAsync(valor, new() { Timeout = 15_000 });
 
     /// <summary>O valor entra ao sair do campo (Blazor): preenche e tecla Tab.</summary>
     private static async Task PreencherAsync(ILocator janela, string campo, string valor)

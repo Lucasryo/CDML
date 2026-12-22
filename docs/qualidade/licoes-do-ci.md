@@ -874,3 +874,13 @@ componente comum, tela fotografada (início, agenda, entradas e saídas, meu dia
 no `prontos.md` que as referências mudam, e quem junta já espera a troca. Para trocar: baixar o artefato do CI, olhar referência, atual e
 diferença de CADA tela nas três larguras e copiar só as que mudaram de propósito. Número diferente na imagem não se aceita sem
 explicação: aqui o "recebido no mês" subiu R$ 292,50, a soma exata das contas pagas da prévia que mudaram de valor.
+
+## 130. Teste com "hoje + N" cai no feriado, e robô não digita no campo que o sistema está preenchendo (v123)
+Duas falhas no mesmo CI, nenhuma da tela que mudou:
+- `AgendaPorEventoTests` marcava em "hoje + 10 dias". Em 22/12 isso dá 01/01, a Agenda recusou certo ("é feriado: a clínica não
+  atende") e o teste caiu. Teste que marca, agenda ou vence usa `RelogioParado` e uma data útil fixa. O dia seguinte usado no remarcar
+  também tem de ser útil. Vale para fim de semana, virada do mês e virada do ano.
+- `PagamentosDoBalcaoV117Tests` parou em "Falta R$ 100,00", com o crédito sem valor. No Dividir, ao sair do dinheiro, o sistema põe o que
+  falta na única forma em branco; o robô digitava os mesmos 100,00 no crédito enquanto essa resposta chegava. A frase "As formas fecham
+  o total." apareceu pelo preenchimento do sistema, e o Tab do robô veio depois. A causa foi deduzida do registro e do código (a captura
+  sai depois da limpeza do robô e não mostra o campo). Agora o robô espera o valor do sistema com `ToHaveValueAsync` e não digita por cima.
