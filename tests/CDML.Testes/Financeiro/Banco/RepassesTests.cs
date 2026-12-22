@@ -374,11 +374,11 @@ public class RepassesTests
         (await a.Servico<IServicoDeRepasses>().ResumirAsync(2026, 10)).AFechar.Should().Be(154m);
         (await a.Servico<IServicoDeRepasses>().ListarRegrasAsync()).Should().HaveCount(2);
         var regra = await a.Servico<IServicoDeRepasses>().IncluirRegraAsync(new NovaRegraDeRepasse(c.OutroProfissional, null, null, TipoDeRepasse.Percentual, 50m, BaseDoRepasse.Faturado, new DateOnly(2026, 1, 1)));
-        (regra.Motivo, regra.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só a gestora cadastra e encerra regras de repasse."));
+        (regra.Motivo, regra.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só o perfil Gerente cadastra e encerra regras de repasse."));
         var umaRegra = (await a.Servico<IServicoDeRepasses>().ListarRegrasAsync())[0].RegraId;
         (await a.Servico<IServicoDeRepasses>().EncerrarRegraAsync(umaRegra, new DateOnly(2026, 11, 30))).Motivo.Should().Be(MotivoDaFalha.SemPermissao);
         var fechar = await a.Servico<IServicoDeRepasses>().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 10, Vencimento));
-        (fechar.Motivo, fechar.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só a gestora fecha o repasse e gera a conta a pagar."));
+        (fechar.Motivo, fechar.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só o perfil Gerente fecha o repasse e gera a conta a pagar."));
         (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(0);
         PermissoesDoFinanceiro.SugestaoPorPerfil["Financeiro"].Should().NotContain([PermissoesDoFinanceiro.ConfigurarRepasses, PermissoesDoFinanceiro.FecharRepasses]);
         PermissoesDoFinanceiro.SugestaoPorPerfil["Gestor"].Should().Contain([PermissoesDoFinanceiro.ConfigurarRepasses, PermissoesDoFinanceiro.FecharRepasses]);
@@ -493,7 +493,7 @@ public class RepassesTests
         (await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(Guid.NewGuid(), "não existe")).Motivo.Should().Be(MotivoDaFalha.NaoEncontrado);
         a.Usuario.EntrarComoFinanceiro();
         var semPermissao = await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(fechamentoId, "Tentativa de quem não é a gestora");
-        (semPermissao.Motivo, semPermissao.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só a gestora fecha o repasse e gera a conta a pagar."));
+        (semPermissao.Motivo, semPermissao.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só o perfil Gerente fecha o repasse e gera a conta a pagar."));
         (await a.Banco().Set<FechamentoDeRepasse>().SingleAsync()).Vigente.Should().BeTrue();
         a.Usuario.EntrarComoGestor();
 

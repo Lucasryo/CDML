@@ -277,16 +277,17 @@ textarea.entrada { height: auto; min-height: var(--alt-120); padding: var(--esp-
 .chip-filtro:focus-visible { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
 .vazio-do-filtro .vazio { border-style: dashed; }
 
-/* v6: o seletor (período, modo) é uma fileira de pílulas; a escolhida fica em grafite. */
+/* v6: o seletor (período, modo) é uma fileira de pílulas. v123 (R3-13): a escolhida é lagoa clara com o texto de ação e o ponto, como o filtro escolhido (a grafite cheia disputava com a ação principal). */
 .segmentado { align-self: flex-start; display: inline-flex; gap: var(--esp-4); }
 .segmento {
   height: var(--controle-40); padding: 0 var(--esp-16); border: var(--traco-1) solid var(--cor-fio-forte); border-radius: var(--raio-chip); background: var(--cor-superficie);
   color: var(--cor-nav-titulo); font-weight: var(--peso-forte); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: var(--esp-8);
   transition: background-color var(--mov-normal) var(--curva-padrao), color var(--mov-normal) var(--curva-padrao), border-color var(--mov-normal) var(--curva-padrao);
 }
-.segmento:hover { text-decoration: none; } .segmento:hover:not([aria-selected="true"]):not([aria-current="page"]) { color: var(--cor-texto); } /* v122 (R2-8): o ponteiro nunca escurece o texto da escolhida, que fica sobre a pílula grafite */
-.segmento[aria-selected="true"], .segmento[aria-current="page"] { background: var(--cor-texto); border-color: var(--cor-texto); color: var(--cor-fundo); }
-.segmento[aria-selected="true"] .suave, .segmento[aria-current="page"] .suave { color: var(--cor-fundo); }
+.segmento:hover { text-decoration: none; } .segmento:hover:not([aria-selected="true"]):not([aria-current="page"]) { color: var(--cor-texto); } /* v122 (R2-8): o ponteiro não muda o texto da escolhida */
+.segmento[aria-selected="true"], .segmento[aria-current="page"] { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); color: var(--cor-acao-texto); } .segmento[aria-selected="true"] .suave, .segmento[aria-current="page"] .suave { color: var(--cor-acao-texto); }
+/* Estado nunca só por cor: a escolhida leva o ponto de 8 px na cor de ação, como o filtro escolhido. As abas sublinhadas têm o traço. */
+.segmentado:not(.segmentado--abas) .segmento[aria-selected="true"]::before, .segmentado:not(.segmentado--abas) .segmento[aria-current="page"]::before { content: ""; flex: none; width: var(--indicador-ponto); height: var(--indicador-ponto); margin-left: calc(-1 * var(--esp-4)); border-radius: var(--raio-pilula); background: var(--cor-acao); }
 /* v88: a porta juntada (PortaComVisoes) é um seletor de pílulas, acima das abas sublinhadas da própria tela (QA de Design: duas fileiras de abas iguais confundiam). Rola de lado quando não cabe, sem barra. */
 .porta-com-visoes { margin-bottom: var(--esp-16); min-width: 0; }
 .porta-com-visoes .segmentado { max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
@@ -1136,6 +1137,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 /* ================= v6 · Painel (tela "Início"): destaque, faixa, "O sistema notou", fila e o "?" ================= */
 .inicio { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--esp-24); align-items: start; }
 .inicio__pilha { display: flex; flex-direction: column; gap: var(--esp-24); min-width: 0; }
+.inicio__periodo { display: flex; margin-bottom: calc(-1 * var(--esp-8)); min-width: 0; } /* v123 (R3-1): o período do "Entrou" logo acima da faixa que ele muda, a 16 dela (o 24 da pilha menos 8) */
 @media (max-width: 1279px) {
   .inicio { grid-template-columns: minmax(0, 1fr); }
 }
@@ -1393,12 +1395,12 @@ tr[data-anima-oculta] { display: none; }
 /* P3 · um traço só (abas) ou uma pílula só (seletor), que desliza até a escolhida */
 .segmentado[data-abas] { position: relative; } .flutua__corpo > .segmentado--abas[data-abas]:first-child { position: sticky; top: 0; z-index: 1; background: var(--cor-superficie); } /* v120: no pop-out, as abas ficam à vista ao rolar (antes saía o texto e ficava um traço solto) */
 .segmentado__traco { position: absolute; left: 0; bottom: 0; height: var(--indicador-ativo); border-radius: var(--raio-pilula); background: var(--cor-acao); pointer-events: none; }
-.segmentado__pilula { position: absolute; left: 0; top: 0; z-index: 0; border-radius: var(--raio-chip); background: var(--cor-texto); pointer-events: none; }
+.segmentado__pilula { position: absolute; left: 0; top: 0; z-index: 0; border-radius: var(--raio-chip); background: var(--cor-acao-suave); pointer-events: none; }
 [data-anima] .segmentado--abas[data-abas] .segmento[aria-selected="true"], [data-anima] .segmentado--abas[data-abas] .segmento[aria-current="page"] { box-shadow: none; }
 [data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento { position: relative; z-index: 1; }
 [data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-selected="true"],
-[data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-current="page"] { background: transparent; border-color: transparent; color: var(--cor-fundo); }
-.segmentado[data-abas]:not(.segmentado--abas) { isolation: isolate; } .segmentado:not(.segmentado--abas) .segmento[aria-current="page"]:is(:hover, :focus, :focus-visible, :active, :visited), .segmentado:not(.segmentado--abas) .segmento[aria-selected="true"]:is(:hover, :focus, :focus-visible, :active) { color: var(--cor-fundo); } [data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-current="page"], [data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-selected="true"] { transition: none; } /* v122 (R2-8): a pílula nunca pinta por cima das abas; o texto da escolhida é claro em todo estado e troca de cor na hora (quem desliza é a pílula; a transição de cor parada deixava grafite sobre grafite) */
+[data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-current="page"] { background: transparent; border-color: transparent; color: var(--cor-acao-texto); }
+.segmentado[data-abas]:not(.segmentado--abas) { isolation: isolate; } .segmentado:not(.segmentado--abas) .segmento[aria-current="page"]:is(:hover, :focus, :focus-visible, :active, :visited), .segmentado:not(.segmentado--abas) .segmento[aria-selected="true"]:is(:hover, :focus, :focus-visible, :active) { color: var(--cor-acao-texto); } [data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-current="page"], [data-anima] .segmentado[data-abas]:not(.segmentado--abas) .segmento[aria-selected="true"] { transition: none; } /* v122 (R2-8): a pílula nunca pinta por cima das abas; o texto da escolhida é o de ação em todo estado e troca de cor na hora (quem desliza é a pílula; a transição de cor parada deixava a cor errada sobre a pílula) */
 .segmento .num { display: inline-block; }
 
 /* O4 · o "?" abre com a ponta apontando para ele */

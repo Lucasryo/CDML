@@ -312,9 +312,10 @@ public class RepassesTelaTests : ContextoDasTelas
         t.FindAll("[data-profissional]").Should().HaveCount(3, "ler continua valendo");
         AbrirProfissional(t, "Dr. Rafael Moura");
         t.FindAll("#rp-vencimento, [data-acao=incluir-ajuste]").Should().BeEmpty();
-        var fechar = t.Find("[data-acao=fechar-repasse]");
-        fechar.Travado().Should().BeTrue("quem só vê não fecha: o botão diz isso no estado, sem frase solta");
-        fechar.GetAttribute("title").Should().Be("Só a gestora fecha o repasse");
+        // v123 (R3-10): sem botão apagado no lugar da ação; no lugar dele, a frase, a mesma que o serviço devolve.
+        t.FindAll("[data-acao=fechar-repasse]").Should().BeEmpty("quem só vê não fecha: o primeiro toque não vai num botão que não faz nada");
+        t.Find("[data-flutuante=repasse-do-profissional] [data-so-quem-fecha]").TextContent.Should().Be("Só o perfil Gerente fecha o repasse");
+        t.FindAll("[data-so-quem-fecha]").Should().HaveCount(2, "a do cabeçalho, no lugar do lote, e a do pop-out");
         NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button:not([data-mais-acoes])").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional]").Count == 0);
 
@@ -338,7 +339,8 @@ public class RepassesTelaTests : ContextoDasTelas
         t.Find("[data-fora=SemRegra]").ClassList.Should().Contain("aviso--atencao");
         // v93 (adendo C): a regra se cadastra no profissional; todos os caminhos abrem a aba "Valores e repasse" dele.
         var valores = $"repasses/valores?profissional={RepassesComLacunas.Profissional}";
-        foreach (var caminho in new[] { "[data-aviso=sem-regra] [data-acao=regras-na-equipe]", "[data-acao=regra-na-linha]", "[data-acao=regra-do-profissional]" })
+        // v123 (R3-4): o link saiu da linha (a Situação só resume); os caminhos que ficam são o do aviso e o do pop-out.
+        foreach (var caminho in new[] { "[data-aviso=sem-regra] [data-acao=regras-na-equipe]", "[data-acao=regra-do-profissional]" })
         {
             t.Find(caminho).GetAttribute("href").Should().Be(valores);
         }

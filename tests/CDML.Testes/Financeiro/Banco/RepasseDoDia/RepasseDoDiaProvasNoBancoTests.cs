@@ -208,7 +208,7 @@ public class RepasseDoDiaProvasNoBancoTests
         (await c.Repasses.ResumirDiaAsync(Hoje)).AFechar.Should().Be(140m, "ler pede só Financeiro.Ver");
         (await c.Repasses.PreverLoteDoDiaAsync(Hoje)).Prontos.Should().ContainSingle();
         var fechar = await c.Repasses.FecharDiaAsync(new PedidoDeFechamentoDoDia(c.Medica, Hoje, Hoje));
-        (fechar.Motivo, fechar.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só a gestora fecha o repasse e gera a conta a pagar."));
+        (fechar.Motivo, fechar.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só o perfil Gerente fecha o repasse e gera a conta a pagar."));
         var emLote = await c.Repasses.FecharDiaEmLoteAsync(new PedidoDeFechamentoDoDiaEmLote(Hoje, Hoje, [c.Medica], Guid.NewGuid(), new Dictionary<Guid, decimal> { [c.Medica] = 140m }));
         emLote.Motivo.Should().Be(MotivoDaFalha.SemPermissao);
         await NadaGravadoAsync(c, trilhaAntes);

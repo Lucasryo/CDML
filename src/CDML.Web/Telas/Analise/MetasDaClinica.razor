@@ -42,13 +42,19 @@
         var rec = p.Recomendacao;
         <div class="metas-da-clinica" data-metas-da-clinica data-alvo="@(p.ProfissionalId?.ToString() ?? Clinica)" data-estado="@(_painel.Estado == EstadoDaLeitura.Carregando ? "carregando" : null)">
             <CampoEscolha Rotulo="De quem" Id="metas-alvo" Opcoes="Alvos(p)" Valor="@(p.ProfissionalId?.ToString() ?? Clinica)" ValorChanged="TrocarAlvoAsync" Classe="metas-da-clinica__alvo" />
-            <Aviso Tipo="@TomDa(rec)" data-recomendacao="@rec.Regra">
-                <ChildContent>@rec.Frase</ChildContent>
-                <Acao>
-                    @if (rec.Acao is { } acao && rec.Href is { } href && PermissaoDasTelas.PodeAbrir(Usuario, href)) {<Botao Tipo="texto" Compacto="true" Href="@href" data-acao="recomendacao">@acao</Botao>}
-                    else if (rec.Regra == "sem-meta" && p.PodeDefinir) {<Botao Tipo="texto" Compacto="true" OnClick="() => _form = true" data-acao="recomendacao">Definir metas</Botao>}
-                </Acao>
-            </Aviso>
+            @* v123 (R3-6): "Definir metas" é o botão do cabeçalho, uma porta só; sem meta, o aviso fica só com a frase (sem a
+               faixa de ações vazia, que deixava um buraco embaixo da frase). *@
+            @if (rec.Acao is { } acao && rec.Href is { } href && PermissaoDasTelas.PodeAbrir(Usuario, href))
+            {
+                <Aviso Tipo="@TomDa(rec)" data-recomendacao="@rec.Regra">
+                    <ChildContent>@rec.Frase</ChildContent>
+                    <Acao><Botao Tipo="texto" Compacto="true" Href="@href" data-acao="recomendacao">@acao</Botao></Acao>
+                </Aviso>
+            }
+            else
+            {
+                <Aviso Tipo="@TomDa(rec)" data-recomendacao="@rec.Regra">@rec.Frase</Aviso>
+            }
             <div class="tabela-caixa"><div class="tabela-rolagem">
                 <table class="tabela" data-tabela-rotulada>
                     <caption class="so-leitor">Metas de @p.Alvo: cada indicador agora, a meta, o mês passado inteiro e a média dos 3 meses anteriores</caption>

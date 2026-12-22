@@ -14,6 +14,7 @@ documento pedia em 18/11 saiu.
 | Aba sublinhada | texto em `--cor-texto`, peso forte | traço de 4 px EMBAIXO, `--cor-acao` (não é faixa lateral: é o sublinhado da aba) | `.segmentado--abas .segmento[aria-selected=true]` |
 | Linha escolhida (tabela, guia, repasse, paciente em Documentos) | fundo `--cor-acao-suave` | a primeira célula (ou o nome) em `--cor-acao-texto` | `tr[aria-selected=true]`, `.linha-guia[data-aberta]`, `.repasses__pessoa[aria-current]`, `.documentos-pacientes__escolhido` |
 | Chip de filtro | fundo `--cor-acao-suave`, texto `--cor-acao-texto` | ponto de 8 px em `--cor-acao` antes do rótulo | `.filtro[aria-pressed=true]` |
+| Pílula do seletor (período, modo, porta com visões); desde a v123 (R3-13), no lugar da pílula grafite cheia | fundo `--cor-acao-suave`, texto `--cor-acao-texto` | ponto de 8 px em `--cor-acao` antes do rótulo | `.segmentado:not(.segmentado--abas) .segmento[aria-selected=true]`, `[aria-current=page]` |
 | Opção escolhida numa lista (pop-out de escolha) | fundo `--cor-acao-suave` | texto `--cor-acao-texto` (o ✓ só na grade de horários) | `.campo-escolha__opcao--escolhida` |
 
 Regras:

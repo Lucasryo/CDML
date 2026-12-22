@@ -296,14 +296,13 @@ public class RepassesDoDiaTelaTests : ContextoDasTelas
         Services.AddScoped<IUsuarioAtual>(_ => new SoVe());
         var t = AbrirNoDia();
 
-        var lote = t.Find("[data-acao=abrir-lote-do-dia]");
-        lote.Travado().Should().BeTrue();
-        lote.GetAttribute("title").Should().Be("Só a gestora fecha o repasse");
+        // v123 (R3-10): no lugar do botão apagado, a frase do perfil que fecha.
+        t.FindAll("[data-acao=abrir-lote-do-dia]").Should().BeEmpty();
+        t.Find("[data-so-quem-fecha]").TextContent.Should().Be("Só o perfil Gerente fecha o repasse");
 
         AbrirProfissional(t, "Dra. Ana Lima");
-        var fechar = t.Find("[data-acao=fechar-o-dia]");
-        fechar.Travado().Should().BeTrue("quem só vê não fecha: o botão diz isso no estado");
-        fechar.GetAttribute("title").Should().Be("Só a gestora fecha o repasse");
+        t.FindAll("[data-acao=fechar-o-dia]").Should().BeEmpty("quem só vê não fecha");
+        t.Find("[data-flutuante=repasse-do-dia] [data-so-quem-fecha]").TextContent.Should().Be("Só o perfil Gerente fecha o repasse");
         t.FindAll("#rd-vencimento").Should().BeEmpty();
         NaFila(t, () => t.Find("[data-flutuante=repasse-do-dia] .flutua__pe button:not([data-mais-acoes])").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-dia]").Count == 0);

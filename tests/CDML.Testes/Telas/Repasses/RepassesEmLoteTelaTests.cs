@@ -186,13 +186,21 @@ public class RepassesEmLoteTelaTests : ContextoDasTelas
     }
 
     [Fact]
-    public void Quem_so_ve_nao_fecha_o_lote_e_o_botao_diz_por_que()
+    public void Quem_so_ve_nao_fecha_o_lote_e_le_a_frase_no_lugar_do_botao()
     {
         Services.AddScoped<IUsuarioAtual>(_ => new SoVe());
         var t = Abrir();
-        var abrir = t.Find("[data-acao=abrir-lote]");
-        abrir.Travado().Should().BeTrue("quem só vê não fecha: o botão diz isso no estado");
-        abrir.GetAttribute("title").Should().Be("Só a gestora fecha o repasse");
+        // v123 (R3-10): sem botão apagado ocupando o lugar da ação.
+        t.FindAll("[data-acao=abrir-lote]").Should().BeEmpty("quem só vê não fecha");
+        t.Find("[data-so-quem-fecha]").TextContent.Should().Be("Só o perfil Gerente fecha o repasse");
+    }
+
+    [Fact]
+    public void Quem_fecha_ve_o_botao_do_lote_e_nao_a_frase()
+    {
+        var t = Abrir();
+        t.FindAll("[data-acao=abrir-lote]").Should().ContainSingle();
+        t.FindAll("[data-so-quem-fecha]").Should().BeEmpty("a frase é só para quem não fecha (prova negativa)");
     }
 
     /// <summary>v122 (A38): no mês que não terminou o botão nasce desligado, com a frase à vista antes do clique.</summary>
