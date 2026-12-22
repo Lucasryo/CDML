@@ -884,3 +884,10 @@ Duas falhas no mesmo CI, nenhuma da tela que mudou:
   falta na única forma em branco; o robô digitava os mesmos 100,00 no crédito enquanto essa resposta chegava. A frase "As formas fecham
   o total." apareceu pelo preenchimento do sistema, e o Tab do robô veio depois. A causa foi deduzida do registro e do código (a captura
   sai depois da limpeza do robô e não mostra o campo). Agora o robô espera o valor do sistema com `ToHaveValueAsync` e não digita por cima.
+
+## 131. A lista que fecha sai numa cópia animada: espere ela sumir antes de reabrir (v123)
+O `CorrigirProfissionalOuPacienteTests.No_computador` caiu com "resolved to 2 elements": a mesma profissional duas vezes na lista. Não
+havia opção repetida para a pessoa. A primeira era a cópia da animação de saída (`cdml-anima-popouts.js`: sem `id`, com `data-fantasma`,
+não recebe clique) da lista fechada na volta anterior do laço; a segunda, a lista nova. O robô reabria antes de a cópia sumir, e até a
+contagem de opções vinha dobrada. Robô que abre a mesma escolha mais de uma vez espera `[data-escolha-popout='id']` chegar a zero antes de
+reabrir e procura as opções em `:not([data-fantasma])` (o `Ajuda.EscolherAsync` já ignora a cópia). Pista no log: das duas opções, só uma tem `id`.
