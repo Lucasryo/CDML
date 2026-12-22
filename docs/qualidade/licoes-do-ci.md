@@ -866,3 +866,11 @@ Cada parte da v123 passava sozinha no `conferir-tamanho` e no `conferir-pastas`.
 build e **todas** as conferências de `tools/` depois da última junção e do `git add` (com conflito aberto, o índice conta o mesmo
 arquivo três vezes e o `conferir-pastas` acusa excesso que não existe). Teste de banco que cai por `Timeout during reading attempt`
 com a máquina cheia não é defeito nem verde: rode os que caíram sozinhos, com Skipped 0, e escreva as duas rodadas.
+
+## 129. Mexeu em componente comum ou no dado da prévia? As imagens de referência vão no mesmo envio (v123)
+A pílula escolhida mudou de cor no `componentes.css`, o seletor de período saiu do cabeçalho do Início e a prévia ganhou valores novos.
+Tudo certo na tela, mas 18 das 21 imagens do `ImagensDasTelasTests` ficaram velhas e o CI caiu com os outros robôs verdes. Quem muda
+componente comum, tela fotografada (início, agenda, entradas e saídas, meu dia, radar, o mês que vem, recepção) ou `BalcaoDaPrevia` avisa
+no `prontos.md` que as referências mudam, e quem junta já espera a troca. Para trocar: baixar o artefato do CI, olhar referência, atual e
+diferença de CADA tela nas três larguras e copiar só as que mudaram de propósito. Número diferente na imagem não se aceita sem
+explicação: aqui o "recebido no mês" subiu R$ 292,50, a soma exata das contas pagas da prévia que mudaram de valor.
