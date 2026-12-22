@@ -859,3 +859,10 @@ O `DesfazerDevolucaoTests.No_celular` viu 2 linhas de estorno com o mesmo motivo
 dígitos). Não era lançamento em dobro: `DevolucoesNoBalcao.ChaveDeIdempotencia` tem índice único. Quando o filtro do robô procura uma
 linha pelo texto e a tela junta execuções de outras larguras, o sufixo tem de ser de verdade único (Guid, 8 letras). Antes de achar
 "lançamento em dobro", olhe a captura: hora, número e quem lançou de cada linha.
+
+## 128. Dois ramos verdes podem estourar os limites quando se juntam: rode as conferências na árvore junta (v123)
+Cada parte da v123 passava sozinha no `conferir-tamanho` e no `conferir-pastas`. Juntas, o `ServicoDeRepasses.cs` foi a 820 linhas
+(limite 800) e a pasta `Financeiro/Servicos` passou de 20 arquivos soltos: o CI cairia no primeiro passo. Quem junta a rodada roda
+build e **todas** as conferências de `tools/` depois da última junção e do `git add` (com conflito aberto, o índice conta o mesmo
+arquivo três vezes e o `conferir-pastas` acusa excesso que não existe). Teste de banco que cai por `Timeout during reading attempt`
+com a máquina cheia não é defeito nem verde: rode os que caíram sozinhos, com Skipped 0, e escreva as duas rodadas.
