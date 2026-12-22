@@ -236,7 +236,7 @@ else
                     }
                     @foreach (var f in d.DeFora.Concat(d.ParticularDeFora))
                     {
-                        <Aviso Tipo="@(f.Motivo == MotivoDeFicarDeFora.SemRegra || f.MotivoDoParticular == CDML.Dominio.Financeiro.MotivoDoParticularDeFora.SemRegra ? "atencao" : "info")" data-fora="@f.Motivo" data-antes-da-regra="@f.AntesDaRegra" Acao="@(f.AntesDaRegra ? MudarOValeDesde(d) : null)">@f.Frase</Aviso>
+                        <Aviso Tipo="@(f.Motivo == MotivoDeFicarDeFora.SemRegra || f.MotivoDoParticular == CDML.Dominio.Financeiro.MotivoDoParticularDeFora.SemRegra ? "atencao" : "info")" data-fora="@f.Motivo" data-antes-da-regra="@f.AntesDaRegra" Acao="@(f.AntesDaRegra ? MudarOValeDesde(d) : null)">@f.Frase@DeMesesAnteriores(d, f)</Aviso>
                     }
                     @if (d.DeFora.Any(f => f.Motivo == MotivoDeFicarDeFora.SemRegra) || d.ParticularDeFora.Any(f => f.MotivoDoParticular == CDML.Dominio.Financeiro.MotivoDoParticularDeFora.SemRegra && !f.AntesDaRegra) || _resumo.Dado?.Profissionais.Any(x => x.ProfissionalId == d.ProfissionalId && x.GuiasSemRegra > 0) == true)
                     {
@@ -658,6 +658,18 @@ else
     /// <summary>A saída do atendimento de antes da regra: os valores do profissional, onde o "Vale desde" muda.</summary>
     private static RenderFragment MudarOValeDesde(PreviaDoRepasse d) =>
         @<Botao Tipo="texto" Compacto="true" Href="@AbaDeValores(d.ProfissionalId)" data-acao="vale-desde" aria-label="@($"Mudar desde quando vale o repasse de {d.Nome}")">Mudar o "Vale desde"</Botao>;
+
+    /// <summary>
+    /// v123: o detalhe também traz o particular sem regra pago em meses anteriores, e a linha só conta o do mês escolhido. Sem dizer a
+    /// diferença, "1 fora" na linha e "2 atendimentos" aqui pareciam conta errada.
+    /// </summary>
+    private string? DeMesesAnteriores(PreviaDoRepasse d, ForaDoRepasse f)
+    {
+        if (f.MotivoDoParticular != CDML.Dominio.Financeiro.MotivoDoParticularDeFora.SemRegra
+            || _resumo.Dado?.Profissionais.FirstOrDefault(x => x.ProfissionalId == d.ProfissionalId) is not { } noMes) return null;
+        var anteriores = f.Guias - (f.AntesDaRegra ? noMes.AntesDaRegra : noMes.GuiasSemRegra - noMes.SemRegraDoConvenio);
+        return anteriores <= 0 ? null : $" {anteriores} {(anteriores == 1 ? "é de mês anterior" : "são de meses anteriores")}.";
+    }
 
     /// <summary>v123 (R3-14): os de convênio da linha menos as guias que o detalhe já diz que esperam o convênio.</summary>
     private static (int Quantos, decimal Valor) SemGuia(ProfissionalNoRepasse p, PreviaDoRepasse d)

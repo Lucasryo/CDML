@@ -7,8 +7,8 @@
 .gestao-filtro__datas { display: grid; grid-template-columns: repeat(2, minmax(var(--larg-160), 1fr)); gap: var(--esp-16); }
 .gestao-filtro__profissional { min-width: var(--larg-240); }
 
-/* v123 (R3-6): Metas: o aviso da recomendação a 16 da tabela, nunca colado nela. */
-.metas-da-clinica > .aviso { margin-bottom: var(--esp-16); }
+/* v123 (R3-6): Metas: a escolha, o aviso, a tabela e o texto do pé a 16 um do outro, nunca colados. */
+.metas-da-clinica { display: flex; flex-direction: column; gap: var(--esp-16); }
 
 /* A mesma escolha em duas caras: pílulas da tablet para cima, lista no celular (pílula empilhada não se usa no celular). */
 .gestao-escolha__selecao { display: none; }

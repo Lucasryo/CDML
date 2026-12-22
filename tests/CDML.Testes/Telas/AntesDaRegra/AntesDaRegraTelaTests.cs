@@ -74,12 +74,33 @@ public class AntesDaRegraTelaTests : ContextoDasTelas
 
         NaFila(t, () => t.Find("[data-profissional='Dra. Exemplo Antes']").Click());
         Esperar(t, () => t.FindAll("[data-detalhe] [data-regra]").Count == 1);
-        t.FindAll("[data-detalhe] [data-antes-da-regra]").Should().ContainSingle().Which.TextContent.Should().Contain("21 atendimentos de antes de 07/12/2026.");
+        t.FindAll("[data-detalhe] [data-antes-da-regra]").Should().ContainSingle().Which.TextContent.Should().Contain("21 atendimentos de antes de 07/12/2026.").And.NotContain("anterior", "os 21 são os da linha");
         t.FindAll("[data-detalhe] [data-acao=vale-desde]").Should().ContainSingle();
         t.FindAll("[data-acao=regra-do-profissional]").Should().BeEmpty("a regra existe: muda-se o \"Vale desde\"");
         t.Find("[data-detalhe] [data-convenio-a-receber]").TextContent.Trim().Should().StartWith("2 de convênio (R$").And.Contain("300,00")
             .And.EndWith("): entram quando o convênio pagar", "a guia que espera já tem frase própria: não conta de novo");
         t.FindAll("[data-detalhe] [data-aviso-acoes]").Should().ContainSingle("só o aviso com saída tem lugar para o botão");
+    }
+
+    /// <summary>v123: a linha conta o mês escolhido e o detalhe traz também o de meses anteriores: a diferença é dita, não parece erro.</summary>
+    [Theory]
+    [InlineData(22, "1 é de mês anterior.")]
+    [InlineData(25, "4 são de meses anteriores.")]
+    public void O_popout_diz_quantos_de_antes_da_regra_sao_de_meses_anteriores(int noDetalhe, string frase)
+    {
+        Services.AddSingleton<IRepasses>(new RepassesDoMes
+        {
+            Particular = [new ForaDoRepasse(MotivoDeFicarDeFora.SemRegra, noDetalhe, 3610m, $"{noDetalhe} atendimentos de antes de 07/12/2026.")
+                { DoParticular = true, MotivoDoParticular = MotivoDoParticularDeFora.SemRegra, AntesDaRegra = true }],
+        });
+        Services.GetRequiredService<NavigationManager>().NavigateTo("repasses?visao=mes");
+        var t = RenderComponent<Repasses>();
+        Esperar(t, () => t.FindAll("[data-linha-profissional]").Count == 2);
+        t.Find("[data-linha-profissional='Dra. Exemplo Antes'] [data-motivo-curto]").TextContent.Should().Be("21 fora");
+
+        NaFila(t, () => t.Find("[data-profissional='Dra. Exemplo Antes']").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe] [data-regra]").Count == 1);
+        t.Find("[data-detalhe] [data-antes-da-regra]").TextContent.Should().Contain($"{noDetalhe} atendimentos de antes de 07/12/2026. {frase}");
     }
 
     [Fact]
