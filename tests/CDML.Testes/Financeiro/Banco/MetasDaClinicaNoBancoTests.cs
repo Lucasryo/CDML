@@ -132,6 +132,7 @@ public class MetasDaClinicaNoBancoTests
         Linha(painel, IndicadorDaMeta.Ocupacao).MesPassado.Should().Be(NumerosDoRdo.Numero(outubro, "Ocupação")).And.NotBeNull();
         Linha(painel, IndicadorDaMeta.Receita).MesPassado.Should().Be(0m, "a Consulta de outubro não foi paga");
         Linha(painel, IndicadorDaMeta.Ticket).MediaDosTresMeses.Should().Be(200m, "setembro e agosto não têm atendimento: a média é só de outubro");
+        (Linha(painel, IndicadorDaMeta.Receita).MediaDosTresMeses, Linha(painel, IndicadorDaMeta.Receita).ApoioDaMedia).Should().Be(((decimal?)0m, "média de 1 mês com dado"));
 
         // O ritmo usa a oferta do mês inteiro, que é a do RDO do último dia do mês (o acumulado dele).
         var fim = await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, new DateOnly(2026, 11, 30), new DateOnly(2026, 11, 30)));
@@ -148,6 +149,51 @@ public class MetasDaClinicaNoBancoTests
         Linha(dele, IndicadorDaMeta.Receita).Rotulo.Should().Be("Receita (produzido)");
         Atual(dele, IndicadorDaMeta.Ocupacao).Should().Be(NumerosDoRdo.Numero(doProfissional, "Ocupação"));
         painel.Profissionais.Should().ContainSingle().Which.Should().Be(new AlvoDaMeta(prof, "Dra. Fictícia das Metas", false));
+    }
+
+    [FatoComBanco]
+    public async Task As_medias_de_3_meses_sao_so_dos_meses_com_dado_e_o_mes_vazio_no_meio_nao_entra()
+    {
+        // v123, R3-12: agosto e outubro têm uma Consulta atendida de R$ 200, sem pagar (a conta do balcão começa em setembro);
+        // setembro, no meio, só tem a grade (nada marcado).
+        var (a, prof) = await CenarioAsync();
+        await using var _ = a;
+        var paciente = (await a.Servico<IServicoDePacientes>().CadastrarAsync(new DadosDoPaciente("Paciente Fictícia de Agosto", null, new DateOnly(1979, 3, 14),
+            RecepcaoNoBancoTests.Cpf("518237619"), SexoDoPaciente.Feminino, "(11) 90000-0299", null, null, null, false, false, false, null, null, null, null, null, null))).Valor;
+        var agosto = new DateOnly(2026, 8, 20);
+        a.Relogio.Hoje = agosto.AddDays(-2);
+        var marcado = await a.Servico<IServicoDaAgenda>().MarcarAsync(new DadosDoAgendamento(paciente, prof, agosto, new TimeOnly(8, 0), TipoDeAgendamento.Consulta, null, false));
+        marcado.Sucesso.Should().BeTrue(marcado.Mensagem);
+        var ag = marcado.Valor!.AgendamentoId;
+        a.Relogio.Hoje = agosto;
+        var atendimento = a.Servico<IServicoDoAtendimento>();
+        (await atendimento.RegistrarChegadaAsync(ag, new ConferenciaDaChegada("(11) 90000-0299", null, null))).Sucesso.Should().BeTrue();
+        (await atendimento.MarcarAtendidoAsync(ag)).Sucesso.Should().BeTrue();
+        a.Relogio.Hoje = Hoje;
+
+        var central = a.Servico<ICentralDeRelatorios>();
+        async Task<NumerosDoRdo> MesAsync(int mes) =>
+            NumerosDoRdo.Do(await central.GerarAsync(new PedidoDeRelatorio(TipoDeRelatorio.Rdo, new DateOnly(2026, mes, 1), new DateOnly(2026, mes, 1).AddMonths(1).AddDays(-1))), true);
+        var (ago, set, outu) = (await MesAsync(8), await MesAsync(9), await MesAsync(10));
+        (ago.Agendados, outu.Agendados).Should().Be((1, 1));
+
+        // Prova negativa: setembro tem grade, então o RDO dá ocupação 0% e recebido zero; pela regra antiga ele entrava e puxava a média.
+        (set.Ocupacao, set.Receita, set.Agendados, set.TemDado).Should().Be(((decimal?)0m, (decimal?)0m, 0, false));
+        (ago.TemDado, outu.TemDado).Should().Be((true, true));
+
+        var painel = await a.Servico<IMetasDaClinica>().PainelAsync();
+        var receita = Linha(painel, IndicadorDaMeta.Receita);
+        (receita.MediaDosTresMeses, receita.MesesNaMedia, receita.ApoioDaMedia).Should().Be(((decimal?)0m, 2, "média de 2 meses com dado"), "nada foi pago em agosto nem em outubro");
+        var ocupacao = Linha(painel, IndicadorDaMeta.Ocupacao);
+        ocupacao.MediaDosTresMeses.Should().Be(Math.Round((outu.Ocupacao!.Value + ago.Ocupacao!.Value) / 2m, 2, MidpointRounding.AwayFromZero));
+        ocupacao.ApoioDaMedia.Should().Be("média de 2 meses com dado", "a mesma regra nas quatro linhas");
+        (Linha(painel, IndicadorDaMeta.Ticket).MediaDosTresMeses, Linha(painel, IndicadorDaMeta.Faltas).MediaDosTresMeses).Should().Be(((decimal?)200m, (decimal?)0m));
+        painel.Linhas.Select(l => l.MesesNaMedia).Should().AllBeEquivalentTo(2);
+
+        // No profissional, a mesma regra: a receita é o Faturado dele, R$ 200 em agosto e em outubro. A média é 200, não 133,33
+        // (o ÷ 3 de antes, com setembro zerado).
+        var dele = Linha(await a.Servico<IMetasDaClinica>().PainelAsync(prof), IndicadorDaMeta.Receita);
+        (dele.MediaDosTresMeses, dele.MesesNaMedia, dele.ApoioDaMedia).Should().Be(((decimal?)200m, 2, "média de 2 meses com dado"));
     }
 
     [FatoComBanco]

@@ -28,6 +28,12 @@ public enum SituacaoDaMeta
 /// <param name="Receita">Na clínica, o Recebido do RDO (a mesma receita da meta do mês); no profissional, o Faturado dele.</param>
 public sealed record NumerosDoRdo(decimal? Ocupacao, decimal? Faltas, decimal? Ticket, decimal? Receita, int Agendados, int FaltasContadas, int Ofertados, int Vagos)
 {
+    /// <summary>
+    /// O mês entra nas médias quando teve movimento: alguém agendado ou receita. A grade sozinha (horário ofertado, nada marcado)
+    /// não é dado: daria ocupação 0% e receita zero, e puxaria a média para baixo (v123, R3-12).
+    /// </summary>
+    public bool TemDado => Agendados > 0 || Receita is { } r && r != 0m;
+
     /// <summary>Lê os números do RDO pronto, pelos rótulos dele. Rótulo que sumiu é erro (o teste no banco pega), não "sem dado".</summary>
     public static NumerosDoRdo Do(RelatorioPronto rdo, bool daClinica)
     {
@@ -60,8 +66,19 @@ public sealed record NumerosDoRdo(decimal? Ocupacao, decimal? Faltas, decimal? T
 /// <summary>Uma linha da visão: o indicador hoje × a meta × o mês passado inteiro × a média dos 3 meses inteiros.</summary>
 /// <param name="Atingido">O quanto da meta já foi alcançado, em % inteiro para baixo (a regra de <see cref="CalculoDaMeta.Percentual"/>);
 /// nas faltas, não se aplica (é teto, não alvo).</param>
+/// <param name="MesesNaMedia">Quantos dos 3 meses entraram na média (<see cref="RegrasDasMetasDaClinica.Media"/>).</param>
 public sealed record LinhaDaMeta(IndicadorDaMeta Indicador, string Rotulo, TipoDaColuna Tipo, decimal? Atual, decimal? Meta, decimal? MesPassado, decimal? MediaDosTresMeses,
-    SituacaoDaMeta Situacao, int? Atingido, string? Apoio);
+    SituacaoDaMeta Situacao, int? Atingido, string? Apoio, int MesesNaMedia = 0)
+{
+    /// <summary>O apoio da média, quando ela não é de 3 meses: "média de 1 mês com dado", "média de 2 meses com dado", "nenhum mês com dado".</summary>
+    public string? ApoioDaMedia => MesesNaMedia switch
+    {
+        0 => "nenhum mês com dado",
+        1 => "média de 1 mês com dado",
+        < 3 => $"média de {MesesNaMedia} meses com dado",
+        _ => null,
+    };
+}
 
 /// <summary>A recomendação da vez: uma frase e, se houver o que fazer, a ação ao lado (o rótulo e o endereço da tela).</summary>
 public sealed record RecomendacaoDaMeta(string Regra, string Frase, string? Acao = null, string? Href = null);
@@ -163,21 +180,26 @@ public static class RegrasDasMetasDaClinica
     public static int? Queda(decimal atual, decimal? antes) =>
         antes is { } a && a > 0m && atual < a ? (int)Math.Round((a - atual) * 100m / a, MidpointRounding.AwayFromZero) : null;
 
-    private static LinhaDaMeta Linha(IndicadorDaMeta indicador, string rotulo, TipoDaColuna tipo, decimal? atual, decimal? meta, decimal? mesPassado, decimal? media, string? apoio,
-        bool teto = false)
+    private static LinhaDaMeta Linha(IndicadorDaMeta indicador, string rotulo, TipoDaColuna tipo, decimal? atual, decimal? meta, decimal? mesPassado, (decimal? Valor, int Meses) media,
+        string? apoio, bool teto = false)
     {
         var situacao = meta is not { } m ? SituacaoDaMeta.SemMeta
             : atual is not { } a ? SituacaoDaMeta.SemDado
             : (teto ? a <= m : a >= m) ? SituacaoDaMeta.Dentro : SituacaoDaMeta.Fora;
         int? atingido = !teto && meta is { } alvo && atual is { } valor ? CalculoDaMeta.Percentual(valor, alvo) : null;
-        return new LinhaDaMeta(indicador, rotulo, tipo, atual, meta, mesPassado, media, situacao, atingido, apoio);
+        return new LinhaDaMeta(indicador, rotulo, tipo, atual, meta, mesPassado, media.Valor, situacao, atingido, apoio, media.Meses);
     }
 
-    /// <summary>A média dos meses que têm o dado (mês sem agenda não puxa a média para zero); uma casa no %, duas no dinheiro.</summary>
-    private static decimal? Media(IReadOnlyList<NumerosDoRdo> meses, Func<NumerosDoRdo, decimal?> valor)
+    /// <summary>
+    /// A regra única das médias de 3 meses, igual nos quatro indicadores: só os meses com dado (<see cref="NumerosDoRdo.TemDado"/>) e,
+    /// deles, os que têm o número (mês sem atendimento com valor não tem ticket). Devolve a média, com duas casas, e quantos meses entraram.
+    /// </summary>
+    public static (decimal? Valor, int Meses) Media(IReadOnlyList<NumerosDoRdo> meses, Func<NumerosDoRdo, decimal?> valor)
     {
-        var com = meses.Select(valor).Where(v => v is not null).Select(v => v!.Value).ToList();
-        return com.Count == 0 ? null : Math.Round(com.Average(), 2, MidpointRounding.AwayFromZero);
+        ArgumentNullException.ThrowIfNull(meses);
+        ArgumentNullException.ThrowIfNull(valor);
+        var com = meses.Where(m => m.TemDado).Select(valor).Where(v => v is not null).Select(v => v!.Value).ToList();
+        return (com.Count == 0 ? null : Math.Round(com.Average(), 2, MidpointRounding.AwayFromZero), com.Count);
     }
 
     private static string Pct(decimal valor) => valor.ToString("0.#", PtBr) + "%";

@@ -151,8 +151,20 @@ public sealed record ProfissionalNoRepasse(Guid ProfissionalId, string Nome, str
     /// <summary>v122 (R2-3): o valor recebido dos atendimentos do mês de antes de a regra começar.</summary>
     public decimal ValorAntesDaRegra { get; init; }
 
-    /// <summary>v122 (R2-3): atendidos no mês sem pagamento no balcão (entram no mês em que o paciente pagar; sem valor: não entrou).</summary>
+    /// <summary>v122 (R2-3): atendidos no mês sem pagamento no balcão (entram no mês em que o paciente pagar).</summary>
     public int SemPagamento { get; init; }
+
+    /// <summary>v123 (R3-16): o que falta receber desses atendidos, o mesmo "A receber" do RDO.</summary>
+    public decimal ValorSemPagamento { get; init; }
+
+    /// <summary>
+    /// v123 (R3-14): atendimentos de convênio que ainda não entram: as guias que esperam o convênio pagar e os atendimentos do mês
+    /// ainda sem guia faturada. Entram quando o convênio pagar.
+    /// </summary>
+    public int ConvenioAReceber { get; init; }
+
+    /// <summary>v123 (R3-14): o valor deles (a guia, ou o preço do convênio quando ainda não há guia, como no RDO).</summary>
+    public decimal ValorConvenioAReceber { get; init; }
 
     /// <summary>Há valor a fechar, mas o cadastro para pagamento foi desativado: é o que ainda trava, dito na linha.</summary>
     public bool CadastroDesativado { get; init; }
@@ -173,7 +185,8 @@ public sealed record ProfissionalNoRepasse(Guid ProfissionalId, string Nome, str
 /// <summary>A competência inteira: os indicadores e a lista de profissionais com repasse.</summary>
 /// <param name="FechadoAPagar">Saldo ainda não pago das contas a pagar geradas pelos fechamentos desta competência.</param>
 /// <param name="ProximoVencimento">O vencimento mais próximo entre essas contas em aberto.</param>
-/// <param name="FicaParaOProximo">Valor das guias que esperam o convênio pagar (ou o recurso de glosa terminar).</param>
+/// <param name="FicaParaOProximo">Valor das guias que esperam o convênio pagar (ou o recurso de glosa terminar) e, desde a v123 (R3-14),
+/// dos atendimentos de convênio do mês ainda sem guia faturada.</param>
 /// <param name="GuiasSemProfissionalCadastrado">Guias baixadas cujo executante não está no cadastro de profissionais: não entram em repasse nenhum.</param>
 public sealed record ResumoDosRepasses(
     int Ano,
@@ -191,6 +204,12 @@ public sealed record ResumoDosRepasses(
 {
     /// <summary>A soma dos fechamentos do dia vigentes deste mês (item 18): já pagos ou a pagar, fora do "a fechar" do mês.</summary>
     public decimal FechadoPorDia { get; init; }
+
+    /// <summary>
+    /// v123 (R3-14): os de convênio ainda não pagos, a soma do <see cref="ProfissionalNoRepasse.ConvenioAReceber"/> das linhas: as
+    /// <see cref="GuiasQueFicam"/> e os atendimentos do mês ainda sem guia faturada.
+    /// </summary>
+    public int ConvenioAReceber { get; init; }
 }
 
 /// <summary>Uma linha do "de onde veio": os atendimentos de um procedimento num convênio, pela mesma regra.</summary>
@@ -207,6 +226,9 @@ public sealed record ForaDoRepasse(MotivoDeFicarDeFora Motivo, int Guias, decima
     public bool DoParticular { get; init; }
 
     public MotivoDoParticularDeFora? MotivoDoParticular { get; init; }
+
+    /// <summary>v123 (R3-15): o particular sem regra de antes do 1º dia da regra: a saída é mudar o "Vale desde", não cadastrar regra.</summary>
+    public bool AntesDaRegra { get; init; }
 }
 
 /// <summary>O fechamento já feito: quem, quando e a conta a pagar gerada.</summary>

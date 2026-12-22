@@ -109,7 +109,7 @@ public sealed class RepassesDaPrevia : IRepasses
             // v122 (A25): como no serviço, o total do mês leva o que já foi fechado por dia.
             return new ResumoDosRepasses(ano, mes, linhas.Sum(l => l.Valor + l.FechadoNoDia), abertos.Sum(l => l.Valor), abertos.Count, fechados.Sum(p => p.Total),
                 fechados.Count == 0 ? null : fechados.Min(p => _fechados[p.Id].Vencimento), fora.Sum(f => f.Valor), fora.Sum(f => f.Guias), 0, 0, linhas)
-                { FechadoPorDia = linhas.Sum(l => l.FechadoNoDia) };
+                { FechadoPorDia = linhas.Sum(l => l.FechadoNoDia), ConvenioAReceber = fora.Sum(f => f.Guias) };
         }
     }
 

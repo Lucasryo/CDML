@@ -40,7 +40,7 @@ public class AntesDaRegraTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-profissional='Dra. Exemplo Antes']").Click());
         Esperar(t, () => t.FindAll("[data-detalhe] [data-regra]").Count == 1);
         t.Find("[data-detalhe] [data-antes-da-regra-frase]").TextContent.Should()
-            .Be("21 atendimentos ficam fora: são de antes de 07/12/2026, quando a regra começa a valer");
+            .Be("21 antes de 07/12, quando a regra começa", "v123 (R3-15): a mesma frase do Dia, do mesmo motivo");
         t.Find("[data-detalhe] [data-acao=vale-desde]").GetAttribute("href").Should().Contain("profissional=", "leva aos valores dela, onde o \"Vale desde\" muda");
         t.FindAll("[data-detalhe] [data-sem-regra], [data-detalhe] [data-sem-pagamento], [data-acao=regra-do-profissional]").Should().BeEmpty("a regra existe e ela não tem atendido sem pagamento");
         NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button:not([data-mais-acoes])").Click());
@@ -50,9 +50,36 @@ public class AntesDaRegraTelaTests : ContextoDasTelas
         NaFila(t, () => t.Find("[data-profissional='Dr. Exemplo Sem']").Click());
         Esperar(t, () => t.FindAll("[data-detalhe] [data-regra]").Count == 1 && t.Find("[data-flutuante=repasse-do-profissional] h2").TextContent == "Dr. Exemplo Sem");
         t.Find("[data-detalhe] [data-sem-regra]").TextContent.Trim().Should().StartWith("2 do particular sem regra, ").And.Contain("700,00");
-        t.Find("[data-detalhe] [data-sem-pagamento]").TextContent.Trim().Should().Be("1 atendido sem pagamento: entra no mês em que o paciente pagar");
+        t.Find("[data-detalhe] [data-sem-pagamento]").TextContent.Trim().Should().StartWith("1 sem pagamento no balcão (R$").And.Contain("350,00")
+            .And.EndWith("): entra no mês em que o paciente pagar", "v123 (R3-16): diz quanto falta receber, como o RDO");
         t.Find("[data-acao=regra-do-profissional]").GetAttribute("href").Should().Contain("profissional=");
-        t.FindAll("[data-detalhe] [data-antes-da-regra]").Should().BeEmpty();
+        t.FindAll("[data-detalhe] [data-antes-da-regra], [data-detalhe] [data-convenio-a-receber]").Should().BeEmpty();
+    }
+
+    /// <summary>v123 (R3-14 e R3-15): o detalhe que já diz "de antes da regra" e a guia que espera não se repetem com a frase da linha.</summary>
+    [Fact]
+    public void O_popout_nao_diz_duas_vezes_o_de_antes_da_regra_nem_a_guia_que_espera()
+    {
+        Services.AddSingleton<IRepasses>(new RepassesDoMes
+        {
+            Convenio = 3,
+            DeFora = [new ForaDoRepasse(MotivoDeFicarDeFora.AguardandoPagamento, 1, 150m, "1 guia espera o convênio.")],
+            Particular = [new ForaDoRepasse(MotivoDeFicarDeFora.SemRegra, 21, 3610m, "21 atendimentos de antes de 07/12/2026.")
+                { DoParticular = true, MotivoDoParticular = MotivoDoParticularDeFora.SemRegra, AntesDaRegra = true }],
+        });
+        Services.GetRequiredService<NavigationManager>().NavigateTo("repasses?visao=mes");
+        var t = RenderComponent<Repasses>();
+        Esperar(t, () => t.FindAll("[data-linha-profissional]").Count == 2);
+        t.Find("[data-linha-profissional='Dra. Exemplo Antes'] [data-motivo-curto]").TextContent.Should().Be("21 fora · 3 de convênio", "o de convênio também tem linha");
+
+        NaFila(t, () => t.Find("[data-profissional='Dra. Exemplo Antes']").Click());
+        Esperar(t, () => t.FindAll("[data-detalhe] [data-regra]").Count == 1);
+        t.FindAll("[data-detalhe] [data-antes-da-regra]").Should().ContainSingle().Which.TextContent.Should().Contain("21 atendimentos de antes de 07/12/2026.");
+        t.FindAll("[data-detalhe] [data-acao=vale-desde]").Should().ContainSingle();
+        t.FindAll("[data-acao=regra-do-profissional]").Should().BeEmpty("a regra existe: muda-se o \"Vale desde\"");
+        t.Find("[data-detalhe] [data-convenio-a-receber]").TextContent.Trim().Should().StartWith("2 de convênio (R$").And.Contain("300,00")
+            .And.EndWith("): entram quando o convênio pagar", "a guia que espera já tem frase própria: não conta de novo");
+        t.FindAll("[data-detalhe] [data-aviso-acoes]").Should().ContainSingle("só o aviso com saída tem lugar para o botão");
     }
 
     [Fact]
@@ -90,18 +117,22 @@ public class AntesDaRegraTelaTests : ContextoDasTelas
 
     private sealed class RepassesDoMes : IRepasses
     {
+        public int Convenio { get; init; }
+        public IReadOnlyList<ForaDoRepasse> DeFora { get; init; } = [];
+        public IReadOnlyList<ForaDoRepasse> Particular { get; init; } = [];
+
         public Task<ResumoDosRepasses> ResumirAsync(int ano, int mes, CancellationToken ct = default) => Task.FromResult(
             new ResumoDosRepasses(ano, mes, 90m, 90m, 1, 0, null, 0, 0, 2, 1,
             [
-                new ProfissionalNoRepasse(Com, "Dra. Exemplo Antes", null, 90m, SituacaoDoRepasse.AFechar, 0) { AntesDaRegra = 21, RegraDesde = new DateOnly(2026, 12, 7) },
-                new ProfissionalNoRepasse(Sem, "Dr. Exemplo Sem", null, 0m, SituacaoDoRepasse.AFechar, 2) { ValorSemRegra = 700m, SemPagamento = 1 },
+                new ProfissionalNoRepasse(Com, "Dra. Exemplo Antes", null, 90m, SituacaoDoRepasse.AFechar, 0) { AntesDaRegra = 21, RegraDesde = new DateOnly(2026, 12, 7), ConvenioAReceber = Convenio, ValorConvenioAReceber = 150m * Convenio },
+                new ProfissionalNoRepasse(Sem, "Dr. Exemplo Sem", null, 0m, SituacaoDoRepasse.AFechar, 2) { ValorSemRegra = 700m, SemPagamento = 1, ValorSemPagamento = 350m },
             ]));
 
         public Task<ResultadoDaAcao> IncluirAjusteAsync(NovoAjusteDeRepasse ajuste, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
         public Task<ResultadoDaAcao> CancelarAjusteAsync(Guid ajusteId, string? motivo, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
         public Task<PreviaDoRepasse?> DetalharAsync(Guid profissionalId, int ano, int mes, CancellationToken ct = default) => Task.FromResult<PreviaDoRepasse?>(
             new PreviaDoRepasse(profissionalId, profissionalId == Com ? "Dra. Exemplo Antes" : "Dr. Exemplo Sem", null, ano, mes, SituacaoDoRepasse.AFechar,
-                "Regra do particular desde 07/12/2026: 50% do recebido.", [], [], profissionalId == Com ? 90m : 0m, null, [], null));
+                "Regra do particular desde 07/12/2026: 50% do recebido.", [], DeFora, profissionalId == Com ? 90m : 0m, null, [], null) { ParticularDeFora = Particular });
         public Task<ResultadoDaAcao> FecharAsync(PedidoDeFechamentoDeRepasse pedido, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
         public Task<ResultadoDaAcao> EstornarAsync(Guid fechamentoId, string? motivo, CancellationToken ct = default) => Task.FromResult(ResultadoDaAcao.Recusado("não usado"));
         public Task<IReadOnlyList<RegraDeRepasseNaLista>> RegrasAsync(bool incluirEncerradas, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RegraDeRepasseNaLista>>([]);
