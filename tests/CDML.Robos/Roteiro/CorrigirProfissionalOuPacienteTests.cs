@@ -51,16 +51,20 @@ public sealed class CorrigirProfissionalOuPacienteTests(AmbienteDosRobos ambient
             s.Passo("trocado o profissional, a prévia diz o que a conta faz (o Financeiro responde), sem aviso de conta e com Gravar a correção livre");
             var previa = popout.Locator("[data-previa-da-correcao]");
             var achou = false;
-            var opcoes = popout.Locator("[data-escolha-popout='ch-profissional'] [role=option]:not([aria-disabled=true]):not([aria-selected=true])");
+            var lista = popout.Locator("[data-escolha-popout='ch-profissional']:not([data-fantasma])");
+            var opcoes = lista.Locator("[role=option]:not([aria-disabled=true]):not([aria-selected=true])");
             for (var i = 0; !achou; i++)
             {
+                // CI da v123 (lição 131, No_computador): a lista da escolha anterior ainda saía (cópia animada, data-fantasma) quando a
+                // nova abriu, e cada opção aparecia duas vezes. Espera a cópia sumir, como a pessoa, e só então reabre.
+                await Expect(popout.Locator("[data-escolha-popout='ch-profissional']")).ToHaveCountAsync(0, new() { Timeout = 15_000 });
                 await popout.Locator("#ch-profissional").ClickAsync();
                 await Expect(opcoes.First).ToBeVisibleAsync(new() { Timeout = 15_000 });
                 if (i >= await opcoes.CountAsync()) break;
                 var valor = await opcoes.Nth(i).GetAttributeAsync("data-opcao");
                 // CI da v120 (lição 109, No_celular): clicar de novo em Nth(i) resolve a lista outra vez; se ela se redesenhou entre a
                 // leitura e o clique, o toque caía no vizinho. Clica na opção pelo valor lido.
-                await popout.Locator($"[data-escolha-popout='ch-profissional'] [role=option][data-opcao='{valor}']").ClickAsync();
+                await lista.Locator($"[role=option][data-opcao='{valor}']").ClickAsync();
                 // CI da v118 (PR #33, No_notebook): sem esta espera, a recusa da escolha anterior ainda estava na tela, o laço seguia
                 // e escolhia de novo antes de a prévia voltar. O campo com o valor novo vem no mesmo desenho que limpa o resultado
                 // velho; só depois dele o resultado lido é o desta escolha.

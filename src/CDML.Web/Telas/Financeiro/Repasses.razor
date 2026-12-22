@@ -2,6 +2,7 @@
 @attribute [CDML.Web.Entrada.Sessao.ExigePermissao(P.Ver)]
 @using P = CDML.Aplicacao.Financeiro.PermissoesDoFinanceiro
 @using CDML.Aplicacao.Financeiro
+@using CDML.Aplicacao.Financeiro.Repasses
 @using BaseDoRepasse = CDML.Dominio.Financeiro.BaseDoRepasse
 @using MotivoDeFicarDeFora = CDML.Dominio.Financeiro.MotivoDeFicarDeFora
 @using OrigemDaProducao = CDML.Dominio.Financeiro.OrigemDaProducao
@@ -16,19 +17,24 @@
 @* Repasses: a competência (indicadores e profissionais), o detalhe do profissional escolhido com de onde veio cada valor e
    a ação "Fechar e gerar conta a pagar". v93 (adendo C): as regras de repasse saíram daqui para a aba "Valores e repasse" de cada profissional. A tela só desenha: o cálculo, a escolha da
    regra, as frases e as recusas vêm do serviço (docs/decisoes/financeiro-repasses.md). Ler pede Financeiro.Ver; regra e
-   fechamento são da gestora (o serviço confere de novo). *@
+   fechamento são do perfil Gerente (o serviço confere de novo). *@
 
 <PageTitle>Repasses · CDML</PageTitle>
 <CabecalhoDaPagina Titulo="Repasses" Serve="O fechamento do mês ou do dia: o repasse de cada profissional, com de onde veio cada valor. Fechar gera a conta a pagar, um a um ou em lote. Os valores ficam em Valores do repasse.">
     <Acoes>
         @* Repasses em lote (docs/decisoes/repasses-em-lote.md): a ação principal da lista abre a prévia do lote; nada grava sem ela. *@
-        @if (_loteLigado && EhDia)
+        @* v123 (R3-10): quem não fecha vê só a frase, sem botão apagado no lugar da ação. *@
+        @if (_loteLigado && !PodeFechar)
         {
-            <Botao Tipo="principal" Icone="check" OnClick="() => _loteDoDiaAberto = true" Desabilitado="@(!PodeFechar || _profissionaisAFecharNoDia == 0)" Dica="@(!PodeFechar ? "Só a gestora fecha o repasse" : _profissionaisAFecharNoDia == 0 ? "Não há nada a fechar neste dia." : null)" data-acao="abrir-lote-do-dia">Fechar o dia em lote</Botao>
+            <span class="botao__motivo" data-so-quem-fecha>@QuemPode.FecharORepasse</span>
+        }
+        else if (_loteLigado && EhDia)
+        {
+            <Botao Tipo="principal" Icone="check" OnClick="() => _loteDoDiaAberto = true" Desabilitado="@(_profissionaisAFecharNoDia == 0)" Dica="@(_profissionaisAFecharNoDia == 0 ? "Não há nada a fechar neste dia." : null)" data-acao="abrir-lote-do-dia">Fechar o dia em lote</Botao>
         }
         else if (_loteLigado)
         {
-            <Botao Tipo="principal" Icone="check" OnClick="AbrirLote" Desabilitado="@(!PodeFechar || MesAindaAberto is not null)" Dica="@(PodeFechar ? MesAindaAberto : "Só a gestora fecha o repasse")" data-acao="abrir-lote">Fechar o mês em lote</Botao>
+            <Botao Tipo="principal" Icone="check" OnClick="AbrirLote" Desabilitado="@(MesAindaAberto is not null)" Dica="@MesAindaAberto" data-acao="abrir-lote">Fechar o mês em lote</Botao>
         }
     </Acoes>
 </CabecalhoDaPagina>
@@ -73,14 +79,14 @@ else
                     <Valor Quantia="r.Total" Tamanho="medio" /></Indicador>
                 <Indicador Rotulo="A fechar" Apoio="@Formato.Quantos(r.ProfissionaisAFechar, "profissional", "profissionais")" Indice="1"><Valor Quantia="r.AFechar" Tamanho="medio" /></Indicador>
                 <Indicador Rotulo="Fechado, a pagar" Apoio="@(r.ProximoVencimento is { } v ? $"vence em {Formato.Data(v)}" : "nenhuma conta em aberto")" Indice="2"><Valor Quantia="r.FechadoAPagar" Tamanho="medio" /></Indicador>
-                <Indicador Rotulo="Fica para o próximo" Apoio="@($"{Formato.Quantos(r.GuiasQueFicam, "guia ainda não paga", "guias ainda não pagas")} pelo convênio")" Indice="3"><Valor Quantia="r.FicaParaOProximo" Tamanho="medio" /></Indicador>
+                <Indicador Rotulo="Fica para o próximo" Apoio="@ConvenioNoCartao(r.ConvenioAReceber)" Indice="3"><Valor Quantia="r.FicaParaOProximo" Tamanho="medio" /></Indicador>
             </FaixaDeIndicadores>
             @if (r.FechadoPorDia > 0) {<p class="t-12 suave" data-fechado-por-dia-no-mes>Fechado por dia em @NomeDoMes: @Formato.Dinheiro(r.FechadoPorDia). Não entra de novo no fechamento do mês.</p>}
             @if (r.GuiasSemRegra > 0)
             {
                 var semRegra = r.Profissionais.Where(p => p.GuiasSemRegra > 0).ToList();
                 <Aviso Tipo="atencao" data-aviso="sem-regra">
-                    <ChildContent><strong>@Formato.Quantos(r.GuiasSemRegra, "atendimento sem regra de repasse", "atendimentos sem regra de repasse")</strong> (@OndeFaltaRegra(semRegra.Sum(p => p.SemRegraDoConvenio), r.GuiasSemRegra)): @(r.GuiasSemRegra == 1 ? "fica" : "ficam") de fora até a regra ser cadastrada.@(semRegra.Count > 1 ? " Use o link na linha de cada profissional." : null)</ChildContent>
+                    <ChildContent><strong>@Formato.Quantos(r.GuiasSemRegra, "atendimento sem regra de repasse", "atendimentos sem regra de repasse")</strong> (@OndeFaltaRegra(semRegra.Sum(p => p.SemRegraDoConvenio), r.GuiasSemRegra)): @(r.GuiasSemRegra == 1 ? "fica" : "ficam") de fora até a regra ser cadastrada.@(semRegra.Count > 1 ? " Abra cada profissional na lista para definir os valores." : null)</ChildContent>
                     <Acao>@if (semRegra.Count == 1) {<Botao Tipo="texto" Compacto="true" Href="@AbaDeValores(semRegra[0].ProfissionalId)" data-acao="regras-na-equipe">Definir os valores de @semRegra[0].Nome</Botao>}</Acao></Aviso>
             }
             @if (r.GuiasSemProfissionalCadastrado > 0)
@@ -101,9 +107,9 @@ else
             var porDia = r.FechadoPorDia > 0;
             var visiveis = r.Profissionais.Where(p => string.IsNullOrWhiteSpace(_filtro) || p.Nome.Contains(_filtro.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
             <div class="tabela-caixa"><div class="tabela-rolagem">
-                <table class="tabela tabela--clicavel" data-profissionais>
+                <table class="tabela tabela--clicavel repasses__mes" data-profissionais>
                     <caption class="so-leitor">Repasse de cada profissional em @NomeDoMes</caption>
-                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Com repasse</th><th scope="col" class="num">Repasse do particular</th><th scope="col" class="num">Repasse do convênio</th><th scope="col" class="num">Repasse total</th>@if (porDia) {<th scope="col" class="num">Fechado por dia</th>}<th scope="col">Situação</th><th scope="col"><span class="so-leitor">Demonstrativo</span></th></tr></thead>
+                    <thead><tr><th scope="col">Profissional</th><th scope="col" class="num">Com repasse</th><th scope="col" class="num repasses__origem">Repasse do particular</th><th scope="col" class="num repasses__origem">Repasse do convênio</th><th scope="col" class="num">Repasse total</th>@if (porDia) {<th scope="col" class="num">Fechado por dia</th>}<th scope="col">Situação</th><th scope="col"><span class="so-leitor">Demonstrativo</span></th></tr></thead>
                     <tbody>
                         @foreach (var p in visiveis)
                         {
@@ -112,16 +118,17 @@ else
                                 <td><button type="button" class="link-linha" data-profissional="@p.Nome" @onclick="() => EscolherAsync(p.ProfissionalId)" @onclick:stopPropagation="true">
                                     <span class="pessoa"><span class="iniciais" aria-hidden="true">@Iniciais(p.Nome)</span><Celula><span class="forte">@p.Nome</span></Celula></span></button></td>
                                 <td class="num" data-rotulo="Com repasse">@p.Atendimentos.ToString("N0", Formato.PtBr)</td>
-                                <td class="num" data-rotulo="Particular"><Valor Quantia="p.DoParticular" /></td>
-                                <td class="num" data-rotulo="Convênio"><Valor Quantia="p.DoConvenio" /></td>
+                                <td class="num repasses__origem" data-rotulo="Particular"><Valor Quantia="p.DoParticular" /></td>
+                                <td class="num repasses__origem" data-rotulo="Convênio"><Valor Quantia="p.DoConvenio" /></td>
                                 <td class="num forte" data-rotulo="Repasse" data-repasse-total><Valor Quantia="TotalDaLinha(p)" /></td>
                                 @(porDia ? FechadoPorDia(p.FechadoNoDia) : null)
-                                <td><Selo Texto="@RotuloDoMes(p.Situacao, p.FechadoNoDia)" Tipo="@TipoDoSelo(p.Situacao)" />@if (p.GuiasSemRegra > 0) {<div class="t-12 suave repasses__motivo" data-sem-regra>@SemRegraNaLinha(p) · <a href="@AbaDeValores(p.ProfissionalId)" @onclick:stopPropagation="true" data-acao="regra-na-linha" aria-label="@($"Definir os valores de {p.Nome}")">Definir valores</a></div>}@if (p.AntesDaRegra > 0 && p.RegraDesde is { } desde) {<div class="t-12 suave repasses__motivo" data-antes-da-regra><span data-antes-da-regra-frase>@AntesDaRegraNaLinha(p.AntesDaRegra, p.ValorAntesDaRegra, desde)</span> · <a href="@AbaDeValores(p.ProfissionalId)" @onclick:stopPropagation="true" data-acao="vale-desde-na-linha" aria-label="@($"Mudar desde quando vale o repasse de {p.Nome}")">Mudar o "Vale desde"</a></div>}@if (p.SemPagamento > 0) {<div class="t-12 suave repasses__motivo" data-sem-pagamento>@SemPagamentoNaLinha(p.SemPagamento)</div>}@if (p.CadastroDesativado) {<div class="t-12 suave repasses__motivo" data-cadastro-desativado>Cadastro para pagamento desativado</div>}</td>
+                                @* v123 (R3-4): a Situação fica com o selo e uma linha curta; a frase inteira e os links vão para o pop-out do profissional. *@
+                                <td class="repasses__situacao"><Selo Texto="@RotuloDoMes(p.Situacao, p.FechadoNoDia)" Tipo="@TipoDoSelo(p.Situacao)" />@if (MotivoCurto(p) is { } curto) {<div class="t-12 suave repasses__motivo" data-motivo-curto>@curto</div>}</td>
                                 <td class="num" @onclick:stopPropagation="true"><DemonstrativoNaLinha ProfissionalId="p.ProfissionalId" Nome="@p.Nome" Ano="r.Ano" Mes="r.Mes" Competencia="@_periodo.Rotulo" /></td>
                             </tr>
                         }
                     </tbody>
-                    <tfoot><tr><td colspan="4">Repasse de @NomeDoMes</td><td class="num" data-total-do-mes>@Formato.Dinheiro(visiveis.Sum(TotalDaLinha))</td>@if (porDia) {<td class="num" data-total-fechado-por-dia>@Formato.Dinheiro(visiveis.Sum(p => p.FechadoNoDia))</td>}<td colspan="2"></td></tr></tfoot>
+                    <tfoot><tr><td colspan="2">Repasse de @NomeDoMes</td><td class="repasses__origem" colspan="2"></td><td class="num" data-total-do-mes>@Formato.Dinheiro(visiveis.Sum(TotalDaLinha))</td>@if (porDia) {<td class="num" data-total-fechado-por-dia>@Formato.Dinheiro(visiveis.Sum(p => p.FechadoNoDia))</td>}<td colspan="2"></td></tr></tfoot>
                 </table>
             </div></div>
             @if (visiveis.Count == 0) {<p class="suave" data-sem-filtro>Nenhum profissional com esse nome neste mês.</p>}
@@ -206,11 +213,32 @@ else
                     }
                     @if (d.Producao.Count == 0 && d.Origens.Count == 0) {<p class="suave" data-nada-no-mes>@(d.FechadosNoDia.Count > 0 ? "Nenhum atendimento ficou para o mês." : "Nenhum atendimento entrou no repasse deste mês.")</p>}
 
+                    @if (_resumo.Dado?.Profissionais.FirstOrDefault(x => x.ProfissionalId == d.ProfissionalId) is { } noMes)
+                    {
+                        @* v123 (R3-4): o que a linha do mês só resume ("16 fora · 1 sem pagamento"), dito por inteiro aqui. *@
+                        @if (noMes.AntesDaRegra > 0 && noMes.RegraDesde is { } desde && !d.ParticularDeFora.Any(f => f.AntesDaRegra))
+                        {
+                            <Aviso data-antes-da-regra Acao="@MudarOValeDesde(d)"><span data-antes-da-regra-frase>@AntesDaRegraNaLinha(noMes.AntesDaRegra, noMes.ValorAntesDaRegra, desde)</span></Aviso>
+                        }
+                        @if (noMes.SemPagamento > 0 && !d.ParticularDeFora.Any(f => f.MotivoDoParticular == CDML.Dominio.Financeiro.MotivoDoParticularDeFora.AguardandoPagamento))
+                        {
+                            <Aviso data-sem-pagamento>@SemPagamentoNaLinha(noMes.SemPagamento, noMes.ValorSemPagamento)</Aviso>
+                        }
+                        @if (noMes.GuiasSemRegra > 0 && !d.DeFora.Any(f => f.Motivo == MotivoDeFicarDeFora.SemRegra) && !d.ParticularDeFora.Any(f => f.MotivoDoParticular == CDML.Dominio.Financeiro.MotivoDoParticularDeFora.SemRegra))
+                        {
+                            <Aviso Tipo="atencao" data-sem-regra>@SemRegraNaLinha(noMes)</Aviso>
+                        }
+                        @* v123 (R3-14): só o que ainda não tem guia faturada; a guia que espera o convênio já tem frase própria abaixo. *@
+                        @if (SemGuia(noMes, d) is { Quantos: > 0 } semGuia)
+                        {
+                            <Aviso data-convenio-a-receber>@FrasesDoQueFicaFora.ConvenioACaminho(semGuia.Quantos, semGuia.Valor)</Aviso>
+                        }
+                    }
                     @foreach (var f in d.DeFora.Concat(d.ParticularDeFora))
                     {
-                        <Aviso Tipo="@(f.Motivo == MotivoDeFicarDeFora.SemRegra || f.MotivoDoParticular == CDML.Dominio.Financeiro.MotivoDoParticularDeFora.SemRegra ? "atencao" : "info")" data-fora="@f.Motivo">@f.Frase</Aviso>
+                        <Aviso Tipo="@(f.Motivo == MotivoDeFicarDeFora.SemRegra || f.MotivoDoParticular == CDML.Dominio.Financeiro.MotivoDoParticularDeFora.SemRegra ? "atencao" : "info")" data-fora="@f.Motivo" data-antes-da-regra="@f.AntesDaRegra" Acao="@(f.AntesDaRegra ? MudarOValeDesde(d) : null)">@f.Frase@DeMesesAnteriores(d, f)</Aviso>
                     }
-                    @if (d.DeFora.Any(f => f.Motivo == MotivoDeFicarDeFora.SemRegra) || d.ParticularDeFora.Any(f => f.MotivoDoParticular == CDML.Dominio.Financeiro.MotivoDoParticularDeFora.SemRegra))
+                    @if (d.DeFora.Any(f => f.Motivo == MotivoDeFicarDeFora.SemRegra) || d.ParticularDeFora.Any(f => f.MotivoDoParticular == CDML.Dominio.Financeiro.MotivoDoParticularDeFora.SemRegra && !f.AntesDaRegra) || _resumo.Dado?.Profissionais.Any(x => x.ProfissionalId == d.ProfissionalId && x.GuiasSemRegra > 0) == true)
                     {
                         @* v93 (adendo C): a regra se cadastra no profissional (Equipe › pessoa › Valores e repasse). *@
                         <div class="linha g-8"><Botao Tipo="texto" Compacto="true" Href="@AbaDeValores(d.ProfissionalId)" data-acao="regra-do-profissional">Definir os valores de @d.Nome</Botao></div>
@@ -301,7 +329,8 @@ else
         @if (_detalhe.Dado is { Fechamento: null, Impedimento: null } dp && dp.ProfissionalId == _escolhido)
         {
             @if (PodeFechar) {<Botao Icone="mais" OnClick="AbrirAjuste" data-acao="incluir-ajuste">Ajuste</Botao>}
-            @if (dp.Situacao != SituacaoDoRepasse.FechadoNoDia) {<Botao Tipo="principal" Icone="check" OnClick="FecharAsync" Desabilitado="@(!PodeFechar || _conferencia is { PodeFechar: false })" Dica="@(!PodeFechar ? "Só a gestora fecha o repasse" : _conferencia is { PodeFechar: false } nao ? nao.Titulo : null)" data-acao="fechar-repasse">Fechar e gerar conta a pagar</Botao>}
+            @if (dp.Situacao != SituacaoDoRepasse.FechadoNoDia && !PodeFechar) {<span class="botao__motivo" data-so-quem-fecha>@QuemPode.FecharORepasse</span>}
+            else if (dp.Situacao != SituacaoDoRepasse.FechadoNoDia) {<Botao Tipo="principal" Icone="check" OnClick="FecharAsync" Desabilitado="@(_conferencia is { PodeFechar: false })" Dica="@(_conferencia is { PodeFechar: false } nao ? nao.Titulo : null)" data-acao="fechar-repasse">Fechar e gerar conta a pagar</Botao>}
         }
     
         }
@@ -603,15 +632,55 @@ else
 
     /// <summary>
     /// v122 (A35, R2-3): o atendimento do mês de antes do 1º dia da regra fica fora do repasse; a frase diz quantos, quanto, desde
-    /// quando a regra vale e leva a Valores do repasse, onde o "Vale desde" muda.
+    /// quando a regra vale e leva a Valores do repasse, onde o "Vale desde" muda. v123 (R3-15): a mesma frase do Dia.
     /// </summary>
-    private static string AntesDaRegraNaLinha(int quantos, decimal valor, DateOnly desde) =>
-        $"{quantos} {(quantos == 1 ? "atendimento fica" : "atendimentos ficam")} fora{(valor > 0 ? $" ({Formato.Dinheiro(valor)})" : null)}: " +
-        $"{(quantos == 1 ? "é" : "são")} de antes de {Formato.Data(desde)}, quando a regra começa a valer";
+    private static string AntesDaRegraNaLinha(int quantos, decimal valor, DateOnly desde) => FrasesDoQueFicaFora.AntesDaRegra(quantos, valor, desde);
 
-    /// <summary>v122 (R2-3): o atendido do mês que ainda não pagou fica fora sem valor: o dinheiro não entrou.</summary>
-    private static string SemPagamentoNaLinha(int quantos) =>
-        $"{quantos} {(quantos == 1 ? "atendido" : "atendidos")} sem pagamento: {(quantos == 1 ? "entra" : "entram")} no mês em que o paciente pagar";
+    /// <summary>
+    /// v123 (R3-4): a linha curta da Situação ("16 fora · 1 sem pagamento · 3 de convênio"). As contas são as da frase inteira do pop-out; nenhuma
+    /// conta nova aqui.
+    /// </summary>
+    internal static string? MotivoCurto(ProfissionalNoRepasse p)
+    {
+        var partes = new List<string>(5);
+        if (p.GuiasSemRegra > 0) partes.Add($"{p.GuiasSemRegra} sem regra");
+        if (p.AntesDaRegra > 0 && p.RegraDesde is not null) partes.Add($"{p.AntesDaRegra} fora");
+        if (p.SemPagamento > 0) partes.Add($"{p.SemPagamento} sem pagamento");
+        if (p.ConvenioAReceber > 0) partes.Add($"{p.ConvenioAReceber} de convênio");
+        if (p.CadastroDesativado) partes.Add("cadastro desativado");
+        return partes.Count == 0 ? null : string.Join(" · ", partes);
+    }
+
+    /// <summary>v122 (R2-3): o atendido do mês que ainda não pagou. v123 (R3-16): com o que falta receber, como no Dia e no RDO.</summary>
+    private static string SemPagamentoNaLinha(int quantos, decimal valor) =>
+        $"{FrasesDoQueFicaFora.SemPagamento(quantos, valor)}: {(quantos == 1 ? "entra" : "entram")} no mês em que o paciente pagar";
+
+    /// <summary>A saída do atendimento de antes da regra: os valores do profissional, onde o "Vale desde" muda.</summary>
+    private static RenderFragment MudarOValeDesde(PreviaDoRepasse d) =>
+        @<Botao Tipo="texto" Compacto="true" Href="@AbaDeValores(d.ProfissionalId)" data-acao="vale-desde" aria-label="@($"Mudar desde quando vale o repasse de {d.Nome}")">Mudar o "Vale desde"</Botao>;
+
+    /// <summary>
+    /// v123: o detalhe também traz o particular sem regra pago em meses anteriores, e a linha só conta o do mês escolhido. Sem dizer a
+    /// diferença, "1 fora" na linha e "2 atendimentos" aqui pareciam conta errada.
+    /// </summary>
+    private string? DeMesesAnteriores(PreviaDoRepasse d, ForaDoRepasse f)
+    {
+        if (f.MotivoDoParticular != CDML.Dominio.Financeiro.MotivoDoParticularDeFora.SemRegra
+            || _resumo.Dado?.Profissionais.FirstOrDefault(x => x.ProfissionalId == d.ProfissionalId) is not { } noMes) return null;
+        var anteriores = f.Guias - (f.AntesDaRegra ? noMes.AntesDaRegra : noMes.GuiasSemRegra - noMes.SemRegraDoConvenio);
+        return anteriores <= 0 ? null : $" {anteriores} {(anteriores == 1 ? "é de mês anterior" : "são de meses anteriores")}.";
+    }
+
+    /// <summary>v123 (R3-14): os de convênio da linha menos as guias que o detalhe já diz que esperam o convênio.</summary>
+    private static (int Quantos, decimal Valor) SemGuia(ProfissionalNoRepasse p, PreviaDoRepasse d)
+    {
+        var esperam = d.DeFora.Where(f => !f.DoParticular && f.Motivo != MotivoDeFicarDeFora.SemRegra).ToList();
+        return (p.ConvenioAReceber - esperam.Sum(f => f.Guias), p.ValorConvenioAReceber - esperam.Sum(f => f.Valor));
+    }
+
+    /// <summary>v123 (R3-14): o cartão conta as guias que esperam o convênio e os atendimentos de convênio ainda sem guia.</summary>
+    private static string ConvenioNoCartao(int quantos) =>
+        quantos == 0 ? "nada de convênio a receber" : $"{quantos.ToString("N0", Formato.PtBr)} de convênio ainda não {(quantos == 1 ? "pago" : "pagos")}";
 
     /// <summary>As iniciais para o círculo da lista, sem o título ("Dra. Helena Prado" → "HP").</summary>
     private static string Iniciais(string nome) => CDML.Web.Design.TitulosDoPopout.Iniciais(nome); // uma regra só (teste de uso 01/12)

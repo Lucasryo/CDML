@@ -26,7 +26,7 @@
     case EstadoDaLeitura.Carregando when _leitura.Dado is null:
         <p class="so-leitor" role="status">Carregando o resultado…</p>
         <FaixaDeIndicadores Rotulo="Números do resultado">@foreach (var r in Contas) {<Indicador Rotulo="@r"><Esqueleto Tamanho="valor" /></Indicador>}</FaixaDeIndicadores>
-        <div class="cartao" data-estado="carregando"><Esqueleto Tamanho="grafico" /></div>
+        <div class="cartao gestao-grafico" data-estado="carregando"><Esqueleto Tamanho="grafico" /></div>
         break;
     case EstadoDaLeitura.Falha:
         <FalhaAoCarregar Titulo="Falha ao carregar o resultado" OnTentarDeNovo="CarregarAsync" Quando="_leitura.FalhouEm" />
@@ -47,7 +47,8 @@
                 </Indicador>
             }
         </FaixaDeIndicadores>
-        <div class="cartao">
+        @* v123 (R3-7): no celular o gráfico sai; os números estão nos cartões de cima e na tabela de baixo. *@
+        <div class="cartao gestao-grafico" data-grafico-do-resultado>
             <ParteSegura Nome="O gráfico">
                 <GraficoDeBarras Grupos="linhas.Take(3).Select(l => (IReadOnlyList<decimal?>)[l.Anterior, l.Atual]).ToList()" Classes="ClassesDasBarras" Series="@([RotuloDoAnterior, RotuloDoPeriodo])"
                                  Dinheiro="true" Rotulos="linhas.Take(3).Select(l => l.Conta).ToList()" Descricao="O que entrou, os repasses e as contas pagas, no período e no anterior; os números estão na tabela abaixo." />
@@ -57,13 +58,15 @@
                 <span class="legenda__item"><span class="legenda__bloco" style="--c: var(--graf-1)"></span>@RotuloDoPeriodo</span>
             </div>
         </div>
+        @* v123 (R3-2): no celular cada valor leva o rótulo curto ("Dezembro", "Novembro", "Variação"), como os cartões de cima. *@
+        <div data-tabela-rotulada data-resultado-comparado>
         <TabelaExtrato TItem="ContaDoResultado" Itens="linhas" Chave="l => l.Chave" Legenda="@($"Resultado de {RotuloDoPeriodo} comparado a {RotuloDoAnterior}")" Paginada="false"
                        DetalheGrande="true" RotuloDoDetalhe="De onde veio" TituloDoDetalhe="@(l => l.Conta)" AtributosDaLinha="@(l => new Dictionary<string, object> { ["data-conta"] = l.Chave })">
             <Cabecalho><th scope="col">Conta</th><th scope="col" class="num">@RotuloDoPeriodo</th><th scope="col" class="num">@RotuloDoAnterior</th><th scope="col" class="num">Variação</th></Cabecalho>
             <Linha Context="l">
                 <td data-rotulo="Conta">@if (l.Chave == "sobra") {<strong>@l.Conta</strong>} else {@l.Conta}</td>
-                <td class="num" data-rotulo="@RotuloDoPeriodo"><Valor Quantia="l.Atual" ComSinal="@(l.Chave == "sobra")" /></td>
-                <td class="num" data-rotulo="@RotuloDoAnterior"><Valor Quantia="l.Anterior" ComSinal="@(l.Chave == "sobra")" /></td>
+                <td class="num" data-rotulo="@CurtoDoPeriodo"><Valor Quantia="l.Atual" ComSinal="@(l.Chave == "sobra")" /></td>
+                <td class="num" data-rotulo="@CurtoDoAnterior"><Valor Quantia="l.Anterior" ComSinal="@(l.Chave == "sobra")" /></td>
                 <td class="num" data-rotulo="Variação">@if (RegrasDaGestao.Variacao(l.Atual, l.Anterior) is { } v) {<Variacao Texto="@NumeroDaGestao.Variacao(v)" Tipo="@NumeroDaGestao.TipoDaVariacao(v, l.SubirEBom)" />} else {<span class="suave">–</span>}</td>
             </Linha>
             <Detalhe Context="l">
@@ -86,6 +89,7 @@
                 </div>
             </Detalhe>
         </TabelaExtrato>
+        </div>
         <FolhaDaGestao Id="resultado" Aberto="_folha" OnFechar="() => _folha = false" Titulo="Resultado do mês" Periodo="@RotuloDoPeriodo" Agora="Relogio.Agora"
                        Apoio="@($"Comparado a {RotuloDoAnterior}. Pelo caixa: o que entrou e o que foi pago no período.")">
             <table class="demonstrativo__tabela" data-folha-resultado>
@@ -121,6 +125,21 @@
 
     private string RotuloDoPeriodo => PeriodoDaGestao.Rotulo(_filtro.Inicio, _filtro.Fim, Relogio.Hoje);
     private string RotuloDoAnterior => _leitura.Dado is { } d ? PeriodoDaGestao.RotuloDoAnterior(d.Anterior.Inicio, d.Anterior.Fim) : "Anterior";
+
+    /// <summary>
+    /// v123 (R3-2): o rótulo curto de cada valor no celular: o nome do mês quando o período cabe num mês só; senão, "Período" e
+    /// "Anterior". Se os dois dariam o mesmo nome (intervalo curto dentro do mesmo mês), também.
+    /// </summary>
+    internal static (string Periodo, string Anterior) RotulosCurtos(DateOnly inicio, DateOnly fim, DateOnly inicioAnterior, DateOnly fimAnterior)
+    {
+        static string? Mes(DateOnly i, DateOnly f) => (i.Year, i.Month) == (f.Year, f.Month) ? Formato.Mes(i.Year, i.Month).Split(' ')[0] : null;
+        var (atual, anterior) = (Mes(inicio, fim), Mes(inicioAnterior, fimAnterior));
+        return atual is null || anterior is null || atual == anterior ? ("Período", "Anterior") : (atual, anterior);
+    }
+
+    private (string Periodo, string Anterior) Curtos => _leitura.Dado is { } d ? RotulosCurtos(_filtro.Inicio, _filtro.Fim, d.Anterior.Inicio, d.Anterior.Fim) : ("Período", "Anterior");
+    private string CurtoDoPeriodo => Curtos.Periodo;
+    private string CurtoDoAnterior => Curtos.Anterior;
 
     protected override Task OnInitializedAsync()
     {

@@ -71,6 +71,10 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
 }
 
 @media (max-width: 767px) {
+  /* v123 (R3-3): aba com soma (Contas a pagar e a receber): o dinheiro desce para baixo do nome e nunca é cortado na borda. */
+  .segmentado--abas .segmento:has(> .segmento__apoio) { display: grid; grid-template-columns: auto auto; justify-content: start; align-content: center; row-gap: 0; column-gap: 0; }
+  .segmentado--abas .segmento > .segmento__apoio { grid-column: 1 / -1; font-size: var(--texto-12); line-height: var(--linha-12); white-space: nowrap; }
+
   /* O título empilha: o nome em cima, as ações embaixo, quebrando linha. */
   .pagina__cab { flex-direction: column; align-items: stretch; gap: var(--esp-8); }
   .pagina__cab > .linha { flex-wrap: wrap; row-gap: var(--esp-8); min-width: 0; }
@@ -409,6 +413,7 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
    abaixo, na largura toda, quebrando linha. Os chips do que está ligado continuam à vista embaixo (com o ×). */
 .filtros-celular__chave { position: absolute; top: 0; left: 0; width: var(--traco-1); height: var(--traco-1); margin: 0; overflow: hidden; clip-path: inset(50%); opacity: 0; }
 .filtros-celular__chave, .filtros-celular__botao { display: none; }
+.barra-filtros__so-celular { display: none; }
 @media (max-width: 767px) {
   :is(.barra-filtros__linha, .emitidos-filtros) > .filtros-celular__chave { display: block; }
   :is(.barra-filtros__linha, .emitidos-filtros) > .filtros-celular__botao { display: inline-flex; align-items: center; gap: var(--esp-8); min-height: var(--controle-48); padding: 0 var(--esp-16);
@@ -418,6 +423,7 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .filtros-celular__chave:checked + .filtros-celular__botao { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); color: var(--cor-acao-texto); }
   .barra-filtros__linha:has(> .filtros-celular__chave:not(:checked)) > :not(.busca, .filtros-celular__chave, .filtros-celular__botao, .barra-filtros__conta) { display: none; }
   .barra-filtros__linha:has(> .filtros-celular__chave:checked) > :not(.busca, .filtros-celular__chave, .filtros-celular__botao, .barra-filtros__conta) { flex: 0 1 auto; }
+  .barra-filtros__linha:has(> .filtros-celular__chave:checked) > .barra-filtros__so-celular { display: inline-flex; }
 }
 
 /* L11/D7 (v117, Chefe): no celular, o cabeçalho de Contas a receber e a pagar era alto e a lista começava embaixo do botão
@@ -437,6 +443,8 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .acoes-celular__chave:focus-visible + .acoes-celular__botao { outline: var(--traco-2) solid var(--cor-foco); outline-offset: var(--traco-2); }
   .acoes-celular__chave:checked + .acoes-celular__botao { background: var(--cor-acao-suave); border-color: var(--cor-acao-suave); color: var(--cor-acao-texto); }
   [data-acoes-da-pagina]:has(> .acoes-celular__chave:not(:checked)) > .botao:is([data-acao=exportar-notas], [data-acao=importar-notas]) { display: none; }
+  /* v123 (R3-9): sem o "Notas" (Contas a receber), Exportar e Importar notas descem para a linha de baixo, na largura toda: o título não quebra nem é coberto. */
+  .painel-cab[data-tela-fin]:not(:has(.acoes-celular__chave)) > [data-acoes-da-pagina] { flex: 1 1 100%; justify-content: flex-start; }
 
   .visoes-juntas { display: flex; align-items: center; gap: var(--esp-8); min-width: 0; }
   .visoes-juntas > .porta-com-visoes { flex: 0 1 auto; margin-bottom: 0; }
@@ -444,10 +452,16 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .visoes-juntas .porta-com-visoes .segmento { padding: 0 var(--esp-8); }
   .visoes-juntas > .segmentado--abas { gap: 0; }
   .visoes-juntas > .segmentado--abas .segmento { padding-inline: var(--esp-8); }
+  /* v123 (R3-9): na visão Títulos, "Títulos | Por convênio" fica nos Filtros da lista (BarraDeFiltros.SoNoCelular). */
+  .visoes-juntas[data-visao="titulos"] > .segmentado--abas { display: none; }
+  /* Na visão Por convênio as abas voltam numa linha só delas: dividindo a linha com as pílulas, "Por convênio" era cortado. */
+  .visoes-juntas:not([data-visao="titulos"]) { flex-wrap: wrap; } .visoes-juntas:not([data-visao="titulos"]) > .segmentado--abas { flex: 1 1 100%; }
 
   .barra-filtros[data-barra-filtros="cs"] .barra-filtros__linha { flex-wrap: nowrap; }
   .barra-filtros[data-barra-filtros="cs"] .barra-filtros__linha:has(> .filtros-celular__chave:checked) { flex-wrap: wrap; }
   .barra-filtros[data-barra-filtros="cs"] .barra-filtros__linha > .busca { flex: 1 1 0; }
+  /* v123 (R3-9): com os Filtros abertos, a busca segue legível ao lado do "Filtros"; Mais filtros e Por convênio descem para a linha de baixo. */
+  .barra-filtros[data-barra-filtros="cs"] .barra-filtros__linha:has(> .filtros-celular__chave:checked) > .busca { min-width: calc(100% - var(--alt-160)); }
   .barra-filtros[data-barra-filtros="cs"] .barra-filtros__conta { position: absolute; width: var(--traco-1); height: var(--traco-1); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   .faixa-acao .aviso--compacto[data-a-devolver-pendente] { padding: var(--esp-4) var(--esp-8) var(--esp-4) var(--esp-16); }
@@ -617,4 +631,10 @@ html { -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; -webkit
   .paginacao [data-pagina], .paginacao .paginacao__reticencias { display: none; }
   .paginacao .paginacao__de { display: inline-flex; align-items: center; padding: 0 var(--esp-8); white-space: nowrap; color: var(--cor-texto); }
   .tabela-rodape:has(.paginacao) { flex-wrap: wrap; gap: var(--esp-8); }
+}
+
+/* v123 (revisão): o pop-out que vira folha usa a largura da tela. A de mesa (400) vinha depois no componentes.css e cortava o
+   dinheiro à direita a 390 (Início › Vencido a receber). */
+@media (max-width: 599px) {
+  .popout:is(.popout--detalhe, .popout--ajuda, .popout--recebimento) { width: auto; }
 }

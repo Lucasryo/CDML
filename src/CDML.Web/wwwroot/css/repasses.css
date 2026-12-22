@@ -25,8 +25,17 @@
 /* Lista de regras: a frase da regra quebra em vez de cortar ("faturado" e "recebido" não podem sumir na reticência). */
 .celula.repasses__regra > span { white-space: normal; overflow: visible; }
 
-/* O porquê, embaixo do selo da situação: quebra a linha em vez de empurrar a tabela para fora da tela. */
+/* O porquê, embaixo do selo da situação: uma linha curta ("16 fora · 1 sem pagamento"); a frase inteira fica no pop-out (v123, R3-4). */
 .repasses__motivo { white-space: normal; margin-top: var(--esp-4); }
+.repasses__mes .repasses__situacao { min-width: var(--larg-160); }
+
+/* v123 (R3-4): a coluna do nome fica presa ao rolar de lado; abaixo de 1280, particular e convênio saem da linha (estão no pop-out). */
+.repasses__mes th:first-child, .repasses__mes td:first-child { position: sticky; left: 0; z-index: var(--z-topo); background: var(--cor-superficie); }
+.repasses__mes thead th:first-child { background: var(--cor-superficie-2); }
+.repasses__mes tbody tr:hover td:first-child { background: var(--cor-hover); }
+@media (max-width: 1279px) {
+  .repasses__mes .repasses__origem { display: none; }
+}
 
 /* Pé: o que falta para fechar (vencimento e, só quando o sistema não sabe, a categoria) e a ação principal. */
 .repasses__pe { display: flex; align-items: flex-start; gap: var(--esp-16); flex-wrap: wrap; }

@@ -64,6 +64,9 @@ public static class Enderecos
     public static string Receber(SituacaoDoTitulo? situacao = SituacaoDoTitulo.EmAberto, OrigemDoTitulo? origem = null, string? busca = null)
         => Montar("receber", situacao == SituacaoDoTitulo.EmAberto ? null : Palavra(situacao), origem?.ToString(), busca);
 
+    /// <summary>v123 (R3-18): a porta de "Pacientes devem … há mais de 1 dia" do Início: Em aberto, com o filtro que deixa só essas contas.</summary>
+    public const string PacientesEmAbertoHaMaisDeUmDia = "receber?periodo=" + CDML.Web.Telas.Financeiro.ContasSimples.PacientesHaMaisDeUmDia;
+
     /// <summary>A porta para Contas a pagar já filtrada.</summary>
     public static string Pagar(SituacaoDaConta? situacao = SituacaoDaConta.EmAberto, string? busca = null)
         => Montar("pagar", situacao == SituacaoDaConta.EmAberto ? null : Palavra(situacao), null, busca);

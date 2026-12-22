@@ -1,4 +1,5 @@
 using CDML.Aplicacao.Analise.Metas;
+using CDML.Aplicacao.Analise.Relatorios;
 using CDML.Dominio.Analise;
 using FluentAssertions;
 
@@ -97,6 +98,7 @@ public class RegrasDasMetasDaClinicaTests
         (ocupacao.Atual, ocupacao.Meta, ocupacao.MesPassado, ocupacao.MediaDosTresMeses, ocupacao.Situacao, ocupacao.Atingido)
             .Should().Be(((decimal?)80m, (decimal?)75m, (decimal?)70m, (decimal?)80m, SituacaoDaMeta.Dentro, (int?)106), "a média ignora o mês sem dado: (70 + 90) ÷ 2");
         ocupacao.Apoio.Should().Be("80 de 100 horários");
+        ocupacao.ApoioDaMedia.Should().Be("média de 2 meses com dado");
         var faltas = l.Linhas.Single(x => x.Indicador == IndicadorDaMeta.Faltas);
         (faltas.Situacao, faltas.Atingido, faltas.Apoio).Should().Be((SituacaoDaMeta.Fora, (int?)null, "8 de 80 agendados"), "a meta das faltas é teto: acima dela está fora");
         l.Linhas.Single(x => x.Indicador == IndicadorDaMeta.Ticket).Situacao.Should().Be(SituacaoDaMeta.Fora);
@@ -105,6 +107,23 @@ public class RegrasDasMetasDaClinicaTests
         l.ProjecaoDaReceita.Should().Be(10000m);
         Normal(l.Ritmo).Should().Be("No ritmo atual, fecha o mês em 100% da meta (R$ 10.000,00).");
         l.Recomendacao.Regra.Should().Be("faltas");
+    }
+
+    [Fact]
+    public void Mes_so_com_a_grade_nao_entra_na_media_de_nenhuma_linha()
+    {
+        // v123, R3-12: o mês com grade e nada marcado dá 0% e R$ 0 no RDO; não é dado e não divide a média.
+        var soGrade = N(ocupacao: 0m, faltas: null, ticket: null, receita: 0m, agendados: 0, faltasContadas: 0, ofertados: 100, vagos: 100);
+        var tres = new[] { N(ocupacao: 60m, receita: 3000m), soGrade, N(ocupacao: 40m, receita: 6000m) };
+        var l = RegrasDasMetasDaClinica.Montar(N(), tres[0], tres, Metas(), 200, null);
+
+        soGrade.TemDado.Should().BeFalse();
+        l.Linhas.Select(x => (x.Indicador, x.MediaDosTresMeses, x.MesesNaMedia)).Should().Equal(
+            (IndicadorDaMeta.Ocupacao, (decimal?)50m, 2), (IndicadorDaMeta.Faltas, (decimal?)10m, 2), (IndicadorDaMeta.Ticket, (decimal?)150m, 2), (IndicadorDaMeta.Receita, (decimal?)4500m, 2));
+        RegrasDasMetasDaClinica.Montar(N(), tres[0], [tres[0], N(), tres[2]], Metas(), 200, null).Linhas.Should().OnlyContain(x => x.ApoioDaMedia == null, "com os 3 meses, o título da coluna basta");
+        RegrasDasMetasDaClinica.Media([soGrade], n => n.Receita).Should().Be(((decimal?)null, 0));
+        new LinhaDaMeta(IndicadorDaMeta.Receita, "Receita", TipoDaColuna.Dinheiro, null, null, null, null, SituacaoDaMeta.SemDado, null, null, 1).ApoioDaMedia
+            .Should().Be("média de 1 mês com dado");
     }
 
     [Fact]

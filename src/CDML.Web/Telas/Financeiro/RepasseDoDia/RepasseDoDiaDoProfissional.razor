@@ -213,7 +213,14 @@
             }
             @if (_detalhe.Dado is { Total: > 0, Impedimento: null } dp && dp.ProfissionalId == ProfissionalId && dp.Dia == Dia)
             {
-                <Botao Tipo="principal" Icone="check" OnClick="FecharDiaAsync" Desabilitado="@(!PodeFechar || _conferencia is { PodeFechar: false })" Dica="@(!PodeFechar ? "Só a gestora fecha o repasse" : _conferencia is { PodeFechar: false } nao ? nao.Titulo : null)" data-acao="fechar-o-dia">Fechar o dia</Botao>
+                @if (!PodeFechar)
+                {
+                    <span class="botao__motivo" data-so-quem-fecha>@QuemPode.FecharORepasse</span>
+                }
+                else
+                {
+                    <Botao Tipo="principal" Icone="check" OnClick="FecharDiaAsync" Desabilitado="@(_conferencia is { PodeFechar: false })" Dica="@(_conferencia is { PodeFechar: false } nao ? nao.Titulo : null)" data-acao="fechar-o-dia">Fechar o dia</Botao>
+                }
             }
         }
     </Rodape>

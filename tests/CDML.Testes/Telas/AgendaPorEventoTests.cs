@@ -53,10 +53,11 @@ public sealed class AgendaPorEventoTests
     [FatoComPostgres]
     public async Task O_banco_avisa_o_dia_marcado_os_dois_dias_do_remarcar_e_so_depois_do_commit()
     {
-        using var t = await TelasSobreOBanco.CriarAsync();
+        // Relógio parado (12/11/2026) e dia útil fixo: com "hoje + 10" o teste caía quando o dia era feriado (22/12 + 10 = 01/01; lição 130).
+        using var t = await TelasSobreOBanco.CriarAsync(s => s.AddSingleton<CDML.Aplicacao.Portas.IRelogio>(new RelogioParado()));
         var (prof, paciente) = await SemearAsync(t, "Paciente Exemplo Evento");
         var avisos = t.Services.GetRequiredService<AvisosDaAgenda>();
-        var dia = DateOnly.FromDateTime(DateTime.Today).AddDays(10);
+        var dia = new DateOnly(2026, 11, 24);
         using var escopo = t.Services.CreateScope();
         var agenda = escopo.ServiceProvider.GetRequiredService<IServicoDaAgenda>();
 

@@ -306,8 +306,10 @@ internal static partial class Ajuda
             }
             await Assertions.Expect(janela.Locator("[data-escolha-popout]")).ToHaveCountAsync(0);
         }
-        if (await janela.Locator($"[data-escolha-popout='{id}']").CountAsync() == 0) await janela.Locator($"#{id}").ClickAsync();
-        var opcoes = janela.Locator($"[data-escolha-popout='{id}'] [role=option]:not([aria-disabled=true])");
+        // A lista que acabou de fechar sai numa cópia animada (data-fantasma, lição 131): ela não conta como aberta nem é clicada.
+        var lista = janela.Locator($"[data-escolha-popout='{id}']:not([data-fantasma])");
+        if (await lista.CountAsync() == 0) await janela.Locator($"#{id}").ClickAsync();
+        var opcoes = lista.Locator("[role=option]:not([aria-disabled=true])");
         var opcao = contem is null ? opcoes.First : opcoes.Filter(new() { HasText = contem }).First;
         var rotulo = (await opcao.Locator(".campo-escolha__rotulo").InnerTextAsync()).Trim();
         await opcao.ClickAsync();

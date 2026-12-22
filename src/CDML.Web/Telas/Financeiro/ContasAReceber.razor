@@ -26,9 +26,8 @@
     <div class="linha linha--quebra g-8" data-acoes-da-pagina>
         @if (Usuario.Pode(P.Lancar))
         {
-            @* L11/D7 (v117): no celular, Exportar e Importar notas ficam atrás de um botão "Notas", na linha do título. *@
-            <input type="checkbox" class="acoes-celular__chave" id="notas-celular-receber" aria-label="Notas: exportar e importar" data-notas-celular />
-            <label class="acoes-celular__botao" for="notas-celular-receber"><Icone Nome="arquivo" /><span>Notas</span></label>
+            @* v123 (R3-9): sem o botão "Notas" no celular, que se confundia com a pílula "Notas fiscais" ao lado: Exportar e
+               Importar notas aparecem com o rótulo de sempre (no Contas a pagar, o "Notas" de L11/D7 continua). *@
             <Botao Tipo="texto" Icone="baixar" OnClick="() => _exportar = true" data-acao="exportar-notas">Exportar notas</Botao>
             <Botao Icone="arquivo" OnClick="() => _importar = true" data-acao="importar-notas">Importar notas</Botao>
             <span class="acao-do-polegar"><Botao Tipo="principal" Icone="mais" OnClick="() => _nova = true" data-acao="nova">Nova conta</Botao></span>
@@ -36,7 +35,9 @@
     </div>
 </header>
 @* L11/D7 (v117): as duas fileiras de abas (Contas | Notas fiscais e Títulos | Por convênio) dividem uma linha no celular. *@
-<div class="visoes-juntas" data-visoes-juntas>
+@* v123 (R3-9): no celular, na visão Títulos, "Títulos | Por convênio" sai da linha e "Por convênio" vai para os Filtros da lista;
+   na visão Por convênio as abas voltam, para a pessoa voltar aos títulos. *@
+<div class="visoes-juntas" data-visoes-juntas data-visao="@_visao">
     <PortaComVisoes Grupo="PortasDoFinanceiro.ContasAReceber" Ativa="contas" />
     <Abas Itens="Visoes" Ativa="@_visao" AtivaChanged="TrocarVisaoAsync" Rotulo="Visões de contas a receber" />
 </div>
@@ -89,6 +90,7 @@ else
     <AtendimentosSemValor />
     <ContasSimples @ref="_lista" Natureza="NaturezaDoTitulo.Receber" OnNovaConta="() => _nova = true" NoLugar="@((_lista?.DetalheAberto == true) ? VistaNoLugarDe_acao_na_conta() : null)"
                    AoAbrirOutraConta="() => _trocar = null">
+        <FiltrosDoCelular><Filtro Texto="Por convênio" OnClick='() => TrocarVisaoAsync("convenio")' data-acao="ver-por-convenio" /></FiltrosDoCelular>
         <AcoesDaLinha Context="c">
             @* O recibo formal fica à mão na conta recebida (aba Recebidas), sem abrir o detalhe. *@
             @if (c.PagaEm is not null && c.MovimentoId is not null)

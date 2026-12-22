@@ -859,3 +859,35 @@ O `DesfazerDevolucaoTests.No_celular` viu 2 linhas de estorno com o mesmo motivo
 dígitos). Não era lançamento em dobro: `DevolucoesNoBalcao.ChaveDeIdempotencia` tem índice único. Quando o filtro do robô procura uma
 linha pelo texto e a tela junta execuções de outras larguras, o sufixo tem de ser de verdade único (Guid, 8 letras). Antes de achar
 "lançamento em dobro", olhe a captura: hora, número e quem lançou de cada linha.
+
+## 128. Dois ramos verdes podem estourar os limites quando se juntam: rode as conferências na árvore junta (v123)
+Cada parte da v123 passava sozinha no `conferir-tamanho` e no `conferir-pastas`. Juntas, o `ServicoDeRepasses.cs` foi a 820 linhas
+(limite 800) e a pasta `Financeiro/Servicos` passou de 20 arquivos soltos: o CI cairia no primeiro passo. Quem junta a rodada roda
+build e **todas** as conferências de `tools/` depois da última junção e do `git add` (com conflito aberto, o índice conta o mesmo
+arquivo três vezes e o `conferir-pastas` acusa excesso que não existe). Teste de banco que cai por `Timeout during reading attempt`
+com a máquina cheia não é defeito nem verde: rode os que caíram sozinhos, com Skipped 0, e escreva as duas rodadas.
+
+## 129. Mexeu em componente comum ou no dado da prévia? As imagens de referência vão no mesmo envio (v123)
+A pílula escolhida mudou de cor no `componentes.css`, o seletor de período saiu do cabeçalho do Início e a prévia ganhou valores novos.
+Tudo certo na tela, mas 18 das 21 imagens do `ImagensDasTelasTests` ficaram velhas e o CI caiu com os outros robôs verdes. Quem muda
+componente comum, tela fotografada (início, agenda, entradas e saídas, meu dia, radar, o mês que vem, recepção) ou `BalcaoDaPrevia` avisa
+no `prontos.md` que as referências mudam, e quem junta já espera a troca. Para trocar: baixar o artefato do CI, olhar referência, atual e
+diferença de CADA tela nas três larguras e copiar só as que mudaram de propósito. Número diferente na imagem não se aceita sem
+explicação: aqui o "recebido no mês" subiu R$ 292,50, a soma exata das contas pagas da prévia que mudaram de valor.
+
+## 130. Teste com "hoje + N" cai no feriado, e robô não digita no campo que o sistema está preenchendo (v123)
+Duas falhas no mesmo CI, nenhuma da tela que mudou:
+- `AgendaPorEventoTests` marcava em "hoje + 10 dias". Em 22/12 isso dá 01/01, a Agenda recusou certo ("é feriado: a clínica não
+  atende") e o teste caiu. Teste que marca, agenda ou vence usa `RelogioParado` e uma data útil fixa. O dia seguinte usado no remarcar
+  também tem de ser útil. Vale para fim de semana, virada do mês e virada do ano.
+- `PagamentosDoBalcaoV117Tests` parou em "Falta R$ 100,00", com o crédito sem valor. No Dividir, ao sair do dinheiro, o sistema põe o que
+  falta na única forma em branco; o robô digitava os mesmos 100,00 no crédito enquanto essa resposta chegava. A frase "As formas fecham
+  o total." apareceu pelo preenchimento do sistema, e o Tab do robô veio depois. A causa foi deduzida do registro e do código (a captura
+  sai depois da limpeza do robô e não mostra o campo). Agora o robô espera o valor do sistema com `ToHaveValueAsync` e não digita por cima.
+
+## 131. A lista que fecha sai numa cópia animada: espere ela sumir antes de reabrir (v123)
+O `CorrigirProfissionalOuPacienteTests.No_computador` caiu com "resolved to 2 elements": a mesma profissional duas vezes na lista. Não
+havia opção repetida para a pessoa. A primeira era a cópia da animação de saída (`cdml-anima-popouts.js`: sem `id`, com `data-fantasma`,
+não recebe clique) da lista fechada na volta anterior do laço; a segunda, a lista nova. O robô reabria antes de a cópia sumir, e até a
+contagem de opções vinha dobrada. Robô que abre a mesma escolha mais de uma vez espera `[data-escolha-popout='id']` chegar a zero antes de
+reabrir e procura as opções em `:not([data-fantasma])` (o `Ajuda.EscolherAsync` já ignora a cópia). Pista no log: das duas opções, só uma tem `id`.

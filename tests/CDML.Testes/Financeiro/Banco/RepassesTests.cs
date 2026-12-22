@@ -153,8 +153,12 @@ public class RepassesTests
             GuiasSemRegra = 1,
             GuiasSemProfissionalCadastrado = 1,
         });
+        // v123 (R3-14): o exame que espera o convênio pagar (R$ 80,00) é dito na linha, como "de convênio ainda não pago".
         resumo.Profissionais.Should().Equal(
-            new ProfissionalNoRepasse(c.Profissional, "Dra. Exemplo Repasse", null, 154m, SituacaoDoRepasse.AFechar, 0) { DoConvenio = 154m, Atendimentos = 2 },
+            new ProfissionalNoRepasse(c.Profissional, "Dra. Exemplo Repasse", null, 154m, SituacaoDoRepasse.AFechar, 0)
+            {
+                DoConvenio = 154m, Atendimentos = 2, ConvenioAReceber = 1, ValorConvenioAReceber = 80m,
+            },
             new ProfissionalNoRepasse(c.OutroProfissional, "Dr. Exemplo Sem Regra", null, 0m, SituacaoDoRepasse.SemValor, 1) { SemRegraDoConvenio = 1, ValorSemRegra = 150m });
 
         var previa = await a.Servico<IServicoDeRepasses>().CalcularPreviaAsync(c.Profissional, 2026, 10);
@@ -374,11 +378,11 @@ public class RepassesTests
         (await a.Servico<IServicoDeRepasses>().ResumirAsync(2026, 10)).AFechar.Should().Be(154m);
         (await a.Servico<IServicoDeRepasses>().ListarRegrasAsync()).Should().HaveCount(2);
         var regra = await a.Servico<IServicoDeRepasses>().IncluirRegraAsync(new NovaRegraDeRepasse(c.OutroProfissional, null, null, TipoDeRepasse.Percentual, 50m, BaseDoRepasse.Faturado, new DateOnly(2026, 1, 1)));
-        (regra.Motivo, regra.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só a gestora cadastra e encerra regras de repasse."));
+        (regra.Motivo, regra.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só o perfil Gerente cadastra e encerra regras de repasse."));
         var umaRegra = (await a.Servico<IServicoDeRepasses>().ListarRegrasAsync())[0].RegraId;
         (await a.Servico<IServicoDeRepasses>().EncerrarRegraAsync(umaRegra, new DateOnly(2026, 11, 30))).Motivo.Should().Be(MotivoDaFalha.SemPermissao);
         var fechar = await a.Servico<IServicoDeRepasses>().FecharAsync(new PedidoDeFechamentoDeRepasse(c.Profissional, 2026, 10, Vencimento));
-        (fechar.Motivo, fechar.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só a gestora fecha o repasse e gera a conta a pagar."));
+        (fechar.Motivo, fechar.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só o perfil Gerente fecha o repasse e gera a conta a pagar."));
         (await a.Banco().Set<FechamentoDeRepasse>().CountAsync()).Should().Be(0);
         PermissoesDoFinanceiro.SugestaoPorPerfil["Financeiro"].Should().NotContain([PermissoesDoFinanceiro.ConfigurarRepasses, PermissoesDoFinanceiro.FecharRepasses]);
         PermissoesDoFinanceiro.SugestaoPorPerfil["Gestor"].Should().Contain([PermissoesDoFinanceiro.ConfigurarRepasses, PermissoesDoFinanceiro.FecharRepasses]);
@@ -493,7 +497,7 @@ public class RepassesTests
         (await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(Guid.NewGuid(), "não existe")).Motivo.Should().Be(MotivoDaFalha.NaoEncontrado);
         a.Usuario.EntrarComoFinanceiro();
         var semPermissao = await a.Servico<IServicoDeRepasses>().EstornarFechamentoAsync(fechamentoId, "Tentativa de quem não é a gestora");
-        (semPermissao.Motivo, semPermissao.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só a gestora fecha o repasse e gera a conta a pagar."));
+        (semPermissao.Motivo, semPermissao.Mensagem).Should().Be((MotivoDaFalha.SemPermissao, "Só o perfil Gerente fecha o repasse e gera a conta a pagar."));
         (await a.Banco().Set<FechamentoDeRepasse>().SingleAsync()).Vigente.Should().BeTrue();
         a.Usuario.EntrarComoGestor();
 

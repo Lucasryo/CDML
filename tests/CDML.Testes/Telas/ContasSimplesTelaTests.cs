@@ -28,7 +28,7 @@ public class ContasSimplesTelaTests : ContextoDasTelas
     [Theory]
     [InlineData("Energia Fictícia S.A. · fatura", "Energia Fictícia S.A.", "fatura")]
     [InlineData("Energia Fictícia S.A.", "Energia Fictícia S.A.", null)]
-    [InlineData("Aluguel da sala 2", "Aluguel Exemplo Imóveis", "Aluguel da sala 2")]
+    [InlineData("Aluguel da sala 2", "Aluguel Fictício Imóveis", "Aluguel da sala 2")]
     [InlineData(null, "Quem", null)]
     public void A_linha_nao_repete_o_nome_na_descricao(string? descricao, string quem, string? esperado) =>
         ContasSimples.SemOQuem(descricao, quem).Should().Be(esperado);
@@ -109,27 +109,52 @@ public class ContasSimplesTelaTests : ContextoDasTelas
         t.FindAll("#aba-convenio").Should().ContainSingle("a visão Por convênio continua");
     }
 
-    [Theory]
-    [InlineData("receber")]
-    [InlineData("pagar")]
-    public void No_celular_as_notas_ficam_atras_de_um_botao_e_a_lista_sobe(string tela)
+    [Fact]
+    public void No_celular_o_pagar_guarda_as_notas_atras_de_um_botao_e_a_lista_sobe()
     {
         // L11/D7 (v117, Chefe): a 390 o cabeçalho era alto e a primeira conta começava embaixo do botão flutuante.
-        IRenderedFragment t = tela == "receber" ? Abrir<ContasAReceber>(tela) : Abrir<ContasAPagar>(tela);
+        var t = Abrir<ContasAPagar>("pagar");
         var acoes = t.Find("[data-acoes-da-pagina]");
         var chave = acoes.QuerySelector("input[data-notas-celular]");
         chave.Should().NotBeNull("Exportar e Importar notas ficam atrás de um botão \"Notas\" no celular");
         acoes.QuerySelector($"label[for='{chave!.Id}']")!.TextContent.Should().Contain("Notas");
         acoes.QuerySelectorAll("[data-acao=exportar-notas], [data-acao=importar-notas]").Should().HaveCount(2, "os botões continuam um só cada, sem cópia para o celular");
-        if (tela == "receber")
-            t.Find("[data-visoes-juntas]").QuerySelector("#aba-convenio").Should().NotBeNull("Títulos e Por convênio dividem a linha da porta no celular");
 
-        var raiz = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(raiz, "CDML.sln"))) raiz = Path.GetDirectoryName(raiz)!;
-        var css = File.ReadAllText(Path.Combine(raiz, "src", "CDML.Web", "wwwroot", "css", "celular.css"));
+        var css = CssDoCelular();
         css.Should().Contain("[data-acoes-da-pagina]:has(> .acoes-celular__chave:not(:checked)) > .botao:is([data-acao=exportar-notas], [data-acao=importar-notas]) { display: none; }")
            .And.Contain(".visoes-juntas { display: flex;")
            .And.Contain(".barra-filtros[data-barra-filtros=\"cs\"] .barra-filtros__conta { position: absolute;");
+    }
+
+    [Fact]
+    public void No_celular_o_receber_mostra_Importar_notas_e_leva_Por_convenio_para_os_filtros()
+    {
+        // v123 (R3-9): o botão "Notas" se confundia com a pílula "Notas fiscais"; quatro camadas de abas antes da lista.
+        var t = Abrir<ContasAReceber>("receber");
+        var acoes = t.Find("[data-acoes-da-pagina]");
+        acoes.QuerySelector("input[data-notas-celular]").Should().BeNull("sem o botão \"Notas\" no Contas a receber");
+        acoes.QuerySelector("[data-acao=importar-notas]")!.TextContent.Trim().Should().Be("Importar notas");
+        acoes.QuerySelectorAll("[data-acao=exportar-notas]").Should().ContainSingle();
+
+        t.Find("[data-visoes-juntas]").GetAttribute("data-visao").Should().Be("titulos");
+        var porConvenio = t.Find("[data-barra-filtros=cs] [data-so-no-celular] [data-acao=ver-por-convenio]");
+        porConvenio.TextContent.Trim().Should().Be("Por convênio");
+        NaFila(t, () => porConvenio.Click());
+        Esperar(t, () => t.Find("[data-visoes-juntas]").GetAttribute("data-visao") == "convenio");
+        t.FindAll("[data-barra-filtros=cs]").Should().BeEmpty("na visão Por convênio a lista de títulos sai");
+        t.FindAll("#aba-titulos").Should().ContainSingle("as abas voltam para a pessoa voltar aos títulos");
+
+        var css = CssDoCelular();
+        css.Should().Contain(".visoes-juntas[data-visao=\"titulos\"] > .segmentado--abas { display: none; }")
+           .And.Contain(".barra-filtros__linha:has(> .filtros-celular__chave:checked) > .barra-filtros__so-celular { display: inline-flex; }")
+           .And.Contain(".barra-filtros__so-celular { display: none; }");
+    }
+
+    private static string CssDoCelular()
+    {
+        var raiz = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(raiz, "CDML.sln"))) raiz = Path.GetDirectoryName(raiz)!;
+        return File.ReadAllText(Path.Combine(raiz, "src", "CDML.Web", "wwwroot", "css", "celular.css"));
     }
 
     [Fact]

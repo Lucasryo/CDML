@@ -55,7 +55,7 @@ public class RepassesTelaTests : ContextoDasTelas
             "Repasse de outubro de 2026 R$14.746,683 profissionais",
             "A fechar R$12.056,682 profissionais",
             "Fechado, a pagar R$2.690,00vence em 20/11/2026",
-            "Fica para o próximo R$2.940,5014 guias ainda não pagas pelo convênio");
+            "Fica para o próximo R$2.940,5014 de convênio ainda não pagos");
         t.FindAll("[data-linha-profissional]").Select(Texto).Should().Equal(
             "RMDr. Rafael Moura 93 R$810,00 R$6.101,68 R$6.911,68 A fechar",
             "HPDra. Helena Prado 67 R$630,00 R$4.515,00 R$5.145,00 A fechar",
@@ -151,7 +151,7 @@ public class RepassesTelaTests : ContextoDasTelas
         t.Find("[data-pronto]").TextContent.Should().Contain("com vencimento em 25/11/2026", "o passo Pronto do fechamento guiado mostra a conta gerada");
         t.FindAll("[data-acao=fechar-repasse]").Should().BeEmpty();
         Linha(t, "Dr. Rafael Moura").Should().Contain("Fechado");
-        t.FindAll(".indicador").Select(Texto).Should().Contain(["A fechar R$5.145,001 profissional", "Fechado, a pagar R$9.601,68vence em 20/11/2026", "Fica para o próximo R$0,000 guias ainda não pagas pelo convênio"]);
+        t.FindAll(".indicador").Select(Texto).Should().Contain(["A fechar R$5.145,001 profissional", "Fechado, a pagar R$9.601,68vence em 20/11/2026", "Fica para o próximo R$0,00nada de convênio a receber"]);
         Services.GetRequiredService<Notificacoes>().Itens.Should().Contain(n => n.Texto == "Repasse fechado. A conta a pagar foi gerada.");
     }
 
@@ -312,9 +312,10 @@ public class RepassesTelaTests : ContextoDasTelas
         t.FindAll("[data-profissional]").Should().HaveCount(3, "ler continua valendo");
         AbrirProfissional(t, "Dr. Rafael Moura");
         t.FindAll("#rp-vencimento, [data-acao=incluir-ajuste]").Should().BeEmpty();
-        var fechar = t.Find("[data-acao=fechar-repasse]");
-        fechar.Travado().Should().BeTrue("quem só vê não fecha: o botão diz isso no estado, sem frase solta");
-        fechar.GetAttribute("title").Should().Be("Só a gestora fecha o repasse");
+        // v123 (R3-10): sem botão apagado no lugar da ação; no lugar dele, a frase, a mesma que o serviço devolve.
+        t.FindAll("[data-acao=fechar-repasse]").Should().BeEmpty("quem só vê não fecha: o primeiro toque não vai num botão que não faz nada");
+        t.Find("[data-flutuante=repasse-do-profissional] [data-so-quem-fecha]").TextContent.Should().Be("Só o perfil Gerente fecha o repasse");
+        t.FindAll("[data-so-quem-fecha]").Should().HaveCount(2, "a do cabeçalho, no lugar do lote, e a do pop-out");
         NaFila(t, () => t.Find("[data-flutuante=repasse-do-profissional] .flutua__pe button:not([data-mais-acoes])").Click());
         Esperar(t, () => t.FindAll("[data-flutuante=repasse-do-profissional]").Count == 0);
 
@@ -338,7 +339,8 @@ public class RepassesTelaTests : ContextoDasTelas
         t.Find("[data-fora=SemRegra]").ClassList.Should().Contain("aviso--atencao");
         // v93 (adendo C): a regra se cadastra no profissional; todos os caminhos abrem a aba "Valores e repasse" dele.
         var valores = $"repasses/valores?profissional={RepassesComLacunas.Profissional}";
-        foreach (var caminho in new[] { "[data-aviso=sem-regra] [data-acao=regras-na-equipe]", "[data-acao=regra-na-linha]", "[data-acao=regra-do-profissional]" })
+        // v123 (R3-4): o link saiu da linha (a Situação só resume); os caminhos que ficam são o do aviso e o do pop-out.
+        foreach (var caminho in new[] { "[data-aviso=sem-regra] [data-acao=regras-na-equipe]", "[data-acao=regra-do-profissional]" })
         {
             t.Find(caminho).GetAttribute("href").Should().Be(valores);
         }

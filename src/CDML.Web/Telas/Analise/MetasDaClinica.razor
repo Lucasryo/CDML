@@ -42,13 +42,19 @@
         var rec = p.Recomendacao;
         <div class="metas-da-clinica" data-metas-da-clinica data-alvo="@(p.ProfissionalId?.ToString() ?? Clinica)" data-estado="@(_painel.Estado == EstadoDaLeitura.Carregando ? "carregando" : null)">
             <CampoEscolha Rotulo="De quem" Id="metas-alvo" Opcoes="Alvos(p)" Valor="@(p.ProfissionalId?.ToString() ?? Clinica)" ValorChanged="TrocarAlvoAsync" Classe="metas-da-clinica__alvo" />
-            <Aviso Tipo="@TomDa(rec)" data-recomendacao="@rec.Regra">
-                <ChildContent>@rec.Frase</ChildContent>
-                <Acao>
-                    @if (rec.Acao is { } acao && rec.Href is { } href && PermissaoDasTelas.PodeAbrir(Usuario, href)) {<Botao Tipo="texto" Compacto="true" Href="@href" data-acao="recomendacao">@acao</Botao>}
-                    else if (rec.Regra == "sem-meta" && p.PodeDefinir) {<Botao Tipo="texto" Compacto="true" OnClick="() => _form = true" data-acao="recomendacao">Definir metas</Botao>}
-                </Acao>
-            </Aviso>
+            @* v123 (R3-6): "Definir metas" é o botão do cabeçalho, uma porta só; sem meta, o aviso fica só com a frase (sem a
+               faixa de ações vazia, que deixava um buraco embaixo da frase). *@
+            @if (rec.Acao is { } acao && rec.Href is { } href && PermissaoDasTelas.PodeAbrir(Usuario, href))
+            {
+                <Aviso Tipo="@TomDa(rec)" data-recomendacao="@rec.Regra">
+                    <ChildContent>@rec.Frase</ChildContent>
+                    <Acao><Botao Tipo="texto" Compacto="true" Href="@href" data-acao="recomendacao">@acao</Botao></Acao>
+                </Aviso>
+            }
+            else
+            {
+                <Aviso Tipo="@TomDa(rec)" data-recomendacao="@rec.Regra">@rec.Frase</Aviso>
+            }
             <div class="tabela-caixa"><div class="tabela-rolagem">
                 <table class="tabela" data-tabela-rotulada>
                     <caption class="so-leitor">Metas de @p.Alvo: cada indicador agora, a meta, o mês passado inteiro e a média dos 3 meses anteriores</caption>
@@ -62,7 +68,7 @@
                                 <td class="num forte" data-rotulo="Agora" data-agora>@FormatoDoRelatorio.Celula(l.Atual, l.Tipo)</td>
                                 <td class="num" data-rotulo="Meta" data-meta>@if (l.Meta is { } m) {@(l.Indicador == IndicadorDaMeta.Faltas ? "até " : null)@FormatoDoRelatorio.Celula(m, l.Tipo)} else {<span class="suave">Sem meta</span>}</td>
                                 <td class="num" data-rotulo="Mês passado" data-mes-passado>@FormatoDoRelatorio.Celula(l.MesPassado, l.Tipo)</td>
-                                <td class="num" data-rotulo="Média de 3 meses" data-media>@FormatoDoRelatorio.Celula(l.MediaDosTresMeses, l.Tipo)</td>
+                                <td class="num" data-rotulo="Média de 3 meses" data-media><span class="celula celula--num"><span>@FormatoDoRelatorio.Celula(l.MediaDosTresMeses, l.Tipo)</span>@if (l.ApoioDaMedia is { } quantos) {<span class="celula__sub" data-meses-na-media="@l.MesesNaMedia">@quantos</span>}</span></td>
                                 <td data-rotulo="Como está">@if (s is { } selo) {<Selo Texto="@selo.Texto" Tipo="@selo.Tom" />}</td>
                             </tr>
                         }
@@ -97,7 +103,14 @@
     private bool _form;
     private int _pedido;
 
-    protected override Task OnInitializedAsync() => CarregarAsync();
+    // v123, R3-5: a tela (com a pílula "Metas" acesa e o carregando) se desenha no clique; os 5 RDOs vêm depois, uma vez só
+    // (no OnInitializedAsync a pré-renderização esperava a leitura inteira, e o circuito lia tudo de novo).
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await CarregarAsync();
+        StateHasChanged();
+    }
 
     private async Task CarregarAsync()
     {
