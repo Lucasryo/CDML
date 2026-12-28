@@ -13,7 +13,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
     <!-- Texto do DANFSe/DANFE quando só há o PDF da nota (rodada v86). PdfPig: Apache-2.0, conferida no .nuspec do pacote; sem dependência em net8. -->
-    <PackageReference Include="PdfPig" Version="0.1.11" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
 
   <ItemGroup>
