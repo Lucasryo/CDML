@@ -46,8 +46,8 @@ jobs:
       CDML_CARGA_CONTAS: ${{ secrets.CDML_CARGA_CONTAS }}
       CDML_CARGA_SAIDA: TestResults/carga
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Build dos robôs
@@ -58,7 +58,7 @@ jobs:
         run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~Carga" --logger "console;verbosity=normal"
       - name: Medidas e resumo
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: prova-de-carga
           path: TestResults/carga

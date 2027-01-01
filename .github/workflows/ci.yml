@@ -38,7 +38,7 @@ jobs:
       matriz: ${{ steps.r.outputs.matriz }}
       rotas: ${{ steps.m.outputs.rotas }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: f
@@ -70,7 +70,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Conferências (regra de 8, dado real, segredo e padrões da tela)
         run: |
           set -e
@@ -113,12 +113,12 @@ jobs:
       # Testes que precisam de banco de verdade usam esta conexão; sem ela, eles são pulados localmente.
       CDML_TESTES_POSTGRES: "Host=localhost;Port=5432;Username=cdml;Password=cdml-ci;Database=cdml_testes"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Pacotes NuGet em cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.*.props', 'global.json') }}
@@ -192,12 +192,12 @@ jobs:
       CDML_ROBOS: roteiro
       CDML_DOCUMENTOS_A4: ${{ github.workspace }}/TestResults/robos/documentos-a4
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Pacotes NuGet em cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.*.props', 'global.json') }}
@@ -233,7 +233,7 @@ jobs:
         run: python3 tools/robos-para-issues.py TestResults/robos
       - name: Relatório, capturas e registro do servidor
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: robo-do-roteiro-${{ matrix.parte }}
           path: TestResults/robos
@@ -274,12 +274,12 @@ jobs:
       CDML_ROBOS: roteiro
       CDML_RELOGIO: ${{ matrix.momento }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Pacotes NuGet em cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.*.props', 'global.json') }}
@@ -297,7 +297,7 @@ jobs:
         run: python3 tools/robos-para-issues.py TestResults/robos
       - name: Relatório, capturas e registro do servidor
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: robos-no-relogio-${{ matrix.momento }}
           path: TestResults/robos
@@ -336,15 +336,15 @@ jobs:
         if: needs.mudancas.outputs.rotas == ''
         run: |
           echo "Robô das mudanças: nada a testar (o PR não muda tela, componente, serviço de tela nem CSS global)." | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: needs.mudancas.outputs.rotas != ''
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         if: needs.mudancas.outputs.rotas != ''
         with:
           global-json-file: global.json
       - name: Pacotes NuGet em cache
         if: needs.mudancas.outputs.rotas != ''
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.*.props', 'global.json') }}
@@ -361,7 +361,7 @@ jobs:
         run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~.RoboDasMudancasTests." --logger "console;verbosity=normal"
       - name: Relatório, capturas e registro do servidor
         if: always() && needs.mudancas.outputs.rotas != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: robo-das-mudancas
           path: TestResults/robos
@@ -402,12 +402,12 @@ jobs:
       # servidor.log da carga: a reprovação de 02/12 ficou sem o registro do servidor para explicar.
       CDML_CARGA_SAIDA: ${{ github.workspace }}/TestResults/carga
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Pacotes NuGet em cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.*.props', 'global.json') }}
@@ -438,7 +438,7 @@ jobs:
         run: dotnet test tests/CDML.Robos -c Release --no-build --filter "FullyQualifiedName~.CargaNoCiTests." --logger "console;verbosity=normal"
       - name: Medidas, resumo e registro do servidor
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: carga-da-rodada
           path: TestResults
